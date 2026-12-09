@@ -1,0 +1,709 @@
+//! `aosbar`: the Agent OS top bar.
+//!
+//! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
+//! Wayland socket and the Hyprland event socket, and wakes on its own only
+//! once a minute for the clock. It redraws only when something visible
+//! changed, into a shared-memory buffer, with no GPU context.
+
+mod clock;
+mod config;
+mod draw;
+mod hypr;
+mod preview;
+mod ui;
+
+use std::num::NonZeroU32;
+use std::os::fd::AsFd;
+use std::process::{Command, ExitCode, Stdio};
+use std::time::Instant;
+
+use ab_glyph::FontVec;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use smithay_client_toolkit::reexports::client::{
+    Connection, QueueHandle,
+    globals::registry_queue_init,
+    protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch},
+};
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState},
+    delegate_registry,
+    output::{OutputHandler, OutputState},
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{
+            BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
+            ThemedPointer,
+        },
+        touch::TouchHandler,
+    },
+    shell::{
+        WaylandSurface,
+        wlr_layer::{
+            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerSurfaceConfigure,
+        },
+    },
+    shm::{Shm, ShmHandler, slot::SlotPool},
+};
+
+use config::Config;
+use ui::Action;
+use wayland_protocols_hyprland::toplevel_export::v1::client::hyprland_toplevel_export_manager_v1::HyprlandToplevelExportManagerV1;
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None => {}
+        Some("--preview") => {
+            let out = args.next().unwrap_or_else(|| "aosbar.ppm".into());
+            return preview(&out);
+        }
+        Some("-V" | "--version") => {
+            println!("aosbar {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Some(_) => {
+            print!("{HELP}");
+            return ExitCode::SUCCESS;
+        }
+    }
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("aosbar: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+const HELP: &str = "\
+usage: aosbar [--preview FILE.ppm | --version]
+
+Top bar for Hyprland. Config: ~/.config/aosbar/config
+  --preview FILE   render the bar to a PPM image (no Wayland needed)
+";
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+struct Bar {
+    registry: RegistryState,
+    seat: SeatState,
+    output: OutputState,
+    compositor: CompositorState,
+    shm: Shm,
+    pool: SlotPool,
+    layer: LayerSurface,
+    layer_shell: LayerShell,
+    export: Option<HyprlandToplevelExportManagerV1>,
+    preview: Option<preview::Preview>,
+    pointer: Option<ThemedPointer>,
+    touch: Option<wl_touch::WlTouch>,
+    /// Touch id -> action under the finger when it went down.
+    touches: Vec<(i32, Option<Action>)>,
+
+    cfg: Config,
+    font: Option<FontVec>,
+    theme: ui::Theme,
+    zone: clock::Zone,
+    clock: String,
+    hypr: Option<hypr::Hypr>,
+    hs: hypr::State,
+
+    width: u32,
+    height: u32,
+    scale: i32,
+    configured: bool,
+    dirty: bool,
+    hover: Option<Action>,
+    hits: Vec<ui::Hit>,
+    exit: bool,
+}
+
+fn run() -> Res<()> {
+    let cfg = Config::load();
+    let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
+    let (globals, mut queue) = registry_queue_init(&conn)?;
+    let qh = queue.handle();
+
+    let compositor = CompositorState::bind(&globals, &qh)?;
+    let layer_shell = LayerShell::bind(&globals, &qh)?;
+    let shm = Shm::bind(&globals, &qh)?;
+
+    let surface = compositor.create_surface(&qh);
+    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Top, Some("aosbar"), None);
+    layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
+    layer.set_size(0, cfg.height);
+    layer.set_exclusive_zone(cfg.height as i32);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+    layer.commit();
+
+    let font = load_font(&cfg.font);
+    if font.is_none() {
+        eprintln!("aosbar: no font found; set `font = /path/to/font.ttf` in the config");
+    }
+    let hypr = hypr::Hypr::connect();
+    let hs = hypr.as_ref().map(hypr::Hypr::snapshot).unwrap_or_default();
+    let zone = clock::Zone::load();
+    let clock = clock::format(&zone, clock::now());
+
+    let mut bar = Bar {
+        registry: RegistryState::new(&globals),
+        seat: SeatState::new(&globals, &qh),
+        output: OutputState::new(&globals, &qh),
+        pool: SlotPool::new(3440 * 34 * 4, &shm)?,
+        compositor,
+        shm,
+        layer,
+        export: globals.bind(&qh, 1..=2, preview::Cap).ok(),
+        layer_shell,
+        preview: None,
+        pointer: None,
+        touch: None,
+        touches: Vec::new(),
+        cfg,
+        font,
+        theme: ui::Theme::load(),
+        zone,
+        clock,
+        hypr,
+        hs,
+        width: 0,
+        height: 0,
+        scale: 1,
+        configured: false,
+        dirty: true,
+        hover: None,
+        hits: Vec::new(),
+        exit: false,
+    };
+
+    while !bar.exit {
+        queue.dispatch_pending(&mut bar)?;
+        if bar.dirty {
+            bar.draw();
+        }
+        if bar.preview.as_ref().is_some_and(|p| p.dirty) {
+            bar.preview_draw();
+        }
+        queue.flush()?;
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+
+        let mut timeout_ms = if bar.cfg.clock {
+            clock::ms_to_next_minute()
+        } else {
+            3_600_000
+        };
+        if let Some(due) = bar.preview.as_ref().and_then(|p| p.due) {
+            timeout_ms =
+                timeout_ms.min(due.saturating_duration_since(Instant::now()).as_millis() as u64);
+        }
+        let ts = Timespec {
+            tv_sec: (timeout_ms / 1000) as _,
+            tv_nsec: ((timeout_ms % 1000) * 1_000_000) as _,
+        };
+        let (wl_ready, hypr_ready) = {
+            let wl_fd = guard.connection_fd();
+            let mut fds = vec![PollFd::new(&wl_fd, PollFlags::IN)];
+            let ev = bar
+                .hypr
+                .as_ref()
+                .and_then(|h| h.events.as_ref())
+                .map(|s| s.as_fd());
+            if let Some(fd) = ev.as_ref() {
+                fds.push(PollFd::new(fd, PollFlags::IN));
+            }
+            match poll(&mut fds, Some(&ts)) {
+                Ok(_) => {}
+                Err(rustix::io::Errno::INTR) => {}
+                Err(e) => return Err(e.into()),
+            }
+            let ready = |f: &PollFd| !f.revents().is_empty();
+            (ready(&fds[0]), fds.get(1).is_some_and(ready))
+        };
+
+        if wl_ready {
+            if let Err(e) = guard.read() {
+                use smithay_client_toolkit::reexports::client::backend::WaylandError;
+                if !matches!(&e, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock)
+                {
+                    return Err(e.into());
+                }
+            }
+        } else {
+            drop(guard);
+        }
+
+        if hypr_ready && let Some(h) = bar.hypr.as_mut() {
+            let (changed, alive) = h.read_events(&mut bar.hs);
+            bar.dirty |= changed;
+            if std::mem::take(&mut bar.hs.reloaded) {
+                bar.theme = ui::Theme::load();
+            }
+            if !alive {
+                // Hyprland went away; the session is ending.
+                return Ok(());
+            }
+        }
+
+        bar.preview_tick(&qh);
+
+        if bar.cfg.clock {
+            let now = clock::format(&bar.zone, clock::now());
+            if now != bar.clock {
+                bar.clock = now;
+                bar.dirty = true;
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Bar {
+    fn draw(&mut self) {
+        if !self.configured || self.width == 0 {
+            return;
+        }
+        self.dirty = false;
+        let s = self.scale.max(1);
+        let (pw, ph) = (self.width as i32 * s, self.height as i32 * s);
+        let Ok((buffer, buf)) = self
+            .pool
+            .create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
+        else {
+            eprintln!("aosbar: could not allocate a {pw}x{ph} buffer");
+            return;
+        };
+        let mut canvas = draw::Canvas {
+            buf,
+            w: pw as usize,
+            h: ph as usize,
+        };
+        let view = ui::View {
+            width: self.width,
+            height: self.height,
+            scale: s,
+            workspaces: if self.cfg.workspaces {
+                &self.hs.workspaces
+            } else {
+                &[]
+            },
+            active: self.hs.active,
+            fullscreen: self.hs.fullscreen,
+            clock: self.cfg.clock.then_some(self.clock.as_str()),
+            hover: self.hover,
+            font: self.font.as_ref(),
+            font_size: self.cfg.font_size,
+            theme: self.theme,
+        };
+        self.hits = ui::paint(&mut canvas, &view);
+        let surface = self.layer.wl_surface();
+        surface.set_buffer_scale(s);
+        surface.damage_buffer(0, 0, pw, ph);
+        if buffer.attach_to(surface).is_ok() {
+            self.layer.commit();
+        }
+    }
+
+    fn activate(&mut self, action: Action) {
+        match action {
+            Action::Claude => spawn(&self.cfg.claude),
+            Action::Fullscreen => {
+                if let Some(h) = self.hypr.as_mut() {
+                    h.dispatch(&hypr::Dispatch::Fullscreen);
+                }
+            }
+            Action::Workspace(n) => {
+                if let Some(h) = self.hypr.as_mut() {
+                    h.dispatch(&hypr::Dispatch::Workspace(n));
+                }
+            }
+        }
+    }
+
+    /// Highlight `h`; with a queue handle (pointer, not touch) also open or
+    /// close the workspace preview.
+    fn set_hover(&mut self, qh: Option<&QueueHandle<Self>>, h: Option<Action>) {
+        if self.hover == h {
+            return;
+        }
+        self.hover = h;
+        self.dirty = true;
+        match (qh, h) {
+            (Some(qh), Some(Action::Workspace(n))) => {
+                let x = self
+                    .hits
+                    .iter()
+                    .find(|t| t.action == Action::Workspace(n))
+                    .map_or(0.0, |t| t.x0);
+                self.preview_open(qh, n, x);
+            }
+            _ => self.preview = None,
+        }
+    }
+}
+
+/// Run a shell command fully detached. `setsid -f` forks and exits at once,
+/// so waiting on it reaps it immediately and no zombie is left behind.
+fn spawn(cmd: &str) {
+    let r = Command::new("setsid")
+        .args(["-f", "sh", "-c", cmd])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if let Err(e) = r {
+        eprintln!("aosbar: could not run '{cmd}': {e}");
+    }
+}
+
+fn load_font(configured: &str) -> Option<FontVec> {
+    let mut candidates: Vec<String> = Vec::new();
+    if !configured.is_empty() {
+        candidates.push(configured.to_owned());
+    }
+    // One fontconfig lookup at startup; never again.
+    if let Ok(out) = Command::new("fc-match")
+        .args(["-f", "%{file}", "sans-serif:medium"])
+        .output()
+        && let Ok(p) = String::from_utf8(out.stdout)
+    {
+        candidates.push(p);
+    }
+    candidates.extend(
+        [
+            "/usr/share/fonts/inter/Inter.ttc",
+            "/usr/share/fonts/noto/NotoSans-Medium.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+        ]
+        .map(String::from),
+    );
+    candidates.iter().find_map(|p| {
+        let data = std::fs::read(p).ok()?;
+        FontVec::try_from_vec(data).ok()
+    })
+}
+
+/// Render the bar to a binary PPM without Wayland, for checking the look.
+fn preview(out: &str) -> ExitCode {
+    let cfg = Config::load();
+    let font = load_font(&cfg.font);
+    let zone = clock::Zone::load();
+    let clock = clock::format(&zone, clock::now());
+    let (w, h, s) = (1280u32, cfg.height, 2i32);
+    let mut buf = vec![0u8; (w * h) as usize * 4 * (s * s) as usize];
+    let mut canvas = draw::Canvas {
+        buf: &mut buf,
+        w: (w as i32 * s) as usize,
+        h: (h as i32 * s) as usize,
+    };
+    let ws = [1, 2, 3, 5];
+    ui::paint(
+        &mut canvas,
+        &ui::View {
+            width: w,
+            height: h,
+            scale: s,
+            workspaces: &ws,
+            active: 2,
+            fullscreen: false,
+            clock: Some(&clock),
+            hover: Some(Action::Workspace(3)),
+            font: font.as_ref(),
+            font_size: cfg.font_size,
+            theme: ui::Theme::load(),
+        },
+    );
+    let mut ppm = format!("P6 {} {} 255\n", w as i32 * s, h as i32 * s).into_bytes();
+    for px in buf.chunks_exact(4) {
+        // Composite the premultiplied pixel over a dark wallpaper grey.
+        let a = px[3] as u16;
+        let under = 0x30u16;
+        for k in [2, 1, 0] {
+            ppm.push((px[k] as u16 + under * (255 - a) / 255).min(255) as u8);
+        }
+    }
+    match std::fs::write(out, ppm) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("aosbar: {out}: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+impl CompositorHandler for Bar {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        factor: i32,
+    ) {
+        if self.scale != factor {
+            self.scale = factor;
+            self.dirty = true;
+        }
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+}
+
+impl OutputHandler for Bar {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output
+    }
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+impl LayerShellHandler for Bar {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface) {
+        if self.preview.as_ref().is_some_and(|p| &p.layer == l) {
+            self.preview = None;
+        } else {
+            self.exit = true;
+        }
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        l: &LayerSurface,
+        cfg: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        if let Some(p) = self.preview.as_mut().filter(|p| &p.layer == l) {
+            p.configured = true;
+            p.dirty = true;
+            return;
+        }
+        let w = NonZeroU32::new(cfg.new_size.0).map_or(1920, NonZeroU32::get);
+        let h = NonZeroU32::new(cfg.new_size.1).map_or(self.cfg.height, NonZeroU32::get);
+        if (w, h) != (self.width, self.height) || !self.configured {
+            self.width = w;
+            self.height = h;
+            self.configured = true;
+            self.dirty = true;
+        }
+    }
+}
+
+impl SeatHandler for Bar {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer && self.pointer.is_none() {
+            let surface = self.compositor.create_surface(qh);
+            self.pointer = self
+                .seat
+                .get_pointer_with_theme::<_, ()>(
+                    qh,
+                    &seat,
+                    self.shm.wl_shm(),
+                    surface,
+                    ThemeSpec::default(),
+                )
+                .ok();
+        }
+        if cap == Capability::Touch && self.touch.is_none() {
+            self.touch = self.seat.get_touch(qh, &seat).ok();
+        }
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer
+            && let Some(p) = self.pointer.take()
+        {
+            p.pointer().release();
+        }
+        if cap == Capability::Touch
+            && let Some(t) = self.touch.take()
+        {
+            t.release();
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+impl PointerHandler for Bar {
+    fn pointer_frame(
+        &mut self,
+        conn: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for ev in events {
+            if &ev.surface != self.layer.wl_surface() {
+                continue;
+            }
+            match ev.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    let h = ui::hit_at(&self.hits, ev.position.0);
+                    if let Some(p) = &self.pointer {
+                        let icon = if h.is_some() {
+                            CursorIcon::Pointer
+                        } else {
+                            CursorIcon::Default
+                        };
+                        let _ = p.set_cursor(conn, icon);
+                    }
+                    self.set_hover(Some(qh), h);
+                }
+                PointerEventKind::Leave { .. } => self.set_hover(Some(qh), None),
+                PointerEventKind::Press {
+                    button: BTN_LEFT, ..
+                } => {
+                    if let Some(a) = ui::hit_at(&self.hits, ev.position.0) {
+                        self.activate(a);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl TouchHandler for Bar {
+    fn down(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        _: u32,
+        surface: wl_surface::WlSurface,
+        id: i32,
+        pos: (f64, f64),
+    ) {
+        if &surface == self.layer.wl_surface() {
+            let a = ui::hit_at(&self.hits, pos.0);
+            self.touches.retain(|t| t.0 != id);
+            self.touches.push((id, a));
+            self.set_hover(None, a);
+        }
+    }
+
+    fn up(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        _: u32,
+        id: i32,
+    ) {
+        if let Some(i) = self.touches.iter().position(|t| t.0 == id) {
+            let (_, a) = self.touches.swap_remove(i);
+            self.set_hover(None, None);
+            if let Some(a) = a {
+                self.activate(a);
+            }
+        }
+    }
+
+    fn motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        id: i32,
+        pos: (f64, f64),
+    ) {
+        // Sliding off a button cancels the tap.
+        if let Some(t) = self.touches.iter_mut().find(|t| t.0 == id)
+            && t.1 != ui::hit_at(&self.hits, pos.0)
+        {
+            t.1 = None;
+        }
+    }
+
+    fn shape(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: i32,
+        _: f64,
+        _: f64,
+    ) {
+    }
+    fn orientation(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: i32,
+        _: f64,
+    ) {
+    }
+
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {
+        self.touches.clear();
+        self.set_hover(None, None);
+    }
+}
+
+impl ShmHandler for Bar {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for Bar {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(Bar);
+smithay_client_toolkit::delegate_dispatch2!(Bar);

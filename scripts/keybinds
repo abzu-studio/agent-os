@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Keybind cheatsheet: lists the live Hyprland binds in a searchable wofi overlay.
+# Bound to SUPER + H. Press again (or Esc) to close.
+# Reads `hyprctl binds` at call time, so it always matches the loaded config.
+# No daemon: costs nothing until opened. Deps: hyprland, wofi, awk.
+set -euo pipefail
+
+# Toggle: a second press closes the open cheatsheet.
+pidfile="${XDG_RUNTIME_DIR:-/tmp}/agent-os-keybinds.pid"
+if [[ -f $pidfile ]] && kill "$(<"$pidfile")" 2>/dev/null; then
+  rm -f "$pidfile"; exit 0
+fi
+
+hyprctl binds | awk '
+function mods(m,   s) {
+  s = ""
+  if (and(m, 64))  s = s "SUPER + "
+  if (and(m, 4))   s = s "CTRL + "
+  if (and(m, 8))   s = s "ALT + "
+  if (and(m, 1))   s = s "SHIFT + "
+  return s
+}
+function keyname(k) {
+  if (k == "mouse:272")  return "Left drag"
+  if (k == "mouse:273")  return "Right drag"
+  if (k == "mouse_down") return "Scroll down"
+  if (k == "mouse_up")   return "Scroll up"
+  sub(/^XF86/, "", k)
+  return k
+}
+function flush() {
+  if (have) {
+    combo = mods(mod) keyname(key)
+    if (desc == "") desc = "(" disp ")"
+    if (sub_ != "") desc = desc "  [" sub_ "]"
+    printf "%-26s  %s\n", combo, desc
+  }
+  have = 0; mod = 0; key = desc = disp = sub_ = ""
+}
+/^bind/                 { flush(); have = 1; next }
+/^\tmodmask:/           { mod = $2 + 0 }
+/^\tkey:/               { key = $2 }
+/^\tsubmap:/            { sub_ = $2 }
+/^\tdescription:/       { sub(/^\tdescription: ?/, ""); desc = $0 }
+/^\tdispatcher:/        { disp = $2; gsub(/HL\.Dispatcher\(|\)/, "", disp) }
+END                     { flush() }
+' > "${pidfile%.pid}.txt"
+
+wofi --dmenu --insensitive \
+        --prompt "Keybinds" \
+        --name agent-os-keybinds \
+        --width 760 --height 640 \
+        --cache-file /dev/null < "${pidfile%.pid}.txt" >/dev/null &
+echo $! > "$pidfile"
+wait $! || true
+rm -f "$pidfile"

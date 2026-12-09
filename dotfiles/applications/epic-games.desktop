@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Epic Games Launcher
+Exec=env __GL_SHADER_DISK_CACHE_SIZE=12000000000 VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains sh -c "\\$HOME/Applications/EpicGamesLauncher-x86_64.AppImage"
+Icon=applications-games
+Terminal=false
+Categories=Game;

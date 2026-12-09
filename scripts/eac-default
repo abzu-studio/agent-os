@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Make the Fortnite (EAC) boot the default, or put Limine back first.
+#
+#   sudo scripts/eac-default on     CachyOS EAC first, Limine second
+#   sudo scripts/eac-default off    Limine first again (the old default)
+#   scripts/eac-default status      show the boot order (no sudo)
+#
+# Only the firmware BootOrder changes. No files on /boot are touched, nothing
+# is signed and Secure Boot stays as it is. Limine stays second, so if the EAC
+# entry ever fails to load, the firmware falls through to normal Arch.
+# A BIOS update can drop the EAC entry; re-run `sudo eac-setup` to recreate it.
+set -euo pipefail
+
+entry() { efibootmgr | awk -v l="$1" 'index($0, l) && /^Boot[0-9A-F]{4}\*/ {print substr($1,5,4); exit}'; }
+
+eac=$(entry 'CachyOS EAC')
+lim=$(entry 'Limine')
+[[ -n $eac ]] || { echo "no 'CachyOS EAC' boot entry; run: sudo eac-setup" >&2; exit 1; }
+[[ -n $lim ]] || { echo "no 'Limine' boot entry" >&2; exit 1; }
+
+order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+rest=$(tr ',' '\n' <<<"$order" | grep -vxE "$eac|$lim" | paste -sd, -)
+
+case "${1:-status}" in
+    on)  new="$eac,$lim${rest:+,$rest}" ;;
+    off) new="$lim,$eac${rest:+,$rest}" ;;
+    status) echo "BootOrder: $order (EAC=$eac, Limine=$lim)"; exit 0 ;;
+    *) echo "usage: $0 on|off|status" >&2; exit 2 ;;
+esac
+
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+
+efibootmgr --quiet --bootorder "$new"
+echo "BootOrder: $order -> $(efibootmgr | sed -n 's/^BootOrder: //p')"

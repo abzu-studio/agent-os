@@ -4,12 +4,12 @@ Guidance for Claude Code working in this repository.
 
 ## What this is
 
-Claude OS is a personal Arch Linux setup that will evolve into an agentic OS.
+Agent OS is a personal Arch Linux setup that will evolve into an agentic OS.
 The repo is the source of truth for configs, scripts and custom tooling.
 
 Current stack: Arch Linux, Limine bootloader, ly display manager, Hyprland
 (Wayland), Brave browser, Claude Code via the native installer.
-The machine clones this repo to `~/projects/claude-os`.
+The machine clones this repo to `~/projects/agent-os`.
 
 ## How to work here
 
@@ -30,13 +30,14 @@ The machine clones this repo to `~/projects/claude-os`.
 
 ## Layout
 
-- `dotfiles/`  configs; `manifest.txt` maps each repo path to its target.
-  `user` entries are symlinked, `system` entries (ly, Limine) are reference
-  copies only and are never installed by a script.
-- `packages/`  `pacman.txt` (`pacman -Qqen`) and `aur.txt` (`pacman -Qqem`)
-- `tools/`     Rust Cargo workspace; each crate in `tools/crates/` is a member
-- `scripts/`   `capture.sh` (machine to repo), `bootstrap.sh` (repo to
-  machine, idempotent), `lib.sh` (shared helpers)
+- `install.sh` turns a fresh Arch into this system; idempotent, steps
+  `packages`, `links`, `tools`. Never touches boot.
+- `dotfiles/manifest.txt` maps each config to its target: `link` (symlink)
+  or `copy` (sudo outside ~).
+- `packages/*.txt` by source: `pacman`, `cachyos`, `aur`, and `secureboot`
+  (installed only by `scripts/secureboot`, which owns every boot change).
+- `tools/` Rust workspace; every crate in `tools/crates/` is built and installed.
+- `scripts/drift` shows what differs between the machine and the repo.
 
-To track a new config: add a line to `dotfiles/manifest.txt`, run
-`scripts/capture.sh --dotfiles`, then `scripts/bootstrap.sh --links`.
+Anything installed or configured by hand must land in these files, or a
+rebuild will not have it. Check with `scripts/drift`.

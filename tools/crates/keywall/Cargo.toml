@@ -1,0 +1,16 @@
+[package]
+name = "keywall"
+description = "Agent OS wallpaper that shows the live Hyprland keybinds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same dependency set as aosbar, so the workspace builds nothing new.
+[dependencies]
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event"] }
+
+[lints]
+workspace = true

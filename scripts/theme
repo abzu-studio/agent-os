@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Switch the Agent OS theme: `theme [name]`, or pick one in wofi.
+# Links ~/.config/agent-os/theme, renders themes/templates into
+# ~/.config/agent-os/current (kitty, wofi, dunst, Qt), sets GTK dark/light,
+# and reloads what is running. `hyprctl reload` recolours the borders
+# (hyprland.lua) and the wallpaper (keywall). --no-reload skips that step.
+set -euo pipefail
+dir="$(cd "$(dirname "$(readlink -f "$0")")/../themes" && pwd)"
+reload=1; [[ ${1:-} == --no-reload ]] && { reload=0; shift; }
+list() { for f in "$dir"/*/colors.toml; do f=${f%/colors.toml}; echo "${f##*/}"; done; }
+name="${1:-$(list | wofi --dmenu --insensitive --prompt Theme --cache-file /dev/null)}"
+colors=$dir/$name/colors.toml
+[[ -f $colors ]] || { echo "theme: no theme '$name' (have: $(list | xargs))" >&2; exit 1; }
+
+cfg=~/.config/agent-os out=~/.config/agent-os/current
+mkdir -p "$out" ~/.config/dunst ~/.config/wofi
+ln -sfn "$dir/$name" "$cfg/theme"
+# colors.toml `key = "#hex"` -> sed script replacing {{ key }} and {{ key_rgb }}
+sub=$(sed -nE 's/^([a-z_]+) *= *"#([0-9a-fA-F]{6})".*/\1 \2/p' "$colors" | while read -r k h; do
+  printf 's|\\{\\{ %s \\}\\}|#%s|g;s|\\{\\{ %s_rgb \\}\\}|%d,%d,%d|g\n' "$k" "$h" "$k" "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"
+done)
+for t in "$dir"/templates/*; do sed -E "$sub" "$t" > "$out/${t##*/}"; done
+ln -sfn "$out/dunst.conf" ~/.config/dunst/dunstrc
+ln -sfn "$out/wofi.css" ~/.config/wofi/style.css
+# KDE/Qt apps (Dolphin, polkit agent): KF6 applies the scheme in kdeglobals
+mkdir -p ~/.local/share/color-schemes
+ln -sfn "$out/agent-os.colors" ~/.local/share/color-schemes/AgentOS.colors
+cp -f --remove-destination "$out/agent-os.colors" ~/.config/kdeglobals  # KDE apps rewrite it, so a copy
+
+mode=$(sed -nE 's/^mode *= *"(.*)"/\1/p' "$colors")
+gsettings set org.gnome.desktop.interface color-scheme "prefer-${mode:-dark}" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface gtk-theme "Adwaita$([[ $mode == light ]] || echo -dark)" 2>/dev/null || true
+
+pkill -USR1 -x kitty || true         # kitty rereads its config
+dunstctl reload 2>/dev/null || true
+# Login screen: root-owned helper, passwordless once `sudo scripts/ly-theme --install` ran
+[[ -x /usr/local/bin/agent-os-ly-theme ]] && sudo -n /usr/local/bin/agent-os-ly-theme >/dev/null 2>&1 || true
+if (( reload )); then hyprctl reload >/dev/null; fi

@@ -1,0 +1,21 @@
+[package]
+name = "aosbar"
+description = "Agent OS top bar: tiny Wayland layer-shell bar for Hyprland"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Every dependency is pure Rust; nothing links against system C libraries.
+[dependencies]
+# Wayland client + layer-shell. Default features off: no calloop event loop
+# and no xkbcommon (the bar never takes keyboard input).
+smithay-client-toolkit = { version = "0.21", default-features = false }
+# Font rasterizer for the clock and workspace numbers.
+ab_glyph = "0.2"
+# Already pulled in by smithay-client-toolkit; used directly for poll(2).
+rustix = { version = "1", features = ["event"] }
+wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
+
+[lints]
+workspace = true
