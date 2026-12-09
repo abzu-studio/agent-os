@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Colour the ly login screen from the active Claude OS theme.
+# Run as root: `sudo scripts/ly-theme` (again after switching themes).
+#
+# Changes only these keys in /etc/ly/config.ini: bg, fg, border_fg, error_fg,
+# error_bg. The first run saves the original to config.ini.claude-os-orig.
+# Rollback: sudo cp /etc/ly/config.ini.claude-os-orig /etc/ly/config.ini
+# Takes effect at the next login screen (no restart needed now).
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "ly-theme: run with sudo" >&2; exit 1; }
+home=$(getent passwd "${SUDO_USER:?run via sudo}" | cut -d: -f6)
+colors=$home/.config/claude-os/theme/colors.toml
+conf=/etc/ly/config.ini
+[[ -f $colors && -f $conf ]] || { echo "ly-theme: missing $colors or $conf" >&2; exit 1; }
+hex() { sed -nE "s/^$1 *= *\"#([0-9a-fA-F]{6})\".*/\1/p" "$colors" | tr a-f A-F; }
+
+[[ -f $conf.claude-os-orig ]] || cp -a "$conf" "$conf.claude-os-orig"
+# 0x00 = no styling, 0x01 = bold. Pure black would read as "terminal default".
+sed -i -E \
+  -e "s/^bg = .*/bg = 0x00$(hex darker_background)/" \
+  -e "s/^fg = .*/fg = 0x00$(hex foreground)/" \
+  -e "s/^border_fg = .*/border_fg = 0x00$(hex accent)/" \
+  -e "s/^error_fg = .*/error_fg = 0x01$(hex red)/" \
+  -e "s/^error_bg = .*/error_bg = 0x00$(hex darker_background)/" \
+  "$conf"
+grep -E "^(bg|fg|border_fg|error_fg|error_bg) =" "$conf"

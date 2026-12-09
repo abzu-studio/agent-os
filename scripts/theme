@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Switch the Claude OS theme: `theme [name]`, or pick one in wofi.
 # Links ~/.config/claude-os/theme, renders themes/templates into
-# ~/.config/claude-os/current (kitty, wofi, dunst), sets GTK dark/light,
+# ~/.config/claude-os/current (kitty, wofi, dunst, Qt), sets GTK dark/light,
 # and reloads what is running. `hyprctl reload` recolours the borders
 # (hyprland.lua) and the wallpaper (keywall). --no-reload skips that step.
 set -euo pipefail
@@ -15,11 +15,17 @@ colors=$dir/$name/colors.toml
 cfg=~/.config/claude-os out=~/.config/claude-os/current
 mkdir -p "$out" ~/.config/dunst ~/.config/wofi
 ln -sfn "$dir/$name" "$cfg/theme"
-# colors.toml `key = "#hex"` -> sed script replacing {{ key }}
-sub=$(sed -nE 's/^([a-z_]+) *= *"(#[0-9a-fA-F]{6})".*/s|\\{\\{ \1 \\}\\}|\2|g/p' "$colors")
+# colors.toml `key = "#hex"` -> sed script replacing {{ key }} and {{ key_rgb }}
+sub=$(sed -nE 's/^([a-z_]+) *= *"#([0-9a-fA-F]{6})".*/\1 \2/p' "$colors" | while read -r k h; do
+  printf 's|\\{\\{ %s \\}\\}|#%s|g;s|\\{\\{ %s_rgb \\}\\}|%d,%d,%d|g\n' "$k" "$h" "$k" "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"
+done)
 for t in "$dir"/templates/*; do sed -E "$sub" "$t" > "$out/${t##*/}"; done
 ln -sfn "$out/dunst.conf" ~/.config/dunst/dunstrc
 ln -sfn "$out/wofi.css" ~/.config/wofi/style.css
+# KDE/Qt apps (Dolphin, polkit agent): KF6 applies the scheme in kdeglobals
+mkdir -p ~/.local/share/color-schemes
+ln -sfn "$out/claude-os.colors" ~/.local/share/color-schemes/ClaudeOS.colors
+cp -f --remove-destination "$out/claude-os.colors" ~/.config/kdeglobals  # KDE apps rewrite it, so a copy
 
 mode=$(sed -nE 's/^mode *= *"(.*)"/\1/p' "$colors")
 gsettings set org.gnome.desktop.interface color-scheme "prefer-${mode:-dark}" 2>/dev/null || true

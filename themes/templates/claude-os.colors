@@ -1,0 +1,112 @@
+# KDE colour scheme (Dolphin and other KDE/Qt apps). Content sits on
+# background, the window chrome on dark_background, selections on accent.
+[General]
+ColorScheme=ClaudeOS
+Name=Claude OS
+
+[KDE]
+contrast=0
+
+[Colors:Window]
+BackgroundNormal={{ dark_background_rgb }}
+BackgroundAlternate={{ background_rgb }}
+ForegroundNormal={{ foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:View]
+BackgroundNormal={{ background_rgb }}
+BackgroundAlternate={{ lighter_background_rgb }}
+ForegroundNormal={{ foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:Button]
+BackgroundNormal={{ lighter_background_rgb }}
+BackgroundAlternate={{ background_rgb }}
+ForegroundNormal={{ foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:Selection]
+BackgroundNormal={{ accent_rgb }}
+BackgroundAlternate={{ accent_rgb }}
+ForegroundNormal={{ background_rgb }}
+ForegroundInactive={{ background_rgb }}
+ForegroundActive={{ background_rgb }}
+ForegroundLink={{ background_rgb }}
+ForegroundVisited={{ background_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:Tooltip]
+BackgroundNormal={{ darker_background_rgb }}
+BackgroundAlternate={{ dark_background_rgb }}
+ForegroundNormal={{ bright_foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:Header]
+BackgroundNormal={{ dark_background_rgb }}
+BackgroundAlternate={{ background_rgb }}
+ForegroundNormal={{ foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[Colors:Complementary]
+BackgroundNormal={{ darker_background_rgb }}
+BackgroundAlternate={{ dark_background_rgb }}
+ForegroundNormal={{ bright_foreground_rgb }}
+ForegroundInactive={{ dark_foreground_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundLink={{ blue_rgb }}
+ForegroundVisited={{ magenta_rgb }}
+ForegroundNegative={{ red_rgb }}
+ForegroundNeutral={{ yellow_rgb }}
+ForegroundPositive={{ green_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+
+[WM]
+activeBackground={{ dark_background_rgb }}
+activeForeground={{ foreground_rgb }}
+inactiveBackground={{ darker_background_rgb }}
+inactiveForeground={{ dark_foreground_rgb }}
