@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Apply the known-good Fortnite settings on Linux (Proton, RTX 3070, 165 Hz).
+# Idempotent, no sudo. Close Fortnite first: it rewrites the file on exit.
+#
+#   - Rendering mode back to DirectX 12 (SM6). Performance mode (es31) hung
+#     the GPU with "Xid 109 CTX SWITCH TIMEOUT" on 2026-12-09.
+#   - Frame cap 160, just under the 165 Hz refresh, so VRR stays engaged.
+#
+# Undo: restore the timestamped .bak next to the ini, or change it in game.
+set -euo pipefail
+
+ini="$HOME/.local/share/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini"
+cap="${FORTNITE_FPS_CAP:-160}"
+
+[[ -f $ini ]] || { echo "not found: $ini (launch Fortnite once first)" >&2; exit 1; }
+if pgrep -f FortniteClient-Win64-Shipping >/dev/null; then
+    echo "Fortnite is running; close it first" >&2; exit 1
+fi
+
+cp -p "$ini" "$ini.bak-$(date +%Y%m%d-%H%M%S)"
+
+# No PreferredFeatureLevel means the engine default: D3D12 at SM6.
+sed -i -E \
+    -e '/^PreferredFeatureLevel=es31\r?$/d' \
+    -e "s/^FrameRateLimit=[0-9.]*(\r?)$/FrameRateLimit=${cap}.000000\1/" \
+    "$ini"
+
+grep -nE '^(PreferredFeatureLevel|FrameRateLimit)=' "$ini" || true
+echo "ok: DirectX 12, cap ${cap} fps"

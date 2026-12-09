@@ -231,6 +231,9 @@ hl.config({
     misc = {
         force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
+        -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
+        -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
+        vrr = 2,
     },
 })
 

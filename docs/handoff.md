@@ -13,8 +13,8 @@ Limine, ly. Secure Boot is ON with our own sbctl keys, Microsoft's and the Cachy
 - Epic Games Launcher AppImage in `~/Applications`
 
 ## Not confirmed
-- Fortnite installing and launching
-- Audio playback, 1Password CLI sign-in and Brave extension, keyring warning gone
+- Fortnite full match in DirectX 12 (launch and lobby work, audio output opens; see `fortnite-eac.md` "Game tuning")
+- 1Password CLI sign-in and Brave extension, keyring warning gone
 
 ## Open (from the audit)
 NVIDIA env vars, firewall, Rust toolchain, Nerd Font, btrfs subvolumes/snapshots,

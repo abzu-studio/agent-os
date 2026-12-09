@@ -1,6 +1,7 @@
 # Fortnite (Easy Anti-Cheat Linux v2) on claude-os
 
-Status: **applied and verified 2026-12-09.** `eac-status` in the EAC boot reports "All checks passed". Play: `sudo eac-setup boot`. Game launch itself not yet confirmed.
+Status: **applied and verified 2026-12-09.** `eac-status` in the EAC boot reports "All checks passed". Play: `sudo eac-setup boot`.
+The game launches (GE-Proton11-14, wow64, D3D12 on the RTX 3070), reaches the lobby and opens the default audio output (PipeWire, currently the HyperX QuadCast S headphone jack). A full match is not yet confirmed: see "Game tuning" below.
 This route is unsupported on plain Arch: CachyOS documents
 it for CachyOS installs, and Epic has tested CachyOS but not plain Arch. It can
 still fail after every step is done right.
@@ -135,6 +136,32 @@ Epic Games Launcher Preview for Linux (AppImage, unprivileged), then install For
 - A firmware update can drop the "CachyOS EAC" entry. Re-run `eac-setup`.
 - The EAC boot cannot use DKMS or out-of-tree modules, hibernation, or kexec.
 - Reported issue: NVIDIA Xid 109 hang in Fortnite's "Performance" render mode. Use DirectX 12 instead.
+
+## Game tuning (2026-12-09)
+
+First session in the EAC boot: DX12 lobby was fine, then the game was switched to
+Performance mode (`PreferredFeatureLevel=es31`). Loading into a match, the GPU hung:
+`NVRM: Xid 109 ... GameThread ... CTX SWITCH TIMEOUT`, and the game died with
+"GameThread timed out waiting for RenderThread". That matches the known issue above.
+
+| Change | Where | Undo |
+|---|---|---|
+| Rendering mode back to DirectX 12 (SM6); frame cap 160 | `scripts/fortnite-tune` edits `GameUserSettings.ini` in the Proton prefix | restore the `.bak-*` next to the ini |
+| VRR for fullscreen apps (`misc.vrr = 2`) | `dotfiles/hypr/hyprland.lua` | set `vrr = 0` |
+| NVIDIA shader cache 1 GB → 12 GB (`__GL_SHADER_DISK_CACHE_SIZE`) so vkd3d's DX12 pipelines aren't evicted and recompiled (stutter) | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove the `env` prefix |
+
+Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
+NVIDIA/GBM session variables (the game already renders on the 3070 without them).
+
+Fallback if Xid 109 still happens in DirectX 12: add `VKD3D_CONFIG=no_upload_hvv` to the
+same `env` in the desktop entry (anecdotal UE5 workaround from the CachyOS forum; may cost fps).
+
+Expect stutter in the first DX12 matches while shaders compile; it fades as the cache fills.
+
+Logs to read after a session:
+- game: `~/.local/share/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Logs/FortniteGame.log`
+- launcher: `~/.local/share/com.epicgames.eglv2/logs/`
+- GPU faults: `journalctl -b -1 -k | grep -i xid` (previous boot = the EAC boot)
 
 ## Sources
 - CachyOS wiki, Easy Anti-Cheat: https://wiki.cachyos.org/configuration/easy_anti_cheat/
