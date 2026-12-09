@@ -1,0 +1,13 @@
+# aospad: the iPad companion (tools/crates/aospad). systemd holds the port and
+# starts aospad.service on the first connection; aospad exits after a minute
+# without clients, so nothing runs while the iPad is away. LAN peers only
+# (checked in aospad). Disable the whole companion:
+#   systemctl --user disable --now aospad.socket
+[Unit]
+Description=aospad iPad companion (port 7700)
+
+[Socket]
+ListenStream=7700
+
+[Install]
+WantedBy=sockets.target

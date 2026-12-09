@@ -1,0 +1,9 @@
+# Started by aospad.socket on demand. The marker is aosbar's "iPad connected".
+[Unit]
+Description=aospad iPad companion
+Requires=aospad.socket
+
+[Service]
+ExecStart=%h/.local/bin/aospad
+ExecStopPost=/usr/bin/rm -f %t/aospad
+Slice=session.slice
