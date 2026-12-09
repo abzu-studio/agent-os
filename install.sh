@@ -71,7 +71,7 @@ tools() {
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
-    systemctl --user enable aosmix.service
+    systemctl --user enable aosmix.service aospad.socket
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
     [[ -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] ||
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"

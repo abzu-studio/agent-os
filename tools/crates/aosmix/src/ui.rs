@@ -76,16 +76,6 @@ pub struct View<'a> {
 
 pub type Rect = (f32, f32, f32, f32);
 
-/// (min, max, default) of a parameter.
-pub fn range(k: usize) -> (f32, f32) {
-    match k {
-        GATE | COMP => (0.0, 1.0),
-        PAN => (-1.0, 1.0),
-        GAIN => (FLOOR, TOP),
-        _ => (-12.0, 12.0),
-    }
-}
-
 /// Fader value (dB) for pointer height `y`.
 pub fn fader_value(y: f32) -> f32 {
     FLOOR + (TOP - FLOOR) * ((TOP_Y + FB - y) / (FB - FT)).clamp(0.0, 1.0)

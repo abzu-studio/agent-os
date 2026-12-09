@@ -1,0 +1,80 @@
+# aospad
+
+The Agent OS companion for the iPad: a web app the machine serves on the LAN,
+added to the iPad's home screen so it opens full screen like an app. Each tab
+is a module you switch on or off. The first is **Mixer**: aosmix as a touch
+control surface.
+
+## Use it
+
+```sh
+aospad url      # prints http://<this machine>:7700/<token>/
+```
+
+Open that address in Safari on the iPad, then Share, **Add to Home Screen**.
+The token in the address is the pairing: only someone with it gets anything
+but a 404, so don't share it. To pair again from scratch, delete
+`~/.local/state/aospad/token` (made on first run, mode 0600) and open the new
+address. The address uses the machine's DHCP address, so reserve it in the
+router to keep the home-screen app working.
+
+The top bar's tablet icon, right of the Claude button, lights up while the iPad
+is connected.
+
+**Mixer tab**: every strip and bus of aosmix, live both ways with the desktop
+window. Drag a fader or a knob row from where your finger lands (several at
+once), double-tap to reset, tap the route, MONO, SOLO, MUTE, NR and REC
+buttons, tap a preset to load it and hold it to save. Device picking and app
+routing stay in the desktop window.
+
+## Modules
+
+`~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
+
+```
+mixer = on
+```
+
+An off module serves nothing. An on module starts when the iPad opens its tab
+and stops when the last client leaves it, so modules never all start together
+and an unopened tab costs nothing. A module is one Rust file implementing
+`Module` (`hello`, `msg`, `tick`) plus its own script in `web/`, listed in
+`MODULES` in `src/main.rs`; the page loads a tab's script only when the tab is
+opened.
+
+## How it works
+
+```
+iPad ──HTTP/WebSocket──> aospad.socket :7700 ──> aospad ──mmap──> aosmix engine
+```
+
+- **On demand.** systemd holds the port (`aospad.socket`) and starts aospad on
+  the first connection. With no client for a minute it exits, so nothing runs
+  while the iPad is away.
+- **One small process.** Single-threaded, blocked in `poll(2)` on the listener
+  and the clients; it ticks (30 times a second) only while a module tab is
+  open. The page, the scripts and the WebSocket are written by hand: no HTTP
+  framework, no async runtime. SHA-1 and base64 for the handshake are 40 lines.
+  ~2.7 MB RSS while serving.
+- **Mixer over shared memory.** The mixer module maps aosmix's state page
+  directly: a fader move is one atomic store, picked up by the engine on its
+  next quantum. Meters have their own copy for aospad, so the window and the
+  iPad never steal each other's peaks. Messages are a few bytes of binary;
+  meters are 25 bytes per frame and only sent when they move.
+- **LAN only.** Peers outside private, link-local and loopback addresses are
+  dropped. Plain HTTP, so no service worker; the manifest and Apple's meta tags
+  make the standalone app.
+- **Theme.** The page's colours are the active theme's `colors.toml`, read on
+  every page load. Square corners, monospace, like the rest of Agent OS.
+
+Dependencies: `aosmix` (the shared state) and `rustix` (`poll`), both already
+in the workspace.
+
+## Install
+
+`install.sh` covers it: `tools` builds `~/.local/bin/aospad` and enables
+`aospad.socket`; `links` links the units and the config. On a running system:
+`systemctl --user start aospad.socket`. No firewall is active on this machine;
+if one is added, open TCP 7700 to the LAN.
+
+To turn the companion off: `systemctl --user disable --now aospad.socket`.
