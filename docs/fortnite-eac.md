@@ -97,13 +97,27 @@ Performance mode (`PreferredFeatureLevel=es31`). Loading into a match, the GPU h
 | Change | Where | Undo |
 |---|---|---|
 | Rendering mode: **Performance** (J's choice); frame cap 160. `scripts/fortnite-tune [performance\|dx12]` | `GameUserSettings.ini` in the Proton prefix | `scripts/fortnite-tune dx12`, or restore a `.bak-*` |
-| `VKD3D_CONFIG=no_upload_hvv` against the Xid 109 hang (anecdotal UE5 workaround from the CachyOS forum; may cost a little fps) | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove it from the `env` |
+| `VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains` against the Xid 109 hang (replaced `VKD3D_CONFIG=no_upload_hvv`, which did not help). Reported to make Performance mode stable for several users incl. an RTX 3070 in NVIDIA/open-gpu-kernel-modules#1628 (open, no NVIDIA fix yet); not for everyone | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove it from the `env` |
 | VRR for fullscreen apps (`misc.vrr = 2`) | `dotfiles/hypr/hyprland.lua` | set `vrr = 0` |
 | NVIDIA shader cache 1 GB → 12 GB (`__GL_SHADER_DISK_CACHE_SIZE`) so vkd3d's pipelines aren't evicted and recompiled (stutter) | same `env` | remove it |
 
 DirectX 11 is gone from Fortnite (v40.10, April 2026), so Performance mode is D3D12 at
 feature level ES3_1 through vkd3d-proton, the same path that hung. If it hangs again with
 the workaround, fall back to `scripts/fortnite-tune dx12` (DX12 lobby ran fine).
+
+**2026-12-09 13:49: it did hang again.** Performance mode with the workaround in place:
+same `Xid 109 ... GameThread ... CTX SWITCH TIMEOUT` about 10 s after loading the
+match map (`Vega_Terrain`). Two of two Performance-mode match loads have hung, so
+Performance mode is off for now and the game is set to DirectX 12 (not yet tested
+in a match). If the next test is on DX12 and the GPU still hangs, the fault is in
+vkd3d-proton/driver 620.85.02 generally, not in Performance mode.
+
+**2026-12-09 ~13:58: whole system froze** 3.5 min into a DX12 match (env still
+`no_upload_hvv`; the theme thread was reloading dunst/Hyprland during the match).
+No Xid or other kernel message was saved. Afterwards the PC would not POST until J
+pulled one RAM stick (now 16 GB). No MCE/EDAC/bad-page errors in any boot. Unresolved:
+GPU hang vs memory. Next: reseat the stick, run `memtester` (userspace, no boot
+change), check XMP, then test `VK_NV_raw_access_chains` off in Performance mode.
 
 Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
 NVIDIA/GBM session variables (the game already renders on the 3070 without them).
@@ -115,10 +129,15 @@ Logs to read after a session:
 - launcher: `~/.local/share/com.epicgames.eglv2/logs/`
 - GPU faults: `journalctl -b -1 -k | grep -i xid` (previous boot = the EAC boot)
 
+Verified 2026-12-09: the launcher's environment reaches Proton (the launcher appends
+`no_descriptor_heap` to `VKD3D_CONFIG` itself). Fully quit the launcher (it minimizes
+to the tray) and reopen it from the app menu for an `Exec=` change to apply.
+
 ## Sources
 - CachyOS wiki, Easy Anti-Cheat: https://wiki.cachyos.org/configuration/easy_anti_cheat/
 - CachyOS wiki, Secure Boot: https://wiki.cachyos.org/configuration/secure_boot_setup
 - CachyOS November 2026 release: https://cachyos.org/blog/2611-november-release
 - GamingOnLinux, Fortnite Linux beta: https://www.gamingonlinux.com/2026/12/fortnite-arrives-on-linux-in-beta-but-not-for-steamos-yet/
+- NVIDIA open-gpu-kernel-modules #1628 (Fortnite Xid 109): https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1628
 - Omarchy security manual: https://omarchy.org/manual/security/
 - `eac-setup` source read from cachyos-settings 1:1.4.9-1

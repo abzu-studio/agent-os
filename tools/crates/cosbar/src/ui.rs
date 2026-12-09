@@ -4,12 +4,46 @@
 use crate::draw::{Canvas, Rgba, text_width};
 use ab_glyph::FontVec;
 
-pub const BG: Rgba = Rgba::hex(0x0e0e10, 0.94);
-const EDGE: Rgba = Rgba::hex(0xffffff, 0.06);
-const FG: Rgba = Rgba::hex(0xe8e6e3, 1.0);
-const DIM: Rgba = Rgba::hex(0x8a8784, 1.0);
-const HOVER: Rgba = Rgba::hex(0xffffff, 0.08);
-const PILL: Rgba = Rgba::hex(0xffffff, 0.12);
+/// Colours from the active Claude OS theme,
+/// `~/.config/claude-os/theme/colors.toml` (Omarchy's format).
+#[derive(Clone, Copy, PartialEq)]
+pub struct Theme {
+    pub bg: u32,
+    pub fg: u32,
+    pub dim: u32,
+    pub accent: u32,
+}
+
+impl Theme {
+    pub fn load() -> Self {
+        let mut t = Theme {
+            bg: 0x0e0e10,
+            fg: 0xe8e6e3,
+            dim: 0x8a8784,
+            accent: 0xd97757,
+        };
+        let home = std::env::var_os("HOME").unwrap_or_default();
+        let file = std::path::Path::new(&home).join(".config/claude-os/theme/colors.toml");
+        for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16)
+            else {
+                continue;
+            };
+            match k.trim() {
+                "dark_background" => t.bg = v,
+                "bright_foreground" => t.fg = v,
+                "dark_foreground" => t.dim = v,
+                "accent" => t.accent = v,
+                _ => {}
+            }
+        }
+        t
+    }
+}
+
 /// Claude's terracotta, and a lighter tint for hover.
 const CLAUDE: Rgba = Rgba::hex(0xd97757, 1.0);
 const CLAUDE_HOVER: Rgba = Rgba::hex(0xe48a6c, 1.0);
@@ -48,6 +82,7 @@ pub struct View<'a> {
     pub hover: Option<Action>,
     pub font: Option<&'a FontVec>,
     pub font_size: f32,
+    pub theme: Theme,
 }
 
 /// Paint the bar into `c` (physical pixels) and return the hit regions.
@@ -57,9 +92,15 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     let h = v.height as f32;
     let cy = h / 2.0 * s;
     let mut hits = Vec::with_capacity(v.workspaces.len() + 2);
+    let t = v.theme;
+    let (fg, hover) = (Rgba::hex(t.fg, 1.0), Rgba::hex(t.fg, 0.08));
 
-    c.clear(BG);
-    c.shape((0.0, h * s - s, w * s, h * s), EDGE, |_, _| -1.0);
+    c.clear(Rgba::hex(t.bg, 0.94));
+    c.shape(
+        (0.0, h * s - s, w * s, h * s),
+        Rgba::hex(t.accent, 0.35),
+        |_, _| -1.0,
+    );
 
     // Left: workspaces.
     if let Some(font) = v.font {
@@ -72,9 +113,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
             let pw = pill_w.max(tw + 14.0);
             let action = Action::Workspace(ws);
             let fill = if ws == v.active {
-                Some(PILL)
+                Some(Rgba::hex(t.accent, 0.28))
             } else if v.hover == Some(action) {
-                Some(HOVER)
+                Some(hover)
             } else {
                 None
             };
@@ -82,7 +123,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
                 let y = (h - pill_h) / 2.0;
                 c.round_rect(x * s, y * s, pw * s, pill_h * s, pill_h / 2.0 * s, fill);
             }
-            let color = if ws == v.active { FG } else { DIM };
+            let color = if ws == v.active {
+                fg
+            } else {
+                Rgba::hex(t.dim, 1.0)
+            };
             c.text(
                 font,
                 v.font_size * s,
@@ -115,15 +160,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     if let (Some(font), Some(clock)) = (v.font, v.clock) {
         let tw = text_width(font, v.font_size * s, clock) / s;
         right -= tw;
-        c.text(font, v.font_size * s, right * s, cy, clock, FG);
+        c.text(font, v.font_size * s, right * s, cy, clock, fg);
         right -= 10.0;
     }
     let b = h - 8.0;
     let bx = right - b;
     if v.hover == Some(Action::Fullscreen) {
-        c.round_rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, 7.0 * s, HOVER);
+        c.round_rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, 7.0 * s, hover);
     }
-    fullscreen_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, v.fullscreen);
+    let icon = if v.fullscreen {
+        Rgba::hex(t.accent, 1.0)
+    } else {
+        fg
+    };
+    fullscreen_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, v.fullscreen, icon);
     hits.push(Hit {
         x0: bx,
         x1: bx + b,
@@ -159,7 +209,7 @@ fn claude_button(c: &mut Canvas, cx: f32, cy: f32, r: f32, hover: bool) {
 }
 
 /// Four corner brackets: pointing out to enter fullscreen, in to leave it.
-fn fullscreen_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, active: bool) {
+fn fullscreen_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, active: bool, color: Rgba) {
     let arm = half * 0.55;
     let t = 0.9 * s;
     for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -171,7 +221,7 @@ fn fullscreen_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, active: 
         } else {
             corner
         };
-        c.capsule((px, py), (px + sx * dir * arm, py), t, FG);
-        c.capsule((px, py), (px, py + sy * dir * arm), t, FG);
+        c.capsule((px, py), (px + sx * dir * arm, py), t, color);
+        c.capsule((px, py), (px, py + sy * dir * arm), t, color);
     }
 }

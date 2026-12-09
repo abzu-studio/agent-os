@@ -105,6 +105,7 @@ struct Bar {
 
     cfg: Config,
     font: Option<FontVec>,
+    theme: ui::Theme,
     zone: clock::Zone,
     clock: String,
     hypr: Option<hypr::Hypr>,
@@ -163,6 +164,7 @@ fn run() -> Res<()> {
         touches: Vec::new(),
         cfg,
         font,
+        theme: ui::Theme::load(),
         zone,
         clock,
         hypr,
@@ -238,6 +240,9 @@ fn run() -> Res<()> {
         if hypr_ready && let Some(h) = bar.hypr.as_mut() {
             let (changed, alive) = h.read_events(&mut bar.hs);
             bar.dirty |= changed;
+            if std::mem::take(&mut bar.hs.reloaded) {
+                bar.theme = ui::Theme::load();
+            }
             if !alive {
                 // Hyprland went away; the session is ending.
                 return Ok(());
@@ -292,6 +297,7 @@ impl Bar {
             hover: self.hover,
             font: self.font.as_ref(),
             font_size: self.cfg.font_size,
+            theme: self.theme,
         };
         self.hits = ui::paint(&mut canvas, &view);
         let surface = self.layer.wl_surface();
@@ -410,6 +416,7 @@ fn preview(out: &str) -> ExitCode {
             hover: Some(Action::Workspace(3)),
             font: font.as_ref(),
             font_size: cfg.font_size,
+            theme: ui::Theme::load(),
         },
     );
     let mut ppm = format!("P6 {} {} 255\n", w as i32 * s, h as i32 * s).into_bytes();

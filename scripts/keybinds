@@ -11,8 +11,6 @@ if [[ -f $pidfile ]] && kill "$(<"$pidfile")" 2>/dev/null; then
   rm -f "$pidfile"; exit 0
 fi
 
-root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-
 hyprctl binds | awk '
 function mods(m,   s) {
   s = ""
@@ -51,7 +49,6 @@ END                     { flush() }
 wofi --dmenu --insensitive \
         --prompt "Keybinds" \
         --name claude-os-keybinds \
-        --style "$root/dotfiles/wofi/keybinds.css" \
         --width 760 --height 640 \
         --cache-file /dev/null < "${pidfile%.pid}.txt" >/dev/null &
 echo $! > "$pidfile"

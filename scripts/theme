@@ -1,11 +1,30 @@
 #!/usr/bin/env bash
 # Switch the Claude OS theme: `theme [name]`, or pick one in wofi.
-# Relinks ~/.config/claude-os/theme and reloads Hyprland, which recolours the
-# window borders (hyprland.lua) and the wallpaper (keywall redraws on reload).
+# Links ~/.config/claude-os/theme, renders themes/templates into
+# ~/.config/claude-os/current (kitty, wofi, dunst), sets GTK dark/light,
+# and reloads what is running. `hyprctl reload` recolours the borders
+# (hyprland.lua) and the wallpaper (keywall). --no-reload skips that step.
 set -euo pipefail
 dir="$(cd "$(dirname "$(readlink -f "$0")")/../themes" && pwd)"
-name="${1:-$(ls "$dir" | grep -v README | wofi --dmenu --insensitive --prompt Theme --cache-file /dev/null)}"
-[[ -f $dir/$name/colors.toml ]] || { echo "theme: no theme '$name'" >&2; exit 1; }
-mkdir -p ~/.config/claude-os
-ln -sfn "$dir/$name" ~/.config/claude-os/theme
-hyprctl reload >/dev/null
+reload=1; [[ ${1:-} == --no-reload ]] && { reload=0; shift; }
+list() { for f in "$dir"/*/colors.toml; do f=${f%/colors.toml}; echo "${f##*/}"; done; }
+name="${1:-$(list | wofi --dmenu --insensitive --prompt Theme --cache-file /dev/null)}"
+colors=$dir/$name/colors.toml
+[[ -f $colors ]] || { echo "theme: no theme '$name' (have: $(list | xargs))" >&2; exit 1; }
+
+cfg=~/.config/claude-os out=~/.config/claude-os/current
+mkdir -p "$out" ~/.config/dunst ~/.config/wofi
+ln -sfn "$dir/$name" "$cfg/theme"
+# colors.toml `key = "#hex"` -> sed script replacing {{ key }}
+sub=$(sed -nE 's/^([a-z_]+) *= *"(#[0-9a-fA-F]{6})".*/s|\\{\\{ \1 \\}\\}|\2|g/p' "$colors")
+for t in "$dir"/templates/*; do sed -E "$sub" "$t" > "$out/${t##*/}"; done
+ln -sfn "$out/dunst.conf" ~/.config/dunst/dunstrc
+ln -sfn "$out/wofi.css" ~/.config/wofi/style.css
+
+mode=$(sed -nE 's/^mode *= *"(.*)"/\1/p' "$colors")
+gsettings set org.gnome.desktop.interface color-scheme "prefer-${mode:-dark}" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface gtk-theme "Adwaita$([[ $mode == light ]] || echo -dark)" 2>/dev/null || true
+
+pkill -USR1 -x kitty || true         # kitty rereads its config
+dunstctl reload 2>/dev/null || true
+if (( reload )); then hyprctl reload >/dev/null; fi

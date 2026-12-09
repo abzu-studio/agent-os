@@ -16,6 +16,8 @@ pub struct State {
     pub workspaces: Vec<i32>,
     pub active: i32,
     pub fullscreen: bool,
+    /// Set when Hyprland reloads its config (the theme script does this).
+    pub reloaded: bool,
 }
 
 pub struct Client {
@@ -249,6 +251,10 @@ impl Hypr {
                     st.fullscreen = fs;
                 }
                 "activewindowv2" | "closewindow" => requery = true,
+                "configreloaded" => {
+                    st.reloaded = true;
+                    changed = true;
+                }
                 _ => {}
             }
         }
