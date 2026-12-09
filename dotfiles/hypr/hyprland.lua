@@ -68,6 +68,7 @@ local menu        = "pkill -x wofi || wofi --show drun --insensitive --allow-ima
 hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("command -v 1password >/dev/null && 1password --silent")
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/cosbar")
 end)
 
 
