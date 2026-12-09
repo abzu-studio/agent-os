@@ -1,0 +1,2 @@
+# AMD CPU (detected): microcode
+amd-ucode

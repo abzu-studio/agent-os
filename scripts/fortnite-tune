@@ -5,17 +5,18 @@
 #   fortnite-tune [performance|dx12]     default: performance
 #
 #   performance  D3D12 at feature level ES3_1 (what the game calls Performance).
-#                It hung the GPU once ("Xid 109 CTX SWITCH TIMEOUT", 2026-12-09);
-#                the launcher entry sets VKD3D_CONFIG=no_upload_hvv against that.
+#                Against its Xid 109 hang the launcher entry sets
+#                VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains.
 #   dx12         Full DirectX 12 (SM6), the engine default.
 #
-# Both cap fps at 160 (FORTNITE_FPS_CAP), just under 165 Hz, so VRR stays engaged.
+# Both turn off the game's mouse acceleration. FORTNITE_FPS_CAP=N also sets the
+# frame cap (default: leave it; Hyprland lets Fortnite tear, so above 165 is fine).
 # Undo: restore the timestamped .bak next to the ini, or change it in game.
 set -euo pipefail
 
 mode="${1:-performance}"
 ini="$HOME/.local/share/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini"
-cap="${FORTNITE_FPS_CAP:-160}"
+cap="${FORTNITE_FPS_CAP:-}"
 
 [[ $mode == performance || $mode == dx12 ]] || { echo "usage: $0 [performance|dx12]" >&2; exit 2; }
 [[ -f $ini ]] || { echo "not found: $ini (launch Fortnite once first)" >&2; exit 1; }
@@ -28,12 +29,13 @@ cp -p "$ini" "$ini.bak-$(date +%Y%m%d-%H%M%S)"
 # The file uses CRLF line endings; keep them.
 sed -i -E \
     -e '/^PreferredFeatureLevel=/d' \
-    -e "s/^FrameRateLimit=[0-9.]*(\r?)$/FrameRateLimit=${cap}.000000\1/" \
+    -e 's/^bDisableMouseAcceleration=False/bDisableMouseAcceleration=True/' \
+    ${cap:+-e "s/^FrameRateLimit=[0-9.]*(\r?)$/FrameRateLimit=${cap}.000000\1/"} \
     "$ini"
 if [[ $mode == performance ]]; then
     grep -q '^\[D3DRHIPreference\]' "$ini" || printf '[D3DRHIPreference]\r\n' >> "$ini"
     sed -i -E 's/^\[D3DRHIPreference\](\r?)$/[D3DRHIPreference]\1\nPreferredFeatureLevel=es31\1/' "$ini"
 fi
 
-grep -nE '^(\[D3DRHIPreference\]|PreferredFeatureLevel|FrameRateLimit)' "$ini" || true
-echo "ok: $mode, cap ${cap} fps"
+grep -nE '^(\[D3DRHIPreference\]|PreferredFeatureLevel|FrameRateLimit|bDisableMouseAcceleration)' "$ini" || true
+echo "ok: $mode${cap:+, cap $cap fps}"
