@@ -29,7 +29,7 @@ const IDLE: Duration = Duration::from_secs(60);
 /// A tab: state for a new client, messages from clients, and frames for all
 /// of them every tick while any client has the tab open.
 pub trait Module {
-    fn hello(&mut self) -> Vec<u8>;
+    fn hello(&mut self) -> Vec<Vec<u8>>;
     fn msg(&mut self, m: &[u8]);
     fn tick(&mut self, out: &mut Vec<Vec<u8>>);
 }
@@ -212,8 +212,9 @@ fn http(
             if live[m].is_none() {
                 live[m] = Some(MODULES[m].1()?);
             }
-            let hello = live[m].as_mut().map(|md| md.hello()).unwrap_or_default();
-            c.s.write_all(&frame(0x82, &hello))?;
+            for f in live[m].as_mut().map(|md| md.hello()).unwrap_or_default() {
+                c.s.write_all(&frame(0x82, &f))?;
+            }
             c.buf.drain(..end + 4);
             c.m = Some(m);
             return Ok(true);

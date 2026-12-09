@@ -55,14 +55,14 @@ impl Desktop {
 }
 
 impl crate::Module for Desktop {
-    fn hello(&mut self) -> Vec<u8> {
+    fn hello(&mut self) -> Vec<Vec<u8>> {
         self.dirty = false;
         let (ws, on, win) = (
             self.json("workspaces"),
             self.json("activeworkspace"),
             self.json("activewindow"),
         );
-        format!(r#"{{"ws":{ws},"on":{on},"win":{win}}}"#).into_bytes()
+        vec![format!(r#"{{"ws":{ws},"on":{on},"win":{win}}}"#).into_bytes()]
     }
 
     fn msg(&mut self, m: &[u8]) {
@@ -84,7 +84,7 @@ impl crate::Module for Desktop {
             self.dirty = true;
         }
         if self.dirty {
-            out.push(self.hello());
+            out.extend(self.hello());
         }
     }
 }

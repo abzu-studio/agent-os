@@ -5,8 +5,8 @@ use ab_glyph::FontVec;
 use aosmix::mix::*;
 
 use crate::draw::{Canvas, Rgba, text_width};
-use crate::pa::{Model, dev_slot};
 use crate::theme::Theme;
+use aosmix::pa::{Model, dev_slot};
 
 const MARGIN: f32 = 28.0;
 const PAD: f32 = 24.0;

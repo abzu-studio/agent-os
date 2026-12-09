@@ -1,6 +1,7 @@
 // The mixer tab: aosmix as a touch surface. Wire format: src/mixer.rs.
 // Faders are the whole strip: the column's fill is the level you set, the
-// thin bars inside it are what is playing. Tap a strip's name for its sound.
+// thin bars inside it are what is playing. Tap a strip's name for its sound;
+// drag an app from Now playing onto Game, Chat or Music.
 const NAMES = ['Mic', 'In 2', 'In 3', 'Game', 'Chat', 'Music', 'A1', 'A2', 'A3', 'B1', 'B2', 'B3']
 const IN = 6, N = 12, P = 8, GAIN = 0, FLAGS = 7, FLOOR = -60, TOP = 12
 const MUTE = 1, SOLO = 2, MONO = 4, NR = 8
@@ -8,7 +9,14 @@ const KNOBS = [['Gate', 2, 0, 1], ['Compressor', 3, 0, 1], ['Pan', 1, -1, 1], ['
 const CSS = `
 .bar{display:flex;align-items:center;gap:2px;height:44px;flex:none;padding:0 20px}
 .bar span{margin-right:10px;color:var(--dark_foreground)}
-.bar .hint{margin-left:auto;margin-right:0}
+.tray{display:flex;align-items:center;gap:3px;margin-left:auto;min-width:0;height:100%;padding-left:12px;overflow:hidden}
+.tray.drop{box-shadow:inset 0 -2px var(--accent)}
+.bar .chip,.ghost{width:auto;height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--dark_background);color:var(--bright_foreground)}
+.chip small,.ghost small{font-size:11px;color:var(--accent)}
+.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
+.st.drop .col{box-shadow:inset 0 0 0 2px var(--accent)}
+.sub{height:14px;margin-top:-2px;text-align:left;font-size:11px;font-weight:400;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub.pick{color:var(--foreground)}
 .bar button{width:44px;height:32px;background:var(--dark_background);color:var(--dark_foreground);font-size:15px}
 .bar button.on{color:var(--bright_foreground);box-shadow:inset 0 -2px var(--accent)}
 .bar button.flash{background:var(--accent);color:var(--background)}
@@ -105,17 +113,21 @@ export default (root, post) => {
 
   root.replaceChildren(h('style', '', null, CSS))
   const top = h('div', 'bar', root), desk = h('div', 'mx', root)
-  h('span', '', top, 'Presets')
+  h('span', '', top, 'Presets, hold to save')
   const presets = [0, 1, 2, 3].map(i => {
     const b = h('button', '', top, i + 1)
     tap(b, () => send(3, i), () => (send(4, i), b.classList.add('flash'), setTimeout(() => b.classList.remove('flash'), 500)))
     return b
   })
-  h('span', 'hint', top, 'Hold a preset to save the mix. Double-tap a control to reset it.')
+  const tray = h('div', 'tray', top)
 
   const strips = NAMES.map((name, c) => {
     const s = h('div', c == IN ? 'st out0' : 'st', desk), u = { s, flags: [] }
+    s.dataset.c = c
     tap(h('button', 'nm', s, name), () => pick(sel == c ? -1 : c))
+    // Hardware strips and buses: tap the device line for the next device.
+    u.sub = h('button', c % 6 < 3 ? 'sub pick' : 'sub', s)
+    if (c % 6 < 3) tap(u.sub, () => send(5, c))
     const rt = h('div', 'rt', s)
     if (c < IN) for (let b = 0; b < 6; b++) {
       const e = h('button', '', rt, NAMES[IN + b])
@@ -182,8 +194,42 @@ export default (root, post) => {
       val.textContent = fmt(k, v)
     }
   }
+  // Now playing: drag a chip onto Game, Chat or Music, or back to the tray.
+  const apps = ({ apps, sub }) => {
+    sub.forEach((t, c) => strips[c].sub.textContent = t)
+    tray.replaceChildren(h('span', '', null, apps.length ? 'Now playing' : 'Nothing is playing'))
+    for (const [id, name, strip] of apps) {
+      const chip = h('button', 'chip', tray, name)
+      h('small', '', chip, strip < 0 ? 'Device' : NAMES[strip])
+      chip.onpointerdown = ev => {
+        chip.setPointerCapture(ev.pointerId)
+        let ghost, over
+        const at = m => {
+          const e = document.elementFromPoint(m.clientX, m.clientY)
+          return e?.closest('.tray') ? -1 : +e?.closest('.st')?.dataset.c
+        }
+        chip.onpointermove = m => {
+          if (!ghost && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < 8) return
+          ghost ||= root.appendChild(chip.cloneNode(true))
+          ghost.className = 'ghost'
+          ghost.style.left = m.clientX + 'px', ghost.style.top = m.clientY + 'px'
+          const t = at(m)
+          over = t == -1 || (t >= 3 && t < IN) ? t : null
+          tray.classList.toggle('drop', over == -1)
+          strips.forEach((u, c) => u.s.classList.toggle('drop', over == c))
+        }
+        chip.onpointerup = chip.onpointercancel = () => {
+          chip.onpointermove = null
+          if (!ghost) return
+          ghost.remove(), tray.classList.remove('drop'), strips.forEach(u => u.s.classList.remove('drop'))
+          if (over != null && over != strip) send(6, over < 0 ? 255 : over, 0, id)
+        }
+      }
+    }
+  }
   const message = data => {
     const b = new Uint8Array(data)
+    if (b[0] == 2) return apps(JSON.parse(new TextDecoder().decode(b.subarray(1))))
     if (b[0] == 0) {
       for (let i = 0; i < 2 * N; i++) strips[i >> 1].meters[i & 1].style.transform = `scaleY(${b[i + 1] / 255})`
       return
