@@ -19,6 +19,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
+name = "aosbar"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "rustix",
+ "smithay-client-toolkit",
+ "wayland-protocols-hyprland",
+]
+
+[[package]]
+name = "aosmix"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "pulseaudio",
+ "rustix",
+ "smithay-client-toolkit",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -44,26 +64,6 @@ checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
  "shlex",
-]
-
-[[package]]
-name = "cosbar"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "rustix",
- "smithay-client-toolkit",
- "wayland-protocols-hyprland",
-]
-
-[[package]]
-name = "cosmix"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "pulseaudio",
- "rustix",
- "smithay-client-toolkit",
 ]
 
 [[package]]

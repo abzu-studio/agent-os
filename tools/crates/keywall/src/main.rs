@@ -6,7 +6,7 @@
 //! `configreloaded`; it redraws only if the binds actually changed.
 
 #[allow(dead_code)]
-#[path = "../../cosbar/src/draw.rs"]
+#[path = "../../aosbar/src/draw.rs"]
 mod draw;
 mod binds;
 mod paint;
@@ -43,7 +43,7 @@ use smithay_client_toolkit::{
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// Height of cosbar's strip, kept clear when centring the layout.
+/// Height of aosbar's strip, kept clear when centring the layout.
 const BAR: f32 = 34.0;
 
 fn main() -> ExitCode {

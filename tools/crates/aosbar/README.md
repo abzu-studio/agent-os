@@ -1,8 +1,8 @@
-# cosbar
+# aosbar
 
 The Agent OS top bar for Hyprland.
 
-![cosbar preview](preview.png)
+![aosbar preview](preview.png)
 
 - **Centre:** a round Claude button. Click or tap it to open Claude.
 - **Left:** workspaces. Click one to switch to it; hover one for a live
@@ -11,7 +11,7 @@ The Agent OS top bar for Hyprland.
 
 ## Why a custom bar
 
-| | cosbar | ironbar / Waybar |
+| | aosbar | ironbar / Waybar |
 |---|---|---|
 | Toolkit | none: Wayland shm buffer, own anti-aliased shapes | GTK 4 / GTK 3 |
 | Idle memory | ~4.3 MB RSS (measured on a 3440 px wide output) | tens of MB |
@@ -32,32 +32,32 @@ already on any Arch desktop.
 
 ```sh
 cd ~/projects/agent-os
-./install.sh tools links   # builds ~/.local/bin/cosbar, links ~/.config/cosbar
+./install.sh tools links   # builds ~/.local/bin/aosbar, links ~/.config/aosbar
 ```
 
-Then add the block in `dotfiles/config/cosbar/hyprland.lua` to
+Then add the block in `dotfiles/config/aosbar/hyprland.lua` to
 `~/.config/hypr/hyprland.lua` so the bar starts with Hyprland. To start it
 right away without logging out:
 
 ```sh
-setsid -f ~/.local/bin/cosbar
+setsid -f ~/.local/bin/aosbar
 ```
 
-Set `claude =` in `~/.config/cosbar/config` to the same command your
+Set `claude =` in `~/.config/aosbar/config` to the same command your
 Super+A bind runs.
 
 ## Remove
 
 ```sh
-pkill -x cosbar
-rm ~/.local/bin/cosbar ~/.config/cosbar
+pkill -x aosbar
+rm ~/.local/bin/aosbar ~/.config/aosbar
 ```
 
-Then delete the cosbar block from `hyprland.lua`. Nothing else is touched.
+Then delete the aosbar block from `hyprland.lua`. Nothing else is touched.
 
 ## Config
 
-`~/.config/cosbar/config`, `key = value`:
+`~/.config/aosbar/config`, `key = value`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -68,7 +68,7 @@ Then delete the cosbar block from `hyprland.lua`. Nothing else is touched.
 | `clock` | `true` | show the clock |
 | `workspaces` | `true` | show workspaces |
 
-`cosbar --preview out.ppm` renders the bar to an image without Wayland.
+`aosbar --preview out.ppm` renders the bar to an image without Wayland.
 
 ## Notes
 
@@ -77,7 +77,7 @@ Then delete the cosbar block from `hyprland.lua`. Nothing else is touched.
   closing it frees the capture buffers. Windows that can't be captured
   show as boxes with their app name.
 
-- Hyprland 0.55+ with a Lua config changed the IPC `dispatch` syntax. cosbar
+- Hyprland 0.55+ with a Lua config changed the IPC `dispatch` syntax. aosbar
   sends the Lua form (`hl.dsp.window.fullscreen`, `hl.dsp.focus`) first and
   falls back to the old one, so it works with either config style.
 - The bar sits on the `top` layer, so a fullscreen window covers it. Leave

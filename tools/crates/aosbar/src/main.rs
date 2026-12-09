@@ -1,4 +1,4 @@
-//! `cosbar`: the Agent OS top bar.
+//! `aosbar`: the Agent OS top bar.
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket and the Hyprland event socket, and wakes on its own only
@@ -57,11 +57,11 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         None => {}
         Some("--preview") => {
-            let out = args.next().unwrap_or_else(|| "cosbar.ppm".into());
+            let out = args.next().unwrap_or_else(|| "aosbar.ppm".into());
             return preview(&out);
         }
         Some("-V" | "--version") => {
-            println!("cosbar {}", env!("CARGO_PKG_VERSION"));
+            println!("aosbar {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         Some(_) => {
@@ -72,16 +72,16 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("cosbar: {e}");
+            eprintln!("aosbar: {e}");
             ExitCode::FAILURE
         }
     }
 }
 
 const HELP: &str = "\
-usage: cosbar [--preview FILE.ppm | --version]
+usage: aosbar [--preview FILE.ppm | --version]
 
-Top bar for Hyprland. Config: ~/.config/cosbar/config
+Top bar for Hyprland. Config: ~/.config/aosbar/config
   --preview FILE   render the bar to a PPM image (no Wayland needed)
 ";
 
@@ -132,7 +132,7 @@ fn run() -> Res<()> {
     let shm = Shm::bind(&globals, &qh)?;
 
     let surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Top, Some("cosbar"), None);
+    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Top, Some("aosbar"), None);
     layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
     layer.set_size(0, cfg.height);
     layer.set_exclusive_zone(cfg.height as i32);
@@ -141,7 +141,7 @@ fn run() -> Res<()> {
 
     let font = load_font(&cfg.font);
     if font.is_none() {
-        eprintln!("cosbar: no font found; set `font = /path/to/font.ttf` in the config");
+        eprintln!("aosbar: no font found; set `font = /path/to/font.ttf` in the config");
     }
     let hypr = hypr::Hypr::connect();
     let hs = hypr.as_ref().map(hypr::Hypr::snapshot).unwrap_or_default();
@@ -274,7 +274,7 @@ impl Bar {
             .pool
             .create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
         else {
-            eprintln!("cosbar: could not allocate a {pw}x{ph} buffer");
+            eprintln!("aosbar: could not allocate a {pw}x{ph} buffer");
             return;
         };
         let mut canvas = draw::Canvas {
@@ -356,7 +356,7 @@ fn spawn(cmd: &str) {
         .stderr(Stdio::null())
         .status();
     if let Err(e) = r {
-        eprintln!("cosbar: could not run '{cmd}': {e}");
+        eprintln!("aosbar: could not run '{cmd}': {e}");
     }
 }
 
@@ -431,7 +431,7 @@ fn preview(out: &str) -> ExitCode {
     match std::fs::write(out, ppm) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("cosbar: {out}: {e}");
+            eprintln!("aosbar: {out}: {e}");
             ExitCode::FAILURE
         }
     }

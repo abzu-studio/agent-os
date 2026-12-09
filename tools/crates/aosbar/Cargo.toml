@@ -1,5 +1,5 @@
 [package]
-name = "cosbar"
+name = "aosbar"
 description = "Agent OS top bar: tiny Wayland layer-shell bar for Hyprland"
 version.workspace = true
 edition.workspace = true

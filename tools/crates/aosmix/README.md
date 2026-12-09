@@ -1,9 +1,9 @@
-# cosmix
+# aosmix
 
 The Agent OS mixer: virtual audio strips and buses on PipeWire, in the
 spirit of VoiceMeeter, with its own look.
 
-![cosmix preview](preview.png)
+![aosmix preview](preview.png)
 
 - **Inputs:** Mic (your mic through RNNoise noise suppression, which also
   mutes it between words),
@@ -21,38 +21,38 @@ spirit of VoiceMeeter, with its own look.
 ## How it works
 
 The routing is plain PipeWire, declared in
-`dotfiles/config/pipewire/pipewire.conf.d/cosmix.conf`: four null-sink
+`dotfiles/config/pipewire/pipewire.conf.d/aosmix.conf`: four null-sink
 strips, two loopback buses, one loopback per route and an RNNoise filter
 chain for the mic (`noise-suppression-for-voice`; PipeWire's built-in gate
 never opens on 1.6). It keeps working with the window closed. Every node is passive, so the
 graph sleeps when nothing plays (checked: the HyperX sink suspends).
 
 The window is a layer-shell panel drawn into a shared-memory buffer (same
-stack as cosbar, no GPU, no toolkit). It talks to pipewire-pulse over the
+stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse over the
 native PulseAudio protocol in pure Rust, so nothing links against
 libpipewire and the build needs no clang. Meters are 30 Hz peak streams that
 exist only while the window is open, and only their rectangles repaint.
 
-| | cosmix |
+| | aosmix |
 |---|---|
 | Binary | ~1.1 MB, pure Rust |
 | Closed | nothing running (`--restore` runs once at login and exits) |
 | Open | ~11 MB RSS; idle in `poll(2)`; ~5% of one core while meters move (30 fps cap) |
 
 Dependencies: `smithay-client-toolkit`, `ab_glyph`, `rustix` (shared with
-cosbar), `pulseaudio` (native protocol client, pure Rust).
+aosbar), `pulseaudio` (native protocol client, pure Rust).
 
 ## Install
 
 `install.sh` covers it: `noise-suppression-for-voice` is in
 `packages/pacman.txt`, `~/.config/pipewire` is in the manifest, and
-`hypr/hyprland.lua` binds SUPER + SHIFT + M, runs `cosmix --restore` at login
+`hypr/hyprland.lua` binds SUPER + SHIFT + M, runs `aosmix --restore` at login
 and blurs the panel. On a running system, after `install.sh`:
 
 ```sh
 systemctl --user restart pipewire pipewire-pulse wireplumber
-~/.local/bin/cosmix --restore    # first run: B off except the mic
+~/.local/bin/aosmix --restore    # first run: B off except the mic
 ```
 
-Saved state: `~/.local/state/cosmix`. To remove: delete the `~/.config/pipewire`
+Saved state: `~/.local/state/aosmix`. To remove: delete the `~/.config/pipewire`
 link and restart the three services.

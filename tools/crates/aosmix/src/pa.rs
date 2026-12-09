@@ -1,6 +1,6 @@
 //! Synchronous PulseAudio-protocol client (served by pipewire-pulse) and the
 //! mixer model built from it. The strips and buses themselves are PipeWire
-//! nodes declared in `pipewire.conf.d/cosmix.conf`; this only reads and
+//! nodes declared in `pipewire.conf.d/aosmix.conf`; this only reads and
 //! steers them, so routing keeps working with the window closed.
 
 use std::ffi::{CStr, CString};
@@ -14,7 +14,7 @@ use pulseaudio::protocol::{
 
 pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// Strip keys (node `cos.<key>`) and labels. The first four are inputs that
+/// Strip keys (node `aos.<key>`) and labels. The first four are inputs that
 /// route to the buses; the last two are the buses.
 pub const STRIPS: [(&str, &str); 6] = [
     ("voice", "Mic"),
@@ -185,7 +185,7 @@ impl Model {
             let name = s.name.to_string_lossy();
             match STRIPS
                 .iter()
-                .position(|k| name.strip_prefix("cos.") == Some(k.0))
+                .position(|k| name.strip_prefix("aos.") == Some(k.0))
             {
                 Some(i) => {
                     m.strips[i] = Strip {
@@ -196,21 +196,21 @@ impl Model {
                         ..Default::default()
                     }
                 }
-                None if !name.starts_with("cos.") => m.outs.push((s.index, text(&s.description))),
+                None if !name.starts_with("aos.") => m.outs.push((s.index, text(&s.description))),
                 None => {}
             }
         }
         for s in c.call::<p::SourceInfoList>(Command::GetSourceInfoList)? {
             let name = s.name.to_string_lossy();
-            if !name.starts_with("cos.") && s.monitor_of_sink_index.is_none() {
+            if !name.starts_with("aos.") && s.monitor_of_sink_index.is_none() {
                 m.ins.push((s.index, text(&s.description)));
             }
         }
         for i in c.call::<p::SinkInputInfoList>(Command::GetSinkInputInfoList)? {
             let node = prop(&i.props, c"node.name");
-            if node == "cos.a.out" {
+            if node == "aos.a.out" {
                 m.a_out = Some((i.index, i.sink_index));
-            } else if let Some((k, bus)) = node.strip_prefix("cos.").and_then(|n| n.split_once('.'))
+            } else if let Some((k, bus)) = node.strip_prefix("aos.").and_then(|n| n.split_once('.'))
             {
                 if let (Some(s), Some(b)) = (
                     STRIPS.iter().position(|x| x.0 == k),
@@ -218,7 +218,7 @@ impl Model {
                 ) {
                     m.strips[s].route[b] = Some((i.index, !i.muted));
                 }
-            } else if !node.starts_with("cos.") {
+            } else if !node.starts_with("aos.") {
                 let mut name = prop(&i.props, c"application.name");
                 if name.is_empty() {
                     name = i.name.to_string_lossy().into_owned();
@@ -234,7 +234,7 @@ impl Model {
             }
         }
         for o in c.call::<p::SourceOutputInfoList>(Command::GetSourceOutputInfoList)? {
-            if prop(&o.props, c"node.name") == "cos.voice.src" {
+            if prop(&o.props, c"node.name") == "aos.voice.src" {
                 m.mic_in = Some((o.index, o.source_index));
             }
         }
@@ -274,7 +274,7 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
     let sink = |s: usize| {
         m.strips[s]
             .sink
-            .ok_or("strip is missing; is cosmix.conf loaded?")
+            .ok_or("strip is missing; is aosmix.conf loaded?")
     };
     match set {
         Set::Vol(s, v) => c.ack(Command::SetSinkVolume(p::SetDeviceVolumeParams {
@@ -338,7 +338,7 @@ pub struct Meters {
 impl Meters {
     pub fn open(m: &Model) -> Res<Self> {
         let mut me = Meters {
-            c: Conn::open("cosmix meters")?,
+            c: Conn::open("aosmix meters")?,
             chans: Vec::new(),
         };
         let mut map = p::ChannelMap::default();
@@ -390,7 +390,7 @@ fn state_path() -> std::path::PathBuf {
         .unwrap_or_else(|| {
             std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/state")
         });
-    base.join("cosmix")
+    base.join("aosmix")
 }
 
 /// Remember faders, mutes and routes: `key vol mute routeA routeB` per strip.
@@ -403,14 +403,14 @@ pub fn save(m: &Model) {
     let path = state_path();
     let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
     if let Err(e) = std::fs::write(&path, out) {
-        eprintln!("cosmix: {}: {e}", path.display());
+        eprintln!("aosmix: {}: {e}", path.display());
     }
 }
 
 /// Apply the saved state (or safe defaults) once PipeWire has created the
-/// strips. Run at login: `cosmix --restore`.
+/// strips. Run at login: `aosmix --restore`.
 pub fn restore() -> Res<()> {
-    let mut c = Conn::open("cosmix")?;
+    let mut c = Conn::open("aosmix")?;
     let mut m = Model::load(&mut c)?;
     for _ in 0..40 {
         if m.strips.iter().all(|s| s.sink.is_some())
@@ -421,9 +421,9 @@ pub fn restore() -> Res<()> {
         std::thread::sleep(std::time::Duration::from_millis(250));
         m = Model::load(&mut c)?;
     }
-    // A cos.* default would feed bus A back into itself: fall back to hardware.
+    // A aos.* default would feed bus A back into itself: fall back to hardware.
     let info: p::ServerInfo = c.call(Command::GetServerInfo)?;
-    let virt = |n: &Option<CString>| text(n).starts_with("cos.");
+    let virt = |n: &Option<CString>| text(n).starts_with("aos.");
     if virt(&info.default_sink_name)
         && let Some(&(i, _)) = m.outs.first()
     {

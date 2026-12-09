@@ -25,7 +25,7 @@ A clean Arch Linux install that grows, piece by piece, into a personal agentic O
 | `install.sh` | Fresh Arch to Agent OS, idempotent |
 | `dotfiles/` | Configs; `manifest.txt` says where each one goes |
 | `packages/` | Package lists by source: `pacman`, `cachyos`, `aur`, `secureboot` |
-| `tools/`    | Rust workspace: `cosbar` (top bar), `keywall` (keybind wallpaper) |
+| `tools/`    | Rust workspace: `aosbar` (top bar), `keywall` (keybind wallpaper) |
 | `themes/`   | Omarchy-format palettes; `scripts/theme` switches (default `tokyo-night`) |
 | `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `theme`, `keybinds`, `fortnite-tune` |
 

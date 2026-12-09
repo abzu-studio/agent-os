@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Same dependency set as cosbar, so the workspace builds nothing new.
+# Same dependency set as aosbar, so the workspace builds nothing new.
 [dependencies]
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"

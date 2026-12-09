@@ -1,5 +1,5 @@
 [package]
-name = "cosmix"
+name = "aosmix"
 description = "Agent OS mixer: virtual audio strips and buses on PipeWire"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 
 # Pure Rust, nothing links against system C libraries (no libpipewire, no clang).
 [dependencies]
-# Same Wayland stack as cosbar: layer-shell surface, shm buffers, no GPU.
+# Same Wayland stack as aosbar: layer-shell surface, shm buffers, no GPU.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
 rustix = { version = "1", features = ["event"] }

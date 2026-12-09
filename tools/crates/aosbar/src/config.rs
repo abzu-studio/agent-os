@@ -1,4 +1,4 @@
-//! `~/.config/cosbar/config`: plain `key = value` lines, `#` comments.
+//! `~/.config/aosbar/config`: plain `key = value` lines, `#` comments.
 
 use std::path::PathBuf;
 
@@ -33,7 +33,7 @@ impl Config {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
             .unwrap_or_default();
-        base.join("cosbar/config")
+        base.join("aosbar/config")
     }
 
     pub fn load() -> Self {
@@ -47,7 +47,7 @@ impl Config {
                 continue;
             }
             let Some((k, v)) = line.split_once('=') else {
-                eprintln!("cosbar: config line {}: expected key = value", n + 1);
+                eprintln!("aosbar: config line {}: expected key = value", n + 1);
                 continue;
             };
             let v = v.trim();
@@ -59,7 +59,7 @@ impl Config {
                 "font_size" => c.font_size = v.parse().unwrap_or(c.font_size),
                 "clock" => c.clock = bool_of(v),
                 "workspaces" => c.workspaces = bool_of(v),
-                other => eprintln!("cosbar: config line {}: unknown key '{other}'", n + 1),
+                other => eprintln!("aosbar: config line {}: unknown key '{other}'", n + 1),
             }
         }
         c

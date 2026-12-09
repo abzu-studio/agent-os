@@ -1,5 +1,5 @@
-# cosbar: Agent OS top bar. Linked to ~/.config/cosbar/config.
-# Restart the bar after editing:  pkill -x cosbar; setsid -f cosbar
+# aosbar: Agent OS top bar. Linked to ~/.config/aosbar/config.
+# Restart the bar after editing:  pkill -x aosbar; setsid -f aosbar
 
 # Command the centre Claude button runs. Set this to whatever your
 # Super+A keybind launches so both open Claude the same way.

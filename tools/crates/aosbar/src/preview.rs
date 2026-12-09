@@ -81,7 +81,7 @@ impl Bar {
             qh,
             surface,
             Layer::Top,
-            Some("cosbar-preview"),
+            Some("aosbar-preview"),
             None,
         );
         layer.set_anchor(Anchor::TOP | Anchor::LEFT);

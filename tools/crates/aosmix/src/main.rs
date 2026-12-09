@@ -1,4 +1,4 @@
-//! `cosmix`: the Agent OS mixer.
+//! `aosmix`: the Agent OS mixer.
 //!
 //! A centred layer-shell panel over the desktop, opened on demand and closed
 //! with Esc or its close button. Single-threaded: it blocks in poll(2) on the
@@ -50,7 +50,7 @@ use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
 const HELP: &str = "\
-usage: cosmix [--restore | --preview FILE.ppm | --version]
+usage: aosmix [--restore | --preview FILE.ppm | --version]
 
 Agent OS mixer. Run without arguments to open it; Esc closes it.
   --restore        apply the saved faders, mutes and routes (run at login)
@@ -62,9 +62,9 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some("--restore") => pa::restore(),
-        Some("--preview") => preview(&args.next().unwrap_or_else(|| "cosmix.ppm".into())),
+        Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosmix.ppm".into())),
         Some("-V" | "--version") => {
-            println!("cosmix {}", env!("CARGO_PKG_VERSION"));
+            println!("aosmix {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         Some(_) => {
@@ -75,7 +75,7 @@ fn main() -> ExitCode {
     match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("cosmix: {e}");
+            eprintln!("aosmix: {e}");
             ExitCode::FAILURE
         }
     }
@@ -120,7 +120,7 @@ struct Mixer {
 }
 
 fn run() -> Res<()> {
-    let mut pa = pa::Conn::open("cosmix")?;
+    let mut pa = pa::Conn::open("aosmix")?;
     {
         use pulseaudio::protocol::{Command, SubscriptionMask as M};
         let mask = M::SINK | M::SOURCE | M::SINK_INPUT | M::SOURCE_OUTPUT | M::SERVER;
@@ -138,7 +138,7 @@ fn run() -> Res<()> {
         &qh,
         surface,
         Layer::Overlay,
-        Some("cosmix"),
+        Some("aosmix"),
         None,
     );
     layer.set_size(ui::W as u32, ui::H as u32);
@@ -156,7 +156,7 @@ fn run() -> Res<()> {
         pointer: None,
         keyboard: None,
         meters: pa::Meters::open(&model)
-            .map_err(|e| eprintln!("cosmix: meters off: {e}"))
+            .map_err(|e| eprintln!("aosmix: meters off: {e}"))
             .ok(),
         pa,
         model,
@@ -343,7 +343,7 @@ impl Mixer {
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
         else {
-            eprintln!("cosmix: could not allocate a {w}x{h} buffer");
+            eprintln!("aosmix: could not allocate a {w}x{h} buffer");
             return;
         };
         buf[..len].copy_from_slice(&self.img);
@@ -367,7 +367,7 @@ impl Mixer {
     fn set(&mut self, set: Set) {
         self.save = true;
         if let Err(e) = pa::apply(&mut self.pa, &self.model, set) {
-            eprintln!("cosmix: {e}");
+            eprintln!("aosmix: {e}");
         }
     }
 
