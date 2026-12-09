@@ -10,10 +10,11 @@
 # working in the repo. Moves ~/projects/<from>, ~/.config/<from> and Claude
 # Code's project folders, retargets every symlink into the repo, sets the git
 # remote, rebuilds the Rust tools, re-renders the theme, renames the ly helper,
-# sudoers rule and config backup (sudo), then restarts cosbar and keywall and
-# reloads Hyprland.
+# sudoers rule and config backup (sudo), swaps cosbar/cosmix for
+# aosbar/aosmix, restarts PipeWire, the bar and keywall, and reloads Hyprland.
 set -euo pipefail
 from=${1:-claude-os} to=${2:-agent-os}
+o=${from:0:1}os n=${to:0:1}os   # tool prefix: cos (cosbar, cosmix) or aos
 F=$HOME/projects/$from T=$HOME/projects/$to
 die() { echo "rename-os: $*" >&2; exit 1; }
 (( EUID )) || die "run as your user, not root"
@@ -39,6 +40,11 @@ for l in $links; do
     [[ -e $m ]] && t=$m
     ln -sfn "$t" "$l"
 done
+source "$T/scripts/lib.sh"     # manifest links under the new tool names
+manifest | while read -r k s d; do
+    if [[ $k == link && $d == *"$n"* && ! -e $d ]]; then ln -s "$s" "$d"; fi
+done
+for l in $links; do [[ -e $l ]] || rm "$l"; done   # old names, now dangling
 
 # Claude Code keeps sessions and memory per folder path
 for d in ~/.claude/projects/"${HOME//\//-}"-projects-"$from"*; do
@@ -46,7 +52,7 @@ for d in ~/.claude/projects/"${HOME//\//-}"-projects-"$from"*; do
 done
 
 # Re-render the theme under the new names
-n=${from%-os}; rm -f ~/.config/"$to"/current/"$from".colors ~/.local/share/color-schemes/"${n^}"OS.colors
+c=${from%-os}; rm -f ~/.config/"$to"/current/"$from".colors ~/.local/share/color-schemes/"${c^}"OS.colors
 theme=$(readlink ~/.config/"$to"/theme) && "$T/scripts/theme" --no-reload "${theme##*/}"
 
 # ly login screen helper (scripts/ly-theme --install), if it was installed
@@ -56,8 +62,10 @@ if [[ -x /usr/local/bin/$from-ly-theme ]]; then
     [[ -f /etc/ly/config.ini.$from-orig ]] && sudo mv /etc/ly/config.ini."$from"-orig /etc/ly/config.ini."$to"-orig
 fi
 
-pkill -x cosbar || true; pkill -x keywall || true
-hyprctl dispatch exec ~/.local/bin/cosbar >/dev/null
+pkill -x "${o}bar" || true; pkill -x "${o}mix" || true; pkill -x keywall || true
+rm -f ~/.local/bin/"$o"{bar,mix}
+[[ -L ~/.config/pipewire ]] && systemctl --user restart pipewire pipewire-pulse wireplumber
+hyprctl dispatch exec ~/.local/bin/"${n}bar" >/dev/null
 hyprctl dispatch exec ~/.local/bin/keywall >/dev/null
 hyprctl reload >/dev/null
 echo "renamed $from -> $to. Open new terminals and Claude sessions in $T."
