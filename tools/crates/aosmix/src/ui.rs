@@ -2,32 +2,53 @@
 //! drawn). The panel floats inside a transparent margin that holds its glow.
 
 use ab_glyph::FontVec;
+use aosmix::mix::*;
 
 use crate::draw::{Canvas, Rgba, text_width};
-use crate::pa::{INPUTS, Model, STRIPS};
+use crate::pa::{Model, dev_slot};
 use crate::theme::Theme;
 
 const MARGIN: f32 = 28.0;
-const PAD: f32 = 28.0;
-const CW: f32 = 118.0;
-const CH: f32 = 392.0;
-const GAP: f32 = 12.0;
-const BUS_GAP: f32 = 36.0;
-const TOP: f32 = MARGIN + PAD + 52.0;
-const FADER: (f32, f32) = (74.0, 294.0);
-const TRAY: f32 = 78.0;
-const SEGS: usize = 24;
+const PAD: f32 = 24.0;
+const CW: f32 = 96.0;
+const CH: f32 = 510.0;
+const GAP: f32 = 8.0;
+const TOP_Y: f32 = MARGIN + PAD + 58.0;
+/// Fader travel inside a card.
+const FT: f32 = 198.0;
+const FB: f32 = 394.0;
+const ROW: f32 = 58.0;
+const TRAY: f32 = 70.0;
+const SEGS: usize = 28;
 
-pub const W: f32 = 2.0 * (MARGIN + PAD) + 6.0 * CW + 5.0 * GAP + BUS_GAP;
-pub const H: f32 = 2.0 * (MARGIN + PAD) + 52.0 + CH + 16.0 + TRAY;
+/// Strips sit in four groups: hardware in, virtual in, hardware out, virtual out.
+const fn card_x(c: usize) -> f32 {
+    MARGIN + PAD + c as f32 * (CW + GAP) + [0.0, 20.0, 76.0, 96.0][c / 3]
+}
+
+pub const W: f32 = card_x(N - 1) + CW + MARGIN + PAD;
+pub const H: f32 = TOP_Y + CH + 14.0 + TRAY + PAD + MARGIN;
+
+/// Knob rows: (param, label). Buses have no gate.
+const KNOBS: [(usize, &str); 6] = [
+    (GATE, "GATE"),
+    (COMP, "COMP"),
+    (LOW, "LOW"),
+    (MID, "MID"),
+    (HIGH, "HIGH"),
+    (PAN, "PAN"),
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hit {
     Close,
     Fader(usize),
+    Knob(usize, usize),
     Device(usize),
     Route(usize, usize),
-    Mute(usize),
+    Flag(usize, u32),
+    Rec(usize),
+    Preset(usize),
     App(usize),
     Card(usize),
     Tray,
@@ -36,28 +57,45 @@ pub enum Hit {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Drag {
     Fader(usize),
+    Knob(usize, usize),
     /// App index and pointer position.
     App(usize, f32, f32),
 }
 
 pub struct View<'a> {
     pub m: &'a Model,
+    pub s: &'a Shared,
     pub t: &'a Theme,
     pub font: &'a FontVec,
     pub scale: f32,
     pub hover: Option<Hit>,
     pub drag: Option<Drag>,
+    pub rec: [bool; BUS],
+    pub presets: [bool; 4],
 }
 
 pub type Rect = (f32, f32, f32, f32);
 
-fn card_x(i: usize) -> f32 {
-    MARGIN + PAD + i as f32 * (CW + GAP) + if i >= INPUTS { BUS_GAP } else { 0.0 }
+/// (min, max, default) of a parameter.
+pub fn range(k: usize) -> (f32, f32) {
+    match k {
+        GATE | COMP => (0.0, 1.0),
+        PAN => (-1.0, 1.0),
+        GAIN => (FLOOR, TOP),
+        _ => (-12.0, 12.0),
+    }
 }
 
-/// Fader position for pointer height `y` on strip `i`.
+/// Fader value (dB) for pointer height `y`.
 pub fn fader_value(y: f32) -> f32 {
-    ((TOP + FADER.1 - y) / (FADER.1 - FADER.0)).clamp(0.0, 1.0)
+    FLOOR + (TOP - FLOOR) * ((TOP_Y + FB - y) / (FB - FT)).clamp(0.0, 1.0)
+}
+
+/// Knob value for pointer x on strip `c`.
+pub fn knob_value(c: usize, k: usize, x: f32) -> f32 {
+    let (lo, hi) = range(k);
+    let x0 = card_x(c) + 44.0;
+    lo + (hi - lo) * ((x - x0) / (CW - 54.0)).clamp(0.0, 1.0)
 }
 
 pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
@@ -66,9 +104,20 @@ pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
         .map(|h| h.1)
 }
 
-/// Meter rectangles, in logical pixels.
-pub fn meter_rect(i: usize) -> Rect {
-    (card_x(i) + 82.0, TOP + FADER.0, 8.0, FADER.1 - FADER.0)
+/// Meter rectangle (both channels), in logical pixels.
+pub fn meter_rect(c: usize) -> Rect {
+    (card_x(c) + CW - 24.0, TOP_Y + FT, 11.0, FB - FT)
+}
+
+fn knob_text(k: usize, v: f32) -> String {
+    match k {
+        GATE if v <= 0.0 => "off".into(),
+        GATE => format!("{:.0} dB", -60.0 + 50.0 * v),
+        COMP => format!("{:.0}%", v * 100.0),
+        PAN if v.abs() < 0.005 => "C".into(),
+        PAN => format!("{}{:.0}", if v < 0.0 { "L" } else { "R" }, v.abs() * 100.0),
+        _ => format!("{v:+.1}"),
+    }
 }
 
 struct P<'a, 'b> {
@@ -80,6 +129,14 @@ impl P<'_, '_> {
     fn rect(&mut self, (x, y, w, h): Rect, col: Rgba) {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
+    }
+    fn ring(&mut self, (x, y, w, h): Rect, col: Rgba) {
+        let s = self.v.scale;
+        self.c.ring(x * s, y * s, w * s, h * s, s, col);
+    }
+    fn glow(&mut self, (x, y, w, h): Rect, blur: f32, col: Rgba) {
+        let s = self.v.scale;
+        self.c.glow(x * s, y * s, w * s, h * s, blur * s, col);
     }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: Rgba) {
         let k = self.v.scale;
@@ -103,18 +160,11 @@ impl P<'_, '_> {
         }
         out
     }
-    /// A pill button; `on` fills it with `col`.
-    fn pill(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
+    /// A square button; `on` fills it with `col`.
+    fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
         if on {
-            self.c.glow(
-                r.0 * self.v.scale,
-                r.1 * self.v.scale,
-                r.2 * self.v.scale,
-                r.3 * self.v.scale,
-                10.0 * self.v.scale,
-                Rgba::hex(col, 0.25),
-            );
+            self.glow(r, 8.0, Rgba::hex(col, 0.22));
         }
         let fill = if on {
             Rgba::hex(col, 0.9)
@@ -123,63 +173,55 @@ impl P<'_, '_> {
         };
         self.rect(r, fill);
         let fg = if on {
-            Rgba::hex(t.dark, 1.0)
+            t.dark
+        } else if hover {
+            t.text
         } else {
-            Rgba::hex(if hover { t.text } else { t.fg }, 1.0)
+            t.fg
         };
-        self.centre(r.0 + r.2 / 2.0, r.1 + r.3 / 2.0, 11.0, label, fg);
+        self.centre(
+            r.0 + r.2 / 2.0,
+            r.1 + r.3 / 2.0,
+            10.0,
+            label,
+            Rgba::hex(fg, 1.0),
+        );
     }
 }
 
 pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
-    let (t, m) = (v.t, v.m);
-    let s = v.scale;
+    let (t, m, sh) = (v.t, v.m, v.s);
     let mut hits = Vec::new();
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
     let (pw, ph) = (W - 2.0 * MARGIN, H - 2.0 * MARGIN);
-    c.glow(
-        MARGIN * s,
-        (MARGIN + 6.0) * s,
-        pw * s,
-        ph * s,
-        MARGIN * s,
+    let mut p = P { c, v };
+    p.glow(
+        (MARGIN, MARGIN + 6.0, pw, ph),
+        MARGIN,
         Rgba::hex(0x000000, 0.45),
     );
-    let mut p = P { c, v };
     p.rect((MARGIN, MARGIN, pw, ph), Rgba::hex(t.bg, 0.97));
-    p.c.ring(
-        MARGIN * s,
-        MARGIN * s,
-        pw * s,
-        ph * s,
-        s,
-        Rgba::hex(t.text, 0.08),
-    );
+    p.ring((MARGIN, MARGIN, pw, ph), Rgba::hex(t.text, 0.08));
+    let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
 
-    // Header: title, live dot, close button.
-    let hy = MARGIN + PAD + 14.0;
-    p.text(MARGIN + PAD, hy, 22.0, "Mixer", Rgba::hex(t.text, 1.0));
+    // Header: title, engine state, presets, close.
+    let (x0, hy) = (MARGIN + PAD, MARGIN + PAD + 14.0);
+    p.text(x0, hy, 22.0, "Mixer", Rgba::hex(t.text, 1.0));
     let tw = p.width(22.0, "Mixer");
-    p.c.square(
-        (MARGIN + PAD + tw + 14.0) * s,
-        hy * s,
-        3.5 * s,
-        Rgba::hex(t.green, 1.0),
-    );
-    p.text(
-        MARGIN + PAD + tw + 24.0,
-        hy + 1.0,
-        12.0,
-        "Agent OS audio",
-        Rgba::hex(t.dim, 1.0),
-    );
+    let live = m.virt.iter().all(Option::is_some);
+    let (dot, state) = if live {
+        (t.green, "Agent OS audio")
+    } else {
+        (t.red, "Engine off: systemctl --user start aosmix")
+    };
+    p.rect((x0 + tw + 11.0, hy - 3.5, 7.0, 7.0), Rgba::hex(dot, 1.0));
+    p.text(x0 + tw + 24.0, hy + 1.0, 12.0, state, Rgba::hex(t.dim, 1.0));
     let close = (W - MARGIN - PAD - 28.0, hy - 14.0, 28.0, 28.0);
-    let hov = v.hover == Some(Hit::Close);
     p.rect(
         close,
-        Rgba::hex(t.text, if hov { 0.14 } else { 0.06 }),
+        Rgba::hex(t.text, if hover(Hit::Close) { 0.14 } else { 0.06 }),
     );
-    let (cx, cy, d) = (close.0 + 14.0, close.1 + 14.0, 4.5);
+    let (cx, cy, d, s) = (close.0 + 14.0, close.1 + 14.0, 4.5, v.scale);
     for k in [-1.0, 1.0] {
         p.c.line(
             ((cx - d) * s, (cy - d * k) * s),
@@ -189,200 +231,249 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         );
     }
     hits.push((close, Hit::Close));
-    let bx = card_x(INPUTS) - BUS_GAP / 2.0 - GAP / 2.0;
-    p.text(card_x(0), TOP - 14.0, 10.0, "INPUTS", Rgba::hex(t.dim, 0.8));
-    p.text(
-        card_x(INPUTS),
-        TOP - 14.0,
-        10.0,
-        "OUTPUTS",
-        Rgba::hex(t.dim, 0.8),
-    );
+    let px = close.0 - 16.0 - 4.0 * 32.0;
+    p.text(px - 52.0, hy + 1.0, 10.0, "PRESETS", Rgba::hex(t.dim, 0.9));
+    for (i, &saved) in v.presets.iter().enumerate() {
+        let r = (px + i as f32 * 32.0, hy - 13.0, 26.0, 26.0);
+        p.button(
+            r,
+            &(i + 1).to_string(),
+            false,
+            hover(Hit::Preset(i)),
+            t.accent,
+        );
+        if saved {
+            p.rect(
+                (r.0 + 9.0, r.1 + r.3 - 4.0, 8.0, 2.0),
+                Rgba::hex(t.accent, 1.0),
+            );
+        }
+        hits.push((r, Hit::Preset(i)));
+    }
+
+    for (g, label) in ["HARDWARE IN", "VIRTUAL IN", "HARDWARE OUT", "VIRTUAL OUT"]
+        .iter()
+        .enumerate()
+    {
+        p.text(
+            card_x(3 * g),
+            TOP_Y - 14.0,
+            10.0,
+            label,
+            Rgba::hex(t.dim, 0.8),
+        );
+    }
     p.rect(
-        (bx, TOP + 12.0, 1.0, CH - 24.0),
+        (card_x(IN) - 34.0, TOP_Y + 12.0, 1.0, CH - 24.0),
         Rgba::hex(t.text, 0.08),
     );
 
     let drop = match v.drag {
-        Some(Drag::App(_, x, y)) => match hit_cards(x, y) {
-            Some(i) if (1..INPUTS).contains(&i) => Some(i),
-            _ => None,
-        },
+        Some(Drag::App(_, x, y)) => (3..IN).find(|&c| {
+            (card_x(c)..card_x(c) + CW).contains(&x) && (TOP_Y..TOP_Y + CH).contains(&y)
+        }),
         _ => None,
     };
-    for (i, (st, (_, label))) in m.strips.iter().zip(STRIPS).enumerate() {
-        let (x, y) = (card_x(i), TOP);
-        let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
+    let solo = (0..IN).any(|c| sh.flags(c) & SOLO != 0);
+    for c in 0..N {
+        let (x, y, f) = (card_x(c), TOP_Y, sh.flags(c));
         let card = (x, y, CW, CH);
-        p.rect(
-            card,
-            Rgba::hex(t.light, if i >= INPUTS { 0.7 } else { 1.0 }),
-        );
-        if drop == Some(i) {
-            p.c.glow(
-                x * s,
-                y * s,
-                CW * s,
-                CH * s,
-                14.0 * s,
-                Rgba::hex(t.accent, 0.35),
-            );
-            p.c.ring(
-                x * s,
-                y * s,
-                CW * s,
-                CH * s,
-                2.0 * s,
-                Rgba::hex(t.accent, 1.0),
-            );
+        p.rect(card, Rgba::hex(t.light, if c >= IN { 0.7 } else { 1.0 }));
+        if drop == Some(c) {
+            p.glow(card, 14.0, Rgba::hex(t.accent, 0.35));
+            p.ring(card, Rgba::hex(t.accent, 1.0));
         }
-        p.text(x + 16.0, y + 26.0, 15.0, label, Rgba::hex(t.text, 1.0));
-        let dev = i == 0 || i == INPUTS;
-        let sub_col = if dev && hover(Hit::Device(i)) {
+        p.text(x + 12.0, y + 22.0, 14.0, NAMES[c], Rgba::hex(t.text, 1.0));
+        // Device picker (hardware strips and buses).
+        let dev = dev_slot(c).is_some();
+        let sub_col = if dev && hover(Hit::Device(c)) {
             t.accent
         } else {
             t.dim
         };
-        let sub = p.fit(11.5, &st.sub, CW - 32.0 - if dev { 10.0 } else { 0.0 });
-        p.text(x + 16.0, y + 46.0, 11.5, &sub, Rgba::hex(sub_col, 1.0));
+        let sub = p.fit(10.5, &m.sub[c], CW - 24.0 - if dev { 9.0 } else { 0.0 });
+        p.text(x + 12.0, y + 40.0, 10.5, &sub, Rgba::hex(sub_col, 1.0));
         if dev {
-            let ax = x + 20.0 + p.width(11.5, &sub);
-            p.c.line(
-                (ax * s, (y + 44.0) * s),
-                ((ax + 3.0) * s, (y + 47.0) * s),
-                0.7 * s,
-                Rgba::hex(sub_col, 1.0),
+            let ax = x + 16.0 + p.width(10.5, &sub);
+            for (a, b) in [((0.0, -1.5), (3.0, 1.5)), ((3.0, 1.5), (6.0, -1.5))] {
+                p.c.line(
+                    ((ax + a.0) * s, (y + 40.0 + a.1) * s),
+                    ((ax + b.0) * s, (y + 40.0 + b.1) * s),
+                    0.7 * s,
+                    Rgba::hex(sub_col, 1.0),
+                );
+            }
+            hits.push(((x + 6.0, y + 30.0, CW - 12.0, 20.0), Hit::Device(c)));
+        }
+        if c == 0 {
+            let r = (x + CW - 34.0, y + 13.0, 24.0, 18.0);
+            p.button(
+                r,
+                "NR",
+                f & DENOISE != 0,
+                hover(Hit::Flag(0, DENOISE)),
+                t.accent,
             );
-            p.c.line(
-                ((ax + 3.0) * s, (y + 47.0) * s),
-                ((ax + 6.0) * s, (y + 44.0) * s),
-                0.7 * s,
-                Rgba::hex(sub_col, 1.0),
-            );
-            hits.push(((x + 10.0, y + 36.0, CW - 20.0, 20.0), Hit::Device(i)));
+            hits.push((r, Hit::Flag(0, DENOISE)));
         }
 
-        // Fader: track, fill up to the knob, knob.
-        let (ft, fb) = (y + FADER.0, y + FADER.1);
-        let tx = x + 46.0;
-        let ky = fb - st.vol * (fb - ft);
-        let active = matches!(v.drag, Some(Drag::Fader(d)) if d == i) || hover(Hit::Fader(i));
-        p.c.line(
-            (tx * s, ft * s),
-            (tx * s, fb * s),
-            3.0 * s,
-            Rgba::hex(t.text, 0.08),
-        );
-        let fill = if st.mute {
-            Rgba::hex(t.dim, 0.5)
-        } else {
-            Rgba::hex(t.accent, 1.0)
-        };
-        p.c.line((tx * s, ky * s), (tx * s, fb * s), 3.0 * s, fill);
-        for k in 0..=4 {
-            let ty = ft + (fb - ft) * k as f32 / 4.0;
+        // Knob rows: a bar filled from its zero point, value on hover.
+        for (n, &(k, label)) in KNOBS.iter().enumerate() {
+            if k == GATE && c >= IN {
+                continue;
+            }
+            let ry = y + ROW + n as f32 * 20.0;
+            let val = sh.get(c, k);
+            let (lo, hi) = range(k);
+            let (bx, bw) = (x + 44.0, CW - 54.0);
+            let active = v.drag == Some(Drag::Knob(c, k)) || hover(Hit::Knob(c, k));
+            let txt = if active {
+                knob_text(k, val)
+            } else {
+                label.into()
+            };
+            let set = val != 0.0;
+            p.text(
+                x + 12.0,
+                ry + 10.0,
+                9.5,
+                &txt,
+                Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
+            );
+            p.rect((bx, ry + 8.5, bw, 3.0), Rgba::hex(t.text, 0.08));
+            let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
+            let at = bx + bw * (val - lo) / (hi - lo);
             p.rect(
-                (tx - 16.0, ty - 0.5, 6.0, 1.0),
-                Rgba::hex(t.text, 0.18),
+                (z.min(at), ry + 8.5, (at - z).abs(), 3.0),
+                Rgba::hex(t.accent, 1.0),
             );
-        }
-        if active {
-            p.c.glow(
-                (tx - 19.0) * s,
-                (ky - 9.0) * s,
-                38.0 * s,
-                18.0 * s,
-                12.0 * s,
-                Rgba::hex(t.accent, 0.35),
+            p.rect(
+                (at - 1.5, ry + 5.0, 3.0, 10.0),
+                Rgba::hex(t.text, if active { 1.0 } else { 0.7 }),
             );
+            hits.push(((x + 6.0, ry, CW - 12.0, 20.0), Hit::Knob(c, k)));
         }
-        p.rect(
-            (tx - 19.0, ky - 9.0, 38.0, 18.0),
-            Rgba::hex(t.text, 0.96),
-        );
-        p.rect(
-            (tx - 8.0, ky - 1.0, 16.0, 2.0),
-            Rgba::hex(if st.mute { t.dim } else { t.accent }, 1.0),
-        );
-        hits.push(((x + 14.0, ft - 12.0, 64.0, fb - ft + 24.0), Hit::Fader(i)));
 
-        let db = if st.mute {
+        // Fader: track, fill up to the cap, cap; 0 dB tick stands out.
+        let (ft, fb) = (y + FT, y + FB);
+        let tx = x + 36.0;
+        let g = sh.get(c, GAIN);
+        let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
+        let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
+        let active = v.drag == Some(Drag::Fader(c)) || hover(Hit::Fader(c));
+        p.rect((tx - 1.5, ft, 3.0, fb - ft), Rgba::hex(t.text, 0.08));
+        p.rect(
+            (tx - 1.5, ky, 3.0, fb - ky),
+            Rgba::hex(
+                if muted { t.dim } else { t.accent },
+                if muted { 0.5 } else { 1.0 },
+            ),
+        );
+        for db in [12.0, 0.0, -12.0, -24.0, -36.0, -48.0, -60.0] {
+            let ty = fb - (db - FLOOR) / (TOP - FLOOR) * (fb - ft);
+            let (w, a) = if db == 0.0 { (10.0, 0.5) } else { (6.0, 0.18) };
+            p.rect(
+                (tx - 14.0 - w + 6.0, ty - 0.5, w, 1.0),
+                Rgba::hex(t.text, a),
+            );
+        }
+        let cap = (tx - 17.0, ky - 8.0, 34.0, 16.0);
+        if active {
+            p.glow(cap, 12.0, Rgba::hex(t.accent, 0.35));
+        }
+        p.rect(cap, Rgba::hex(t.text, 0.96));
+        p.rect(
+            (tx - 7.0, ky - 1.0, 14.0, 2.0),
+            Rgba::hex(if muted { t.dim } else { t.accent }, 1.0),
+        );
+        hits.push((
+            (x + 6.0, ft - 10.0, CW - 34.0, fb - ft + 20.0),
+            Hit::Fader(c),
+        ));
+        let db = if f & MUTE != 0 {
             "MUTED".to_owned()
-        } else if st.vol < 0.001 {
+        } else if g <= FLOOR {
             "-inf dB".to_owned()
         } else {
-            format!("{:+.1} dB", 60.0 * st.vol.log10())
+            format!("{g:+.1} dB")
         };
-        let dc = if st.mute { t.red } else { t.text };
-        p.centre(x + CW / 2.0, y + 316.0, 13.0, &db, Rgba::hex(dc, 1.0));
+        p.centre(
+            x + CW / 2.0,
+            y + 414.0,
+            12.0,
+            &db,
+            Rgba::hex(if f & MUTE != 0 { t.red } else { t.text }, 1.0),
+        );
 
-        // Route pills (inputs) or the bus badge (outputs), then mute.
-        let row = y + 334.0;
-        let routes: Vec<usize> = (0..2).filter(|&b| st.route[b].is_some()).collect();
-        if i < INPUTS {
-            let w =
-                (CW - 24.0 - 6.0 * (routes.len().max(1) - 1) as f32) / routes.len().max(1) as f32;
-            for (n, &b) in routes.iter().enumerate() {
-                let r = (x + 12.0 + n as f32 * (w + 6.0), row, w, 24.0);
-                let on = st.route[b].is_some_and(|r| r.1);
-                let label = if routes.len() == 1 {
-                    ["A  Phones", "B  Stream"][b]
-                } else {
-                    ["A", "B"][b]
-                };
-                p.pill(
-                    r,
-                    label,
-                    on,
-                    hover(Hit::Route(i, b)),
-                    if b == 0 { t.accent } else { t.green },
+        // Inputs: the bus matrix. Buses: the recorder.
+        let bw = (CW - 24.0 - 8.0) / 3.0;
+        if c < IN {
+            for b in 0..BUS {
+                let r = (
+                    x + 12.0 + (b % 3) as f32 * (bw + 4.0),
+                    y + 430.0 + (b / 3) as f32 * 24.0,
+                    bw,
+                    20.0,
                 );
-                hits.push((r, Hit::Route(i, b)));
+                let col = if b < 3 { t.accent } else { t.green };
+                p.button(
+                    r,
+                    NAMES[IN + b],
+                    f & route(b) != 0,
+                    hover(Hit::Route(c, b)),
+                    col,
+                );
+                hits.push((r, Hit::Route(c, b)));
             }
         } else {
-            let r = (x + 12.0, row, CW - 24.0, 24.0);
-            p.c.ring(
-                r.0 * s,
-                r.1 * s,
-                r.2 * s,
-                r.3 * s,
-                s,
-                Rgba::hex(t.text, 0.12),
-            );
-            p.centre(
-                x + CW / 2.0,
-                row + 12.0,
-                11.0,
-                ["BUS A", "BUS B"][i - INPUTS],
-                Rgba::hex(t.dim, 1.0),
-            );
+            let r = (x + 12.0, y + 430.0, CW - 24.0, 20.0);
+            let on = v.rec[c - IN];
+            p.button(r, "REC", on, hover(Hit::Rec(c - IN)), t.red);
+            hits.push((r, Hit::Rec(c - IN)));
         }
-        let r = (x + 12.0, y + 364.0, CW - 24.0, 24.0);
-        p.pill(r, "MUTE", st.mute, hover(Hit::Mute(i)), t.red);
-        hits.push((r, Hit::Mute(i)));
-        hits.push((card, Hit::Card(i)));
+        let flags: &[(u32, &str, u32)] = if c < IN {
+            &[
+                (MONO, "MONO", t.accent),
+                (SOLO, "SOLO", t.yellow),
+                (MUTE, "MUTE", t.red),
+            ]
+        } else {
+            &[(MONO, "MONO", t.accent), (MUTE, "MUTE", t.red)]
+        };
+        let w = (CW - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
+        for (n, &(fl, label, col)) in flags.iter().enumerate() {
+            let r = (x + 12.0 + n as f32 * (w + 4.0), y + 480.0, w, 20.0);
+            p.button(r, label, f & fl != 0, hover(Hit::Flag(c, fl)), col);
+            hits.push((r, Hit::Flag(c, fl)));
+        }
+        hits.push((card, Hit::Card(c)));
     }
 
-    // Now playing tray: one chip per app, drag onto a strip to route it.
-    let ty = TOP + CH + 16.0;
-    let tray = (MARGIN + PAD, ty, pw - 2.0 * PAD, TRAY);
+    // Now playing tray: one chip per app, drag onto a virtual input to route it.
+    let ty = TOP_Y + CH + 14.0;
+    let tray = (x0, ty, pw - 2.0 * PAD, TRAY);
     p.rect(tray, Rgba::hex(t.dark, 0.7));
-    let hint = if m.apps.is_empty() {
-        "NOTHING PLAYING"
-    } else {
-        "NOW PLAYING  ·  drag an app onto Game, Chat or Music"
+    let hint = match v.hover {
+        Some(Hit::Preset(i)) => format!(
+            "PRESET {}  ·  click to load, right-click to save the current mix",
+            i + 1
+        ),
+        Some(Hit::Rec(_)) => "RECORD  ·  saves this bus to ~/Music/aosmix as FLAC".into(),
+        Some(Hit::Knob(..) | Hit::Fader(_)) => "drag or scroll  ·  right-click resets".into(),
+        _ if m.apps.is_empty() => "NOTHING PLAYING".into(),
+        _ => "NOW PLAYING  ·  drag an app onto Game, Chat or Music".into(),
     };
-    p.text(tray.0 + 16.0, ty + 18.0, 10.0, hint, Rgba::hex(t.dim, 0.9));
-    let mut cx = tray.0 + 12.0;
+    p.text(tray.0 + 14.0, ty + 15.0, 10.0, &hint, Rgba::hex(t.dim, 0.9));
+    let mut cx = tray.0 + 10.0;
     let mut floating = None;
     for (n, a) in m.apps.iter().enumerate() {
-        let to = a.strip.map_or("Direct", |i| STRIPS[i].1);
+        let to = a.strip.map_or("Direct", |i| NAMES[i]);
         let name = p.fit(12.0, &a.name, 150.0);
         let w = p.width(12.0, &name) + p.width(11.0, to) + 46.0;
-        if cx + w > tray.0 + tray.2 - 12.0 {
+        if cx + w > tray.0 + tray.2 - 10.0 {
             break;
         }
-        let r = (cx, ty + 32.0, w, 32.0);
+        let r = (cx, ty + 28.0, w, 30.0);
         cx += w + 8.0;
         hits.push((r, Hit::App(n)));
         if let Some(Drag::App(d, px, py)) = v.drag
@@ -390,7 +481,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         {
             p.rect(r, Rgba::hex(t.text, 0.04));
             floating = Some((
-                (px - w / 2.0, py - 16.0, w, 32.0),
+                (px - w / 2.0, py - 15.0, w, 30.0),
                 name,
                 to,
                 a.strip.is_some(),
@@ -408,14 +499,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     }
     hits.push((tray, Hit::Tray));
     if let Some((r, name, to, routed)) = floating {
-        p.c.glow(
-            r.0 * s,
-            (r.1 + 4.0) * s,
-            r.2 * s,
-            r.3 * s,
-            16.0 * s,
-            Rgba::hex(0x000000, 0.5),
-        );
+        p.glow((r.0, r.1 + 4.0, r.2, r.3), 16.0, Rgba::hex(0x000000, 0.5));
         chip(&mut p, r, &name, to, routed, true);
     }
     hits
@@ -423,59 +507,51 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
 fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     let t = p.v.t;
-    let s = p.v.scale;
     p.rect(r, Rgba::hex(t.light, 1.0));
     if hover {
-        p.c.ring(
-            r.0 * s,
-            r.1 * s,
-            r.2 * s,
-            r.3 * s,
-            s,
-            Rgba::hex(t.accent, 0.8),
-        );
+        p.ring(r, Rgba::hex(t.accent, 0.8));
     }
-    p.c.square(
-        (r.0 + 15.0) * s,
-        (r.1 + 16.0) * s,
-        4.0 * s,
+    p.rect(
+        (r.0 + 11.0, r.1 + 11.0, 8.0, 8.0),
         Rgba::hex(if routed { t.accent } else { t.dim }, 1.0),
     );
-    p.text(r.0 + 26.0, r.1 + 16.0, 12.0, name, Rgba::hex(t.text, 1.0));
+    p.text(r.0 + 26.0, r.1 + 15.0, 12.0, name, Rgba::hex(t.text, 1.0));
     let w = p.width(11.0, to);
     p.text(
         r.0 + r.2 - w - 12.0,
-        r.1 + 16.0,
+        r.1 + 15.0,
         11.0,
         to,
         Rgba::hex(t.dim, 1.0),
     );
 }
 
-fn hit_cards(x: f32, y: f32) -> Option<usize> {
-    (0..STRIPS.len())
-        .find(|&i| (card_x(i)..card_x(i) + CW).contains(&x) && (TOP..TOP + CH).contains(&y))
-}
-
-/// Draw the level meters (post-fader peaks, dB scale) over a clean background.
-pub fn meters(c: &mut Canvas, t: &Theme, scale: f32, peaks: &[f32; 6]) {
-    let s = scale;
-    for (i, &pk) in peaks.iter().enumerate() {
-        let (x, y, w, h) = meter_rect(i);
-        let lit = ((20.0 * pk.max(1e-6).log10() + 60.0) / 60.0).clamp(0.0, 1.0);
+/// Draw the stereo level meters (post-fader peaks, -60..0 dB) over a clean background.
+pub fn meters(c: &mut Canvas, t: &Theme, s: f32, peaks: &[[f32; 2]; N]) {
+    for (i, pk) in peaks.iter().enumerate() {
+        let (x, y, _, h) = meter_rect(i);
         let seg = (h - (SEGS - 1) as f32 * 2.0) / SEGS as f32;
-        for k in 0..SEGS {
-            let f = (k as f32 + 0.5) / SEGS as f32;
-            let sy = y + h - (k + 1) as f32 * seg - k as f32 * 2.0;
-            let col = if f > 0.9 {
-                t.red
-            } else if f > 0.75 {
-                t.yellow
-            } else {
-                t.green
-            };
-            let a = if f <= lit { 1.0 } else { 0.08 };
-            c.rect(x * s, sy * s, w * s, seg * s, Rgba::hex(col, a));
+        for (side, &v) in pk.iter().enumerate() {
+            let lit = ((20.0 * v.max(1e-6).log10() + 60.0) / 60.0).clamp(0.0, 1.0);
+            for k in 0..SEGS {
+                let f = (k as f32 + 0.5) / SEGS as f32;
+                let sy = y + h - (k + 1) as f32 * seg - k as f32 * 2.0;
+                let col = if f > 0.9 {
+                    t.red
+                } else if f > 0.75 {
+                    t.yellow
+                } else {
+                    t.green
+                };
+                let a = if f <= lit { 1.0 } else { 0.08 };
+                c.rect(
+                    (x + side as f32 * 6.0) * s,
+                    sy * s,
+                    5.0 * s,
+                    seg * s,
+                    Rgba::hex(col, a),
+                );
+            }
         }
     }
 }

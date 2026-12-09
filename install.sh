@@ -59,12 +59,19 @@ links() {
 tools() {
     rustup default stable >/dev/null
     mkdir -p ~/.local/share/applications
-    local c d
+    local c d n
     for c in "$REPO"/tools/crates/*/; do
-        (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local")
+        (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target)
+        # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
+        n=$(basename "$c")
+        if grep -q cdylib "$c/Cargo.toml"; then
+            (cd "$REPO/tools" && cargo build -q --release --locked --lib -p "$n")
+            install -Dm755 "$REPO/tools/target/release/lib$n.so" ~/.local/lib/ladspa/"$n".so
+        fi
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
+    systemctl --user enable aosmix.service
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
     [[ -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] ||
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"
