@@ -198,6 +198,12 @@ fn http(
     let (kind, body) = match rest {
         Some("") => ("text/html", page(on)),
         Some("manifest.json") => ("application/manifest+json", MANIFEST.into()),
+        // The system UI font (inter-font), so the iPad matches the desktop.
+        Some("inter.ttf") if let Ok(f) = fs::read("/usr/share/fonts/inter/InterVariable.ttf") => {
+            c.s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: font/ttf\r\nContent-Length: {}\r\nCache-Control: max-age=31536000\r\nConnection: close\r\n\r\n", f.len()).as_bytes())?;
+            c.s.write_all(&f)?;
+            return Ok(false);
+        }
         Some(r) if let Some(m) = r.strip_prefix("ws/").and_then(module) => {
             let key = req.lines().find_map(|l| {
                 let (k, v) = l.split_once(':')?;

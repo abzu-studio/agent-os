@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 # Turn a fresh Arch install into Agent OS. Idempotent: re-run any time.
 #
-#   install.sh                     packages, links, tools (everything but boot)
-#   install.sh packages|links|tools   one step
+#   install.sh                     packages, links, tools, units (everything but boot)
+#   install.sh packages|links|tools|units   one step
+#   AOS_HOST=<name> install.sh     also apply hosts/<name>/ (remembered for later runs)
 #
-# Boot, Secure Boot and the Fortnite (EAC) kernel are separate, because they
-# need BIOS visits and reboots: run scripts/secureboot afterwards.
+# Installs the distro base plus the layers for this machine: detected GPU/CPU and the
+# modules hosts/<name>/host.conf opts into. Boot, Secure Boot and the EAC kernel
+# (module "gaming") need BIOS visits and reboots: run scripts/secureboot afterwards.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 (( EUID )) || die "run as your user, not root (sudo is called when needed)"
-[[ $REPO == "$HOME/projects/agent-os" ]] || warn "repo is at $REPO; Hyprland binds expect ~/projects/agent-os"
+mkdir -p "$AOS"
+[[ -z $HOST ]] || echo "$HOST" > "$AOS/host"
+ok "layers:$LAYERS(host ${HOST:-none})"
 
 packages() {
+    # Module "nopasswd": sudo without a password, for unattended agents. Off by default.
+    local t; t=$(mktemp); sudoers > "$t"
+    if [[ -s $t ]] && ! sudo cmp -s "$t" /etc/sudoers.d/10-agent-os; then
+        sudo visudo -cqf "$t" && sudo install -m440 "$t" /etc/sudoers.d/10-agent-os
+    fi
+    rm -f "$t"
     # [cachyos] goes last so Arch wins for every package both carry (docs/fortnite-eac.md).
     if ! grep -qx '\[cachyos\]' /etc/pacman.conf; then
         sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
@@ -21,19 +31,17 @@ packages() {
     sudo pacman -Syu --needed --noconfirm $(list pacman) $(list cachyos)
 
     if ! command -v yay >/dev/null; then
-        local t; t=$(mktemp -d)
+        t=$(mktemp -d)
         git clone -q https://aur.archlinux.org/yay-bin.git "$t" && (cd "$t" && makepkg -si --noconfirm)
         rm -rf "$t"
     fi
     # 1Password's signing key, from https://support.1password.com/install-linux/
-    gpg -k 3FEF9748469ADBE15DA7CA80AC2D62742012EA22 &>/dev/null ||
+    on 1password && ! gpg -k 3FEF9748469ADBE15DA7CA80AC2D62742012EA22 &>/dev/null &&
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
-    yay -S --needed --noconfirm $(list aur)
+    yay -S --needed --noconfirm $(list aur) $(layerpkgs)
 
-    sudo systemctl enable NetworkManager systemd-timesyncd ly@tty1
-    [[ $(timedatectl show -p Timezone --value) == "$ZONE" ]] || sudo timedatectl set-timezone "$ZONE"
+    [[ -z $ZONE || $(timedatectl show -p Timezone --value) == "$ZONE" ]] || sudo timedatectl set-timezone "$ZONE"
     sudo timedatectl set-ntp true
-    systemctl --user enable pipewire-pulse.socket wireplumber.service
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"
 }
@@ -54,8 +62,18 @@ links() {
         fi
         ok "$dst"
     done < <(manifest)
+    # Hyprland's binds reach the scripts through this link, wherever the repo is cloned.
+    ln -sfn -- "$REPO" "$AOS/repo"
+    # Hyprland loads these after its own config: each active layer's Lua, then the host's.
+    for s in $(printf "$DOTFILES/hypr/%s.lua " $LAYERS) "$REPO/hosts/$HOST/hypr.lua"; do
+        [[ ! -f $s ]] || echo "$s"
+    done > "$AOS/hypr-layers"
     # Active theme is user state (scripts/theme switches it): only set the default once.
-    [[ -L ~/.config/agent-os/theme ]] || "$REPO/scripts/theme" --no-reload tokyo-night
+    [[ -L $AOS/theme ]] || "$REPO/scripts/theme" --no-reload tokyo-night
+    # Login screen colours follow the theme: a root-owned copy of scripts/ly-theme plus a
+    # sudoers rule for it alone. Touches 5 colour keys in /etc/ly/config.ini; rollback and
+    # removal are in the script's header.
+    cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || sudo "$REPO/scripts/ly-theme" --install
 }
 
 tools() {
@@ -73,14 +91,33 @@ tools() {
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
-    systemctl --user enable aosmix.service aospad.socket agent-os-daynight.service agent-os-daynight.timer
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
-    [[ -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] ||
+    on gaming && [[ ! -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] &&
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"
     ok "tools"
 }
 
-(( $# )) || set -- packages links tools
+# Unit state from dotfiles/units.txt: enable, disable, mask, or dbus (D-Bus start only).
+units() {
+    local scope state unit f s a
+    while read -r scope state unit; do
+        f=$(uflag "$scope"); s=sudo; [[ $scope == user ]] && s=
+        uexists "$f" "$unit" || { warn "$unit not installed, skipped"; continue; }
+        if [[ $state == dbus ]]; then
+            a=$(ualias "$unit") || true
+            [[ -n $a ]] || die "$unit has no D-Bus alias"
+            sudo systemctl disable -q -- "$unit"
+            sudo ln -sf -- "$(systemctl show -P FragmentPath -- "$unit")" "/etc/systemd/system/$a"
+        else
+            $s systemctl $f "$state" -q -- "$unit"
+        fi
+        ok "$state $unit"
+    done < <(unitlist)
+    sudo systemctl daemon-reload
+    systemctl --user daemon-reload
+}
+
+(( $# )) || set -- packages links tools units
 for step; do
-    case $step in packages|links|tools) "$step" ;; *) die "unknown step: $step" ;; esac
+    case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done

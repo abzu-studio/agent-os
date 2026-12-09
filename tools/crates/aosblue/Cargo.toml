@@ -1,0 +1,18 @@
+[package]
+name = "aosblue"
+description = "Agent OS Bluetooth: pair, connect and trust devices, as a small panel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same dependency set as aosmix's window, so the workspace builds nothing new.
+# D-Bus (BlueZ) is a hand-written client over std's UnixStream, in the lib so
+# aosbar can show the Bluetooth state without a daemon of its own.
+[dependencies]
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event"] }
+
+[lints]
+workspace = true
