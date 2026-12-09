@@ -24,3 +24,17 @@ manifest() {
 
 # Ask before a step.
 confirm() { read -rp "$* [y/N] " a; [[ $a == [yY] ]]; }
+
+# Unit lines from dotfiles/units.txt as "scope state unit".
+unitlist() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$DOTFILES/units.txt"; }
+# systemctl scope flag for a units.txt scope.
+uflag() { case $1 in global) echo --global ;; user) echo --user ;; esac; }
+# Is the unit installed? (an instance like ly@tty1.service counts if its template is)
+uexists() { local t=$2; [[ $t == *@?*.* ]] && t=${t%%@*}@.${t##*.}
+    [[ -n $(systemctl $1 list-unit-files --no-legend -- "$t" 2>/dev/null) ]]; }
+# Does a dbus-state unit have its D-Bus alias and no boot (wants) link? Prints the alias.
+ualias() { sed -n 's/^Alias=//p' "$(systemctl show -P FragmentPath -- "$1")"; }
+dbus_only() {
+    local a; a=$(ualias "$1")
+    [[ -n $a && -L /etc/systemd/system/$a && -z $(find /etc/systemd/system -path '*.wants/*' -name "$1") ]]
+}
