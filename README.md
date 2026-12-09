@@ -71,3 +71,6 @@ kernel's `nvidia-utils`/`systemd` pins are respected, never forced.
 
 `scripts/drift` prints every package or config that differs from the repo; no output means
 the machine matches. Configs are symlinks into this checkout, so edits land here directly.
+
+`scripts/check` adds lean-service and config checks and prints only problems;
+`scripts/check --clean` also proves a clean install in an Arch container.
