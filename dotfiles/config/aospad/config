@@ -4,3 +4,4 @@
 # Takes effect on the next connection (aospad exits a minute after the last).
 
 mixer = on
+desktop = on

@@ -32,13 +32,32 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 // Tabs are modules: a tab's script loads, and its server side starts, only when it is opened.
 const TABS = [/*TABS*/], main = document.querySelector('main'), dot = document.querySelector('nav i')
 const status = up => (dot.classList.toggle('up', up), dot.textContent = up ? 'Connected' : 'Offline')
+// One socket per open tab, while the iPad is awake; it reconnects after drops.
+const link = (url, onmsg) => {
+  let ws, live = true
+  const connect = () => {
+    if (!live || document.hidden || ws?.readyState < 2) return
+    ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
+    ws.onopen = () => status(true)
+    ws.onmessage = e => onmsg(e.data)
+    ws.onclose = () => (status(false), setTimeout(connect, 1000))
+  }
+  const vis = () => document.hidden ? ws?.close() : connect()
+  document.addEventListener('visibilitychange', vis)
+  connect()
+  return { send: b => ws?.readyState == 1 && ws.send(b), close: () => (live = false, document.removeEventListener('visibilitychange', vis), ws?.close()) }
+}
 let stop
 const open = async n => {
   stop?.()
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.textContent == n)
   localStorage.tab = n
-  const url = `${location.protocol == 'https:' ? 'wss' : 'ws'}://${location.host}${location.pathname}ws/${n}`
-  stop = (await import(`./${n}.js`)).default(main, url, status)
+  const mod = await import(`./${n}.js`)
+  let l
+  const onmsg = mod.default(main, b => l.send(b))
+  l = link(`${location.protocol == 'https:' ? 'wss' : 'ws'}://${location.host}${location.pathname}ws/${n}`, onmsg)
+  stop = () => (l.close(), main.className = '', main.replaceChildren())
 }
 for (const n of TABS) {
   const b = document.createElement('button')

@@ -1,0 +1,90 @@
+//! The desktop tab: Hyprland's workspaces and focused window, over its IPC.
+//!
+//! To the page: `{"ws":[..],"on":{..},"win":{..}}`, hyprctl's own JSON for
+//! workspaces, the active workspace and the active window, whenever Hyprland
+//! reports a change on its event socket. From the page: `[0, n]` go to
+//! workspace n, `[1, n]` move the window there, `[2]` fullscreen, `[3]` float,
+//! `[4]` close.
+
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+struct Desktop {
+    dir: PathBuf,
+    events: UnixStream,
+    dirty: bool,
+}
+
+pub fn open() -> io::Result<Box<dyn crate::Module>> {
+    let rt = crate::runtime().join("hypr");
+    let dir = match std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") {
+        Some(s) => rt.join(s),
+        None => std::fs::read_dir(&rt)?
+            .flatten()
+            .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
+            .ok_or(io::ErrorKind::NotFound)?
+            .path(),
+    };
+    let events = UnixStream::connect(dir.join(".socket2.sock"))?;
+    events.set_nonblocking(true)?;
+    Ok(Box::new(Desktop {
+        dir,
+        events,
+        dirty: true,
+    }))
+}
+
+impl Desktop {
+    fn ask(&self, cmd: &str) -> String {
+        let mut o = String::new();
+        let _ = UnixStream::connect(self.dir.join(".socket.sock")).and_then(|mut s| {
+            s.write_all(cmd.as_bytes())
+                .and_then(|()| s.read_to_string(&mut o))
+        });
+        o
+    }
+    fn json(&self, what: &str) -> String {
+        let j = self.ask(&format!("j/{what}"));
+        if j.trim_start().starts_with(['{', '[']) {
+            j
+        } else {
+            "null".into()
+        }
+    }
+}
+
+impl crate::Module for Desktop {
+    fn hello(&mut self) -> Vec<u8> {
+        self.dirty = false;
+        let (ws, on, win) = (
+            self.json("workspaces"),
+            self.json("activeworkspace"),
+            self.json("activewindow"),
+        );
+        format!(r#"{{"ws":{ws},"on":{on},"win":{win}}}"#).into_bytes()
+    }
+
+    fn msg(&mut self, m: &[u8]) {
+        let lua = match *m {
+            [0, n] if (1..=10).contains(&n) => format!("hl.dsp.focus({{ workspace = {n} }})"),
+            [1, n] if (1..=10).contains(&n) => format!("hl.dsp.window.move({{ workspace = {n} }})"),
+            [2] => r#"hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })"#.into(),
+            [3] => r#"hl.dsp.window.float({ action = "toggle" })"#.into(),
+            [4] => "hl.dsp.window.close()".into(),
+            _ => return,
+        };
+        self.ask(&format!("dispatch {lua}"));
+        self.dirty = true;
+    }
+
+    fn tick(&mut self, out: &mut Vec<Vec<u8>>) {
+        let mut b = [0; 4096];
+        while let Ok(1..) = self.events.read(&mut b) {
+            self.dirty = true;
+        }
+        if self.dirty {
+            out.push(self.hello());
+        }
+    }
+}

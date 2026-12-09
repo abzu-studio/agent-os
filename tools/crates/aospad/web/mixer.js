@@ -53,9 +53,9 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.veil,.sh{transition:none}}
 `
 
-export default (root, url, status) => {
+export default (root, post) => {
   const st = new Float32Array(N * P), fl = new Uint32Array(st.buffer), held = new Set, out = new Map
-  let ws, live = true, rec = 0, flush = 0, sel = -1
+  let rec = 0, flush = 0, sel = -1
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
@@ -64,11 +64,10 @@ export default (root, url, status) => {
     return e
   }
   const send = (op, c, k = 0, v = 0, float = false) => {
-    if (ws?.readyState != 1) return
     const d = new DataView(new ArrayBuffer(8))
     d.setUint8(0, op), d.setUint8(1, c), d.setUint8(2, k)
     float ? d.setFloat32(4, v, true) : d.setUint32(4, v, true)
-    ws.send(d.buffer)
+    post(d.buffer)
   }
   // Param changes go out once a frame, however fast fingers move.
   const set = (c, k, v) => {
@@ -183,7 +182,7 @@ export default (root, url, status) => {
       val.textContent = fmt(k, v)
     }
   }
-  const message = ({ data }) => {
+  const message = data => {
     const b = new Uint8Array(data)
     if (b[0] == 0) {
       for (let i = 0; i < 2 * N; i++) strips[i >> 1].meters[i & 1].style.transform = `scaleY(${b[i + 1] / 255})`
@@ -195,17 +194,5 @@ export default (root, url, status) => {
     presets.forEach((e, i) => e.classList.toggle('on', !!(b[2] >> i & 1)))
     for (let c = 0; c < N; c++) paint(c)
   }
-  // One socket while the tab is open and the iPad awake; reconnect after drops.
-  const connect = () => {
-    if (!live || document.hidden || ws?.readyState < 2) return
-    ws = new WebSocket(url)
-    ws.binaryType = 'arraybuffer'
-    ws.onopen = () => status(true)
-    ws.onmessage = message
-    ws.onclose = () => (status(false), setTimeout(connect, 1000))
-  }
-  const vis = () => document.hidden ? ws?.close() : connect()
-  document.addEventListener('visibilitychange', vis)
-  connect()
-  return () => (live = false, document.removeEventListener('visibilitychange', vis), ws?.close(), root.classList.remove('open'), root.replaceChildren())
+  return message
 }

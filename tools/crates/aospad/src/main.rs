@@ -10,6 +10,7 @@
 //! starts when the first client opens its tab and stops when the last leaves,
 //! so disabled or unopened tabs cost nothing.
 
+mod desktop;
 mod mixer;
 
 use std::fs;
@@ -34,7 +35,10 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 1] = [("mixer", mixer::open, include_str!("../web/mixer.js"))];
+const MODULES: [(&str, Open, &str); 2] = [
+    ("mixer", mixer::open, include_str!("../web/mixer.js")),
+    ("desktop", desktop::open, include_str!("../web/desktop.js")),
+];
 
 struct Client {
     s: TcpStream,
@@ -378,7 +382,7 @@ fn enabled() -> Vec<usize> {
         .collect()
 }
 
-fn runtime() -> PathBuf {
+pub fn runtime() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
