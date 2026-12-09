@@ -148,7 +148,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         Rgba::hex(0x000000, 0.45),
     );
     let mut p = P { c, v };
-    p.rr((MARGIN, MARGIN, pw, ph), 22.0, Rgba::hex(t.bg, 0.94));
+    p.rr((MARGIN, MARGIN, pw, ph), 22.0, Rgba::hex(t.bg, 0.97));
     p.c.ring(
         MARGIN * s,
         MARGIN * s,

@@ -22,6 +22,7 @@ mkinitcpio
 nano
 network-manager-applet
 networkmanager
+noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji

@@ -5,7 +5,8 @@ spirit of VoiceMeeter, with its own look.
 
 ![cosmix preview](preview.png)
 
-- **Inputs:** Mic (your mic through a high-pass filter and a noise gate),
+- **Inputs:** Mic (your mic through RNNoise noise suppression, which also
+  mutes it between words),
   Game, Chat and Music. Each has a fader, a live peak meter, mute, and route
   buttons: **A** sends it to your phones, **B** to the stream mic.
 - **Outputs:** Bus A "Phones" (any output device) and Bus B "Stream", which
@@ -21,8 +22,9 @@ spirit of VoiceMeeter, with its own look.
 
 The routing is plain PipeWire, declared in
 `dotfiles/config/pipewire/pipewire.conf.d/cosmix.conf`: four null-sink
-strips, two loopback buses, one loopback per route and a filter chain for the
-mic. It keeps working with the window closed. Every node is passive, so the
+strips, two loopback buses, one loopback per route and an RNNoise filter
+chain for the mic (`noise-suppression-for-voice`; PipeWire's built-in gate
+never opens on 1.6). It keeps working with the window closed. Every node is passive, so the
 graph sleeps when nothing plays (checked: the HyperX sink suspends).
 
 The window is a layer-shell panel drawn into a shared-memory buffer (same
@@ -35,7 +37,7 @@ exist only while the window is open, and only their rectangles repaint.
 |---|---|
 | Binary | ~1.1 MB, pure Rust |
 | Closed | nothing running (`--restore` runs once at login and exits) |
-| Open | blocked in `poll(2)`; wakes for audio changes and meter peaks |
+| Open | ~11 MB RSS; idle in `poll(2)`; ~5% of one core while meters move (30 fps cap) |
 
 Dependencies: `smithay-client-toolkit`, `ab_glyph`, `rustix` (shared with
 cosbar), `pulseaudio` (native protocol client, pure Rust).
@@ -44,6 +46,7 @@ cosbar), `pulseaudio` (native protocol client, pure Rust).
 
 ```sh
 cd ~/projects/claude-os
+sudo pacman -S --needed noise-suppression-for-voice   # mic chain (in packages/pacman.txt)
 scripts/bootstrap.sh --tools --links   # builds cosmix, links ~/.config/pipewire
 systemctl --user restart pipewire pipewire-pulse wireplumber
 ~/.local/bin/cosmix --restore          # safe defaults: B off except the mic

@@ -11,7 +11,9 @@ mod theme;
 mod ui;
 
 use std::process::{Command, ExitCode};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+const METER_FRAME: Duration = Duration::from_millis(33);
 
 use ab_glyph::FontVec;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -114,13 +116,16 @@ struct Mixer {
     /// Displayed meter levels, which fall back smoothly between readings.
     level: [f32; 6],
     tick: Instant,
+    drawn: Instant,
 }
 
 fn run() -> Res<()> {
     let mut pa = pa::Conn::open("cosmix")?;
-    pa.ack(pulseaudio::protocol::Command::Subscribe(
-        pulseaudio::protocol::SubscriptionMask::all(),
-    ))?;
+    {
+        use pulseaudio::protocol::{Command, SubscriptionMask as M};
+        let mask = M::SINK | M::SOURCE | M::SINK_INPUT | M::SOURCE_OUTPUT | M::SERVER;
+        pa.ack(Command::Subscribe(mask))?;
+    }
     let model = Model::load(&mut pa)?;
 
     let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
@@ -172,6 +177,7 @@ fn run() -> Res<()> {
         pos: (0.0, 0.0),
         level: [0.0; 6],
         tick: Instant::now(),
+        drawn: Instant::now(),
     };
 
     while !mx.exit {
@@ -183,8 +189,11 @@ fn run() -> Res<()> {
                 pa::save(&mx.model);
             }
         }
-        mx.decay();
-        if (mx.dirty || mx.meters_dirty) && !mx.frame_pending {
+        // Meters repaint at most 30 times a second, and fall smoothly while lit.
+        let lit = mx.level.iter().any(|&l| l > 0.0);
+        let wait = METER_FRAME.saturating_sub(mx.drawn.elapsed());
+        if !mx.frame_pending && (mx.dirty || ((mx.meters_dirty || lit) && wait.is_zero())) {
+            mx.decay();
             mx.draw(&qh);
         }
         queue.flush()?;
@@ -199,11 +208,9 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        // Wake for meter fall-off only while something is still lit.
-        let falling = mx.level.iter().any(|&l| l > 0.0);
         let ts = Timespec {
             tv_sec: 0,
-            tv_nsec: 33_000_000,
+            tv_nsec: wait.max(Duration::from_millis(1)).as_nanos() as _,
         };
         let (wl, ctl, met) = {
             let wl_fd = guard.connection_fd();
@@ -214,7 +221,7 @@ fn run() -> Res<()> {
             if let Some(m) = &mx.meters {
                 fds.push(PollFd::new(m.c.fd(), PollFlags::IN));
             }
-            match poll(&mut fds, falling.then_some(&ts)) {
+            match poll(&mut fds, (lit || mx.meters_dirty).then_some(&ts)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -252,10 +259,12 @@ impl Mixer {
         if met
             && let Some(m) = &mut self.meters
             && let Some((i, v)) = m.read()?
-            && v > self.level[i]
         {
-            self.level[i] = v;
-            self.meters_dirty = true;
+            self.decay();
+            if v > self.level[i] {
+                self.level[i] = v;
+                self.meters_dirty = true;
+            }
         }
         Ok(())
     }
@@ -266,10 +275,7 @@ impl Mixer {
         self.tick = Instant::now();
         let k = 0.1f32.powf(dt / 0.3);
         for l in &mut self.level {
-            if *l > 0.0 {
-                *l = if *l * k < 0.001 { 0.0 } else { *l * k };
-                self.meters_dirty = true;
-            }
+            *l = if *l * k < 0.001 { 0.0 } else { *l * k };
         }
     }
 
@@ -352,6 +358,7 @@ impl Mixer {
             smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
         );
         self.frame_pending = true;
+        self.drawn = Instant::now();
         if buffer.attach_to(&surface).is_ok() {
             self.layer.commit();
         }
