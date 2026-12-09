@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Apply the known-good Fortnite settings on Linux (Proton, RTX 3070, 165 Hz).
+# Set Fortnite's rendering mode and frame cap (Proton, RTX 3070, 165 Hz).
 # Idempotent, no sudo. Close Fortnite first: it rewrites the file on exit.
 #
-#   - Rendering mode back to DirectX 12 (SM6). Performance mode (es31) hung
-#     the GPU with "Xid 109 CTX SWITCH TIMEOUT" on 2026-12-09.
-#   - Frame cap 160, just under the 165 Hz refresh, so VRR stays engaged.
+#   fortnite-tune [performance|dx12]     default: performance
 #
+#   performance  D3D12 at feature level ES3_1 (what the game calls Performance).
+#                It hung the GPU once ("Xid 109 CTX SWITCH TIMEOUT", 2026-12-09);
+#                the launcher entry sets VKD3D_CONFIG=no_upload_hvv against that.
+#   dx12         Full DirectX 12 (SM6), the engine default.
+#
+# Both cap fps at 160 (FORTNITE_FPS_CAP), just under 165 Hz, so VRR stays engaged.
 # Undo: restore the timestamped .bak next to the ini, or change it in game.
 set -euo pipefail
 
+mode="${1:-performance}"
 ini="$HOME/.local/share/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini"
 cap="${FORTNITE_FPS_CAP:-160}"
 
+[[ $mode == performance || $mode == dx12 ]] || { echo "usage: $0 [performance|dx12]" >&2; exit 2; }
 [[ -f $ini ]] || { echo "not found: $ini (launch Fortnite once first)" >&2; exit 1; }
 if pgrep -f FortniteClient-Win64-Shipping >/dev/null; then
     echo "Fortnite is running; close it first" >&2; exit 1
@@ -19,11 +25,15 @@ fi
 
 cp -p "$ini" "$ini.bak-$(date +%Y%m%d-%H%M%S)"
 
-# No PreferredFeatureLevel means the engine default: D3D12 at SM6.
+# The file uses CRLF line endings; keep them.
 sed -i -E \
-    -e '/^PreferredFeatureLevel=es31\r?$/d' \
+    -e '/^PreferredFeatureLevel=/d' \
     -e "s/^FrameRateLimit=[0-9.]*(\r?)$/FrameRateLimit=${cap}.000000\1/" \
     "$ini"
+if [[ $mode == performance ]]; then
+    grep -q '^\[D3DRHIPreference\]' "$ini" || printf '[D3DRHIPreference]\r\n' >> "$ini"
+    sed -i -E 's/^\[D3DRHIPreference\](\r?)$/[D3DRHIPreference]\1\nPreferredFeatureLevel=es31\1/' "$ini"
+fi
 
-grep -nE '^(PreferredFeatureLevel|FrameRateLimit)=' "$ini" || true
-echo "ok: DirectX 12, cap ${cap} fps"
+grep -nE '^(\[D3DRHIPreference\]|PreferredFeatureLevel|FrameRateLimit)' "$ini" || true
+echo "ok: $mode, cap ${cap} fps"

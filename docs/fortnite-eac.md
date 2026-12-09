@@ -146,17 +146,19 @@ Performance mode (`PreferredFeatureLevel=es31`). Loading into a match, the GPU h
 
 | Change | Where | Undo |
 |---|---|---|
-| Rendering mode back to DirectX 12 (SM6); frame cap 160 | `scripts/fortnite-tune` edits `GameUserSettings.ini` in the Proton prefix | restore the `.bak-*` next to the ini |
+| Rendering mode: **Performance** (J's choice); frame cap 160. `scripts/fortnite-tune [performance\|dx12]` | `GameUserSettings.ini` in the Proton prefix | `scripts/fortnite-tune dx12`, or restore a `.bak-*` |
+| `VKD3D_CONFIG=no_upload_hvv` against the Xid 109 hang (anecdotal UE5 workaround from the CachyOS forum; may cost a little fps) | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove it from the `env` |
 | VRR for fullscreen apps (`misc.vrr = 2`) | `dotfiles/hypr/hyprland.lua` | set `vrr = 0` |
-| NVIDIA shader cache 1 GB → 12 GB (`__GL_SHADER_DISK_CACHE_SIZE`) so vkd3d's DX12 pipelines aren't evicted and recompiled (stutter) | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove the `env` prefix |
+| NVIDIA shader cache 1 GB → 12 GB (`__GL_SHADER_DISK_CACHE_SIZE`) so vkd3d's pipelines aren't evicted and recompiled (stutter) | same `env` | remove it |
+
+DirectX 11 is gone from Fortnite (v40.10, April 2026), so Performance mode is D3D12 at
+feature level ES3_1 through vkd3d-proton, the same path that hung. If it hangs again with
+the workaround, fall back to `scripts/fortnite-tune dx12` (DX12 lobby ran fine).
 
 Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
 NVIDIA/GBM session variables (the game already renders on the 3070 without them).
 
-Fallback if Xid 109 still happens in DirectX 12: add `VKD3D_CONFIG=no_upload_hvv` to the
-same `env` in the desktop entry (anecdotal UE5 workaround from the CachyOS forum; may cost fps).
-
-Expect stutter in the first DX12 matches while shaders compile; it fades as the cache fills.
+Expect stutter in the first matches while shaders compile; it fades as the cache fills.
 
 Logs to read after a session:
 - game: `~/.local/share/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Logs/FortniteGame.log`

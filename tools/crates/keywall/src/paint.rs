@@ -70,7 +70,9 @@ fn background(c: &mut Canvas, u: f32) {
                 }
             }
             // Cheap ordered noise (+-0.5) to break up gradient bands.
-            let n = (((x * 7 + y * 13) ^ (x * y)) & 15) as f32 / 15.0 - 0.5;
+            let mut hsh = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
+            hsh ^= hsh >> 15;
+            let n = (hsh.wrapping_mul(0x2c1b_3c6d) >> 28) as f32 / 15.0 - 0.5;
             px[0] = (rgb[2] + n).clamp(0.0, 255.0) as u8;
             px[1] = (rgb[1] + n).clamp(0.0, 255.0) as u8;
             px[2] = (rgb[0] + n).clamp(0.0, 255.0) as u8;
