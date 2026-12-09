@@ -150,9 +150,12 @@ impl P<'_> {
                         b'f' => '\u{c}',
                         b'u' => {
                             let mut u = self.hex()?;
-                            if (0xd800..0xdc00).contains(&u) && self.0[self.1..].starts_with(b"\\u") {
+                            if (0xd800..0xdc00).contains(&u) && self.0[self.1..].starts_with(b"\\u")
+                            {
                                 self.1 += 2;
-                                u = 0x10000 + ((u - 0xd800) << 10) + (self.hex()?.wrapping_sub(0xdc00) & 0x3ff);
+                                u = 0x10000
+                                    + ((u - 0xd800) << 10)
+                                    + (self.hex()?.wrapping_sub(0xdc00) & 0x3ff);
                             }
                             char::from_u32(u).unwrap_or('\u{fffd}')
                         }

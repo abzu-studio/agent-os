@@ -77,6 +77,15 @@ fn sock() -> PathBuf {
 fn profile() -> PathBuf {
     env_path("HOME", PathBuf::new).join(".local/share/aosmusic")
 }
+/// Wayland when there is one. A systemd unit lacks XDG_SESSION_TYPE, so
+/// Brave's own guess would be XWayland (another window class, visible).
+fn ozone() -> &'static str {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        "--ozone-platform=wayland"
+    } else {
+        "--ozone-platform-hint=auto"
+    }
+}
 fn browser() -> String {
     std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| "brave-origin".into())
 }
@@ -118,7 +127,9 @@ fn wofi(prompt: &str, lines: &str) -> io::Result<Option<String>> {
         .stdout(Stdio::piped())
         .spawn()?;
     c.stdin.take().map(|mut i| i.write_all(lines.as_bytes()));
-    let o = String::from_utf8_lossy(&c.wait_with_output()?.stdout).trim().to_owned();
+    let o = String::from_utf8_lossy(&c.wait_with_output()?.stdout)
+        .trim()
+        .to_owned();
     Ok((!o.is_empty()).then_some(o))
 }
 
@@ -146,7 +157,13 @@ fn login() -> io::Result<()> {
     }
     Command::new(browser())
         .arg(format!("--user-data-dir={}", profile().display()))
-        .args(["--no-first-run", "--no-default-browser-check", "--new-window", APP])
+        .args([
+            "--no-first-run",
+            "--no-default-browser-check",
+            ozone(),
+            "--new-window",
+            APP,
+        ])
         .spawn()?;
     println!("Sign in on YouTube Music in the window that opened, then close it.");
     Ok(())
@@ -208,13 +225,20 @@ struct Brave {
     job: Option<Job>,
     /// Commands that arrived before the player page was attached.
     queued: Vec<String>,
+    born: Instant,
     polled: Instant,
     rows_at: Instant,
 }
 
 impl Brave {
     fn start() -> io::Result<Brave> {
-        std::fs::create_dir_all(profile())?;
+        // A new profile opens Brave's first-run page instead of the player,
+        // in a visible window: that belongs to `login`, with a person there.
+        if !profile().join("Local State").exists() {
+            return Err(io::Error::other(
+                "not set up yet: run `aosmusic login` on the desktop",
+            ));
+        }
         // The DevTools pipe is fds 3 and 4 of the browser: our stdin and
         // stdout pipes, moved there by sh (std can't map arbitrary fds).
         let mut kid = Command::new("sh")
@@ -231,6 +255,7 @@ impl Brave {
                 "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling",
                 "--disable-backgrounding-occluded-windows",
+                ozone(),
             ])
             .arg(format!("--app={APP}"))
             .stdin(Stdio::piped())
@@ -251,6 +276,7 @@ impl Brave {
             used: Instant::now(),
             job: None,
             queued: Vec::new(),
+            born: Instant::now(),
             polled: long_ago,
             rows_at: long_ago,
         })
@@ -259,7 +285,10 @@ impl Brave {
     fn send(&mut self, sess: Option<&str>, method: &str, params: &str, w: Want) {
         self.n += 1;
         let s = sess.map_or(String::new(), |s| format!(",\"sessionId\":{}", q(s)));
-        let m = format!("{{\"id\":{},\"method\":\"{method}\",\"params\":{params}{s}}}\0", self.n);
+        let m = format!(
+            "{{\"id\":{},\"method\":\"{method}\",\"params\":{params}{s}}}\0",
+            self.n
+        );
         if self.tx.write_all(m.as_bytes()).is_ok() {
             self.want.insert(self.n, w);
         }
@@ -267,7 +296,10 @@ impl Brave {
 
     /// Run `js` in a page after yt.js; the reply's value is a string.
     fn eval(&mut self, sess: Option<String>, js: &str, w: Want) {
-        let p = format!("{{\"expression\":{},\"returnByValue\":true}}", q(&format!("{YT};{js}")));
+        let p = format!(
+            "{{\"expression\":{},\"returnByValue\":true}}",
+            q(&format!("{YT};{js}"))
+        );
         self.send(sess.as_deref(), "Runtime.evaluate", &p, w);
     }
 
@@ -280,7 +312,13 @@ impl Brave {
     /// Load a search or likes page in the hidden tab and read it when ready.
     fn browse(&mut self, url: &str, name: &str, who: Option<usize>) {
         self.used = Instant::now();
-        self.job = Some(Job(name.into(), who, Instant::now() + Duration::from_secs(15), 0, url.into()));
+        self.job = Some(Job(
+            name.into(),
+            who,
+            Instant::now() + Duration::from_secs(15),
+            0,
+            url.into(),
+        ));
         match self.tab.clone() {
             None => {
                 let p = format!("{{\"url\":{},\"hidden\":true,\"background\":true}}", q(url));
@@ -291,7 +329,12 @@ impl Brave {
             Some((_, s @ Some(_))) => {
                 // Mark the old page so its rows aren't read as the new ones.
                 self.eval(s.clone(), "window.aosStale=1", Want::Quiet);
-                self.send(s.as_deref(), "Page.navigate", &format!("{{\"url\":{}}}", q(url)), Want::Quiet);
+                self.send(
+                    s.as_deref(),
+                    "Page.navigate",
+                    &format!("{{\"url\":{}}}", q(url)),
+                    Want::Quiet,
+                );
             }
             Some((_, None)) => {} // still opening; it loads the newest job's URL below
         }
@@ -323,7 +366,9 @@ impl Brave {
 fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             b' ' => "+".into(),
             b => format!("%{b:02X}"),
         })
@@ -333,7 +378,8 @@ fn enc(s: &str) -> String {
 fn token(s: &str, len: Option<usize>) -> bool {
     !s.is_empty()
         && len.is_none_or(|l| s.len() == l)
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 struct Daemon {
@@ -391,23 +437,34 @@ impl Daemon {
         }
         let known = matches!(c, "search" | "likes") || ACTS.contains(&c);
         if !known {
-            return self.tell(who, &format!("{{\"err\":{}}}", q(&format!("unknown command: {c}"))));
+            return self.tell(
+                who,
+                &format!("{{\"err\":{}}}", q(&format!("unknown command: {c}"))),
+            );
         }
         if self.br.is_none() {
             match Brave::start() {
                 Ok(b) => self.br = Some(b),
-                Err(e) => return self.shout(&format!("{{\"err\":{}}}", q(&e.to_string())), Some(who)),
+                Err(e) => {
+                    return self.shout(&format!("{{\"err\":{}}}", q(&e.to_string())), Some(who));
+                }
             }
         }
         let b = self.br.as_mut().unwrap();
         match c {
-            "search" if !arg.is_empty() => b.browse(&format!("{APP}search?q={}", enc(arg)), "search", Some(who)),
+            "search" if !arg.is_empty() => {
+                b.browse(&format!("{APP}search?q={}", enc(arg)), "search", Some(who))
+            }
             "likes" => b.browse(&format!("{APP}playlist?list=LM"), "likes", Some(who)),
             _ if b.main.is_none() => b.queued.push(line.into()),
             "play" if !arg.is_empty() => {
                 let (id, list) = arg.split_once(' ').unwrap_or((arg, ""));
                 if token(id, Some(11)) && (list.is_empty() || token(list, None)) {
-                    let l = if list.is_empty() { String::new() } else { format!("&list={list}") };
+                    let l = if list.is_empty() {
+                        String::new()
+                    } else {
+                        format!("&list={list}")
+                    };
                     let p = format!("{{\"url\":\"{APP}watch?v={id}{l}\"}}");
                     b.send(b.main.clone().as_deref(), "Page.navigate", &p, Want::Quiet);
                 }
@@ -438,7 +495,10 @@ impl Daemon {
                         && t.get("url").str().starts_with(APP)
                         && Some(t.get("targetId").str()) != tab.as_deref()
                 }) {
-                    let p = format!("{{\"targetId\":{},\"flatten\":true}}", q(t.get("targetId").str()));
+                    let p = format!(
+                        "{{\"targetId\":{},\"flatten\":true}}",
+                        q(t.get("targetId").str())
+                    );
                     b.send(None, "Target.attachToTarget", &p, Want::Attach(false));
                 }
             }
@@ -507,6 +567,13 @@ impl Daemon {
         let Some(b) = self.br.as_mut() else { return };
         let now = Instant::now();
         let busy = |b: &Brave, w: fn(&Want) -> bool| b.want.values().any(w);
+        if b.main.is_none() && now - b.born > Duration::from_secs(20) {
+            // Brave showed something else (a first-run page): a person's job.
+            self.br.take().unwrap().close();
+            self.gone();
+            let e = "the player didn't open YouTube Music: run `aosmusic login` on the desktop";
+            return self.shout(&format!("{{\"err\":{}}}", q(e)), None);
+        }
         if b.main.is_none() {
             if !busy(b, |w| matches!(w, Want::Targets | Want::Attach(false)))
                 && now - b.polled > Duration::from_millis(300)
@@ -523,13 +590,20 @@ impl Daemon {
         if let Some((_, s @ Some(_))) = b.tab.clone() {
             if b.job.is_some() {
                 b.used = now;
-                if now - b.rows_at > Duration::from_millis(400) && !busy(b, |w| matches!(w, Want::Rows)) {
+                if now - b.rows_at > Duration::from_millis(400)
+                    && !busy(b, |w| matches!(w, Want::Rows))
+                {
                     b.rows_at = now;
                     b.eval(s, "window.aosStale?'null':aos.rows()", Want::Rows);
                 }
             } else if now - b.used > BROWSE {
                 let t = b.tab.take().unwrap().0;
-                b.send(None, "Target.closeTarget", &format!("{{\"targetId\":{}}}", q(&t)), Want::Quiet);
+                b.send(
+                    None,
+                    "Target.closeTarget",
+                    &format!("{{\"targetId\":{}}}", q(&t)),
+                    Want::Quiet,
+                );
             }
         }
         if self.playing || watching {
@@ -557,7 +631,10 @@ fn serve() -> io::Result<()> {
         let (accept, ready, brave) = {
             let mut fds = vec![PollFd::new(&ln, PollFlags::IN)];
             let live: Vec<usize> = (0..d.cl.len()).filter(|&i| d.cl[i].is_some()).collect();
-            fds.extend(live.iter().map(|&i| PollFd::new(&d.cl[i].as_ref().unwrap().s, PollFlags::IN)));
+            fds.extend(
+                live.iter()
+                    .map(|&i| PollFd::new(&d.cl[i].as_ref().unwrap().s, PollFlags::IN)),
+            );
             if let Some(b) = &d.br {
                 fds.push(PollFd::new(&b.rx, PollFlags::IN));
             }
@@ -566,19 +643,31 @@ fn serve() -> io::Result<()> {
             } else {
                 LINGER.saturating_sub(d.active.elapsed())
             };
-            let t = Timespec::try_from(wait).unwrap_or(Timespec { tv_sec: 1, tv_nsec: 0 });
+            let t = Timespec::try_from(wait).unwrap_or(Timespec {
+                tv_sec: 1,
+                tv_nsec: 0,
+            });
             match poll(&mut fds, Some(&t)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
             let r = |f: &PollFd| !f.revents().is_empty();
-            let ready: Vec<usize> = live.iter().zip(&fds[1..]).filter(|(_, f)| r(f)).map(|(&i, _)| i).collect();
+            let ready: Vec<usize> = live
+                .iter()
+                .zip(&fds[1..])
+                .filter(|(_, f)| r(f))
+                .map(|(&i, _)| i)
+                .collect();
             (r(&fds[0]), ready, d.br.is_some() && r(fds.last().unwrap()))
         };
         if accept {
             while let Ok((s, _)) = ln.accept() {
                 let _ = s.set_nonblocking(true);
-                let c = Some(Client { s, buf: Vec::new(), watch: false });
+                let c = Some(Client {
+                    s,
+                    buf: Vec::new(),
+                    watch: false,
+                });
                 match d.cl.iter().position(Option::is_none) {
                     Some(i) => d.cl[i] = c,
                     None => d.cl.push(c),

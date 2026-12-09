@@ -42,10 +42,17 @@ aosmusic <cmd> ────┘                                                  
   page is in [`src/yt.js`](src/yt.js). When YouTube changes its markup, fix it there.
 - **Searches don't interrupt music.** They load in a hidden second tab, closed
   after two minutes unused.
-- **Now playing for free.** Brave publishes MPRIS
-  (`org.mpris.MediaPlayer2.brave.instance<pid>`) with title, artist, length,
-  art and seek, so the mixer, media keys and the live activity see the song.
-  aosmix lists the stream as "Brave".
+- **MPRIS for free.** Brave publishes it
+  (`org.mpris.MediaPlayer2.brave.instance<pid>`: title, artist, length, art,
+  seek) for anything that reads MPRIS. The name carries a pid and shares its
+  prefix with your everyday Brave, so Agent OS's own clients read aosmusic's
+  socket (`watch`) instead. aosmix's Now playing shows the stream as "Brave".
+- **Hidden window.** Hyprland's rule in `dotfiles/hypr/music.lua` matches the
+  app window's class (`brave-music.youtube.com__-Default`) and keeps it on
+  `special:music`. The daemon forces Wayland, since a systemd unit lacks
+  `XDG_SESSION_TYPE` and Brave would otherwise pick XWayland (another class).
+- **First run** shows Brave Origin's welcome page instead of the player, so
+  `login` comes first; until then commands answer "run `aosmusic login`".
 - **Own profile** in `~/.local/share/aosmusic`, apart from your normal browser.
   `AOSMUSIC_BROWSER` overrides the browser (default `brave-origin`).
 
