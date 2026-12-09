@@ -1,5 +1,5 @@
 /* wofi: app launcher, keybind cheatsheet and theme picker */
-* { font-family: "Adwaita Mono", monospace; font-size: 14px; }
+* { font-family: "JetBrainsMono Nerd Font", monospace; font-size: 14px; }
 window {
   background-color: alpha({{ dark_background }}, 0.96);
   border: 2px solid {{ accent }};

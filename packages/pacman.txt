@@ -12,6 +12,7 @@ grim
 htop
 hyprland
 intel-ucode
+inter-font
 kitty
 libva-nvidia-driver
 limine

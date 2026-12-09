@@ -474,20 +474,21 @@ impl Mixer {
 }
 
 fn load_font() -> Option<FontVec> {
+    // (file, face index): a collection such as Inter.ttc holds every weight.
     let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:medium"])
+        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
         .output()
-        .ok();
-    let fc = fc
+        .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .unwrap_or_default();
+    let (f, i) = fc.split_once('\n').unwrap_or_default();
     [
-        fc.as_str(),
-        "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        (f, i.parse().unwrap_or(0)),
+        ("/usr/share/fonts/inter/Inter.ttc", 10),
+        ("/usr/share/fonts/noto/NotoSans-Medium.ttf", 0),
     ]
     .iter()
-    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+    .find_map(|&(p, i)| FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, i).ok())
 }
 
 /// Render the mixer with sample data to a PPM file, for checking the look.
