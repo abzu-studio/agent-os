@@ -12,6 +12,7 @@
 
 mod desktop;
 mod mixer;
+mod music;
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -35,9 +36,10 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 2] = [
+const MODULES: [(&str, Open, &str); 3] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
+    ("music", music::open, include_str!("../web/music.js")),
 ];
 
 struct Client {

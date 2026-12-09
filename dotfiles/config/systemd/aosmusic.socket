@@ -1,0 +1,13 @@
+# aosmusic: YouTube Music for Agent OS (tools/crates/aosmusic), module "music".
+# systemd holds the socket and starts aosmusic.service on the first command
+# (iPad tab, SUPER+Y, `aosmusic ...`). The browser behind it starts on demand
+# and closes after ten idle minutes; then the service exits.
+[Unit]
+Description=aosmusic YouTube Music control socket
+
+[Socket]
+ListenStream=%t/aosmusic.sock
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

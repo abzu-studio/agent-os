@@ -19,4 +19,5 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | Crate | What it does |
 |-------|--------------|
 | `aosbar` | Top bar for Hyprland: workspaces, a round Claude button in the centre, a fullscreen toggle and a clock. Pure-Rust Wayland layer-shell client, software rendered, event driven (wakes once a minute for the clock). See [`crates/aosbar/README.md`](crates/aosbar/README.md). |
+| `aosmusic` | YouTube Music (module `music`): its own web player in a hidden Brave window, driven over the DevTools pipe; socket-activated, controlled from the iPad tab, SUPER+Y and the CLI. See [`crates/aosmusic/README.md`](crates/aosmusic/README.md). |
 | `keywall` | Wallpaper listing the live Hyprland keybinds, grouped and condensed. Background layer-shell client, redraws only when a config reload changes the binds. See [`crates/keywall/README.md`](crates/keywall/README.md). |

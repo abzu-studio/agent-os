@@ -23,3 +23,4 @@ user    mask     at-spi-dbus-bus.service         # accessibility bus: no screen 
 user    enable   wireplumber.service
 user    enable   aosmix.service                  # the mixer engine; starts and stops with PipeWire
 user    enable   aospad.socket                   # aospad starts per connection, exits idle
+user    enable   aosmusic.socket                 # module music: starts per command, exits idle

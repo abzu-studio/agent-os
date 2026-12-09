@@ -10,6 +10,8 @@ link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.servic
 link  config/systemd/aospad.socket          ~/.config/systemd/user/aospad.socket
 link  config/systemd/aospad.service         ~/.config/systemd/user/aospad.service
 link  config/aospad                         ~/.config/aospad
+link  config/systemd/aosmusic.socket        ~/.config/systemd/user/aosmusic.socket                  music
+link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.service                 music
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config                                           1password
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming

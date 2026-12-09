@@ -81,6 +81,8 @@ tools() {
     mkdir -p ~/.local/share/applications
     local c d n
     for c in "$REPO"/tools/crates/*/; do
+        # A crate with a "layer" file belongs to that module or hardware layer.
+        [[ ! -f $c/layer ]] || on "$(<"$c/layer")" || continue
         (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target)
         # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
         n=$(basename "$c")
