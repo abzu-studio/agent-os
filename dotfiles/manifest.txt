@@ -4,6 +4,7 @@
 # Boot files are not here: scripts/secureboot owns them.
 link  hypr/hyprland.lua                     ~/.config/hypr/hyprland.lua
 link  config/cosbar                         ~/.config/cosbar
+link  config/pipewire                       ~/.config/pipewire
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop

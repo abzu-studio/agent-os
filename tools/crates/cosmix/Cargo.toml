@@ -1,0 +1,19 @@
+[package]
+name = "cosmix"
+description = "Claude OS mixer: virtual audio strips and buses on PipeWire"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Pure Rust, nothing links against system C libraries (no libpipewire, no clang).
+[dependencies]
+# Same Wayland stack as cosbar: layer-shell surface, shm buffers, no GPU.
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event"] }
+# Native PulseAudio protocol (talks to pipewire-pulse): volumes, routing, peak meters.
+pulseaudio = "0.3"
+
+[lints]
+workspace = true
