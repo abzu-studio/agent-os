@@ -39,6 +39,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aospad"
+version = "0.1.0"
+dependencies = [
+ "aosmix",
+ "rustix",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

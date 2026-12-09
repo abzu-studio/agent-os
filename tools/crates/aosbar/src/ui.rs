@@ -79,6 +79,8 @@ pub struct View<'a> {
     pub active: i32,
     pub fullscreen: bool,
     pub clock: Option<&'a str>,
+    /// The iPad companion (aospad) has a client connected.
+    pub ipad: bool,
     pub hover: Option<Action>,
     pub font: Option<&'a FontVec>,
     pub font_size: f32,
@@ -154,6 +156,25 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         x1: cx + d / 2.0 + 4.0,
         action: Action::Claude,
     });
+
+    // Beside it: a tablet, lit while the iPad companion is connected.
+    let (tw, th) = (16.0 * s, 11.0 * s);
+    let (tx, ty) = ((cx + d / 2.0 + 10.0) * s, cy - th / 2.0);
+    let col = Rgba::hex(
+        if v.ipad { t.accent } else { t.dim },
+        if v.ipad { 1.0 } else { 0.45 },
+    );
+    if v.ipad {
+        c.rect(tx, ty, tw, th, Rgba::hex(t.accent, 0.3));
+    }
+    for (x, y, w, h) in [
+        (0.0, 0.0, tw, s),
+        (0.0, th - s, tw, s),
+        (0.0, 0.0, s, th),
+        (tw - s, 0.0, s, th),
+    ] {
+        c.rect(tx + x, ty + y, w, h, col);
+    }
 
     // Right: clock, and the fullscreen toggle to its left.
     let mut right = w - 12.0;

@@ -47,7 +47,7 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
 
-use aosmix::mix::{self, BUS, GAIN, IN, N, NAMES, Shared};
+use aosmix::mix::{self, BUS, GAIN, IN, N, Shared};
 use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
@@ -110,6 +110,8 @@ struct Mixer {
     frame_pending: bool,
     save: bool,
     exit: bool,
+    /// The params last drawn: aospad can change them too.
+    seen: Vec<u8>,
     /// The panel without meters, and what is on screen.
     base: Vec<u8>,
     img: Vec<u8>,
@@ -162,8 +164,8 @@ fn run() -> Res<()> {
         keyboard: None,
         pa,
         mix,
-        rec: recording(),
-        presets: std::array::from_fn(|i| mix::state(&(i + 1).to_string()).exists()),
+        rec: mix::recording(),
+        presets: mix::presets(),
         model,
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
@@ -174,6 +176,7 @@ fn run() -> Res<()> {
         frame_pending: false,
         save: false,
         exit: false,
+        seen: Vec::new(),
         base: Vec::new(),
         img: Vec::new(),
         hits: Vec::new(),
@@ -193,7 +196,7 @@ fn run() -> Res<()> {
         }
         if mx.save && mx.drag.is_none() {
             mx.save = false;
-            mx.write("live");
+            mx.mix.save("live");
         }
         // Meters: read the engine's peaks once a frame, fall smoothly between.
         let wait = METER_FRAME.saturating_sub(mx.drawn.elapsed());
@@ -243,24 +246,9 @@ fn run() -> Res<()> {
         }
     }
     if mx.save {
-        mx.write("live");
+        mx.mix.save("live");
     }
     Ok(())
-}
-
-/// Buses being recorded: their pw-record carries `node.name=aosrec.<bus>`.
-fn recording() -> [bool; BUS] {
-    let mut r = [false; BUS];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(c) = std::fs::read(e.path().join("cmdline")) else {
-            continue;
-        };
-        for (b, on) in r.iter_mut().enumerate() {
-            let tag = format!("node.name=aosrec.{}", NAMES[IN + b]);
-            *on |= c.windows(tag.len()).any(|w| w == tag.as_bytes());
-        }
-    }
-    r
 }
 
 impl Mixer {
@@ -270,20 +258,13 @@ impl Mixer {
         self.tick = Instant::now();
         for (c, l) in self.level.iter_mut().enumerate() {
             for (side, l) in l.iter_mut().enumerate() {
-                let v = (*l * k).max(self.mix.take(c, side));
+                let v = (*l * k).max(self.mix.take(mix::WINDOW, c, side));
                 let v = if v < 0.001 { 0.0 } else { v };
                 self.meters_dirty |= v != *l;
                 *l = v;
             }
         }
-    }
-
-    fn write(&self, name: &str) {
-        let path = mix::state(name);
-        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
-        if let Err(e) = std::fs::write(&path, self.mix.bytes()) {
-            eprintln!("aosmix: {}: {e}", path.display());
-        }
+        self.dirty |= self.mix.bytes() != self.seen;
     }
 
     fn view(&self) -> ui::View<'_> {
@@ -304,6 +285,7 @@ impl Mixer {
         if !self.configured {
             return;
         }
+        self.seen = self.mix.bytes();
         let s = self.scale.max(1);
         let (w, h) = ((ui::W as i32) * s, (ui::H as i32) * s);
         let len = (w * h * 4) as usize;
@@ -381,8 +363,7 @@ impl Mixer {
     }
 
     fn param(&mut self, c: usize, k: usize, v: f32) {
-        let (lo, hi) = ui::range(k);
-        self.mix.set(c, k, v.clamp(lo, hi));
+        self.mix.param(c, k, v);
         self.dirty = true;
         self.save = true;
     }
@@ -394,21 +375,7 @@ impl Mixer {
     }
 
     fn record(&mut self, b: usize) {
-        let tag = format!("node.name=aosrec.{}", NAMES[IN + b]);
-        let r = if self.rec[b] {
-            Command::new("pkill")
-                .args(["-INT", "-f", &tag])
-                .status()
-                .map(drop)
-        } else {
-            let ch = format!("AUX{},AUX{}", 2 * b, 2 * b + 1);
-            Command::new("sh")
-                .args(["-c", r#"d=~/Music/aosmix; mkdir -p $d && exec pw-record --target aos.out -P "{ $0 stream.dont-remix=true }" --channels 2 --channel-map $1 $d/$2-$(date +%Y%m%d-%H%M%S).flac"#])
-                .args([&tag, &ch, NAMES[IN + b]])
-                .spawn()
-                .map(drop)
-        };
-        match r {
+        match mix::record(b, !self.rec[b]) {
             Ok(()) => self.rec[b] ^= true,
             Err(e) => eprintln!("aosmix: recorder: {e}"),
         }
@@ -416,13 +383,11 @@ impl Mixer {
     }
 
     fn preset(&mut self, i: usize, save: bool) {
-        let name = (i + 1).to_string();
         if save {
-            self.write(&name);
+            self.mix.save(&(i + 1).to_string());
             self.presets[i] = true;
-        } else if let Ok(b) = std::fs::read(mix::state(&name)) {
-            self.mix.load(&b);
-            self.save = true;
+        } else {
+            self.save |= self.mix.preset(i);
         }
         self.dirty = true;
     }
@@ -795,7 +760,7 @@ impl PointerHandler for Mixer {
                     let step = match ui::hit(&self.hits, self.pos.0, self.pos.1) {
                         Some(Hit::Fader(c) | Hit::Card(c)) => Some((c, GAIN, 0.5)),
                         Some(Hit::Knob(c, k)) => {
-                            Some((c, k, (ui::range(k).1 - ui::range(k).0) / 48.0))
+                            Some((c, k, (mix::range(k).1 - mix::range(k).0) / 48.0))
                         }
                         _ => None,
                     };

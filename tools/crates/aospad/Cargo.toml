@@ -1,0 +1,17 @@
+[package]
+name = "aospad"
+description = "Agent OS iPad companion: a touch control surface served over the LAN"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No HTTP or WebSocket framework: one poll(2) loop, std sockets, and a
+# hand-written WebSocket (SHA-1 and base64 included). The page is embedded.
+[dependencies]
+# The mixer module maps aosmix's shared state directly.
+aosmix = { path = "../aosmix" }
+rustix = { version = "1", features = ["event"] }
+
+[lints]
+workspace = true

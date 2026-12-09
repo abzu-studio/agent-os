@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
+<meta name=apple-mobile-web-app-title content="Agent OS">
+<link rel=manifest href=manifest.json>
+<title>Agent OS</title>
+<style>
+:root{/*THEME*/--line:1px solid var(--muted)}
+*{box-sizing:border-box;margin:0;padding:0;border:0;border-radius:0;font:inherit;color:inherit;background:none;-webkit-appearance:none;appearance:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;background:var(--background);color:var(--foreground);font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.04em;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+nav{display:flex;height:44px;flex:none;background:var(--dark_background);border-bottom:var(--line)}
+nav b{display:flex;align-items:center;padding:0 16px;color:var(--accent)}
+nav button{padding:0 18px;text-transform:uppercase;color:var(--dark_foreground)}
+nav button.on{color:var(--bright_foreground);box-shadow:inset 0 -2px var(--accent)}
+nav i{display:flex;align-items:center;gap:8px;margin-left:auto;padding:0 16px;font-style:normal;color:var(--dark_foreground)}
+nav i::before{content:"";width:8px;height:8px;background:var(--red)}
+nav i.up::before{background:var(--green)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+</style>
+</head>
+<body>
+<nav><b>AGENT OS</b><i>offline</i></nav>
+<main></main>
+<script type=module>
+// Tabs are modules: a tab's script loads, and its server side starts, only when it is opened.
+const TABS = [/*TABS*/], main = document.querySelector('main'), dot = document.querySelector('nav i')
+const status = up => (dot.classList.toggle('up', up), dot.textContent = up ? 'connected' : 'offline')
+let stop
+const open = async n => {
+  stop?.()
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.textContent == n)
+  localStorage.tab = n
+  const url = `${location.protocol == 'https:' ? 'wss' : 'ws'}://${location.host}${location.pathname}ws/${n}`
+  stop = (await import(`./${n}.js`)).default(main, url, status)
+}
+for (const n of TABS) {
+  const b = document.createElement('button')
+  b.textContent = n
+  b.onclick = () => open(n)
+  dot.before(b)
+}
+if (TABS.length) open(TABS.includes(localStorage.tab) ? localStorage.tab : TABS[0])
+else main.textContent = 'No modules are on: see ~/.config/aospad/config'
+</script>
+</body>
+</html>
