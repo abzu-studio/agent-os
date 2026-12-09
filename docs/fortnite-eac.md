@@ -1,0 +1,145 @@
+# Fortnite (Easy Anti-Cheat Linux v2) on claude-os
+
+Status: **applied and verified 2026-12-09.** `eac-status` in the EAC boot reports "All checks passed". Play: `sudo eac-setup boot`. Game launch itself not yet confirmed.
+This route is unsupported on plain Arch: CachyOS documents
+it for CachyOS installs, and Epic has tested CachyOS but not plain Arch. It can
+still fail after every step is done right.
+
+## How it works
+
+EAC v2 has no kernel driver. During a session it checks for a locked-down boot:
+Secure Boot on, TPM 2.0, a kernel and modules signed by a key Epic recognizes,
+lockdown=integrity, BPF LSM, IOMMU on, and kexec disabled.
+Arch signs nothing, so the gaming boot uses CachyOS's Epic-recognized kernel
+through CachyOS's signed systemd-boot. **Limine stays the default.** You boot
+into the EAC kernel once with `BootNext` when you want to play, and every
+normal reboot goes back to Limine.
+
+```
+power on ─► firmware ─► Limine (default, signed by our own sbctl key) ─► stock Arch kernel
+                    └─► BootNext: "CachyOS EAC" ─► CachyOS-signed systemd-boot ─► linux-cachyos-eac
+```
+
+Same root filesystem, same Hyprland and same home directory. Only the kernel differs.
+
+## Facts checked on this machine (2026-12-09)
+
+| Item | State |
+|---|---|
+| Board | ASUS G15CE (prebuilt), BIOS G15CE.313. **Never use `sbctl --firmware-builtin`** (ASUS duplicate keys cause "Secure Boot Violation") |
+| TPM | 2.0 present |
+| VT-d | On in firmware (ACPI DMAR table present). Kernel IOMMU off because `intel_iommu=on` is not set |
+| Secure Boot | Disabled, not in Setup Mode |
+| GPU | RTX 3070 → `linux-cachyos-eac-nvidia-open` 7.3.7-3 (in `[cachyos]`), which depends on `nvidia-utils=620.85.02`, the **same version Arch has installed** |
+| systemd | 262.2-1. `systemd-boot-cachyos-signed` 262.2_1-1 depends on `systemd=262.2-1` (matches) |
+| ESP | `/boot` (vfat, 1 GiB) |
+| Limine | 12.11.3, hand-managed. No `/etc/default/limine`, no `limine-update`; `99-limine.hook` only copies the EFI files |
+
+## Decisions
+
+- **Only the `[cachyos]` repo, after `[extra]`, at the lowest priority.** It carries every EAC package,
+  so `cachyos-v3` is not needed. pacman takes a package from the first repo that has it, so everything
+  else keeps coming from Arch. Don't use `cachyos-repo.sh`: it puts its repos first and swaps in CachyOS's pacman.
+- **Don't install `cachyos-settings`.** It pulls in ananicy-cpp, sysctl and udev tweaks.
+  Only its `eac-setup` and `eac-status` scripts are needed. Extract those into
+  `/usr/local/bin` (or vendor them here).
+- **Adopt `limine-mkinitcpio-hook` (AUR).** Under Secure Boot, Limine 12 refuses to boot
+  if a kernel's BLAKE2B hash in `limine.conf` is missing or wrong, so every kernel
+  update must re-hash, re-enroll and re-sign. This package is the tooling CachyOS uses
+  for that, and `eac-setup` drives it directly. It takes over generating
+  `limine.conf`, so back up the current one first.
+- **The EAC kernel cmdline only goes in the systemd-boot entry.** `module.sig_enforce=1`
+  in the Limine entry would block Arch's unsigned NVIDIA module and break the desktop.
+
+## Phases (run one at a time; I can't run sudo)
+
+### 0. Go / no-go gates (change nothing until both pass)
+1. **BIOS:** confirm the ASUS G15CE firmware has Secure Boot key management that can clear keys (Setup Mode).
+   Prebuilt BIOSes sometimes lack it. If so, this route is dead; stop here.
+2. **ESP contents:** run these and review the output:
+```
+sudo ls -R /boot
+sudo cat /boot/EFI/BOOT/limine.conf
+```
+Firmware today (`efibootmgr -v`): one entry, `Boot0001 "UEFI OS"` → `\EFI\BOOT\BOOTX64.EFI`.
+Save a copy as `limine.conf.orig` (`sudo cp <path> /root/limine.conf.orig`) and have a bootable Arch USB at hand.
+
+### 1. Repo and packages (no reboot, reversible) *(adapted)*
+```
+sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+sudo pacman-key --lsign-key F3B607488DB35A47
+```
+Append to `/etc/pacman.conf` **after `[extra]`**:
+```
+[cachyos]
+Server = https://mirror.cachyos.org/repo/x86_64/cachyos
+```
+```
+sudo pacman -Syu sbctl sbsigntools tpm2-tools cachyos-eac-signing-key linux-cachyos-eac linux-cachyos-eac-nvidia-open systemd-boot-cachyos-signed
+```
+**Do not** install `linux-cachyos-eac-headers`. `cachyos-eac-signing-key` puts the CA in
+`/var/lib/sbctl/keys/custom/db/`, which is what `sbctl enroll-keys --custom` reads, and also installs
+`/etc/initcpio/post/sbctl`.
+Rollback: `pacman -Rns` the packages and delete the repo block.
+
+### 2. Add a tool-managed Limine entry (Secure Boot OFF): `scripts/eac-phase2`
+Installs `limine-mkinitcpio-hook` 1.41.0 (prebuilt in `[cachyos]`). Its installer writes
+`\EFI\limine\limine_x64.efi` and registers a firmware entry `Limine`, placed **last** (`UEFI_BOOT_ORDER=last`).
+
+**Which config each entry reads** (Limine 12 `CONFIG.md`: the EFI program's own folder first, then
+`/boot/limine/`, `/boot/`, `/limine/`, ESP root):
+- old `\EFI\BOOT\BOOTX64.EFI` reads `EFI/BOOT/limine.conf`, untouched: one entry, "Arch Linux (linux)"
+- new `\EFI\limine\limine_x64.efi` reads `/boot/limine.conf`, generated: an "Arch Linux" folder with
+  `linux` and `linux-cachyos-eac`
+
+**The old entry goes stale.** The package overrides mkinitcpio's pacman hook, so later kernel updates write only to
+`/boot/<machine-id>/<kernel>/`, not `/boot/vmlinuz-linux`. Do no system updates until the new entry is the default.
+
+Review the generated config, then test once with `sudo efibootmgr --bootnext <Limine number>` and reboot.
+A failed boot is recovered by restarting (BootNext is used once). After it works, make it first with
+`efibootmgr --bootorder`. Config enrollment is left to phase 5 (`eac-setup` turns it on after keys exist).
+
+Still open before phase 3: `/etc/pacman.d/hooks/99-limine.hook` only refreshes the old unsigned fallback;
+retire it once the new entry is the default.
+
+### 3. Enroll keys: `scripts/eac-phase3` (firmware in Setup Mode, Secure Boot off)
+In the BIOS only clear the Secure Boot keys; change nothing else and never restore factory keys afterwards.
+The script creates our keys, enrolls them with `--microsoft --custom` (never `--firmware-builtin` on ASUS;
+the GPU likely needs the Microsoft key), enrolls the config checksum into Limine and signs it.
+**Never sign the cachyos-eac files by hand.**
+
+Rescue: a Limine checksum failure stops inside Limine and does **not** fall through. Open the firmware boot
+menu and pick "UEFI OS" with Secure Boot off (stale after the next kernel update, so no updates until phase 4
+passes). Last resort: Arch USB. After any manual edit of `/boot/limine.conf`, run `sudo limine-enroll-config`.
+
+### 4. Enable Secure Boot
+Turn Secure Boot on in the BIOS. Never use "Standard" mode, which restores the factory keys and wipes the CachyOS CA.
+Boot normally through Limine and run `sbctl status`.
+Rollback, and the universal escape hatch at any step: **turn Secure Boot off in the BIOS.**
+
+### 5. EAC boot entry
+`sudo EAC_BOOT_MANAGER=limine eac-setup` *(adapted: the extracted script on plain Arch; read its prompts before accepting, never pass the yes flag)* installs the signed systemd-boot to `\EFI\cachyos-eac\`, adds the
+"CachyOS EAC" firmware entry with `--create-only` (boot order unchanged) and writes the
+loader entry with `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0
+intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`.
+Then `sudo eac-setup boot`, and in the EAC boot run `sudo eac-status`, which must end with `All checks passed`.
+Rollback: `efibootmgr -b <num> -B`, then remove `/boot/EFI/cachyos-eac` and `/boot/loader`.
+
+### 6. Launcher and game
+Epic Games Launcher Preview for Linux (AppImage, unprivileged), then install Fortnite. It installs EAC v2 itself.
+
+## Ongoing costs
+- `nvidia-utils=620.85.02` is pinned by the EAC module. Arch's NVIDIA updates block
+  `pacman -Syu` until CachyOS rebuilds. Wait, don't force it.
+- The `systemd=262.2-1` pin works the same way for `systemd-boot-cachyos-signed`.
+- A firmware update can drop the "CachyOS EAC" entry. Re-run `eac-setup`.
+- The EAC boot cannot use DKMS or out-of-tree modules, hibernation, or kexec.
+- Reported issue: NVIDIA Xid 109 hang in Fortnite's "Performance" render mode. Use DirectX 12 instead.
+
+## Sources
+- CachyOS wiki, Easy Anti-Cheat: https://wiki.cachyos.org/configuration/easy_anti_cheat/
+- CachyOS wiki, Secure Boot: https://wiki.cachyos.org/configuration/secure_boot_setup
+- CachyOS November 2026 release: https://cachyos.org/blog/2611-november-release
+- GamingOnLinux, Fortnite Linux beta: https://www.gamingonlinux.com/2026/12/fortnite-arrives-on-linux-in-beta-but-not-for-steamos-yet/
+- Omarchy security manual: https://omarchy.org/manual/security/
+- `eac-setup` source read from cachyos-settings 1:1.4.9-1

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Phase 2 of docs/fortnite-eac.md: add a second, tool-managed Limine boot entry.
+# The current path (\EFI\BOOT\BOOTX64.EFI + EFI/BOOT/limine.conf) is NOT modified
+# and stays first in the boot order. Does not reboot. Secure Boot stays off.
+# Undo: sudo efibootmgr -b <Limine entry> -B; sudo pacman -Rns limine-mkinitcpio-hook;
+#       sudo rm -r /boot/limine.conf /boot/EFI/limine "/boot/$(cat /etc/machine-id)" /etc/default/limine
+set -euo pipefail
+
+old_sum=$(sudo sh -c 'sha256sum /boot/EFI/BOOT/BOOTX64.EFI /boot/EFI/BOOT/limine.conf /boot/vmlinuz-linux /boot/initramfs-linux.img')
+grep -q 'root=' /proc/cmdline || { echo "no root= in /proc/cmdline" >&2; exit 1; }
+
+# Written before installing: the package's install hook reads these.
+sudo install -d /etc/kernel
+sed -E 's/(^| )(BOOT_IMAGE|initrd)=[^ ]*//g' /proc/cmdline | sudo tee /etc/kernel/cmdline >/dev/null
+printf 'ESP_PATH=/boot\nENABLE_UKI=no\nUEFI_BOOT_ORDER=last\n' | sudo tee /etc/default/limine >/dev/null
+sudo test -f /boot/limine.conf || echo 'timeout: 5' | sudo tee /boot/limine.conf >/dev/null
+
+# Prebuilt in the [cachyos] repo (synced in phase 1).
+sudo pacman -S --needed limine-mkinitcpio-hook
+sudo limine-update
+
+echo; echo "== old boot files unchanged?"
+[[ $old_sum == "$(sudo sh -c 'sha256sum /boot/EFI/BOOT/BOOTX64.EFI /boot/EFI/BOOT/limine.conf /boot/vmlinuz-linux /boot/initramfs-linux.img')" ]] && echo yes || echo "NO - stop and report"
+echo "== /boot/limine.conf"; sudo cat /boot/limine.conf
+echo "== firmware entries"; efibootmgr
+[[ $(efibootmgr | sed -n 's/^BootOrder: //p') == 0001* ]] && echo "boot order: old entry still first" || echo "FAIL: boot order changed - stop and report"
+echo "== boot partition"; sudo find /boot -type f | sort; df -h /boot | tail -1
+echo; echo "Do NOT reboot yet. Paste this output for review."

@@ -1,0 +1,4 @@
+1password
+1password-cli
+brave-origin-bin
+yay-bin

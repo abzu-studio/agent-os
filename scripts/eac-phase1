@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Phase 1 of docs/fortnite-eac.md: add the CachyOS repo (lowest priority) and
+# install the EAC kernel packages. No boot config, key or firmware changes.
+# Undo: sudo pacman -Rns <packages below>; remove the [cachyos] block from /etc/pacman.conf.
+set -euo pipefail
+key=F3B607488DB35A47
+pkgs=(sbctl sbsigntools tpm2-tools cachyos-eac-signing-key linux-cachyos-eac
+      linux-cachyos-eac-nvidia-open systemd-boot-cachyos-signed)
+
+sudo cp -n /boot/EFI/BOOT/limine.conf /root/limine.conf.orig || true
+sudo pacman-key --recv-keys "$key" --keyserver keyserver.ubuntu.com
+sudo pacman-key --lsign-key "$key"
+if ! grep -qx '\[cachyos\]' /etc/pacman.conf; then
+  sudo cp /etc/pacman.conf /etc/pacman.conf.pre-cachyos
+  printf '\n[cachyos]\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' | sudo tee -a /etc/pacman.conf >/dev/null
+fi
+# Appended at the end, so Arch repos win for every package they carry.
+sudo pacman -Syu --needed "${pkgs[@]}"
+"$(dirname "$(readlink -f "$0")")/eac-preflight"
+echo "Phase 1 done. Boot config unchanged."

@@ -1,0 +1,3 @@
+# 1Password SSH agent (used by ssh, git, scp)
+Host *
+  IdentityAgent ~/.1password/agent.sock
