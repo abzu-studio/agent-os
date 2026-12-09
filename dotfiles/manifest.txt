@@ -8,6 +8,8 @@ link  config/pipewire                       ~/.config/pipewire
 link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.service
 link  config/systemd/aospad.socket          ~/.config/systemd/user/aospad.socket
 link  config/systemd/aospad.service         ~/.config/systemd/user/aospad.service
+link  config/systemd/agent-os-daynight.service ~/.config/systemd/user/agent-os-daynight.service
+link  config/systemd/agent-os-daynight.timer ~/.config/systemd/user/agent-os-daynight.timer
 link  config/aospad                         ~/.config/aospad
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config

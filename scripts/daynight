@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Light/dark on a schedule: `daynight` picks the mode from the clock,
+# `daynight light|dark` forces one. agent-os-daynight.timer runs it at
+# LIGHT_AT and DARK_AT (themes/daynight.conf, overridden in
+# ~/.config/agent-os/daynight.conf) and the service runs it at login.
+# Each mode keeps the last theme used in it, so a pick survives the switch.
+# Never switches under a fullscreen game: blocks in pidwait until it exits.
+set -euo pipefail
+repo="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)" cfg=~/.config/agent-os
+source "$repo/themes/daynight.conf"; at="$LIGHT_AT $DARK_AT"
+[[ -f $cfg/daynight.conf ]] && source "$cfg/daynight.conf"
+
+# Custom times: a timer drop-in, rewritten only when they change.
+d=~/.config/systemd/user/agent-os-daynight.timer.d
+if [[ "$LIGHT_AT $DARK_AT" == "$at" ]]; then
+    [[ -d $d ]] && rm -rf "$d" && systemctl --user daemon-reload
+else
+    new=$(printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\nOnCalendar=*-*-* %s:00\n' "$LIGHT_AT" "$DARK_AT")
+    [[ $(cat "$d/at.conf" 2>/dev/null) == "$new" ]] ||
+        { mkdir -p "$d"; echo "$new" > "$d/at.conf"; systemctl --user daemon-reload; }
+fi
+[[ -z ${1:-} && $AUTO != 1 ]] && exit 0
+
+min() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
+want() {
+    [[ -n ${1:-} ]] && { echo "$1"; return; }
+    local n l d; n=$(min "$(date +%H:%M)") l=$(min "$LIGHT_AT") d=$(min "$DARK_AT")
+    if (( l < d ? n >= l && n < d : n >= l || n < d )); then echo light; else echo dark; fi
+}
+mode() { sed -nE 's/^mode *= *"(.*)"/\1/p' "$1/colors.toml"; }
+# Fullscreen game windows: content type "game" or a Windows/Steam game class.
+games() {
+    hyprctl clients 2>/dev/null | awk '/^\tclass:/ {c=$2} /^\tpid:/ {p=$2} /^\tfullscreen:/ {f=$2}
+        /^\tcontentType:/ && f > 0 && ($2 == "game" || c ~ /\.exe$|^steam_app_/) {printf "%s%s", s, p; s=","}'
+}
+while g=$(games) && [[ -n $g ]]; do pidwait -p "$g" || true; done
+
+m=$(want "${1:-}"); [[ $m == light || $m == dark ]] || { echo "usage: daynight [light|dark]" >&2; exit 2; }
+cur=$(readlink -f "$cfg/theme" 2>/dev/null || true)
+# Remember the current theme as its mode's pick (catches picks made in the picker).
+[[ -f $cur/colors.toml ]] && ln -sfn "$cur" "$cfg/theme-$(mode "$cur")"
+[[ -f $cur/colors.toml && $(mode "$cur") == "$m" ]] && exit 0
+t=$(readlink -f "$cfg/theme-$m" 2>/dev/null || true)
+[[ -f $t/colors.toml ]] || { t=LIGHT_THEME; [[ $m == dark ]] && t=DARK_THEME; t=$repo/themes/${!t}; }
+reload=; hyprctl version &>/dev/null || reload=--no-reload
+"$repo/scripts/theme" $reload "${t##*/}"
+# aospad: drop the iPad's socket; the page reconnects and takes the new colours.
+systemctl --user stop aospad.service 2>/dev/null || true

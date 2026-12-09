@@ -45,5 +45,6 @@ wl-clipboard
 wofi
 wpa_supplicant
 xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
 xdg-utils
 zram-generator
