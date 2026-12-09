@@ -2,9 +2,19 @@
 
 One folder per theme with a `colors.toml` in Omarchy's format
 (github.com/basecamp/omarchy, MIT); the non-default palettes are copied from
-there. `~/.config/claude-os/theme` links to the active one.
+there, so any Omarchy theme folder drops in as is.
 
-`scripts/theme [name]` switches (no name: pick in wofi, SUPER + CTRL + T).
-It relinks and runs `hyprctl reload`: hyprland.lua recolours the window
-borders and keywall redraws the wallpaper. Keys used: `accent` and `green`
-(the border gradient), the `*_background` and `*_foreground` shades.
+`scripts/theme [name]` switches (no name: pick in wofi, SUPER + CTRL + T):
+
+| What | How it follows the theme |
+|------|--------------------------|
+| Window borders | hyprland.lua reads `accent` and `green` on reload |
+| Wallpaper | keywall redraws on reload |
+| Terminal (kitty) | `templates/kitty.conf`, kitty reloads on SIGUSR1 |
+| Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
+| Notifications (dunst) | `templates/dunst.conf` -> `~/.config/dunst/dunstrc`, `dunstctl reload` |
+| GTK apps | `mode` sets Adwaita dark or light via gsettings |
+
+Templates use `{{ key }}` for any colors.toml key and render into
+`~/.config/claude-os/current/`. Top bar and audio mixer read the theme
+themselves.
