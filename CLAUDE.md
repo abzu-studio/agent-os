@@ -28,9 +28,15 @@ The machine clones this repo to `~/projects/claude-os`.
 - **Safe changes.** Do not touch the bootloader, kernel parameters or
   display manager config without explaining the change and a rollback.
 
-## Layout (planned)
+## Layout
 
-- `dotfiles/`  Hyprland, ly, shell and app configs
-- `packages/`  pacman and AUR package lists
-- `tools/`     Rust crates for custom tools and APIs (Cargo workspace)
-- `scripts/`   install and bootstrap scripts
+- `dotfiles/`  configs; `manifest.txt` maps each repo path to its target.
+  `user` entries are symlinked, `system` entries (ly, Limine) are reference
+  copies only and are never installed by a script.
+- `packages/`  `pacman.txt` (`pacman -Qqen`) and `aur.txt` (`pacman -Qqem`)
+- `tools/`     Rust Cargo workspace; each crate in `tools/crates/` is a member
+- `scripts/`   `capture.sh` (machine to repo), `bootstrap.sh` (repo to
+  machine, idempotent), `lib.sh` (shared helpers)
+
+To track a new config: add a line to `dotfiles/manifest.txt`, run
+`scripts/capture.sh --dotfiles`, then `scripts/bootstrap.sh --links`.
