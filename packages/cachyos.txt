@@ -3,3 +3,4 @@ limine-mkinitcpio-hook
 linux-cachyos-eac
 linux-cachyos-eac-nvidia-open
 systemd-boot-cachyos-signed
+claude-desktop
