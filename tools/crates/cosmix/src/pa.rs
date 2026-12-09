@@ -254,7 +254,7 @@ impl Model {
             };
         }
         m.strips[4].sub = find(&m.outs, m.a_out);
-        m.strips[5].sub = "Claude OS Mic".into();
+        m.strips[5].sub = "Agent OS Mic".into();
         Ok(m)
     }
 }

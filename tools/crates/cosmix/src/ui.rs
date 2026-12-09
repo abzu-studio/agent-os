@@ -173,7 +173,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         MARGIN + PAD + tw + 24.0,
         hy + 1.0,
         12.0,
-        "Claude OS audio",
+        "Agent OS audio",
         Rgba::hex(t.dim, 1.0),
     );
     let close = (W - MARGIN - PAD - 28.0, hy - 14.0, 28.0, 28.0);

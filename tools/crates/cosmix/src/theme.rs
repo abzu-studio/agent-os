@@ -1,4 +1,4 @@
-//! Colours from the active theme, `~/.config/claude-os/theme/colors.toml`
+//! Colours from the active theme, `~/.config/agent-os/theme/colors.toml`
 //! (Omarchy's format: `key = "#rrggbb"`). Missing keys keep the defaults.
 
 #[derive(Clone, Copy)]
@@ -30,7 +30,7 @@ impl Theme {
             text: 0xe6edf3,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
-        let file = std::path::Path::new(&home).join(".config/claude-os/theme/colors.toml");
+        let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
         for (k, v) in std::fs::read_to_string(file)
             .unwrap_or_default()
             .lines()

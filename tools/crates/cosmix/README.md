@@ -1,6 +1,6 @@
 # cosmix
 
-The Claude OS mixer: virtual audio strips and buses on PipeWire, in the
+The Agent OS mixer: virtual audio strips and buses on PipeWire, in the
 spirit of VoiceMeeter, with its own look.
 
 ![cosmix preview](preview.png)
@@ -10,13 +10,13 @@ spirit of VoiceMeeter, with its own look.
   Game, Chat and Music. Each has a fader, a live peak meter, mute, and route
   buttons: **A** sends it to your phones, **B** to the stream mic.
 - **Outputs:** Bus A "Phones" (any output device) and Bus B "Stream", which
-  apps see as a microphone called **Claude OS Mic** (pick it in Discord or OBS).
+  apps see as a microphone called **Agent OS Mic** (pick it in Discord or OBS).
 - **Now playing:** every app making sound. Drag one onto Game, Chat or Music
   to route it there, or back onto the tray to send it straight to the device.
   WirePlumber remembers where each app goes.
 - Click the device under Mic or Phones to switch to the next device. Scroll
   a strip to nudge its fader, right-click it for 0 dB. Esc closes.
-- Colours follow the active theme (`~/.config/claude-os/theme/colors.toml`).
+- Colours follow the active theme (`~/.config/agent-os/theme/colors.toml`).
 
 ## How it works
 
@@ -44,16 +44,15 @@ cosbar), `pulseaudio` (native protocol client, pure Rust).
 
 ## Install
 
+`install.sh` covers it: `noise-suppression-for-voice` is in
+`packages/pacman.txt`, `~/.config/pipewire` is in the manifest, and
+`hypr/hyprland.lua` binds SUPER + SHIFT + M, runs `cosmix --restore` at login
+and blurs the panel. On a running system, after `install.sh`:
+
 ```sh
-cd ~/projects/claude-os
-sudo pacman -S --needed noise-suppression-for-voice   # mic chain (in packages/pacman.txt)
-scripts/bootstrap.sh --tools --links   # builds cosmix, links ~/.config/pipewire
 systemctl --user restart pipewire pipewire-pulse wireplumber
-~/.local/bin/cosmix --restore          # safe defaults: B off except the mic
+~/.local/bin/cosmix --restore    # first run: B off except the mic
 ```
 
-Then add `dotfiles/config/cosmix/hyprland.lua` to `~/.config/hypr/hyprland.lua`
-(SUPER + SHIFT + M toggles the mixer, login restore, background blur).
-
-Saved state: `~/.local/state/cosmix`. To remove: unlink
-`~/.config/pipewire` and restart the three services.
+Saved state: `~/.local/state/cosmix`. To remove: delete the `~/.config/pipewire`
+link and restart the three services.

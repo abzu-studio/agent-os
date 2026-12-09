@@ -1,4 +1,4 @@
-//! `cosmix`: the Claude OS mixer.
+//! `cosmix`: the Agent OS mixer.
 //!
 //! A centred layer-shell panel over the desktop, opened on demand and closed
 //! with Esc or its close button. Single-threaded: it blocks in poll(2) on the
@@ -52,7 +52,7 @@ use ui::{Drag, Hit};
 const HELP: &str = "\
 usage: cosmix [--restore | --preview FILE.ppm | --version]
 
-Claude OS mixer. Run without arguments to open it; Esc closes it.
+Agent OS mixer. Run without arguments to open it; Esc closes it.
   --restore        apply the saved faders, mutes and routes (run at login)
   --preview FILE   render the mixer to a PPM image (no Wayland needed)
 ";
@@ -470,7 +470,7 @@ fn preview(out: &str) -> Res<()> {
         "1 app",
         "1 app",
         "HyperX QuadCast S",
-        "Claude OS Mic",
+        "Agent OS Mic",
     ];
     for (i, st) in m.strips.iter_mut().enumerate() {
         st.vol = [0.92, 0.8, 0.66, 0.5, 0.85, 1.0][i];

@@ -1,6 +1,6 @@
 [package]
 name = "cosmix"
-description = "Claude OS mixer: virtual audio strips and buses on PipeWire"
+description = "Agent OS mixer: virtual audio strips and buses on PipeWire"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

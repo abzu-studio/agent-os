@@ -71,6 +71,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/cosbar")
     -- Wallpaper listing the live keybinds; redraws itself on config reload
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
+    -- Mixer: re-apply faders, mutes and routes, then exit
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/cosmix --restore")
 end)
 
 
@@ -328,6 +330,9 @@ hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/project
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
+-- Audio mixer (cosmix): opens, or closes when open
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("pkill -x cosmix || " .. os.getenv("HOME") .. "/.local/bin/cosmix"), { description = "Audio mixer" })
+
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }), { description = "Focus right" })
@@ -399,6 +404,14 @@ hl.window_rule({
     },
 
     no_focus = true,
+})
+
+-- Blur the desktop behind the mixer panel, not behind its shadow margin
+hl.layer_rule({
+    name  = "cosmix-blur",
+    match = { namespace = "^cosmix$" },
+    blur = true,
+    ignore_alpha = 0.5,
 })
 
 -- Layer rules also return a handle.
