@@ -3,8 +3,8 @@
 # script once it has run.
 #
 #   scripts/rename-os                       claude-os -> agent-os
-#   scripts/rename-os agent-os claude-os    undo (check out the old code first:
-#                                           git revert <rename commit>)
+#   scripts/rename-os agent-os claude-os    undo: first copy this script out,
+#                                           check out the old code (56324b6)
 #
 # Run as your user from a Hyprland terminal, with no other Claude sessions
 # working in the repo. Moves ~/projects/<from>, ~/.config/<from> and Claude
