@@ -142,8 +142,8 @@ hl.config({
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
         resize_on_border = false,
 
-        -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
-        allow_tearing = false,
+        -- Lets windows with the "immediate" rule (games, below) skip vsync: lowest input lag
+        allow_tearing = true,
 
         layout = "dwindle",
     },
@@ -262,6 +262,8 @@ hl.config({
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,
     },
+    -- Scan fullscreen "game" windows straight out, skipping composition
+    render = { direct_scanout = 2 },
 })
 
 
@@ -291,6 +293,7 @@ hl.config({
         follow_mouse = 1,
 
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
+        accel_profile = "flat", -- no mouse acceleration anywhere: 1:1 pointer movement
 
         touchpad = {
             natural_scroll = false,
@@ -325,6 +328,7 @@ local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close(), { desc
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"), { description = "Exit Hyprland" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle floating" })
+hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen" })
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
@@ -441,4 +445,12 @@ hl.window_rule({
 
     move  = "20 monitor_h-120",
     float = true,
+})
+
+-- Fortnite (Proton/XWayland): tear instead of waiting for vsync, scanned out directly
+hl.window_rule({
+    name      = "fortnite-low-latency",
+    match     = { class = "(?i)^fortniteclient" },
+    immediate = true,
+    content   = "game",
 })
