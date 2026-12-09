@@ -6,7 +6,7 @@ use std::ffi::{CStr, CString};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 
-use aosmix::mix::N;
+use crate::mix::N;
 use pulseaudio::protocol::{self as p, Command, CommandReply, TagStructReader};
 
 pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -47,6 +47,15 @@ impl Conn {
         let mut props = p::Props::new();
         props.set(p::Prop::ApplicationName, CString::new(name)?);
         c.call::<p::SetClientNameReply>(Command::SetClientName(props))?;
+        Ok(c)
+    }
+
+    /// Open and subscribe to every change that affects the model.
+    pub fn watch(name: &str) -> Res<Self> {
+        use p::SubscriptionMask as M;
+        let mut c = Self::open(name)?;
+        let mask = M::SINK | M::SOURCE | M::SINK_INPUT | M::SOURCE_OUTPUT | M::SERVER;
+        c.ack(Command::Subscribe(mask))?;
         Ok(c)
     }
 

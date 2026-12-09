@@ -4,12 +4,18 @@
 //! when they move, and `[1, rec bits, preset bits, 0, params]` (the 384-byte
 //! param block) when anything changes, from here or from the desktop window.
 //! From the page: `[0, c, k, 0, f32]` set a param, `[1, c, 0, 0, u32]` toggle
-//! flag bits, `[2, b]` record bus b, `[3, i]` load preset i, `[4, i]` save it.
+//! flag bits, `[2, b]` record bus b, `[3, i]` load preset i, `[4, i]` save it,
+//! `[5, c]` next device for strip c, `[6, s, 0, 0, u32 app]` move an app into
+//! strip s (3-5; anything else sends it back to the default device).
+//! Apps and devices, from the sound server, go out as `[2, JSON]` when they
+//! change: `{"apps":[[id,"name",strip or -1],..],"sub":[12 card subtitles]}`.
 
 use std::io;
 use std::time::{Duration, Instant};
 
 use aosmix::mix::{self, BUS, DENOISE, FLAGS, MONO, MUTE, N, REMOTE, SOLO, Shared};
+use aosmix::pa::{self, Conn, Model, Set};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 /// Flags a client may toggle: strip buttons and the six bus routes.
 const TOGGLES: u32 = MUTE | SOLO | MONO | DENOISE | (0x3f << 8);
@@ -22,6 +28,8 @@ struct Mixer {
     sent: [u8; 2 * N],
     tick: Instant,
     save: Option<Instant>,
+    /// The sound server, for apps and devices; None if it is not running.
+    pa: Option<(Conn, Model)>,
 }
 
 pub fn open() -> io::Result<Box<dyn crate::Module>> {
@@ -37,6 +45,9 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         sent: [0; 2 * N],
         tick: Instant::now(),
         save: None,
+        pa: Conn::watch("aospad")
+            .and_then(|mut c| Model::load(&mut c).map(|m| (c, m)))
+            .ok(),
     }))
 }
 
@@ -44,7 +55,47 @@ fn bits(b: &[bool]) -> u8 {
     b.iter().rev().fold(0, |a, &on| a << 1 | on as u8)
 }
 
+/// A JSON string literal.
+fn js(s: &str) -> String {
+    let mut o = String::from('"');
+    for ch in s.chars() {
+        match ch {
+            '"' | '\\' => o.extend(['\\', ch]),
+            c if (c as u32) < 32 => o += &format!("\\u{:04x}", c as u32),
+            c => o.push(c),
+        }
+    }
+    o + "\""
+}
+
 impl Mixer {
+    fn apps(&self) -> Option<Vec<u8>> {
+        let m = &self.pa.as_ref()?.1;
+        let apps: Vec<String> = m
+            .apps
+            .iter()
+            .map(|a| {
+                format!(
+                    "[{},{},{}]",
+                    a.idx,
+                    js(&a.name),
+                    a.strip.map_or(-1, |s| s as i32)
+                )
+            })
+            .collect();
+        let sub: Vec<String> = m.sub.iter().map(|s| js(s)).collect();
+        let mut v = vec![2];
+        v.extend(
+            format!(
+                r#"{{"apps":[{}],"sub":[{}]}}"#,
+                apps.join(","),
+                sub.join(",")
+            )
+            .bytes(),
+        );
+        Some(v)
+    }
+
     fn state(&self) -> Vec<u8> {
         let mut v = vec![1, bits(&self.rec), bits(&mix::presets()), 0];
         v.extend(&self.seen);
@@ -53,9 +104,12 @@ impl Mixer {
 }
 
 impl crate::Module for Mixer {
-    fn hello(&mut self) -> Vec<u8> {
+    fn hello(&mut self) -> Vec<Vec<u8>> {
         self.seen = self.s.bytes();
-        self.state()
+        [Some(self.state()), self.apps()]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     fn msg(&mut self, m: &[u8]) {
@@ -79,6 +133,21 @@ impl crate::Module for Mixer {
                 return;
             }
             Some(3) if c < 4 => _ = self.s.preset(c),
+            Some(5 | 6) => {
+                if let Some((conn, model)) = &mut self.pa {
+                    let set = if m[0] == 5 {
+                        pa::dev_slot(c).map(Set::Device)
+                    } else {
+                        Some(Set::App(v, (3..6).contains(&c).then_some(c)))
+                    };
+                    if let Some(set) = set
+                        && let Err(e) = pa::apply(conn, model, set)
+                    {
+                        eprintln!("aospad: {e}");
+                    }
+                }
+                return;
+            }
             Some(4) if c < 4 => {
                 self.s.save(&(c + 1).to_string());
                 self.seen.clear();
@@ -93,6 +162,31 @@ impl crate::Module for Mixer {
         if self.save.is_some_and(|t| t <= Instant::now()) {
             self.save = None;
             self.s.save("live");
+        }
+        // Sound-server events: re-read apps and devices when they changed.
+        if let Some((conn, _)) = &mut self.pa {
+            let now = Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            while conn.buffered()
+                || poll(&mut [PollFd::new(conn.fd(), PollFlags::IN)], Some(&now))
+                    .is_ok_and(|n| n > 0)
+            {
+                if conn.packet().is_err() {
+                    self.pa = None;
+                    break;
+                }
+            }
+            if let Some((conn, model)) = &mut self.pa
+                && conn.changed
+            {
+                match Model::load(conn) {
+                    Ok(m) => *model = m,
+                    Err(_) => self.pa = None,
+                }
+                out.extend(self.apps());
+            }
         }
         let b = self.s.bytes();
         if b != self.seen {

@@ -10,6 +10,7 @@
 //! starts when the first client opens its tab and stops when the last leaves,
 //! so disabled or unopened tabs cost nothing.
 
+mod desktop;
 mod mixer;
 
 use std::fs;
@@ -28,13 +29,16 @@ const IDLE: Duration = Duration::from_secs(60);
 /// A tab: state for a new client, messages from clients, and frames for all
 /// of them every tick while any client has the tab open.
 pub trait Module {
-    fn hello(&mut self) -> Vec<u8>;
+    fn hello(&mut self) -> Vec<Vec<u8>>;
     fn msg(&mut self, m: &[u8]);
     fn tick(&mut self, out: &mut Vec<Vec<u8>>);
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 1] = [("mixer", mixer::open, include_str!("../web/mixer.js"))];
+const MODULES: [(&str, Open, &str); 2] = [
+    ("mixer", mixer::open, include_str!("../web/mixer.js")),
+    ("desktop", desktop::open, include_str!("../web/desktop.js")),
+];
 
 struct Client {
     s: TcpStream,
@@ -179,10 +183,17 @@ fn http(
     };
     let req = String::from_utf8_lossy(&c.buf[..end]).into_owned();
     let path = req.split(' ').nth(1).unwrap_or_default();
-    let rest = path
-        .strip_prefix('/')
-        .and_then(|p| p.strip_prefix(token))
-        .and_then(|p| p.strip_prefix('/'));
+    // The token, forgiving case (typed on a keyboard that capitalises).
+    let p = path.strip_prefix('/').unwrap_or_default();
+    let after = p
+        .get(..token.len())
+        .filter(|t| t.eq_ignore_ascii_case(token))
+        .map(|_| &p[token.len()..]);
+    if after == Some("") {
+        c.s.write_all(format!("HTTP/1.1 301 Moved Permanently\r\nLocation: /{token}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())?;
+        return Ok(false);
+    }
+    let rest = after.and_then(|p| p.strip_prefix('/'));
     let module = |n: &str| on.iter().copied().find(|&m| MODULES[m].0 == n);
     let (kind, body) = match rest {
         Some("") => ("text/html", page(on)),
@@ -201,8 +212,9 @@ fn http(
             if live[m].is_none() {
                 live[m] = Some(MODULES[m].1()?);
             }
-            let hello = live[m].as_mut().map(|md| md.hello()).unwrap_or_default();
-            c.s.write_all(&frame(0x82, &hello))?;
+            for f in live[m].as_mut().map(|md| md.hello()).unwrap_or_default() {
+                c.s.write_all(&frame(0x82, &f))?;
+            }
             c.buf.drain(..end + 4);
             c.m = Some(m);
             return Ok(true);
@@ -210,7 +222,10 @@ fn http(
         Some(r) if let Some(m) = r.strip_suffix(".js").and_then(module) => {
             ("text/javascript", MODULES[m].2.into())
         }
-        _ => ("text/plain", "not here\n".into()),
+        _ => {
+            eprintln!("aospad: not found: {path}");
+            ("text/plain", "not here\n".into())
+        }
     };
     let status = if kind == "text/plain" {
         "404 Not Found"
@@ -368,7 +383,7 @@ fn enabled() -> Vec<usize> {
         .collect()
 }
 
-fn runtime() -> PathBuf {
+pub fn runtime() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from)
 }
 

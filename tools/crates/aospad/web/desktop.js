@@ -1,0 +1,71 @@
+// The desktop tab: Hyprland workspaces and the focused window. Wire format: src/desktop.rs.
+const CSS = `
+.dk{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
+.ws{flex:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px}
+.t{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:16px 18px;text-align:left;background:var(--dark_background);color:var(--dark_foreground)}
+.t b{position:absolute;top:10px;left:16px;font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--muted)}
+.t span{font-size:15px;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t.used b{color:var(--foreground)}
+.t.on{background:var(--selection);box-shadow:inset 0 -3px var(--accent)}
+.t.on b{color:var(--bright_foreground)}
+.moving .t{box-shadow:inset 0 0 0 1px var(--accent)}
+.moving .t.on{opacity:.4}
+.win{width:340px;display:flex;flex-direction:column;gap:3px}
+.win p{color:var(--dark_foreground);margin-bottom:6px}
+.win h2{font-size:24px;font-weight:600;line-height:1.15;color:var(--bright_foreground);max-height:3.45em;overflow:hidden}
+.win .app{margin:6px 0 22px;color:var(--accent)}
+.win button{height:56px;padding:0 18px;text-align:left;font-size:16px;background:var(--dark_background);color:var(--foreground)}
+.win button.on{background:var(--accent);color:var(--background)}
+.win .close{margin-top:auto;color:var(--red)}
+.win .close.armed{background:var(--red);color:var(--background)}
+.win.none button{opacity:.3;pointer-events:none}
+`
+
+export default (root, post) => {
+  const h = (tag, cls, parent, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text) e.textContent = text
+    parent?.append(e)
+    return e
+  }
+  const send = (...b) => post(new Uint8Array(b))
+  let moving = false
+  root.replaceChildren(h('style', '', null, CSS))
+  const dk = h('div', 'dk', root), grid = h('div', 'ws', dk), side = h('div', 'win', dk)
+  const move = on => (dk.classList.toggle('moving', moving = on), mv.classList.toggle('on', on))
+  const tiles = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
+    const t = h('button', 't', grid)
+    h('b', '', t, n)
+    t.onclick = () => (send(moving ? 1 : 0, n), move(false))
+    return [t, h('span', '', t), h('span', '', t)]
+  })
+  h('p', '', side, 'Focused window')
+  const title = h('h2', '', side), app = h('div', 'app', side)
+  const fs = h('button', '', side, 'Fullscreen'), fl = h('button', '', side, 'Float'), mv = h('button', '', side, 'Move to workspace')
+  fs.onclick = () => send(2)
+  fl.onclick = () => send(3)
+  mv.onclick = () => move(!moving)
+  // Closing a window takes a deliberate hold, never a stray tap.
+  const close = h('button', 'close', side, 'Hold to close')
+  let t
+  close.onpointerdown = () => (close.classList.add('armed'), t = setTimeout(() => send(4), 600))
+  close.onpointerup = close.onpointercancel = () => (close.classList.remove('armed'), clearTimeout(t))
+
+  return data => {
+    const { ws, on, win } = JSON.parse(new TextDecoder().decode(data))
+    for (const [i, [t, top, sub]] of tiles.entries()) {
+      const w = ws?.find(w => w.id == i + 1)
+      t.classList.toggle('on', on?.id == i + 1)
+      t.classList.toggle('used', !!w?.windows)
+      top.textContent = w?.windows ? w.lastwindowtitle.trim() || 'Untitled' : ''
+      sub.textContent = w?.windows ? `${w.windows} window${w.windows > 1 ? 's' : ''}` : 'Empty'
+    }
+    const has = !!win?.address
+    side.classList.toggle('none', !has)
+    title.textContent = has ? win.title.trim() || 'Untitled' : 'Nothing focused'
+    app.textContent = has ? win.class : ''
+    fs.classList.toggle('on', has && win.fullscreen > 0)
+    fl.classList.toggle('on', has && win.floating)
+  }
+}

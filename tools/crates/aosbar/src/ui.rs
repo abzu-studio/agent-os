@@ -157,23 +157,36 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         action: Action::Claude,
     });
 
-    // Beside it: a tablet, lit while the iPad companion is connected.
-    let (tw, th) = (16.0 * s, 11.0 * s);
-    let (tx, ty) = ((cx + d / 2.0 + 10.0) * s, cy - th / 2.0);
-    let col = Rgba::hex(
-        if v.ipad { t.accent } else { t.dim },
-        if v.ipad { 1.0 } else { 0.45 },
-    );
-    if v.ipad {
-        c.rect(tx, ty, tw, th, Rgba::hex(t.accent, 0.3));
-    }
+    // Beside it: the iPad, a tablet whose screen shows the mixer's faders.
+    // Dim outline while away; lit screen while the companion is connected.
+    let (tw, th, l) = (19.0 * s, 13.0 * s, 1.5 * s);
+    let (tx, ty) = ((cx + d / 2.0 + 12.0) * s, cy - th / 2.0);
+    let (frame, screen, fader) = if v.ipad {
+        (
+            Rgba::hex(t.accent, 1.0),
+            Rgba::hex(t.accent, 0.9),
+            Rgba::hex(t.bg, 1.0),
+        )
+    } else {
+        (
+            Rgba::hex(t.dim, 0.7),
+            Rgba::hex(t.dim, 0.0),
+            Rgba::hex(t.dim, 0.7),
+        )
+    };
     for (x, y, w, h) in [
-        (0.0, 0.0, tw, s),
-        (0.0, th - s, tw, s),
-        (0.0, 0.0, s, th),
-        (tw - s, 0.0, s, th),
+        (0.0, 0.0, tw, l),
+        (0.0, th - l, tw, l),
+        (0.0, 0.0, l, th),
+        (tw - l, 0.0, l, th),
     ] {
-        c.rect(tx + x, ty + y, w, h, col);
+        c.rect(tx + x, ty + y, w, h, frame);
+    }
+    let (sx, sy, sw, sh) = (tx + 2.5 * s, ty + 2.5 * s, tw - 5.0 * s, th - 5.0 * s);
+    c.rect(sx, sy, sw, sh, screen);
+    for (i, f) in [0.45f32, 0.85, 0.6].into_iter().enumerate() {
+        let fx = sx + sw * (0.22 + 0.28 * i as f32) - 0.75 * s;
+        c.rect(fx, sy + sh * (1.0 - f), 1.5 * s, sh * f, fader);
     }
 
     // Right: clock, and the fullscreen toggle to its left.

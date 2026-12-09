@@ -7,7 +7,6 @@
 //! Meters repaint only their own rectangles, at most 30 times a second.
 
 mod draw;
-mod pa;
 mod theme;
 mod ui;
 
@@ -48,6 +47,7 @@ use smithay_client_toolkit::{
 };
 
 use aosmix::mix::{self, BUS, GAIN, IN, N, Shared};
+use aosmix::pa;
 use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
@@ -126,12 +126,7 @@ struct Mixer {
 }
 
 fn run() -> Res<()> {
-    let mut pa = pa::Conn::open("aosmix")?;
-    {
-        use pulseaudio::protocol::{Command, SubscriptionMask as M};
-        let mask = M::SINK | M::SOURCE | M::SINK_INPUT | M::SOURCE_OUTPUT | M::SERVER;
-        pa.ack(Command::Subscribe(mask))?;
-    }
+    let mut pa = pa::Conn::watch("aosmix")?;
     let model = Model::load(&mut pa)?;
     let mix = Shared::open()?;
 

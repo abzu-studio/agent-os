@@ -22,10 +22,17 @@ The top bar's tablet icon, right of the Claude button, lights up while the iPad
 is connected.
 
 **Mixer tab**: every strip and bus of aosmix, live both ways with the desktop
-window. Drag a fader or a knob row from where your finger lands (several at
-once), double-tap to reset, tap the route, MONO, SOLO, MUTE, NR and REC
-buttons, tap a preset to load it and hold it to save. Device picking and app
-routing stay in the desktop window.
+window. Drag a fader from where your finger lands (several at once), double-tap
+to reset; tap a strip's name for its gate, compressor, pan and EQ. Drag an app
+from **Now playing** onto Game, Chat or Music, or back onto the tray to send it
+straight to the device. Tap a hardware strip's device line for the next
+device. Tap a preset to load it, hold it to save.
+
+**Desktop tab**: workspaces 1-9 as large tiles showing what is on each; tap
+one to go there, or tap **Move to workspace** first to send the focused window
+there instead. The focused window's fullscreen and float toggles, and hold to
+close it. Driven over Hyprland's IPC; the event socket is read only while the
+tab is open.
 
 ## Modules
 
@@ -33,6 +40,7 @@ routing stay in the desktop window.
 
 ```
 mixer = on
+desktop = on
 ```
 
 An off module serves nothing. An on module starts when the iPad opens its tab
