@@ -35,10 +35,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cos"
-version = "0.1.0"
-
-[[package]]
 name = "cosbar"
 version = "0.1.0"
 dependencies = [

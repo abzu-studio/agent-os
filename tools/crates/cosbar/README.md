@@ -31,7 +31,7 @@ already on any Arch desktop.
 
 ```sh
 cd ~/projects/claude-os
-scripts/bootstrap.sh --tools --links   # builds ~/.local/bin/cosbar, links ~/.config/cosbar
+./install.sh tools links   # builds ~/.local/bin/cosbar, links ~/.config/cosbar
 ```
 
 Then add the block in `dotfiles/config/cosbar/hyprland.lua` to

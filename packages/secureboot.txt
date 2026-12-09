@@ -1,0 +1,9 @@
+# Boot, Secure Boot and EAC kernel. Installed only by scripts/secureboot (they change how the machine boots).
+sbctl
+sbsigntools
+tpm2-tools
+limine-mkinitcpio-hook
+cachyos-eac-signing-key
+linux-cachyos-eac
+linux-cachyos-eac-nvidia-open
+systemd-boot-cachyos-signed

@@ -1,7 +1,0 @@
-timeout: 5
-
-/Arch Linux (linux)
-    protocol: linux
-    path: boot():/vmlinuz-linux
-    cmdline: root=PARTUUID=dbe96a34-6938-48f2-8073-c9bc0805e4dd zswap.enabled=0 rw rootfstype=btrfs
-    module_path: boot():/initramfs-linux.img

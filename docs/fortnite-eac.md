@@ -23,7 +23,7 @@ power on ─► firmware ─► Limine (default, signed by our own sbctl key) �
 
 Same root filesystem, same Hyprland and same home directory. Only the kernel differs.
 
-## Facts checked on this machine (2026-12-09)
+## Facts checked before setup (2026-12-09)
 
 | Item | State |
 |---|---|
@@ -43,8 +43,8 @@ Same root filesystem, same Hyprland and same home directory. Only the kernel dif
   else keeps coming from Arch. Don't use `cachyos-repo.sh`: it puts its repos first and swaps in CachyOS's pacman.
 - **Don't install `cachyos-settings`.** It pulls in ananicy-cpp, sysctl and udev tweaks.
   Only its `eac-setup` and `eac-status` scripts are needed. Extract those into
-  `/usr/local/bin` (or vendor them here).
-- **Adopt `limine-mkinitcpio-hook` (AUR).** Under Secure Boot, Limine 12 refuses to boot
+  `/usr/local/bin`.
+- **Adopt `limine-mkinitcpio-hook` (in `[cachyos]`).** Under Secure Boot, Limine 12 refuses to boot
   if a kernel's BLAKE2B hash in `limine.conf` is missing or wrong, so every kernel
   update must re-hash, re-enroll and re-sign. This package is the tooling CachyOS uses
   for that, and `eac-setup` drives it directly. It takes over generating
@@ -52,82 +52,32 @@ Same root filesystem, same Hyprland and same home directory. Only the kernel dif
 - **The EAC kernel cmdline only goes in the systemd-boot entry.** `module.sig_enforce=1`
   in the Limine entry would block Arch's unsigned NVIDIA module and break the desktop.
 
-## Phases (run one at a time; I can't run sudo)
+## Setup: `scripts/secureboot`
 
-### 0. Go / no-go gates (change nothing until both pass)
-1. **BIOS:** confirm the ASUS G15CE firmware has Secure Boot key management that can clear keys (Setup Mode).
-   Prebuilt BIOSes sometimes lack it. If so, this route is dead; stop here.
-2. **ESP contents:** run these and review the output:
-```
-sudo ls -R /boot
-sudo cat /boot/EFI/BOOT/limine.conf
-```
-Firmware today (`efibootmgr -v`): one entry, `Boot0001 "UEFI OS"` → `\EFI\BOOT\BOOTX64.EFI`.
-Save a copy as `limine.conf.orig` (`sudo cp <path> /root/limine.conf.orig`) and have a bootable Arch USB at hand.
+One resumable script, run after `./install.sh` from a normal (non-EAC) boot. Each run reads
+the firmware state and does the next step, asking first, or prints the BIOS/reboot step to
+do. The undo for every step is at the top of the script. Universal escape hatch: Secure Boot
+OFF in the BIOS.
 
-### 1. Repo and packages (no reboot, reversible) *(adapted)*
-```
-sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
-sudo pacman-key --lsign-key F3B607488DB35A47
-```
-Append to `/etc/pacman.conf` **after `[extra]`**:
-```
-[cachyos]
-Server = https://mirror.cachyos.org/repo/x86_64/cachyos
-```
-```
-sudo pacman -Syu sbctl sbsigntools tpm2-tools cachyos-eac-signing-key linux-cachyos-eac linux-cachyos-eac-nvidia-open systemd-boot-cachyos-signed
-```
-**Do not** install `linux-cachyos-eac-headers`. `cachyos-eac-signing-key` puts the CA in
-`/var/lib/sbctl/keys/custom/db/`, which is what `sbctl enroll-keys --custom` reads, and also installs
-`/etc/initcpio/post/sbctl`.
-Rollback: `pacman -Rns` the packages and delete the repo block.
+1. **Limine under limine-mkinitcpio-hook, EAC kernel installed.** Writes `/etc/kernel/cmdline`
+   from `/proc/cmdline` and `/etc/default/limine`, then installs `packages/secureboot.txt`.
+   The hook adds a firmware entry "Limine" at the end of the boot order.
+2. **Test boot, then make Limine the default.** `sudo efibootmgr --bootnext <Limine>`, reboot,
+   re-run: it moves Limine first and preselects the stock kernel.
+3. **Keys** (firmware in Setup Mode: clear the keys in the BIOS, change nothing else).
+   `sbctl enroll-keys --microsoft --custom`, then Limine's config checksum is enrolled and signed.
+   Never `--firmware-builtin` (ASUS duplicate keys), never sign the cachyos-eac files by hand.
+4. **Secure Boot on** in the BIOS. Never "Standard" mode: it restores factory keys and wipes the CachyOS CA.
+5. **EAC entry.** `eac-setup`/`eac-status` are extracted from `cachyos-settings` into
+   `/usr/local/bin` (the package itself stays off) and `eac-setup` adds "CachyOS EAC" with
+   `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0
+   intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`. Boot order unchanged.
 
-### 2. Add a tool-managed Limine entry (Secure Boot OFF): `scripts/eac-phase2`
-Installs `limine-mkinitcpio-hook` 1.41.0 (prebuilt in `[cachyos]`). Its installer writes
-`\EFI\limine\limine_x64.efi` and registers a firmware entry `Limine`, placed **last** (`UEFI_BOOT_ORDER=last`).
+Rescue: a Limine checksum failure stops inside Limine. Turn Secure Boot off, or boot an Arch
+USB. After any manual edit of `/boot/limine.conf`, run `sudo limine-enroll-config`.
 
-**Which config each entry reads** (Limine 12 `CONFIG.md`: the EFI program's own folder first, then
-`/boot/limine/`, `/boot/`, `/limine/`, ESP root):
-- old `\EFI\BOOT\BOOTX64.EFI` reads `EFI/BOOT/limine.conf`, untouched: one entry, "Arch Linux (linux)"
-- new `\EFI\limine\limine_x64.efi` reads `/boot/limine.conf`, generated: an "Arch Linux" folder with
-  `linux` and `linux-cachyos-eac`
-
-**The old entry goes stale.** The package overrides mkinitcpio's pacman hook, so later kernel updates write only to
-`/boot/<machine-id>/<kernel>/`, not `/boot/vmlinuz-linux`. Do no system updates until the new entry is the default.
-
-Review the generated config, then test once with `sudo efibootmgr --bootnext <Limine number>` and reboot.
-A failed boot is recovered by restarting (BootNext is used once). After it works, make it first with
-`efibootmgr --bootorder`. Config enrollment is left to phase 5 (`eac-setup` turns it on after keys exist).
-
-Still open before phase 3: `/etc/pacman.d/hooks/99-limine.hook` only refreshes the old unsigned fallback;
-retire it once the new entry is the default.
-
-### 3. Enroll keys: `scripts/eac-phase3` (firmware in Setup Mode, Secure Boot off)
-In the BIOS only clear the Secure Boot keys; change nothing else and never restore factory keys afterwards.
-The script creates our keys, enrolls them with `--microsoft --custom` (never `--firmware-builtin` on ASUS;
-the GPU likely needs the Microsoft key), enrolls the config checksum into Limine and signs it.
-**Never sign the cachyos-eac files by hand.**
-
-Rescue: a Limine checksum failure stops inside Limine and does **not** fall through. Open the firmware boot
-menu and pick "UEFI OS" with Secure Boot off (stale after the next kernel update, so no updates until phase 4
-passes). Last resort: Arch USB. After any manual edit of `/boot/limine.conf`, run `sudo limine-enroll-config`.
-
-### 4. Enable Secure Boot
-Turn Secure Boot on in the BIOS. Never use "Standard" mode, which restores the factory keys and wipes the CachyOS CA.
-Boot normally through Limine and run `sbctl status`.
-Rollback, and the universal escape hatch at any step: **turn Secure Boot off in the BIOS.**
-
-### 5. EAC boot entry
-`sudo EAC_BOOT_MANAGER=limine eac-setup` *(adapted: the extracted script on plain Arch; read its prompts before accepting, never pass the yes flag)* installs the signed systemd-boot to `\EFI\cachyos-eac\`, adds the
-"CachyOS EAC" firmware entry with `--create-only` (boot order unchanged) and writes the
-loader entry with `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0
-intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`.
-Then `sudo eac-setup boot`, and in the EAC boot run `sudo eac-status`, which must end with `All checks passed`.
-Rollback: `efibootmgr -b <num> -B`, then remove `/boot/EFI/cachyos-eac` and `/boot/loader`.
-
-### 6. Launcher and game
-Epic Games Launcher Preview for Linux (AppImage, unprivileged), then install Fortnite. It installs EAC v2 itself.
+Then install the Epic Games Launcher AppImage to `~/Applications` (see `install.sh`) and
+Fortnite; the game installs EAC v2 (`/usr/local/bin/easyanticheat_eos`) itself.
 
 ## Ongoing costs
 - `nvidia-utils=620.85.02` is pinned by the EAC module. Arch's NVIDIA updates block

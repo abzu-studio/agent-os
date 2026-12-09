@@ -22,28 +22,31 @@ A clean Arch Linux install that grows, piece by piece, into a personal agentic O
 
 | Path        | What lives there |
 |-------------|------------------|
-| `dotfiles/` | Configs, linked into place per `dotfiles/manifest.txt` |
-| `packages/` | `pacman.txt` and `aur.txt` package lists |
-| `tools/`    | Rust Cargo workspace for custom tools and APIs |
-| `scripts/`  | `capture.sh` (machine to repo) and `bootstrap.sh` (repo to machine) |
+| `install.sh` | Fresh Arch to Claude OS, idempotent |
+| `dotfiles/` | Configs; `manifest.txt` says where each one goes |
+| `packages/` | Package lists by source: `pacman`, `cachyos`, `aur`, `secureboot` |
+| `tools/`    | Rust workspace: `cosbar` (top bar), `keywall` (keybind wallpaper) |
+| `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `keybinds`, `fortnite-tune` |
 
-## Getting started
+## Install on a fresh Arch
+
+Base install with `archinstall`: Limine bootloader, btrfs, NetworkManager, user `jserrano`
+in `wheel`, zram on. Then, logged in as that user:
 
 ```sh
-git clone git@github.com:abzu-studio/claude-os.git ~/projects/claude-os
-cd ~/projects/claude-os
-
-# First time: pull the live machine state into the repo, review, commit.
-scripts/capture.sh
-git diff            # check for secrets, prune package lists
-git add -A && git commit -m "Capture current system"
-
-# Rebuild (or re-sync) a machine from the repo. Safe to re-run.
-scripts/bootstrap.sh --dry-run
-scripts/bootstrap.sh
+sudo pacman -S --needed git github-cli
+gh auth login                      # the repo is private
+gh repo clone abzu-studio/claude-os ~/projects/claude-os
+~/projects/claude-os/install.sh    # packages, services, configs, Rust tools, Claude Code
+reboot
+~/projects/claude-os/scripts/secureboot   # optional: Secure Boot + Fortnite; re-run until done
 ```
 
-`bootstrap.sh` takes `--packages`, `--links`, `--tools` and `--dry-run`.
-Existing configs are moved to `<name>.bak.<timestamp>` before linking.
-Bootloader and display manager files are captured for reference under
-`dotfiles/system/` but never installed by a script.
+Not automated: the Epic Games Launcher AppImage (download it to `~/Applications`) and
+sign-ins (1Password, Brave, Claude). Versions are whatever Arch ships that day; the EAC
+kernel's `nvidia-utils`/`systemd` pins are respected, never forced.
+
+## Keep it in sync
+
+`scripts/drift` prints every package or config that differs from the repo; no output means
+the machine matches. Configs are symlinks into this checkout, so edits land here directly.

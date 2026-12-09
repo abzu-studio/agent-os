@@ -1,6 +1,6 @@
 # Handoff (state on 2026-12-09)
 
-Read with `CLAUDE.md`. Details: `system-audit.md`, `fortnite-eac.md`, `1password.md`.
+Read with `CLAUDE.md`. Details: `fortnite-eac.md`, `1password.md`.
 
 ## Machine
 ASUS G15CE, i7-11700F, RTX 3070, 32 GB, 3440x1440@165. Arch, Hyprland 0.57 (Lua config),
@@ -17,8 +17,8 @@ Limine, ly. Secure Boot is ON with our own sbctl keys, Microsoft's and the Cachy
 - Fortnite full match in Performance mode with the vkd3d workaround (launch and lobby work, audio output opens; see `fortnite-eac.md` "Game tuning")
 - 1Password CLI sign-in and Brave extension, keyring warning gone
 
-## Open (from the audit)
-NVIDIA env vars, firewall, Rust toolchain, Nerd Font, btrfs subvolumes/snapshots,
+## Open
+NVIDIA env vars, firewall, Nerd Font, btrfs subvolumes/snapshots,
 dunst and nm-applet autostart, playerctl, boot time.
 
 ## Careful

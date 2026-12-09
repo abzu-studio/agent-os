@@ -1,3 +1,4 @@
+# Arch repos ([core], [extra]). install.sh installs these.
 base
 base-devel
 btrfs-progs
@@ -19,21 +20,22 @@ linux-firmware
 ly
 mkinitcpio
 nano
-networkmanager
 network-manager-applet
+networkmanager
 nvidia-open
+pipewire-alsa
+pipewire-pulse
 polkit-kde-agent
 qt5-wayland
 qt6-wayland
-sbctl
-sbsigntools
+rustup
 slurp
 smartmontools
 sudo
-tpm2-tools
 uwsm
 vim
 wget
+wireplumber
 wl-clipboard
 wofi
 wpa_supplicant

@@ -1,6 +1,6 @@
 # 1Password
 
-Install: `scripts/install-1password`. The app is Electron (an exception to the
+Installed by `./install.sh` (AUR), which also allows brave-origin in `/etc/1password/custom_allowed_browsers`. The app is Electron (an exception to the
 no-Electron rule: there is no native 1Password client).
 
 ## After installing (in the app)

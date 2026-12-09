@@ -1,4 +1,4 @@
+# AUR. install.sh builds yay-bin with makepkg, then installs the rest with yay.
+yay-bin
 1password
 1password-cli
-brave-origin-bin
-yay-bin

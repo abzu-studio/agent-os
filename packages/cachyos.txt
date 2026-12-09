@@ -1,6 +1,3 @@
-cachyos-eac-signing-key
-limine-mkinitcpio-hook
-linux-cachyos-eac
-linux-cachyos-eac-nvidia-open
-systemd-boot-cachyos-signed
+# [cachyos] repo apps (added after [extra], lowest priority). install.sh installs these.
+brave-origin-bin
 claude-desktop
