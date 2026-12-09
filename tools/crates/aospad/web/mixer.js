@@ -195,34 +195,34 @@ export default (root, post) => {
     }
   }
   // Now playing: drag a chip onto Game, Chat or Music, or back to the tray.
-  const apps = ({ apps, sub }) => {
-    sub.forEach((t, c) => strips[c].sub.textContent = t)
-    tray.replaceChildren(h('span', '', null, apps.length ? 'Now playing' : 'Nothing is playing'))
-    for (const [id, name, strip] of apps) {
+  // Updates wait while a chip is held, so the chip under the finger stays.
+  let holding = false, later
+  const apps = a => {
+    if (holding) return later = a
+    a.sub.forEach((t, c) => strips[c].sub.textContent = t)
+    tray.replaceChildren(h('span', '', null, a.apps.length ? 'Now playing' : 'Nothing is playing'))
+    for (const [id, name, strip] of a.apps) {
       const chip = h('button', 'chip', tray, name)
       h('small', '', chip, strip < 0 ? 'Device' : NAMES[strip])
       chip.onpointerdown = ev => {
         chip.setPointerCapture(ev.pointerId)
-        let ghost, over
-        const at = m => {
-          const e = document.elementFromPoint(m.clientX, m.clientY)
-          return e?.closest('.tray') ? -1 : +e?.closest('.st')?.dataset.c
-        }
+        holding = true
+        let ghost, over = null
         chip.onpointermove = m => {
           if (!ghost && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < 8) return
-          ghost ||= root.appendChild(chip.cloneNode(true))
-          ghost.className = 'ghost'
+          ghost ||= root.appendChild(Object.assign(chip.cloneNode(true), { className: 'ghost' }))
           ghost.style.left = m.clientX + 'px', ghost.style.top = m.clientY + 'px'
-          const t = at(m)
+          const e = document.elementFromPoint(m.clientX, m.clientY), t = e?.closest('.tray') ? -1 : +e?.closest('.st')?.dataset.c
           over = t == -1 || (t >= 3 && t < IN) ? t : null
           tray.classList.toggle('drop', over == -1)
           strips.forEach((u, c) => u.s.classList.toggle('drop', over == c))
         }
-        chip.onpointerup = chip.onpointercancel = () => {
-          chip.onpointermove = null
-          if (!ghost) return
-          ghost.remove(), tray.classList.remove('drop'), strips.forEach(u => u.s.classList.remove('drop'))
-          if (over != null && over != strip) send(6, over < 0 ? 255 : over, 0, id)
+        chip.onpointerup = () => ghost && over != null && over != strip && send(6, over < 0 ? 255 : over, 0, id)
+        // Ends every drag: lifted, cancelled by the system, or capture lost.
+        chip.onlostpointercapture = () => {
+          chip.onpointermove = null, holding = false
+          ghost?.remove(), tray.classList.remove('drop'), strips.forEach(u => u.s.classList.remove('drop'))
+          if (later) apps(later), later = null
         }
       }
     }

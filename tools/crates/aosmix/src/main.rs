@@ -46,7 +46,7 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
 
-use aosmix::mix::{self, BUS, GAIN, IN, N, Shared};
+use aosmix::mix::{self, BUS, GAIN, N, Shared};
 use aosmix::pa;
 use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
@@ -414,28 +414,24 @@ impl Mixer {
             (BTN_LEFT, Hit::Route(c, b)) => self.flag(c, mix::route(b)),
             (BTN_LEFT, Hit::Flag(c, f)) => self.flag(c, f),
             (BTN_LEFT, Hit::Rec(b)) => self.record(b),
-            (BTN_LEFT, Hit::App(n)) => self.drag = Some(Drag::App(n, x, y)),
+            (BTN_LEFT, Hit::App(n)) => {
+                // By the app's server index: the list can change mid-drag.
+                self.drag = self.model.apps.get(n).map(|a| Drag::App(a.idx, x, y));
+            }
             _ => {}
         }
     }
 
     fn release(&mut self) {
-        if let Some(Drag::App(n, x, y)) = self.drag.take() {
-            let to = match ui::hit(&self.hits, x, y) {
-                Some(
-                    Hit::Card(c)
-                    | Hit::Fader(c)
-                    | Hit::Knob(c, _)
-                    | Hit::Flag(c, _)
-                    | Hit::Route(c, _),
-                ) if (3..IN).contains(&c) => Some(Some(c)),
-                Some(Hit::Tray | Hit::App(_)) => Some(None),
+        if let Some(Drag::App(idx, x, y)) = self.drag.take() {
+            let to = match (ui::drop_strip(x, y), ui::hit(&self.hits, x, y)) {
+                (Some(c), _) => Some(Some(c)),
+                (_, Some(Hit::Tray | Hit::App(_))) => Some(None),
                 _ => None,
             };
-            if let (Some(to), Some(a)) = (to, self.model.apps.get(n))
+            if let (Some(to), Some(a)) = (to, self.model.apps.iter().find(|a| a.idx == idx))
                 && a.strip != to
             {
-                let idx = a.idx;
                 self.set(Set::App(idx, to));
             }
         }

@@ -59,7 +59,7 @@ pub enum Drag {
     Fader(usize),
     Knob(usize, usize),
     /// App index and pointer position.
-    App(usize, f32, f32),
+    App(u32, f32, f32),
 }
 
 pub struct View<'a> {
@@ -95,6 +95,11 @@ pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
 }
 
 /// Meter rectangle (both channels), in logical pixels.
+/// The virtual input (Game, Chat, Music) whose card is under (x, y).
+pub fn drop_strip(x: f32, y: f32) -> Option<usize> {
+    (3..IN).find(|&c| (card_x(c)..card_x(c) + CW).contains(&x) && (TOP_Y..TOP_Y + CH).contains(&y))
+}
+
 pub fn meter_rect(c: usize) -> Rect {
     (card_x(c) + CW - 24.0, TOP_Y + FT, 11.0, FB - FT)
 }
@@ -259,9 +264,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     );
 
     let drop = match v.drag {
-        Some(Drag::App(_, x, y)) => (3..IN).find(|&c| {
-            (card_x(c)..card_x(c) + CW).contains(&x) && (TOP_Y..TOP_Y + CH).contains(&y)
-        }),
+        Some(Drag::App(_, x, y)) => drop_strip(x, y),
         _ => None,
     };
     let solo = (0..IN).any(|c| sh.flags(c) & SOLO != 0);
@@ -467,7 +470,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         cx += w + 8.0;
         hits.push((r, Hit::App(n)));
         if let Some(Drag::App(d, px, py)) = v.drag
-            && d == n
+            && d == a.idx
         {
             p.rect(r, Rgba::hex(t.text, 0.04));
             floating = Some((

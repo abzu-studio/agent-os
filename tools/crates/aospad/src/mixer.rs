@@ -28,6 +28,8 @@ struct Mixer {
     sent: [u8; 2 * N],
     tick: Instant,
     save: Option<Instant>,
+    /// The apps frame last sent: the server reports far more changes than the page shows.
+    apps_sent: Vec<u8>,
     /// The sound server, for apps and devices; None if it is not running.
     pa: Option<(Conn, Model)>,
 }
@@ -45,6 +47,7 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         sent: [0; 2 * N],
         tick: Instant::now(),
         save: None,
+        apps_sent: Vec::new(),
         pa: Conn::watch("aospad")
             .and_then(|mut c| Model::load(&mut c).map(|m| (c, m)))
             .ok(),
@@ -185,7 +188,10 @@ impl crate::Module for Mixer {
                     Ok(m) => *model = m,
                     Err(_) => self.pa = None,
                 }
-                out.extend(self.apps());
+                if let Some(a) = self.apps().filter(|a| *a != self.apps_sent) {
+                    self.apps_sent.clone_from(&a);
+                    out.push(a);
+                }
             }
         }
         let b = self.s.bytes();
