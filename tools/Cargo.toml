@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Shared dependency versions go here so every crate agrees.
+# Add sparingly: each one needs a reason (see CLAUDE.md).
+[workspace.dependencies]
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Shipping builds: smallest and fastest binaries, slower compile.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+incremental = false
+
+# Keep dev builds quick, but optimise dependencies so debug runs are usable.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# For profiling: release speed with symbols. `cargo build --profile profiling`
+[profile.profiling]
+inherits = "release"
+strip = false
+debug = "line-tables-only"

@@ -1,0 +1,42 @@
+# Dotfile manifest: one entry per line, read by scripts/capture.sh and
+# scripts/bootstrap.sh.
+#
+#   <kind>  <repo path (relative to dotfiles/)>  <target on the machine>
+#
+# kind:
+#   user    captured by capture.sh, symlinked by bootstrap.sh
+#   system  captured by capture.sh as a reference copy, NEVER installed by a
+#           script (bootloader / display manager: change by hand, with rollback)
+#
+# Targets may use ~. A system target may list fallbacks separated by `|`;
+# the first that exists is captured. Entries whose target is missing on the
+# machine are skipped, so it is fine to list apps you may not use.
+
+# --- Compositor and desktop ---
+user    config/hypr             ~/.config/hypr
+user    config/waybar           ~/.config/waybar
+user    config/cosbar           ~/.config/cosbar
+user    config/mako             ~/.config/mako
+user    config/fuzzel           ~/.config/fuzzel
+user    config/foot             ~/.config/foot
+user    config/kitty            ~/.config/kitty
+user    config/alacritty        ~/.config/alacritty
+
+# --- Shell ---
+user    home/.bashrc            ~/.bashrc
+user    home/.bash_profile      ~/.bash_profile
+user    home/.zshrc             ~/.zshrc
+user    home/.profile           ~/.profile
+user    config/fish             ~/.config/fish
+user    config/starship.toml    ~/.config/starship.toml
+
+# --- Claude Code (settings only; never credentials) ---
+user    home/.claude/settings.json  ~/.claude/settings.json
+user    home/.claude/CLAUDE.md      ~/.claude/CLAUDE.md
+
+# --- System reference copies (not installed by scripts) ---
+system  system/etc/ly/config.ini        /etc/ly/config.ini
+system  system/boot/limine.conf         /boot/limine.conf|/boot/limine/limine.conf|/boot/EFI/limine/limine.conf|/efi/limine.conf
+system  system/etc/mkinitcpio.conf      /etc/mkinitcpio.conf
+system  system/etc/pacman.conf          /etc/pacman.conf
+system  system/etc/makepkg.conf         /etc/makepkg.conf

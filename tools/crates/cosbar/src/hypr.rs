@@ -1,0 +1,246 @@
+//! Hyprland IPC over its two Unix sockets: `.socket.sock` for requests and
+//! `.socket2.sock` for the event stream. No polling: the bar sleeps until
+//! Hyprland writes an event.
+//!
+//! Dispatch syntax changed with the Lua config (Hyprland 0.55+): the old
+//! `dispatch workspace 3` becomes `dispatch hl.dsp.focus({ workspace = "3" })`.
+//! The bar tries the Lua form first, falls back to the legacy form, and
+//! remembers which one worked.
+
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+#[derive(Default)]
+pub struct State {
+    pub workspaces: Vec<i32>,
+    pub active: i32,
+    pub fullscreen: bool,
+}
+
+pub enum Dispatch {
+    Workspace(i32),
+    Fullscreen,
+}
+
+impl Dispatch {
+    fn lua(&self) -> String {
+        match self {
+            Dispatch::Workspace(n) => format!("dispatch hl.dsp.focus({{ workspace = \"{n}\" }})"),
+            Dispatch::Fullscreen => {
+                "dispatch hl.dsp.window.fullscreen({ mode = \"fullscreen\" })".into()
+            }
+        }
+    }
+
+    fn legacy(&self) -> String {
+        match self {
+            Dispatch::Workspace(n) => format!("dispatch workspace {n}"),
+            Dispatch::Fullscreen => "dispatch fullscreen 0".into(),
+        }
+    }
+}
+
+pub struct Hypr {
+    dir: PathBuf,
+    pub events: Option<UnixStream>,
+    buf: Vec<u8>,
+    lua: Option<bool>,
+}
+
+impl Hypr {
+    /// Returns None when not running under Hyprland.
+    pub fn connect() -> Option<Self> {
+        let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
+        let mut dir = PathBuf::from(runtime).join("hypr").join(&sig);
+        if !dir.exists() {
+            dir = PathBuf::from("/tmp/hypr").join(&sig);
+        }
+        let events = UnixStream::connect(dir.join(".socket2.sock")).ok()?;
+        events.set_nonblocking(true).ok()?;
+        Some(Hypr {
+            dir,
+            events: Some(events),
+            buf: Vec::with_capacity(4096),
+            lua: None,
+        })
+    }
+
+    fn request(&self, cmd: &str) -> io::Result<String> {
+        let mut s = UnixStream::connect(self.dir.join(".socket.sock"))?;
+        s.write_all(cmd.as_bytes())?;
+        let mut out = String::new();
+        s.read_to_string(&mut out)?;
+        Ok(out)
+    }
+
+    pub fn dispatch(&mut self, d: &Dispatch) {
+        let ok = |r: io::Result<String>| r.is_ok_and(|s| s.trim() == "ok");
+        match self.lua {
+            Some(true) => drop(self.request(&d.lua())),
+            Some(false) => drop(self.request(&d.legacy())),
+            None => {
+                if ok(self.request(&d.lua())) {
+                    self.lua = Some(true);
+                } else if ok(self.request(&d.legacy())) {
+                    self.lua = Some(false);
+                }
+            }
+        }
+    }
+
+    /// Full state query, used at startup.
+    pub fn snapshot(&self) -> State {
+        let mut st = State::default();
+        if let Ok(out) = self.request("workspaces") {
+            st.workspaces = out
+                .lines()
+                .filter_map(workspace_id)
+                .filter(|&id| id > 0)
+                .collect();
+            st.workspaces.sort_unstable();
+        }
+        if let Ok(out) = self.request("activeworkspace") {
+            st.active = out.lines().find_map(workspace_id).unwrap_or(1);
+        }
+        st.fullscreen = self.active_fullscreen();
+        st
+    }
+
+    fn active_fullscreen(&self) -> bool {
+        self.request("activewindow").is_ok_and(|out| {
+            out.lines()
+                .find_map(|l| l.trim().strip_prefix("fullscreen: "))
+                .is_some_and(|v| v.trim() != "0" && v.trim() != "false")
+        })
+    }
+
+    /// Drain pending events into `st`. Returns (changed, still_connected).
+    pub fn read_events(&mut self, st: &mut State) -> (bool, bool) {
+        let Some(sock) = self.events.as_mut() else {
+            return (false, false);
+        };
+        let mut chunk = [0u8; 4096];
+        loop {
+            match sock.read(&mut chunk) {
+                Ok(0) => {
+                    self.events = None;
+                    return (false, false);
+                }
+                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => {
+                    self.events = None;
+                    return (false, false);
+                }
+            }
+        }
+        let mut changed = false;
+        let mut requery = false;
+        let end = self
+            .buf
+            .iter()
+            .rposition(|&c| c == b'\n')
+            .map_or(0, |i| i + 1);
+        for line in self.buf[..end].split(|&c| c == b'\n') {
+            let Ok(line) = std::str::from_utf8(line) else {
+                continue;
+            };
+            let Some((ev, data)) = line.split_once(">>") else {
+                continue;
+            };
+            let first_id = || data.split(',').next().and_then(|s| s.parse::<i32>().ok());
+            match ev {
+                "workspacev2" => {
+                    if let Some(id) = first_id() {
+                        changed |= set_active(st, id);
+                        requery = true;
+                    }
+                }
+                "focusedmonv2" => {
+                    if let Some(id) = data.rsplit(',').next().and_then(|s| s.parse().ok()) {
+                        changed |= set_active(st, id);
+                        requery = true;
+                    }
+                }
+                "createworkspacev2" => {
+                    if let Some(id) = first_id().filter(|&id| id > 0)
+                        && let Err(i) = st.workspaces.binary_search(&id)
+                    {
+                        st.workspaces.insert(i, id);
+                        changed = true;
+                    }
+                }
+                "destroyworkspacev2" => {
+                    if let Some(id) = first_id()
+                        && let Ok(i) = st.workspaces.binary_search(&id)
+                    {
+                        st.workspaces.remove(i);
+                        changed = true;
+                    }
+                }
+                "fullscreen" => {
+                    let fs = data.trim() == "1";
+                    changed |= st.fullscreen != fs;
+                    st.fullscreen = fs;
+                }
+                "activewindowv2" | "closewindow" => requery = true,
+                _ => {}
+            }
+        }
+        self.buf.drain(..end);
+        if requery {
+            let fs = self.active_fullscreen();
+            changed |= st.fullscreen != fs;
+            st.fullscreen = fs;
+        }
+        (changed, true)
+    }
+}
+
+fn set_active(st: &mut State, id: i32) -> bool {
+    if id > 0
+        && let Err(i) = st.workspaces.binary_search(&id)
+    {
+        st.workspaces.insert(i, id);
+    }
+    let changed = st.active != id;
+    st.active = id;
+    changed
+}
+
+/// `workspace ID 3 (3) on monitor DP-1:` -> 3
+fn workspace_id(line: &str) -> Option<i32> {
+    line.strip_prefix("workspace ID ")?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_workspace_lines() {
+        assert_eq!(workspace_id("workspace ID 3 (3) on monitor DP-1:"), Some(3));
+        assert_eq!(
+            workspace_id("workspace ID -98 (special:x) on monitor DP-1:"),
+            Some(-98)
+        );
+        assert_eq!(workspace_id("\tmonitorID: 0"), None);
+    }
+
+    #[test]
+    fn dispatch_forms() {
+        assert_eq!(
+            Dispatch::Workspace(2).lua(),
+            r#"dispatch hl.dsp.focus({ workspace = "2" })"#
+        );
+        assert_eq!(Dispatch::Workspace(2).legacy(), "dispatch workspace 2");
+        assert_eq!(Dispatch::Fullscreen.legacy(), "dispatch fullscreen 0");
+    }
+}
