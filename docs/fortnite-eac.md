@@ -105,6 +105,7 @@ Performance mode (`PreferredFeatureLevel=es31`). Loading into a match, the GPU h
 | Rendering mode: **Performance** (J's choice); frame cap 160. `scripts/fortnite-tune [performance\|dx12]` | `GameUserSettings.ini` in the Proton prefix | `scripts/fortnite-tune dx12`, or restore a `.bak-*` |
 | `VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains` against the Xid 109 hang (replaced `VKD3D_CONFIG=no_upload_hvv`, which did not help). Reported to make Performance mode stable for several users incl. an RTX 3070 in NVIDIA/open-gpu-kernel-modules#1628 (open, no NVIDIA fix yet); not for everyone | `Exec=` of `dotfiles/applications/epic-games.desktop` | remove it from the `env` |
 | VRR for fullscreen apps (`misc.vrr = 2`) | `dotfiles/hypr/hyprland.lua` | set `vrr = 0` |
+| Input lag: Hyprland `allow_tearing = true` plus a `fortnite-low-latency` rule (`immediate`, `content = "game"`) and `render.direct_scanout = 2`, so frames skip the compositor's vsync wait. Frame cap left at J's 240 (tearing above 165 Hz, VRR below); Reflex On+Boost in game (works through GE-Proton's dxvk-nvapi). `fortnite-tune` also sets `bDisableMouseAcceleration=True` | `dotfiles/hypr/hyprland.lua`, `GameUserSettings.ini` | `allow_tearing = false`, delete the rule |
 | NVIDIA shader cache 1 GB → 12 GB (`__GL_SHADER_DISK_CACHE_SIZE`) so vkd3d's pipelines aren't evicted and recompiled (stutter) | same `env` | remove it |
 
 DirectX 11 is gone from Fortnite (v40.10, April 2026), so Performance mode is D3D12 at
@@ -125,7 +126,7 @@ pulled one RAM stick (now 16 GB). No MCE/EDAC/bad-page errors in any boot. Unres
 GPU hang vs memory. Next: reseat the stick, run `memtester` (userspace, no boot
 change), check XMP, then test `VK_NV_raw_access_chains` off in Performance mode.
 
-Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
+Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud (gamemode's CPU `performance` EPP is the next step if lag remains; needs sudo),
 NVIDIA/GBM session variables (the game already renders on the 3070 without them).
 
 Expect stutter in the first matches while shaders compile; it fades as the cache fills.

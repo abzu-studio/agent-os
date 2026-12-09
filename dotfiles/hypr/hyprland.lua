@@ -142,8 +142,8 @@ hl.config({
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
         resize_on_border = false,
 
-        -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
-        allow_tearing = false,
+        -- Lets windows with the "immediate" rule (games, below) skip vsync: lowest input lag
+        allow_tearing = true,
 
         layout = "dwindle",
     },
@@ -262,6 +262,8 @@ hl.config({
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,
     },
+    -- Scan fullscreen "game" windows straight out, skipping composition
+    render = { direct_scanout = 2 },
 })
 
 
@@ -441,4 +443,12 @@ hl.window_rule({
 
     move  = "20 monitor_h-120",
     float = true,
+})
+
+-- Fortnite (Proton/XWayland): tear instead of waiting for vsync, scanned out directly
+hl.window_rule({
+    name      = "fortnite-low-latency",
+    match     = { class = "(?i)^fortniteclient" },
+    immediate = true,
+    content   = "game",
 })
