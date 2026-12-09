@@ -20,7 +20,7 @@ use std::process::{Command, ExitCode};
 use ab_glyph::FontVec;
 use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::reexports::client::{
-    Connection, QueueHandle,
+    Connection, QueueHandle, backend::WaylandError,
     globals::registry_queue_init,
     protocol::{wl_output, wl_shm, wl_surface},
 };
@@ -190,7 +190,11 @@ fn run() -> Res<()> {
             }
         };
         if wl {
-            guard.read()?;
+            // WouldBlock just means another reader got there first.
+            match guard.read() {
+                Err(WaylandError::Io(e)) if e.kind() == ErrorKind::WouldBlock => {}
+                r => drop(r?),
+            }
         } else {
             drop(guard);
         }

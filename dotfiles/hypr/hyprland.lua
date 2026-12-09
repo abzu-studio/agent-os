@@ -69,6 +69,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("command -v 1password >/dev/null && 1password --silent")
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/cosbar")
+    -- Wallpaper listing the live keybinds; redraws itself on config reload
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
 end)
 
 
@@ -229,8 +231,9 @@ hl.config({
 
 hl.config({
     misc = {
-        force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
-        disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
+        -- keywall draws the wallpaper, so skip rendering Hyprland's own
+        force_default_wallpaper = 0,
+        disable_hyprland_logo   = true,
         -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,

@@ -47,6 +47,8 @@ pub fn parse(text: &str) -> Vec<Bind> {
         match k {
             "modmask" => b.mods = v.parse().unwrap_or(0),
             "key" => b.key = v.into(),
+            // Keycode binds (`code:NN`) report an empty key.
+            "keycode" if b.key.is_empty() && v != "0" => b.key = format!("code:{v}"),
             "submap" => b.submap = v.into(),
             "description" => b.desc = v.into(),
             "dispatcher" => {
