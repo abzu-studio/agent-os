@@ -85,6 +85,12 @@ end)
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("SSH_AUTH_SOCK", os.getenv("HOME") .. "/.1password/agent.sock")
+-- ly's PATH lacks ~/.local/bin; without it wofi hides .desktop entries whose
+-- Exec lives there (cargo-installed tools, claude). Guarded: reloads re-run this.
+local bin = os.getenv("HOME") .. "/.local/bin"
+if not (":" .. os.getenv("PATH") .. ":"):find(":" .. bin .. ":", 1, true) then
+    hl.env("PATH", bin .. ":" .. os.getenv("PATH"))
+end
 
 
 -----------------------
