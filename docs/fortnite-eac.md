@@ -162,6 +162,13 @@ Performance mode is off for now and the game is set to DirectX 12 (not yet teste
 in a match). If the next test is on DX12 and the GPU still hangs, the fault is in
 vkd3d-proton/driver 620.85.02 generally, not in Performance mode.
 
+**2026-12-09 ~13:58: whole system froze** 3.5 min into a DX12 match (env still
+`no_upload_hvv`; the theme thread was reloading dunst/Hyprland during the match).
+No Xid or other kernel message was saved. Afterwards the PC would not POST until J
+pulled one RAM stick (now 16 GB). No MCE/EDAC/bad-page errors in any boot. Unresolved:
+GPU hang vs memory. Next: reseat the stick, run `memtester` (userspace, no boot
+change), check XMP, then test `VK_NV_raw_access_chains` off in Performance mode.
+
 Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
 NVIDIA/GBM session variables (the game already renders on the 3070 without them).
 
