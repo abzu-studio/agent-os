@@ -129,6 +129,12 @@ Rollback: `efibootmgr -b <num> -B`, then remove `/boot/EFI/cachyos-eac` and `/bo
 ### 6. Launcher and game
 Epic Games Launcher Preview for Linux (AppImage, unprivileged), then install Fortnite. It installs EAC v2 itself.
 
+## EAC boot as the default (optional)
+`sudo scripts/eac-default on` puts "CachyOS EAC" first in the firmware BootOrder and
+Limine second; `sudo scripts/eac-default off` restores Limine first. Only BootOrder
+changes (no /boot files, no signing). Trade-offs: every boot runs linux-cachyos-eac
+(no unsigned/DKMS modules, no hibernation, kernel updates follow CachyOS).
+
 ## Ongoing costs
 - `nvidia-utils=620.85.02` is pinned by the EAC module. Arch's NVIDIA updates block
   `pacman -Syu` until CachyOS rebuilds. Wait, don't force it.
