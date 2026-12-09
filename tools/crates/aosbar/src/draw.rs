@@ -32,9 +32,7 @@ impl Canvas<'_> {
     /// Overwrite every pixel with `c`.
     pub fn clear(&mut self, c: Rgba) {
         let px = premul(c, 1.0);
-        for chunk in self.buf.chunks_exact_mut(4) {
-            chunk.copy_from_slice(&px);
-        }
+        self.buf.as_chunks_mut::<4>().0.fill(px);
     }
 
     /// Source-over blend of `c` at coverage `cov` (0..1).
@@ -83,12 +81,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Axis-aligned square of half-size `r` centred on (cx, cy).
-    pub fn square(&mut self, cx: f32, cy: f32, r: f32, c: Rgba) {
-        self.rect(cx - r, cy - r, 2.0 * r, 2.0 * r, c);
-    }
-
-    /// A line segment with square caps (thickness = 2 * r).
     pub fn line(&mut self, a: (f32, f32), b: (f32, f32), r: f32, c: Rgba) {
         let bb = (
             a.0.min(b.0) - r - 1.0,

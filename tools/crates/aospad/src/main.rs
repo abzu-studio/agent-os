@@ -196,8 +196,9 @@ fn http(
     let rest = after.and_then(|p| p.strip_prefix('/'));
     let module = |n: &str| on.iter().copied().find(|&m| MODULES[m].0 == n);
     let (kind, body) = match rest {
-        Some("") => ("text/html", page(on)),
+        Some("") => ("text/html; charset=utf-8", page(on).into()),
         Some("manifest.json") => ("application/manifest+json", MANIFEST.into()),
+        Some("icon.png") => ("image/png", icon()),
         Some(r) if let Some(m) = r.strip_prefix("ws/").and_then(module) => {
             let key = req.lines().find_map(|l| {
                 let (k, v) = l.split_once(':')?;
@@ -220,37 +221,116 @@ fn http(
             return Ok(true);
         }
         Some(r) if let Some(m) = r.strip_suffix(".js").and_then(module) => {
-            ("text/javascript", MODULES[m].2.into())
+            ("text/javascript; charset=utf-8", MODULES[m].2.into())
         }
         _ => {
             eprintln!("aospad: not found: {path}");
             ("text/plain", "not here\n".into())
         }
     };
+    let body: Vec<u8> = body;
     let status = if kind == "text/plain" {
         "404 Not Found"
     } else {
         "200 OK"
     };
-    c.s.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes())?;
+    c.s.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", body.len()).as_bytes())?;
+    c.s.write_all(&body)?;
     Ok(false)
 }
 
-const MANIFEST: &str =
-    r#"{"name":"Agent OS","short_name":"Agent OS","display":"standalone","orientation":"any"}"#;
+const MANIFEST: &str = r#"{"name":"Agent OS","short_name":"Agent OS","display":"standalone","orientation":"any","icons":[{"src":"icon.png","sizes":"180x180","type":"image/png"}]}"#;
 
-/// The shell page, with the theme's colours and the enabled tabs filled in.
-fn page(on: &[usize]) -> String {
+/// The theme's colours, as (name, "#rrggbb").
+fn colors() -> Vec<(String, String)> {
     let home = std::env::var_os("HOME").unwrap_or_default();
     let theme = PathBuf::from(home).join(".config/agent-os/theme/colors.toml");
-    let css: String = fs::read_to_string(theme)
+    fs::read_to_string(theme)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| l.split_once('='))
         .filter_map(|(k, v)| {
             let v = v.trim().trim_matches('"');
-            v.starts_with('#').then(|| format!("--{}:{v};", k.trim()))
+            v.starts_with('#').then(|| (k.trim().into(), v.into()))
         })
+        .collect()
+}
+
+/// The home-screen icon in the theme's colours: the tablet from the top bar,
+/// its screen lit. A 180 px PNG, stored without compression (it is 98 KB).
+fn icon() -> Vec<u8> {
+    const W: usize = 180;
+    let all = colors();
+    let rgb = |name: &str, or: u32| {
+        let v = all
+            .iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| u32::from_str_radix(&v[1..], 16).ok());
+        v.unwrap_or(or).to_be_bytes()[1..].to_vec()
+    };
+    let (bg, edge, lit) = (
+        rgb("dark_background", 0x13141c),
+        rgb("bright_foreground", 0xc0caf5),
+        rgb("accent", 0x7aa2f7),
+    );
+    let inside = |x: usize, y: usize, (x0, y0, x1, y1): (usize, usize, usize, usize)| {
+        (x0..x1).contains(&x) && (y0..y1).contains(&y)
+    };
+    let mut raw = Vec::with_capacity(W * (3 * W + 1));
+    for y in 0..W {
+        raw.push(0);
+        for x in 0..W {
+            raw.extend(if inside(x, y, (64, 51, 116, 123)) {
+                &lit
+            } else if inside(x, y, (51, 38, 129, 142)) && !inside(x, y, (57, 44, 123, 136)) {
+                &edge
+            } else {
+                &bg
+            });
+        }
+    }
+    // zlib with stored deflate blocks.
+    let mut z = vec![0x78, 1];
+    let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
+    for (i, b) in blocks.iter().enumerate() {
+        let n = b.len() as u16;
+        z.push((i + 1 == blocks.len()) as u8);
+        z.extend(n.to_le_bytes().into_iter().chain((!n).to_le_bytes()));
+        z.extend(*b);
+    }
+    let (a, b) = raw.iter().fold((1u32, 0u32), |(a, b), &x| {
+        ((a + x as u32) % 65521, (b + a + x as u32) % 65521)
+    });
+    z.extend(((b << 16) | a).to_be_bytes());
+    let chunk = |png: &mut Vec<u8>, t: &[u8], d: &[u8]| {
+        png.extend((d.len() as u32).to_be_bytes());
+        let crc = !t.iter().chain(d).fold(!0u32, |mut c, &x| {
+            c ^= x as u32;
+            for _ in 0..8 {
+                c = (c >> 1) ^ (0xedb88320 & (c & 1).wrapping_neg());
+            }
+            c
+        });
+        png.extend(t.iter().chain(d));
+        png.extend(crc.to_be_bytes());
+    };
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let hdr: Vec<u8> = [(W as u32).to_be_bytes(), (W as u32).to_be_bytes()]
+        .concat()
+        .into_iter()
+        .chain([8, 2, 0, 0, 0])
+        .collect();
+    chunk(&mut png, b"IHDR", &hdr);
+    chunk(&mut png, b"IDAT", &z);
+    chunk(&mut png, b"IEND", &[]);
+    png
+}
+
+/// The shell page, with the theme's colours and the enabled tabs filled in.
+fn page(on: &[usize]) -> String {
+    let css: String = colors()
+        .iter()
+        .map(|(k, v)| format!("--{k}:{v};"))
         .collect();
     let tabs: Vec<String> = on
         .iter()
