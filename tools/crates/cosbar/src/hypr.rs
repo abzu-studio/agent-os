@@ -273,9 +273,11 @@ fn set_active(st: &mut State, id: i32) -> bool {
     changed
 }
 
-/// `workspace ID 3 (3) on monitor DP-1:` -> 3
+/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> 3
 fn workspace_id(line: &str) -> Option<i32> {
-    line.strip_prefix("workspace ID ")?
+    let rest = line.strip_prefix("workspace ")?;
+    rest.strip_prefix("ID ")
+        .unwrap_or(rest)
         .split_whitespace()
         .next()?
         .parse()
@@ -293,6 +295,7 @@ mod tests {
             workspace_id("workspace ID -98 (special:x) on monitor DP-1:"),
             Some(-98)
         );
+        assert_eq!(workspace_id("workspace 1 (1) on monitor DP-2:"), Some(1));
         assert_eq!(workspace_id("\tmonitorID: 0"), None);
     }
 
