@@ -1,6 +1,7 @@
 # Arch repos ([core], [extra]). install.sh installs these.
 base
 base-devel
+bluez
 btrfs-progs
 dolphin
 dunst
@@ -11,9 +12,8 @@ gnome-keyring
 grim
 htop
 hyprland
-intel-ucode
+inter-font
 kitty
-libva-nvidia-driver
 limine
 linux
 linux-firmware
@@ -26,7 +26,6 @@ noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
-nvidia-open
 pipewire-alsa
 pipewire-pulse
 polkit-kde-agent
@@ -45,5 +44,6 @@ wl-clipboard
 wofi
 wpa_supplicant
 xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
 xdg-utils
 zram-generator

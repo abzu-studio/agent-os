@@ -23,9 +23,29 @@ name = "aosbar"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosblue",
  "rustix",
  "smithay-client-toolkit",
  "wayland-protocols-hyprland",
+]
+
+[[package]]
+name = "aosblue"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "rustix",
+ "smithay-client-toolkit",
+]
+
+[[package]]
+name = "aoslive"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "aosblue",
+ "rustix",
+ "smithay-client-toolkit",
 ]
 
 [[package]]

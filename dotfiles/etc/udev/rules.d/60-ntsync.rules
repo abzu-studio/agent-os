@@ -1,0 +1,2 @@
+# Wine/Proton NTSYNC: native Windows sync objects in the kernel (lower frame-time jitter than fsync)
+KERNEL=="ntsync", MODE="0666"

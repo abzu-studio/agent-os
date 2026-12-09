@@ -1,6 +1,6 @@
 # Agent OS
 
-A clean Arch Linux install that grows, piece by piece, into a personal agentic OS.
+An Arch-based Linux distro: agentic-AI first, obsessively optimized, installed on top of a clean Arch with one command.
 
 ## Base system
 
@@ -24,23 +24,43 @@ A clean Arch Linux install that grows, piece by piece, into a personal agentic O
 |-------------|------------------|
 | `install.sh` | Fresh Arch to Agent OS, idempotent |
 | `dotfiles/` | Configs; `manifest.txt` says where each one goes |
-| `packages/` | Package lists by source: `pacman`, `cachyos`, `aur`, `secureboot` |
+| `packages/` | Base lists by source (`pacman`, `cachyos`, `aur`), one list per hardware or module layer, `secureboot` |
+| `hosts/`    | Per-machine choices: time zone, modules, monitor overrides |
 | `tools/`    | Rust workspace: `aosbar` (top bar), `aosmix` (mixer), `aospad` (iPad companion), `keywall` (keybind wallpaper) |
 | `themes/`   | Omarchy-format palettes; `scripts/theme` switches (default `tokyo-night`) |
 | `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `theme`, `keybinds`, `fortnite-tune` |
 
 ## Install on a fresh Arch
 
-Base install with `archinstall`: Limine bootloader, btrfs, NetworkManager, user `jserrano`
-in `wheel`, zram on. Then, logged in as that user:
+Base install with `archinstall`: Limine bootloader, btrfs, NetworkManager, your user in
+`wheel`, zram on. Then, logged in as that user:
 
 ```sh
-sudo pacman -S --needed git github-cli
-gh auth login                      # the repo is private
-gh repo clone abzu-studio/agent-os ~/projects/agent-os
-~/projects/agent-os/install.sh    # packages, services, configs, Rust tools, Claude Code
+sudo pacman -S --needed git
+git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
+~/agent-os/install.sh      # distro + detected GPU/CPU drivers, configs, Rust tools, Claude Code
 reboot
-~/projects/agent-os/scripts/secureboot   # optional: Secure Boot + Fortnite; re-run until done
+```
+
+## Layers
+
+| Layer | Where | Applied when |
+|-------|-------|--------------|
+| Base | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` | always |
+| Hardware | `packages/{gpu,cpu}-*.txt` | detected: NVIDIA, AMD or Intel GPU; Intel or AMD CPU |
+| Module | `packages/<module>.txt`, `dotfiles/hypr/<module>.lua`, manifest lines tagged `<module>` | the host opts in |
+| Host | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` | `AOS_HOST=<name> install.sh`, remembered |
+
+Modules: `gaming` (low-latency Hyprland rules, NTSYNC, performance CPU EPP, Epic launcher;
+then `scripts/secureboot` for Secure Boot and the Fortnite EAC kernel, NVIDIA only for now),
+`1password` (app, CLI, SSH agent for ssh and git), `nopasswd` (sudo without a password,
+for unattended agents).
+
+A host file is a few lines, e.g. `hosts/jay-desktop/host.conf`:
+
+```sh
+ZONE=America/Puerto_Rico
+MODULES=(gaming 1password nopasswd)
 ```
 
 Not automated: the Epic Games Launcher AppImage (download it to `~/Applications`) and
@@ -51,3 +71,6 @@ kernel's `nvidia-utils`/`systemd` pins are respected, never forced.
 
 `scripts/drift` prints every package or config that differs from the repo; no output means
 the machine matches. Configs are symlinks into this checkout, so edits land here directly.
+
+`scripts/check` adds lean-service and config checks and prints only problems;
+`scripts/check --clean` also proves a clean install in an Arch container.

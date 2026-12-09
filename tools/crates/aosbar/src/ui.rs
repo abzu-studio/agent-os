@@ -50,6 +50,7 @@ const CLAUDE: Rgba = Rgba::hex(0xd97757, 1.0);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     Claude,
+    Bluetooth,
     Fullscreen,
     Workspace(i32),
 }
@@ -79,6 +80,8 @@ pub struct View<'a> {
     pub clock: Option<&'a str>,
     /// The iPad companion (aospad) has a client connected.
     pub ipad: bool,
+    /// BlueZ: None without an adapter, else (powered, devices connected).
+    pub bluetooth: Option<(bool, usize)>,
     pub hover: Option<Action>,
     pub font: Option<&'a FontVec>,
     pub font_size: f32,
@@ -213,6 +216,26 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         action: Action::Fullscreen,
     });
 
+    // Left of it: the Bluetooth rune, lit while a device is connected,
+    // dim while the radio is off. Opens the Bluetooth panel (aosblue).
+    if let Some((on, connected)) = v.bluetooth {
+        let bx = bx - 4.0 - b;
+        if v.hover == Some(Action::Bluetooth) {
+            c.rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, hover);
+        }
+        let col = match (on, connected) {
+            (true, 0) => fg,
+            (true, _) => Rgba::hex(t.accent, 1.0),
+            _ => Rgba::hex(t.dim, 0.45),
+        };
+        bluetooth_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, col);
+        hits.push(Hit {
+            x0: bx,
+            x1: bx + b,
+            action: Action::Bluetooth,
+        });
+    }
+
     hits
 }
 
@@ -224,6 +247,23 @@ fn spark(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: Rgba) {
         let len = [1.0, 0.76, 0.88][i % 3] * r;
         let (dx, dy) = (a.cos(), a.sin());
         c.line((cx, cy), (cx + dx * len, cy + dy * len), 0.1 * r, color);
+    }
+}
+
+/// The Bluetooth rune: a stem with two arrow heads, `half` tall either side.
+fn bluetooth_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, col: Rgba) {
+    let (w, t) = (half * 0.5, 0.75 * s);
+    let x = cx - w * 0.25;
+    let pts = [
+        (x - w, cy - half * 0.5),
+        (x + w, cy + half * 0.5),
+        (x, cy + half),
+        (x, cy - half),
+        (x + w, cy - half * 0.5),
+        (x - w, cy + half * 0.5),
+    ];
+    for p in pts.windows(2) {
+        c.line(p[0], p[1], t, col);
     }
 }
 

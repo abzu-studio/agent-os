@@ -1,0 +1,16 @@
+# Light/dark switch (scripts/daynight). Oneshot: runs when the session starts
+# and when agent-os-daynight.timer fires, then exits. Under a fullscreen game
+# it sleeps in pidwait (no CPU) and switches once the game exits.
+[Unit]
+Description=Agent OS light/dark switch
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/projects/agent-os/scripts/daynight
+TimeoutStartSec=infinity
+Slice=session.slice
+
+[Install]
+WantedBy=graphical-session.target
