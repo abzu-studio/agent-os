@@ -12,6 +12,7 @@ gnome-keyring
 grim
 htop
 hyprland
+inter-font
 kitty
 limine
 linux

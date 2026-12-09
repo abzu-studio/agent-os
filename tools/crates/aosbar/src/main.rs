@@ -428,32 +428,31 @@ fn spawn(cmd: &str) {
 }
 
 fn load_font(configured: &str) -> Option<FontVec> {
-    let mut candidates: Vec<String> = Vec::new();
+    // (file, face index): a collection such as Inter.ttc holds every weight.
+    let mut candidates: Vec<(String, u32)> = Vec::new();
     if !configured.is_empty() {
-        candidates.push(configured.to_owned());
+        candidates.push((configured.to_owned(), 0));
     }
     // One fontconfig lookup at startup; never again.
     if let Ok(out) = Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:medium"])
+        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
         .output()
         && let Ok(p) = String::from_utf8(out.stdout)
+        && let Some((f, i)) = p.split_once('\n')
     {
-        candidates.push(p);
+        candidates.push((f.into(), i.parse().unwrap_or(0)));
     }
     candidates.extend(
         [
-            "/usr/share/fonts/inter/Inter.ttc",
-            "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf",
-            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            ("/usr/share/fonts/inter/Inter.ttc", 10), // Inter Medium
+            ("/usr/share/fonts/noto/NotoSans-Medium.ttf", 0),
+            ("/usr/share/fonts/TTF/DejaVuSans.ttf", 0),
         ]
-        .map(String::from),
+        .map(|(p, i)| (p.into(), i)),
     );
-    candidates.iter().find_map(|p| {
-        let data = std::fs::read(p).ok()?;
-        FontVec::try_from_vec(data).ok()
-    })
+    candidates
+        .iter()
+        .find_map(|(p, i)| FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, *i).ok())
 }
 
 /// Render the bar to a binary PPM without Wayland, for checking the look.
