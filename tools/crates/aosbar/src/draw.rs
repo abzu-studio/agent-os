@@ -83,32 +83,25 @@ impl Canvas<'_> {
         }
     }
 
-    pub fn circle(&mut self, cx: f32, cy: f32, r: f32, c: Rgba) {
-        self.shape(
-            (cx - r - 1.0, cy - r - 1.0, cx + r + 1.0, cy + r + 1.0),
-            c,
-            |x, y| sd_circle(x, y, cx, cy, r),
-        );
+    /// Axis-aligned square of half-size `r` centred on (cx, cy).
+    pub fn square(&mut self, cx: f32, cy: f32, r: f32, c: Rgba) {
+        self.rect(cx - r, cy - r, 2.0 * r, 2.0 * r, c);
     }
 
-    /// A line segment with round caps (thickness = 2 * r).
-    pub fn capsule(&mut self, a: (f32, f32), b: (f32, f32), r: f32, c: Rgba) {
+    /// A line segment with square caps (thickness = 2 * r).
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), r: f32, c: Rgba) {
         let bb = (
             a.0.min(b.0) - r - 1.0,
             a.1.min(b.1) - r - 1.0,
             a.0.max(b.0) + r + 1.0,
             a.1.max(b.1) + r + 1.0,
         );
-        self.shape(bb, c, |x, y| sd_capsule(x, y, a, b, r));
+        self.shape(bb, c, |x, y| sd_line(x, y, a, b, r));
     }
 
-    pub fn round_rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, c: Rgba) {
-        let (cx, cy, hw, hh) = (x + w / 2.0, y + h / 2.0, w / 2.0, h / 2.0);
+    pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
         self.shape((x - 1.0, y - 1.0, x + w + 1.0, y + h + 1.0), c, |px, py| {
-            let qx = (px - cx).abs() - hw + r;
-            let qy = (py - cy).abs() - hh + r;
-            let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-            outside + qx.max(qy).min(0.0) - r
+            sd_box(px, py, x, y, w, h)
         });
     }
 
@@ -165,19 +158,20 @@ fn premul(c: Rgba, cov: f32) -> [u8; 4] {
 }
 
 #[inline]
-fn sd_circle(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
-    ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r
+fn sd_box(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32) -> f32 {
+    let qx = (px - x - w / 2.0).abs() - w / 2.0;
+    let qy = (py - y - h / 2.0).abs() - h / 2.0;
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
 }
 
+/// Segment a-b as a box `r` thick on each side, extended by `r` past each end.
 #[inline]
-fn sd_capsule(x: f32, y: f32, a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
-    let (pax, pay) = (x - a.0, y - a.1);
-    let (bax, bay) = (b.0 - a.0, b.1 - a.1);
-    let len2 = bax * bax + bay * bay;
-    let h = if len2 > 0.0 {
-        ((pax * bax + pay * bay) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    ((pax - bax * h).powi(2) + (pay - bay * h).powi(2)).sqrt() - r
+fn sd_line(x: f32, y: f32, a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy).max(1e-6);
+    let (ux, uy) = (dx / len, dy / len);
+    let (px, py) = (x - (a.0 + b.0) / 2.0, y - (a.1 + b.1) / 2.0);
+    let qx = (px * ux + py * uy).abs() - len / 2.0 - r;
+    let qy = (py * ux - px * uy).abs() - r;
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
 }

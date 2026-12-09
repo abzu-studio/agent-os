@@ -174,32 +174,29 @@ impl Bar {
         };
         c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
         let t = self.theme;
-        c.round_rect(
+        c.rect(
             0.0,
             0.0,
             pw as f32,
             ph as f32,
-            12.0 * sf,
             Rgba::hex(t.accent, 0.6),
         );
-        c.round_rect(
+        c.rect(
             sf,
             sf,
             pw as f32 - 2.0 * sf,
             ph as f32 - 2.0 * sf,
-            11.0 * sf,
             Rgba::hex(t.bg, 1.0),
         );
         for (i, &(x, y, w, h)) in rects.iter().enumerate() {
             match &p.wins[i].1 {
                 Some(t) if t.len() == w * h * 4 => c.blit(x, y, w, t),
                 _ => {
-                    c.round_rect(
+                    c.rect(
                         x as f32,
                         y as f32,
                         w as f32,
                         h as f32,
-                        4.0 * sf,
                         Rgba::hex(t.fg, 0.08),
                     );
                     if let Some(f) = &self.font {
