@@ -174,13 +174,7 @@ impl Bar {
         };
         c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
         let t = self.theme;
-        c.rect(
-            0.0,
-            0.0,
-            pw as f32,
-            ph as f32,
-            Rgba::hex(t.accent, 0.6),
-        );
+        c.rect(0.0, 0.0, pw as f32, ph as f32, Rgba::hex(t.accent, 0.6));
         c.rect(
             sf,
             sf,
