@@ -62,6 +62,8 @@ local menu        = "pkill -x wofi || wofi --show drun --insensitive --allow-ima
 hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosbar")
+    -- Live activities: floating now-playing cards; idle on D-Bus until something plays
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aoslive")
     -- Wallpaper listing the live keybinds; redraws itself on config reload
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
     -- Mixer: re-apply faders, mutes and routes, then exit
@@ -371,11 +373,12 @@ hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_S
 hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true , description = "Brightness up" })
 hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true , description = "Brightness down" })
 
--- Requires playerctl
-hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true , description = "Next track" })
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true , description = "Play / pause" })
-hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true , description = "Play / pause" })
-hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true , description = "Previous track" })
+-- Media keys drive the player on the top live-activity card (aoslive), phones over Bluetooth included
+local live = os.getenv("HOME") .. "/.local/bin/aoslive "
+hl.bind("XF86AudioNext",  hl.dsp.exec_cmd(live .. "next"),       { locked = true , description = "Next track" })
+hl.bind("XF86AudioPause", hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
+hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
+hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd(live .. "previous"),   { locked = true , description = "Previous track" })
 
 
 --------------------------------
@@ -422,6 +425,14 @@ hl.layer_rule({
 hl.layer_rule({
     name  = "aosblue-blur",
     match = { namespace = "^aosblue$" },
+    blur = true,
+    ignore_alpha = 0.5,
+})
+
+-- Live activity cards (aoslive): blur behind them
+hl.layer_rule({
+    name  = "aoslive-blur",
+    match = { namespace = "^aoslive$" },
     blur = true,
     ignore_alpha = 0.5,
 })
