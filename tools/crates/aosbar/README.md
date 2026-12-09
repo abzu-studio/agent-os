@@ -10,7 +10,10 @@ The Agent OS top bar for Hyprland.
   `$XDG_RUNTIME_DIR/aospad`, no polling).
 - **Left:** workspaces. Click one to switch to it; hover one for a live
   preview of its windows (refreshed 4 times a second, only while hovering).
-- **Right:** a fullscreen toggle for the focused window, and the clock.
+- **Right:** the Bluetooth rune (lit while a device is connected, dim
+  while the radio is off; click it for [aosblue](../aosblue)), a fullscreen
+  toggle for the focused window, and the clock. The rune follows BlueZ's
+  signals on the system bus, with aosblue's small D-Bus client: no polling.
 
 ## Why a custom bar
 
@@ -28,7 +31,8 @@ over.
 
 Dependencies: `smithay-client-toolkit` (Wayland and layer-shell, default
 features off), `ab_glyph` (text), `rustix` (`poll`, already pulled in by
-smithay), `wayland-protocols-hyprland` (window capture for the preview). Runtime: `setsid` (util-linux) and `fc-match` (fontconfig), both
+smithay), `wayland-protocols-hyprland` (window capture for the preview), `aosblue`
+(the Bluetooth state, from this workspace). Runtime: `setsid` (util-linux) and `fc-match` (fontconfig), both
 already on any Arch desktop.
 
 ## Install
