@@ -6,6 +6,7 @@ dunst
 efibootmgr
 git
 github-cli
+gnome-keyring
 grim
 htop
 hyprland
@@ -18,8 +19,8 @@ linux-firmware
 ly
 mkinitcpio
 nano
-network-manager-applet
 networkmanager
+network-manager-applet
 nvidia-open
 polkit-kde-agent
 qt5-wayland

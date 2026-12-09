@@ -24,3 +24,7 @@ no-Electron rule: there is no native 1Password client).
 ## Limits
 1Password does not fill the ly login screen or sudo prompts, and is not a system keyring
 (Secret Service).
+
+## Keyring
+The Secret Service keyring is `gnome-keyring` (needed by the Claude desktop app). `/etc/pam.d/ly`
+already unlocks it at login; no config change.
