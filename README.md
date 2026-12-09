@@ -26,7 +26,8 @@ A clean Arch Linux install that grows, piece by piece, into a personal agentic O
 | `dotfiles/` | Configs; `manifest.txt` says where each one goes |
 | `packages/` | Package lists by source: `pacman`, `cachyos`, `aur`, `secureboot` |
 | `tools/`    | Rust workspace: `cosbar` (top bar), `keywall` (keybind wallpaper) |
-| `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `keybinds`, `fortnite-tune` |
+| `themes/`   | Omarchy-format palettes; `scripts/theme` switches (default `tokyo-night`) |
+| `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `theme`, `keybinds`, `fortnite-tune` |
 
 ## Install on a fresh Arch
 

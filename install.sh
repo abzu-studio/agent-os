@@ -52,6 +52,8 @@ links() {
         fi
         ok "$dst"
     done < <(manifest)
+    # Active theme is user state (scripts/theme switches it): only set the default once.
+    [[ -L ~/.config/claude-os/theme ]] || { mkdir -p ~/.config/claude-os; ln -s "$REPO/themes/tokyo-night" ~/.config/claude-os/theme; }
 }
 
 tools() {
