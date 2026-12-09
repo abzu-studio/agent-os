@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Epic Games Launcher
+Exec=sh -c "\\$HOME/Applications/EpicGamesLauncher-x86_64.AppImage"
+Icon=applications-games
+Terminal=false
+Categories=Game;

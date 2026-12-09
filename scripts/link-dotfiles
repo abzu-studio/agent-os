@@ -13,3 +13,4 @@ link() { # link <repo path> <target>
 link dotfiles/hypr/hyprland.lua "$HOME/.config/hypr/hyprland.lua"
 install -d -m700 "$HOME/.ssh"
 link dotfiles/ssh/config "$HOME/.ssh/config"
+link dotfiles/applications/epic-games.desktop "$HOME/.local/share/applications/epic-games.desktop"
