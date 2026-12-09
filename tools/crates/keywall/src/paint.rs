@@ -6,37 +6,28 @@ use ab_glyph::FontVec;
 
 use crate::binds::Group;
 use crate::draw::{Canvas, Rgba, text_width};
+use crate::theme::{Theme, rgb};
 
 pub struct Fonts {
     pub sans: FontVec,
     pub mono: FontVec,
 }
 
-const TEXT: Rgba = Rgba::hex(0xe6edf3, 0.92);
-const DIM: Rgba = Rgba::hex(0x8b98a5, 1.0);
-const MOD_TEXT: Rgba = Rgba::hex(0x9fb3c8, 0.9);
-const CHIP_EDGE: Rgba = Rgba::hex(0xffffff, 0.10);
-const CHIP_FILL: Rgba = Rgba::hex(0x121a23, 1.0);
-const KEY_FILL: Rgba = Rgba::hex(0x17222e, 1.0);
-// The two colours of the active window border in hyprland.lua.
-const CYAN: (f32, f32, f32) = (0x33 as f32 / 255.0, 0xcc as f32 / 255.0, 1.0);
-const GREEN: (f32, f32, f32) = (0.0, 1.0, 0x99 as f32 / 255.0);
-
-fn accent(t: f32, a: f32) -> Rgba {
-    let l = |x: f32, y: f32| x + (y - x) * t;
-    Rgba(l(CYAN.0, GREEN.0), l(CYAN.1, GREEN.1), l(CYAN.2, GREEN.2), a)
-}
-
 /// Opaque background: vertical gradient, two faint glows in the border
 /// colours, and a sparse dot grid. Dithered to avoid banding.
-fn background(c: &mut Canvas, u: f32) {
+fn background(c: &mut Canvas, u: f32, th: &Theme) {
     let (w, h) = (c.w as f32, c.h as f32);
-    let top = (0x0c as f32, 0x11 as f32, 0x17 as f32);
-    let bot = (0x05 as f32, 0x07 as f32, 0x0a as f32);
+    let (top, bot) = (rgb(th.top), rgb(th.bottom));
+    let n = |c: u32| {
+        let (r, g, b) = rgb(c);
+        (r / 255.0, g / 255.0, b / 255.0)
+    };
     let glows = [
-        (w * 0.12, h * 0.10, h * 0.95, CYAN, 0.085),
-        (w * 0.90, h * 0.95, h * 0.85, GREEN, 0.055),
+        (w * 0.12, h * 0.10, h * 0.95, n(th.a1), 0.085),
+        (w * 0.90, h * 0.95, h * 0.85, n(th.a2), 0.055),
     ];
+    // Grid dots lighten on dark themes and darken on light ones.
+    let dot_k = if top.0 + top.1 + top.2 > 384.0 { -9.0 } else { 9.0 };
     let grid = (48.0 * u).max(8.0);
     let dot = 1.1 * u;
     for y in 0..c.h {
@@ -66,7 +57,7 @@ fn background(c: &mut Canvas, u: f32) {
             if dd < dot + 0.5 {
                 let cov = (dot + 0.5 - dd).min(1.0);
                 for v in &mut rgb {
-                    *v += 9.0 * cov;
+                    *v += dot_k * cov;
                 }
             }
             // Cheap ordered noise (+-0.5) to break up gradient bands.
@@ -147,9 +138,12 @@ fn spaced_width(font: &FontVec, size: f32, s: &str, sp: f32) -> f32 {
     text_width(font, size, s) + sp * (n - 1.0).max(0.0)
 }
 
-pub fn paint(c: &mut Canvas, f: &Fonts, groups: &[Group], top_inset: f32) {
+pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset: f32) {
     let u = c.h as f32 / 1440.0;
-    background(c, u);
+    background(c, u, th);
+    let (text_c, dim) = (Rgba::hex(th.text, 0.92), Rgba::hex(th.dim, 1.0));
+    let (mod_text, edge_c) = (Rgba::hex(th.mods, 0.9), Rgba::hex(th.text, 0.10));
+    let (chip_fill, key_fill) = (Rgba::hex(th.chip, 1.0), Rgba::hex(th.key, 1.0));
     let m = Metrics::new(u);
 
     let cols: Vec<Col> = groups
@@ -194,8 +188,8 @@ pub fn paint(c: &mut Canvas, f: &Fonts, groups: &[Group], top_inset: f32) {
     let left = (c.w as f32 - lines.iter().map(|l| total(l)).fold(0.0, f32::max)) / 2.0;
 
     // Title, aligned with the left edge of the columns.
-    spaced(c, &f.mono, 15.0 * u, left, y + 10.0 * u, "CLAUDE OS", 5.0 * u, accent(0.0, 0.9));
-    c.text(&f.sans, 54.0 * u, left - 3.0 * u, y + 62.0 * u, "Keybinds", TEXT);
+    spaced(c, &f.mono, 15.0 * u, left, y + 10.0 * u, "CLAUDE OS", 5.0 * u, th.accent(0.0, 0.9));
+    c.text(&f.sans, 54.0 * u, left - 3.0 * u, y + 62.0 * u, "Keybinds", text_c);
     let tw = text_width(&f.sans, 54.0 * u, "Keybinds");
     c.text(
         &f.sans,
@@ -203,7 +197,7 @@ pub fn paint(c: &mut Canvas, f: &Fonts, groups: &[Group], top_inset: f32) {
         left + tw + 22.0 * u,
         y + 66.0 * u,
         "read live from Hyprland",
-        DIM,
+        dim,
     );
     y += title_h;
 
@@ -218,9 +212,9 @@ pub fn paint(c: &mut Canvas, f: &Fonts, groups: &[Group], top_inset: f32) {
             let w = col_w(col);
             // Header: small spaced caps in the border gradient, hairline under.
             let title = g.title.to_uppercase();
-            spaced(c, &f.mono, m.head, x, y + m.head / 2.0, &title, 3.5 * u, accent(t, 0.95));
+            spaced(c, &f.mono, m.head, x, y + m.head / 2.0, &title, 3.5 * u, th.accent(t, 0.95));
             let hw = spaced_width(&f.mono, m.head, &title, 3.5 * u);
-            c.round_rect(x + hw + 16.0 * u, y + m.head / 2.0 - 0.75 * u, (w - hw - 16.0 * u).max(0.0), 1.5 * u, 0.75 * u, accent(t, 0.22));
+            c.round_rect(x + hw + 16.0 * u, y + m.head / 2.0 - 0.75 * u, (w - hw - 16.0 * u).max(0.0), 1.5 * u, 0.75 * u, th.accent(t, 0.22));
 
             let mut ry = y + m.head_gap;
             for r in &g.rows {
@@ -231,18 +225,18 @@ pub fn paint(c: &mut Canvas, f: &Fonts, groups: &[Group], top_inset: f32) {
                 for (i, label) in r.chips.iter().enumerate() {
                     let cw = chip_w(f, &m, label);
                     let is_key = i == last;
-                    let edge = if is_key { accent(t, 0.35) } else { CHIP_EDGE };
-                    let fill = if is_key { KEY_FILL } else { CHIP_FILL };
+                    let edge = if is_key { th.accent(t, 0.35) } else { edge_c };
+                    let fill = if is_key { key_fill } else { chip_fill };
                     let rr = 8.0 * u;
                     c.round_rect(cx, ry, cw, m.chip_h, rr, edge);
                     let bw = 1.2 * u;
                     c.round_rect(cx + bw, ry + bw, cw - 2.0 * bw, m.chip_h - 2.0 * bw, rr - bw, fill);
                     let lw = text_width(&f.mono, m.chip, label);
-                    let col = if is_key { TEXT } else { MOD_TEXT };
+                    let col = if is_key { text_c } else { mod_text };
                     c.text(&f.mono, m.chip, cx + (cw - lw) / 2.0, cy, label, col);
                     cx += cw + m.chip_gap;
                 }
-                c.text(&f.sans, m.text, x + col.keys_w + m.key_gap, cy, &r.desc, TEXT);
+                c.text(&f.sans, m.text, x + col.keys_w + m.key_gap, cy, &r.desc, text_c);
                 ry += m.row_h;
             }
             x += w + m.col_gap;

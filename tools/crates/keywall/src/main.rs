@@ -10,6 +10,7 @@
 mod draw;
 mod binds;
 mod paint;
+mod theme;
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsFd;
@@ -114,7 +115,7 @@ fn preview(out: &str, size: Option<(usize, usize)>) -> Res<()> {
     let (w, h) = size.unwrap_or((3440, 1440));
     let groups = hypr_dir().map(|d| read_binds(&d)).unwrap_or_default();
     let mut buf = vec![0u8; w * h * 4];
-    paint::paint(&mut draw::Canvas { buf: &mut buf, w, h }, &fonts()?, &groups, BAR * h as f32 / 1440.0);
+    paint::paint(&mut draw::Canvas { buf: &mut buf, w, h }, &fonts()?, &theme::Theme::load(), &groups, BAR * h as f32 / 1440.0);
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     ppm.extend(buf.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
     Ok(std::fs::write(out, ppm)?)
@@ -129,6 +130,7 @@ struct Wall {
     layer: LayerSurface,
     fonts: paint::Fonts,
     groups: Vec<binds::Group>,
+    theme: theme::Theme,
     size: (u32, u32),
     scale: i32,
     dirty: bool,
@@ -166,6 +168,7 @@ fn run() -> Res<()> {
         layer,
         fonts: fonts()?,
         groups: read_binds(&dir),
+        theme: theme::Theme::load(),
         size: (0, 0),
         scale: 1,
         dirty: false,
@@ -212,9 +215,9 @@ fn run() -> Res<()> {
             let reloaded = ev.split(|&c| c == b'\n').any(|l| l.starts_with(b"configreloaded>>"));
             ev.drain(..ev.iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1));
             if reloaded {
-                let g = read_binds(&dir);
-                if g != w.groups {
-                    w.groups = g;
+                let (g, t) = (read_binds(&dir), theme::Theme::load());
+                if g != w.groups || t != w.theme {
+                    (w.groups, w.theme) = (g, t);
                     w.dirty = true;
                 }
             }
@@ -238,6 +241,7 @@ impl Wall {
         paint::paint(
             &mut draw::Canvas { buf, w: pw as usize, h: ph as usize },
             &self.fonts,
+            &self.theme,
             &self.groups,
             BAR * s as f32,
         );
