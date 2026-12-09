@@ -1,7 +1,8 @@
 # aosmix engine: the mixer's strips, buses and DSP as its own PipeWire client
 # (dotfiles/config/pipewire/aosmix.conf), so the mixer can be updated or
 # restarted without restarting PipeWire. Starts and stops with PipeWire.
-# Cost: one ~6 MB process that sleeps with the graph when nothing plays.
+# Cost: one process, ~30 MB PSS (mostly shared PipeWire libraries), that sleeps
+# with the graph when nothing plays.
 [Unit]
 Description=aosmix audio engine
 After=pipewire.service wireplumber.service

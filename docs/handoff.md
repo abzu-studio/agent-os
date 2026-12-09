@@ -28,4 +28,4 @@ dunst and nm-applet autostart, playerctl, boot time.
 - After editing `/boot/limine.conf`, run `sudo limine-enroll-config`.
 - The old "UEFI OS" boot entry is unsigned and stale; to use it turn Secure Boot off.
 - Don't force pacman past the NVIDIA/systemd version pins.
-- Agents can't run sudo here: write a script and let the user run it.
+- Agents have passwordless sudo here (`sudo -n true`); still ask before boot changes.

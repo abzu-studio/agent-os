@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Turn a fresh Arch install into Agent OS. Idempotent: re-run any time.
 #
-#   install.sh                     packages, links, tools (everything but boot)
-#   install.sh packages|links|tools   one step
+#   install.sh                     packages, links, tools, units (everything but boot)
+#   install.sh packages|links|tools|units   one step
 #
 # Boot, Secure Boot and the Fortnite (EAC) kernel are separate, because they
 # need BIOS visits and reboots: run scripts/secureboot afterwards.
@@ -30,10 +30,8 @@ packages() {
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
     yay -S --needed --noconfirm $(list aur)
 
-    sudo systemctl enable NetworkManager systemd-timesyncd ly@tty1
     [[ $(timedatectl show -p Timezone --value) == "$ZONE" ]] || sudo timedatectl set-timezone "$ZONE"
     sudo timedatectl set-ntp true
-    systemctl --user enable pipewire-pulse.socket wireplumber.service
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"
 }
@@ -73,14 +71,33 @@ tools() {
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
-    systemctl --user enable aosmix.service aospad.socket
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
     [[ -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] ||
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"
     ok "tools"
 }
 
-(( $# )) || set -- packages links tools
+# Unit state from dotfiles/units.txt: enable, disable, mask, or dbus (D-Bus start only).
+units() {
+    local scope state unit f s a
+    while read -r scope state unit; do
+        f=$(uflag "$scope"); s=sudo; [[ $scope == user ]] && s=
+        uexists "$f" "$unit" || { warn "$unit not installed, skipped"; continue; }
+        if [[ $state == dbus ]]; then
+            a=$(ualias "$unit") || true
+            [[ -n $a ]] || die "$unit has no D-Bus alias"
+            sudo systemctl disable -q -- "$unit"
+            sudo ln -sf -- "$(systemctl show -P FragmentPath -- "$unit")" "/etc/systemd/system/$a"
+        else
+            $s systemctl $f "$state" -q -- "$unit"
+        fi
+        ok "$state $unit"
+    done < <(unitlist)
+    sudo systemctl daemon-reload
+    systemctl --user daemon-reload
+}
+
+(( $# )) || set -- packages links tools units
 for step; do
-    case $step in packages|links|tools) "$step" ;; *) die "unknown step: $step" ;; esac
+    case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
