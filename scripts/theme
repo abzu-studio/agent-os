@@ -33,4 +33,6 @@ gsettings set org.gnome.desktop.interface gtk-theme "Adwaita$([[ $mode == light 
 
 pkill -USR1 -x kitty || true         # kitty rereads its config
 dunstctl reload 2>/dev/null || true
+# Login screen: root-owned helper, passwordless once `sudo scripts/ly-theme --install` ran
+[[ -x /usr/local/bin/claude-os-ly-theme ]] && sudo -n /usr/local/bin/claude-os-ly-theme >/dev/null 2>&1 || true
 if (( reload )); then hyprctl reload >/dev/null; fi
