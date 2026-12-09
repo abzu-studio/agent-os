@@ -1,0 +1,19 @@
+[package]
+name = "aoslive"
+description = "Agent OS live activities: floating, draggable now-playing cards"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same set as aosblue, so the workspace builds nothing new. D-Bus (MPRIS on
+# the session bus, BlueZ AVRCP on the system bus) is aosblue's hand-written
+# client.
+[dependencies]
+aosblue = { path = "../aosblue" }
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event"] }
+
+[lints]
+workspace = true

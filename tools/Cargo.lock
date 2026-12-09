@@ -39,6 +39,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aoslive"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "aosblue",
+ "rustix",
+ "smithay-client-toolkit",
+]
+
+[[package]]
 name = "aosmix"
 version = "0.1.0"
 dependencies = [
