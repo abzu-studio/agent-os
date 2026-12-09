@@ -53,6 +53,18 @@ impl Canvas<'_> {
         }
     }
 
+    /// Copy an opaque `w`x`h` BGRA image to (x, y), clipped to the canvas.
+    pub fn blit(&mut self, x: usize, y: usize, w: usize, img: &[u8]) {
+        for (row, src) in img.chunks_exact(w * 4).enumerate() {
+            let (y, n) = (y + row, w.min(self.w.saturating_sub(x)));
+            if y >= self.h || n == 0 {
+                break;
+            }
+            let i = (y * self.w + x) * 4;
+            self.buf[i..i + n * 4].copy_from_slice(&src[..n * 4]);
+        }
+    }
+
     /// Fill the area where `sdf(x, y) < 0`, anti-aliased over one pixel.
     /// `bb` is the bounding box (x0, y0, x1, y1) in pixels.
     pub fn shape(&mut self, bb: (f32, f32, f32, f32), c: Rgba, sdf: impl Fn(f32, f32) -> f32) {

@@ -18,6 +18,15 @@ pub struct State {
     pub fullscreen: bool,
 }
 
+pub struct Client {
+    pub addr: u64,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub class: String,
+}
+
 pub enum Dispatch {
     Workspace(i32),
     Fullscreen,
@@ -116,6 +125,59 @@ impl Hypr {
         })
     }
 
+    /// Focused monitor in logical pixels: (x, y, w, h).
+    pub fn monitor(&self) -> (f32, f32, f32, f32) {
+        let out = self.request("monitors").unwrap_or_default();
+        let mon = out
+            .split("Monitor ")
+            .find(|m| m.contains("focused: yes"))
+            .unwrap_or("");
+        let field = |k: &str| {
+            mon.lines()
+                .find_map(|l| l.trim().strip_prefix(k).map(str::trim))
+        };
+        let scale = field("scale: ")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0f32);
+        // "\t3440x1440@165.00000 at 0x0"
+        let geo = mon.lines().nth(1).unwrap_or("");
+        let nums: Vec<f32> = geo
+            .split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        match nums[..] {
+            [w, h, _, x, y, ..] => (x, y, w / scale, h / scale),
+            _ => (0.0, 0.0, 1920.0, 1080.0),
+        }
+    }
+
+    /// Visible windows on workspace `ws`: (address, x, y, w, h, class).
+    pub fn clients(&self, ws: i32) -> Vec<Client> {
+        let out = self.request("clients").unwrap_or_default();
+        out.split("Window ")
+            .filter_map(|b| {
+                let addr = u64::from_str_radix(b.split_whitespace().next()?, 16).ok()?;
+                let f = |k: &str| b.lines().find_map(|l| l.trim().strip_prefix(k));
+                let pair = |k| -> Option<(f32, f32)> {
+                    let (a, b) = f(k)?.split_once(',')?;
+                    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+                };
+                let on_ws = f("workspace: ")?.split_whitespace().next()? == ws.to_string();
+                let shown = f("mapped: ") == Some("1") && f("hidden: ") != Some("1");
+                let ((x, y), (w, h)) = (pair("at: ")?, pair("size: ")?);
+                let class = f("class: ")?.into();
+                (on_ws && shown).then_some(Client {
+                    addr,
+                    x,
+                    y,
+                    w,
+                    h,
+                    class,
+                })
+            })
+            .collect()
+    }
+
     /// Drain pending events into `st`. Returns (changed, still_connected).
     pub fn read_events(&mut self, st: &mut State) -> (bool, bool) {
         let Some(sock) = self.events.as_mut() else {
@@ -211,9 +273,11 @@ fn set_active(st: &mut State, id: i32) -> bool {
     changed
 }
 
-/// `workspace ID 3 (3) on monitor DP-1:` -> 3
+/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> 3
 fn workspace_id(line: &str) -> Option<i32> {
-    line.strip_prefix("workspace ID ")?
+    let rest = line.strip_prefix("workspace ")?;
+    rest.strip_prefix("ID ")
+        .unwrap_or(rest)
         .split_whitespace()
         .next()?
         .parse()
@@ -231,6 +295,7 @@ mod tests {
             workspace_id("workspace ID -98 (special:x) on monitor DP-1:"),
             Some(-98)
         );
+        assert_eq!(workspace_id("workspace 1 (1) on monitor DP-2:"), Some(1));
         assert_eq!(workspace_id("\tmonitorID: 0"), None);
     }
 
