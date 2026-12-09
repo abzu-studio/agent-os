@@ -179,10 +179,17 @@ fn http(
     };
     let req = String::from_utf8_lossy(&c.buf[..end]).into_owned();
     let path = req.split(' ').nth(1).unwrap_or_default();
-    let rest = path
-        .strip_prefix('/')
-        .and_then(|p| p.strip_prefix(token))
-        .and_then(|p| p.strip_prefix('/'));
+    // The token, forgiving case (typed on a keyboard that capitalises).
+    let p = path.strip_prefix('/').unwrap_or_default();
+    let after = p
+        .get(..token.len())
+        .filter(|t| t.eq_ignore_ascii_case(token))
+        .map(|_| &p[token.len()..]);
+    if after == Some("") {
+        c.s.write_all(format!("HTTP/1.1 301 Moved Permanently\r\nLocation: /{token}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())?;
+        return Ok(false);
+    }
+    let rest = after.and_then(|p| p.strip_prefix('/'));
     let module = |n: &str| on.iter().copied().find(|&m| MODULES[m].0 == n);
     let (kind, body) = match rest {
         Some("") => ("text/html", page(on)),
@@ -210,7 +217,10 @@ fn http(
         Some(r) if let Some(m) = r.strip_suffix(".js").and_then(module) => {
             ("text/javascript", MODULES[m].2.into())
         }
-        _ => ("text/plain", "not here\n".into()),
+        _ => {
+            eprintln!("aospad: not found: {path}");
+            ("text/plain", "not here\n".into())
+        }
     };
     let status = if kind == "text/plain" {
         "404 Not Found"
