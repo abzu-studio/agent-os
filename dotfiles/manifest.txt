@@ -8,7 +8,7 @@ link  config/pipewire                       ~/.config/pipewire
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop
-link  applications/cosmix.desktop           ~/.local/share/applications/cosmix.desktop
+link  applications/aosmix.desktop           ~/.local/share/applications/aosmix.desktop
 link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
