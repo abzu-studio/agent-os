@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# One-time rename of the live system from claude-os to agent-os. Delete this
+# script once it has run.
+#
+#   scripts/rename-os                       claude-os -> agent-os
+#   scripts/rename-os agent-os claude-os    undo (check out the old code first:
+#                                           git revert <rename commit>)
+#
+# Run as your user from a Hyprland terminal, with no other Claude sessions
+# working in the repo. Moves ~/projects/<from>, ~/.config/<from> and Claude
+# Code's project folders, retargets every symlink into the repo, sets the git
+# remote, rebuilds the Rust tools, re-renders the theme, renames the ly helper,
+# sudoers rule and config backup (sudo), then restarts cosbar and keywall and
+# reloads Hyprland.
+set -euo pipefail
+from=${1:-claude-os} to=${2:-agent-os}
+F=$HOME/projects/$from T=$HOME/projects/$to
+die() { echo "rename-os: $*" >&2; exit 1; }
+(( EUID )) || die "run as your user, not root"
+[[ -d $F && ! -e $T ]] || die "need $F and no $T"
+[[ -d $F/themes/$to ]] || die "$F has the $from code; check out the $to code first"
+
+# Everything that can fail goes before the move: sudo, the build (the theme
+# path is compiled in, relative to ~), the symlink scan.
+[[ -x /usr/local/bin/$from-ly-theme ]] && sudo -v
+"$F/install.sh" tools
+links=$(find ~ -xdev \( -path "$F" -o -path ~/.cache -o -path ~/.local/share/Steam \) -prune -o \
+    -type l -lname "$F*" -print 2>/dev/null) || true
+wts=$(git -C "$F" worktree list --porcelain | sed -n "s|^worktree $F/|$T/|p")
+mv "$F" "$T"
+git -C "$T" worktree repair $wts
+git -C "$T" remote set-url origin "https://github.com/abzu-studio/$to.git"
+
+# Symlinks into the repo (dotfiles, ssh config, active theme)
+[[ -d ~/.config/$from ]] && mv ~/.config/"$from" ~/.config/"$to" && links=${links//\/.config\/$from\//\/.config\/$to\/}
+for l in $links; do
+    ln -sfn "$T$(readlink "$l" | cut -c$((${#F} + 1))-)" "$l"
+done
+
+# Claude Code keeps sessions and memory per folder path
+for d in ~/.claude/projects/"${HOME//\//-}"-projects-"$from"*; do
+    [[ -e $d ]] && mv "$d" "${d/-projects-$from/-projects-$to}"
+done
+
+# Re-render the theme under the new names
+n=${from%-os}; rm -f ~/.config/"$to"/current/"$from".colors ~/.local/share/color-schemes/"${n^}"OS.colors
+theme=$(readlink ~/.config/"$to"/theme) && "$T/scripts/theme" --no-reload "${theme##*/}"
+
+# ly login screen helper (scripts/ly-theme --install), if it was installed
+if [[ -x /usr/local/bin/$from-ly-theme ]]; then
+    sudo "$T/scripts/ly-theme" --install >/dev/null
+    sudo rm -f /usr/local/bin/"$from"-ly-theme /etc/sudoers.d/"$from"-ly-theme
+    [[ -f /etc/ly/config.ini.$from-orig ]] && sudo mv /etc/ly/config.ini."$from"-orig /etc/ly/config.ini."$to"-orig
+fi
+
+pkill -x cosbar || true; pkill -x keywall || true
+hyprctl dispatch exec ~/.local/bin/cosbar >/dev/null
+hyprctl dispatch exec ~/.local/bin/keywall >/dev/null
+hyprctl reload >/dev/null
+echo "renamed $from -> $to. Open new terminals and Claude sessions in $T."
