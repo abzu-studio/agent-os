@@ -214,7 +214,7 @@ pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset:
             let title = g.title.to_uppercase();
             spaced(c, &f.mono, m.head, x, y + m.head / 2.0, &title, 3.5 * u, th.accent(t, 0.95));
             let hw = spaced_width(&f.mono, m.head, &title, 3.5 * u);
-            c.round_rect(x + hw + 16.0 * u, y + m.head / 2.0 - 0.75 * u, (w - hw - 16.0 * u).max(0.0), 1.5 * u, 0.75 * u, th.accent(t, 0.22));
+            c.rect(x + hw + 16.0 * u, y + m.head / 2.0 - 0.75 * u, (w - hw - 16.0 * u).max(0.0), 1.5 * u, th.accent(t, 0.22));
 
             let mut ry = y + m.head_gap;
             for r in &g.rows {
@@ -227,10 +227,9 @@ pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset:
                     let is_key = i == last;
                     let edge = if is_key { th.accent(t, 0.35) } else { edge_c };
                     let fill = if is_key { key_fill } else { chip_fill };
-                    let rr = 8.0 * u;
-                    c.round_rect(cx, ry, cw, m.chip_h, rr, edge);
+                    c.rect(cx, ry, cw, m.chip_h, edge);
                     let bw = 1.2 * u;
-                    c.round_rect(cx + bw, ry + bw, cw - 2.0 * bw, m.chip_h - 2.0 * bw, rr - bw, fill);
+                    c.rect(cx + bw, ry + bw, cw - 2.0 * bw, m.chip_h - 2.0 * bw, fill);
                     let lw = text_width(&f.mono, m.chip, label);
                     let col = if is_key { text_c } else { mod_text };
                     c.text(&f.mono, m.chip, cx + (cw - lw) / 2.0, cy, label, col);

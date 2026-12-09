@@ -77,9 +77,9 @@ struct P<'a, 'b> {
 }
 
 impl P<'_, '_> {
-    fn rr(&mut self, (x, y, w, h): Rect, r: f32, col: Rgba) {
+    fn rect(&mut self, (x, y, w, h): Rect, col: Rgba) {
         let s = self.v.scale;
-        self.c.round_rect(x * s, y * s, w * s, h * s, r * s, col);
+        self.c.rect(x * s, y * s, w * s, h * s, col);
     }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: Rgba) {
         let k = self.v.scale;
@@ -112,7 +112,6 @@ impl P<'_, '_> {
                 r.1 * self.v.scale,
                 r.2 * self.v.scale,
                 r.3 * self.v.scale,
-                r.3 / 2.0 * self.v.scale,
                 10.0 * self.v.scale,
                 Rgba::hex(col, 0.25),
             );
@@ -122,7 +121,7 @@ impl P<'_, '_> {
         } else {
             Rgba::hex(t.text, if hover { 0.12 } else { 0.06 })
         };
-        self.rr(r, r.3 / 2.0, fill);
+        self.rect(r, fill);
         let fg = if on {
             Rgba::hex(t.dark, 1.0)
         } else {
@@ -143,18 +142,16 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         (MARGIN + 6.0) * s,
         pw * s,
         ph * s,
-        22.0 * s,
         MARGIN * s,
         Rgba::hex(0x000000, 0.45),
     );
     let mut p = P { c, v };
-    p.rr((MARGIN, MARGIN, pw, ph), 22.0, Rgba::hex(t.bg, 0.97));
+    p.rect((MARGIN, MARGIN, pw, ph), Rgba::hex(t.bg, 0.97));
     p.c.ring(
         MARGIN * s,
         MARGIN * s,
         pw * s,
         ph * s,
-        22.0 * s,
         s,
         Rgba::hex(t.text, 0.08),
     );
@@ -163,7 +160,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     let hy = MARGIN + PAD + 14.0;
     p.text(MARGIN + PAD, hy, 22.0, "Mixer", Rgba::hex(t.text, 1.0));
     let tw = p.width(22.0, "Mixer");
-    p.c.circle(
+    p.c.square(
         (MARGIN + PAD + tw + 14.0) * s,
         hy * s,
         3.5 * s,
@@ -178,14 +175,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     );
     let close = (W - MARGIN - PAD - 28.0, hy - 14.0, 28.0, 28.0);
     let hov = v.hover == Some(Hit::Close);
-    p.rr(
+    p.rect(
         close,
-        14.0,
         Rgba::hex(t.text, if hov { 0.14 } else { 0.06 }),
     );
     let (cx, cy, d) = (close.0 + 14.0, close.1 + 14.0, 4.5);
     for k in [-1.0, 1.0] {
-        p.c.capsule(
+        p.c.line(
             ((cx - d) * s, (cy - d * k) * s),
             ((cx + d) * s, (cy + d * k) * s),
             0.9 * s,
@@ -202,9 +198,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         "OUTPUTS",
         Rgba::hex(t.dim, 0.8),
     );
-    p.rr(
+    p.rect(
         (bx, TOP + 12.0, 1.0, CH - 24.0),
-        0.5,
         Rgba::hex(t.text, 0.08),
     );
 
@@ -219,9 +214,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let (x, y) = (card_x(i), TOP);
         let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
         let card = (x, y, CW, CH);
-        p.rr(
+        p.rect(
             card,
-            16.0,
             Rgba::hex(t.light, if i >= INPUTS { 0.7 } else { 1.0 }),
         );
         if drop == Some(i) {
@@ -230,7 +224,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 y * s,
                 CW * s,
                 CH * s,
-                16.0 * s,
                 14.0 * s,
                 Rgba::hex(t.accent, 0.35),
             );
@@ -239,7 +232,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 y * s,
                 CW * s,
                 CH * s,
-                16.0 * s,
                 2.0 * s,
                 Rgba::hex(t.accent, 1.0),
             );
@@ -255,13 +247,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         p.text(x + 16.0, y + 46.0, 11.5, &sub, Rgba::hex(sub_col, 1.0));
         if dev {
             let ax = x + 20.0 + p.width(11.5, &sub);
-            p.c.capsule(
+            p.c.line(
                 (ax * s, (y + 44.0) * s),
                 ((ax + 3.0) * s, (y + 47.0) * s),
                 0.7 * s,
                 Rgba::hex(sub_col, 1.0),
             );
-            p.c.capsule(
+            p.c.line(
                 ((ax + 3.0) * s, (y + 47.0) * s),
                 ((ax + 6.0) * s, (y + 44.0) * s),
                 0.7 * s,
@@ -275,7 +267,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let tx = x + 46.0;
         let ky = fb - st.vol * (fb - ft);
         let active = matches!(v.drag, Some(Drag::Fader(d)) if d == i) || hover(Hit::Fader(i));
-        p.c.capsule(
+        p.c.line(
             (tx * s, ft * s),
             (tx * s, fb * s),
             3.0 * s,
@@ -286,12 +278,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         } else {
             Rgba::hex(t.accent, 1.0)
         };
-        p.c.capsule((tx * s, ky * s), (tx * s, fb * s), 3.0 * s, fill);
+        p.c.line((tx * s, ky * s), (tx * s, fb * s), 3.0 * s, fill);
         for k in 0..=4 {
             let ty = ft + (fb - ft) * k as f32 / 4.0;
-            p.rr(
+            p.rect(
                 (tx - 16.0, ty - 0.5, 6.0, 1.0),
-                0.5,
                 Rgba::hex(t.text, 0.18),
             );
         }
@@ -301,19 +292,16 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 (ky - 9.0) * s,
                 38.0 * s,
                 18.0 * s,
-                9.0 * s,
                 12.0 * s,
                 Rgba::hex(t.accent, 0.35),
             );
         }
-        p.rr(
+        p.rect(
             (tx - 19.0, ky - 9.0, 38.0, 18.0),
-            9.0,
             Rgba::hex(t.text, 0.96),
         );
-        p.rr(
+        p.rect(
             (tx - 8.0, ky - 1.0, 16.0, 2.0),
-            1.0,
             Rgba::hex(if st.mute { t.dim } else { t.accent }, 1.0),
         );
         hits.push(((x + 14.0, ft - 12.0, 64.0, fb - ft + 24.0), Hit::Fader(i)));
@@ -358,7 +346,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 r.1 * s,
                 r.2 * s,
                 r.3 * s,
-                12.0 * s,
                 s,
                 Rgba::hex(t.text, 0.12),
             );
@@ -379,7 +366,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     // Now playing tray: one chip per app, drag onto a strip to route it.
     let ty = TOP + CH + 16.0;
     let tray = (MARGIN + PAD, ty, pw - 2.0 * PAD, TRAY);
-    p.rr(tray, 16.0, Rgba::hex(t.dark, 0.7));
+    p.rect(tray, Rgba::hex(t.dark, 0.7));
     let hint = if m.apps.is_empty() {
         "NOTHING PLAYING"
     } else {
@@ -401,7 +388,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         if let Some(Drag::App(d, px, py)) = v.drag
             && d == n
         {
-            p.rr(r, 16.0, Rgba::hex(t.text, 0.04));
+            p.rect(r, Rgba::hex(t.text, 0.04));
             floating = Some((
                 (px - w / 2.0, py - 16.0, w, 32.0),
                 name,
@@ -427,7 +414,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             r.2 * s,
             r.3 * s,
             16.0 * s,
-            16.0 * s,
             Rgba::hex(0x000000, 0.5),
         );
         chip(&mut p, r, &name, to, routed, true);
@@ -438,19 +424,18 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     let t = p.v.t;
     let s = p.v.scale;
-    p.rr(r, 16.0, Rgba::hex(t.light, 1.0));
+    p.rect(r, Rgba::hex(t.light, 1.0));
     if hover {
         p.c.ring(
             r.0 * s,
             r.1 * s,
             r.2 * s,
             r.3 * s,
-            16.0 * s,
             s,
             Rgba::hex(t.accent, 0.8),
         );
     }
-    p.c.circle(
+    p.c.square(
         (r.0 + 15.0) * s,
         (r.1 + 16.0) * s,
         4.0 * s,
@@ -490,7 +475,7 @@ pub fn meters(c: &mut Canvas, t: &Theme, scale: f32, peaks: &[f32; 6]) {
                 t.green
             };
             let a = if f <= lit { 1.0 } else { 0.08 };
-            c.round_rect(x * s, sy * s, w * s, seg * s, 1.5 * s, Rgba::hex(col, a));
+            c.rect(x * s, sy * s, w * s, seg * s, Rgba::hex(col, a));
         }
     }
 }

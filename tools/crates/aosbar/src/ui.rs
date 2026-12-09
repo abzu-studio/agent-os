@@ -121,7 +121,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
             };
             if let Some(fill) = fill {
                 let y = (h - pill_h) / 2.0;
-                c.round_rect(x * s, y * s, pw * s, pill_h * s, pill_h / 2.0 * s, fill);
+                c.rect(x * s, y * s, pw * s, pill_h * s, fill);
             }
             let color = if ws == v.active {
                 fg
@@ -166,7 +166,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     let b = h - 8.0;
     let bx = right - b;
     if v.hover == Some(Action::Fullscreen) {
-        c.round_rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, 7.0 * s, hover);
+        c.rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, hover);
     }
     let icon = if v.fullscreen {
         Rgba::hex(t.accent, 1.0)
@@ -185,7 +185,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
 
 /// A terracotta disc with a cream twelve-ray spark, after the Claude mark.
 fn claude_button(c: &mut Canvas, cx: f32, cy: f32, r: f32, hover: bool) {
-    c.circle(cx, cy, r, if hover { CLAUDE_HOVER } else { CLAUDE });
+    c.square(cx, cy, r, if hover { CLAUDE_HOVER } else { CLAUDE });
     let rays = 12;
     for i in 0..rays {
         let a = std::f32::consts::TAU * i as f32 / rays as f32 - std::f32::consts::FRAC_PI_2;
@@ -198,14 +198,14 @@ fn claude_button(c: &mut Canvas, cx: f32, cy: f32, r: f32, hover: bool) {
         } * r;
         let (dx, dy) = (a.cos(), a.sin());
         let inner = 0.10 * r;
-        c.capsule(
+        c.line(
             (cx + dx * inner, cy + dy * inner),
             (cx + dx * len, cy + dy * len),
             0.065 * r,
             SPARK,
         );
     }
-    c.circle(cx, cy, 0.16 * r, SPARK);
+    c.square(cx, cy, 0.16 * r, SPARK);
 }
 
 /// Four corner brackets: pointing out to enter fullscreen, in to leave it.
@@ -221,7 +221,7 @@ fn fullscreen_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, active: 
         } else {
             corner
         };
-        c.capsule((px, py), (px + sx * dir * arm, py), t, color);
-        c.capsule((px, py), (px, py + sy * dir * arm), t, color);
+        c.line((px, py), (px + sx * dir * arm, py), t, color);
+        c.line((px, py), (px, py + sy * dir * arm), t, color);
     }
 }
