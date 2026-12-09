@@ -1,8 +1,9 @@
 //! `aosbar`: the Agent OS top bar.
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
-//! Wayland socket, the Hyprland event socket and an inotify watch for the
-//! iPad companion's marker (`$XDG_RUNTIME_DIR/aospad`), and wakes on its own only
+//! Wayland socket, the Hyprland event socket, an inotify watch for the
+//! iPad companion's marker (`$XDG_RUNTIME_DIR/aospad`) and BlueZ's signals on
+//! the system bus (the Bluetooth icon), and wakes on its own only
 //! once a minute for the clock. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
 
@@ -114,6 +115,8 @@ struct Bar {
     /// Watches for aospad's marker; `ipad` is whether the iPad is connected.
     watch: Option<rustix::fd::OwnedFd>,
     ipad: bool,
+    /// BlueZ's state, kept current from its signals; None without a system bus.
+    bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
 
     width: u32,
     height: u32,
@@ -175,6 +178,10 @@ fn run() -> Res<()> {
         hs,
         watch: ipad_watch(),
         ipad: ipad_marker().exists(),
+        bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
+            let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
+            (b, bt)
+        }),
         width: 0,
         height: 0,
         scale: 1,
@@ -211,7 +218,7 @@ fn run() -> Res<()> {
             tv_sec: (timeout_ms / 1000) as _,
             tv_nsec: ((timeout_ms % 1000) * 1_000_000) as _,
         };
-        let (wl_ready, hypr_ready) = {
+        let (wl_ready, hypr_ready, bt_ready) = {
             let wl_fd = guard.connection_fd();
             let mut fds = vec![PollFd::new(&wl_fd, PollFlags::IN)];
             let ev = bar
@@ -225,13 +232,18 @@ fn run() -> Res<()> {
             if let Some(w) = &bar.watch {
                 fds.push(PollFd::new(w, PollFlags::IN));
             }
+            if let Some((b, _)) = &bar.bt {
+                fds.push(PollFd::new(b, PollFlags::IN));
+            }
             match poll(&mut fds, Some(&ts)) {
                 Ok(_) => {}
                 Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
             let ready = |f: &PollFd| !f.revents().is_empty();
-            if bar.watch.is_some() && fds.last().is_some_and(ready) {
+            let bt_ready = bar.bt.is_some() && fds.last().is_some_and(ready);
+            let watch = fds.len() - 1 - bar.bt.is_some() as usize;
+            if bar.watch.is_some() && ready(&fds[watch]) {
                 // Drain the events; the marker's presence is the state.
                 let mut b = [0u8; 1024];
                 while bar
@@ -243,8 +255,24 @@ fn run() -> Res<()> {
                 bar.dirty |= on != bar.ipad;
                 bar.ipad = on;
             }
-            (ready(&fds[0]), ev.is_some() && ready(&fds[1]))
+            (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
         };
+        if bt_ready && let Some((b, bt)) = bar.bt.as_mut() {
+            let before = bt.summary();
+            match b.read() {
+                Ok(msgs) => {
+                    for m in msgs {
+                        let _ = bt.update(b, &m);
+                    }
+                    bar.dirty |= bt.summary() != before;
+                }
+                // The system bus went away: drop the icon.
+                Err(_) => {
+                    bar.bt = None;
+                    bar.dirty = true;
+                }
+            }
+        }
 
         if wl_ready {
             if let Err(e) = guard.read() {
@@ -316,6 +344,7 @@ impl Bar {
             fullscreen: self.hs.fullscreen,
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             ipad: self.ipad,
+            bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             hover: self.hover,
             font: self.font.as_ref(),
             font_size: self.cfg.font_size,
@@ -333,6 +362,7 @@ impl Bar {
     fn activate(&mut self, action: Action) {
         match action {
             Action::Claude => spawn(&self.cfg.claude),
+            Action::Bluetooth => spawn("pkill -x aosblue || exec aosblue"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);
@@ -450,6 +480,7 @@ fn preview(out: &str) -> ExitCode {
             fullscreen: false,
             clock: Some(&clock),
             ipad: true,
+            bluetooth: Some((true, 1)),
             hover: Some(Action::Workspace(3)),
             font: font.as_ref(),
             font_size: cfg.font_size,

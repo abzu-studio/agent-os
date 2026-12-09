@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth
+GenericName=aosblue
+Exec=sh -c "pkill -x aosblue || exec aosblue"
+TryExec=aosblue
+Icon=bluetooth-symbolic
+Terminal=false
+Categories=Settings;HardwareSettings;

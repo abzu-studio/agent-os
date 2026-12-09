@@ -1,6 +1,7 @@
 # Arch repos ([core], [extra]). install.sh installs these.
 base
 base-devel
+bluez
 btrfs-progs
 dolphin
 dunst

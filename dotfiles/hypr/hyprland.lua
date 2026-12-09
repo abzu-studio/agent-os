@@ -430,6 +430,14 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
+-- Same for the Bluetooth panel (aosblue)
+hl.layer_rule({
+    name  = "aosblue-blur",
+    match = { namespace = "^aosblue$" },
+    blur = true,
+    ignore_alpha = 0.5,
+})
+
 -- Layer rules also return a handle.
 -- local overlayLayerRule = hl.layer_rule({
 --     name  = "no-anim-overlay",
