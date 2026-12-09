@@ -40,7 +40,8 @@ const link = (url, onmsg) => {
     if (!live || document.hidden || ws?.readyState < 2) return
     ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
-    ws.onopen = () => status(true)
+    // Every (re)connect refreshes the theme colours: daynight drops the socket to push a switch.
+    ws.onopen = () => (status(true), fetch('./').then(r => r.text()).then(t => document.documentElement.style.cssText = t.match(/:root\{([^}]*)\}/)[1]))
     ws.onmessage = e => onmsg(e.data)
     ws.onclose = () => (status(false), setTimeout(connect, 1000))
   }
