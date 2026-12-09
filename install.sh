@@ -58,9 +58,12 @@ links() {
 
 tools() {
     rustup default stable >/dev/null
-    local c
+    mkdir -p ~/.local/share/applications
+    local c d
     for c in "$REPO"/tools/crates/*/; do
         (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local")
+        # A crate's own .desktop puts it in the app launcher (Super+R).
+        for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
     [[ -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] ||
