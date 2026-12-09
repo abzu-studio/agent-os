@@ -31,6 +31,8 @@ packages() {
     yay -S --needed --noconfirm $(list aur)
 
     sudo systemctl enable NetworkManager systemd-timesyncd ly@tty1
+    [[ $(timedatectl show -p Timezone --value) == "$ZONE" ]] || sudo timedatectl set-timezone "$ZONE"
+    sudo timedatectl set-ntp true
     systemctl --user enable pipewire-pulse.socket wireplumber.service
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"

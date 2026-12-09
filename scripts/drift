@@ -9,3 +9,5 @@ while read -r kind src dst; do
     if [[ $kind == link ]]; then [[ $(readlink -- "$dst") == "$src" ]] || echo "! $dst"
     else cmp -s -- "$src" "$dst" || echo "! $dst"; fi
 done < <(manifest)
+[[ $(timedatectl show -p Timezone --value) == "$ZONE" ]] || echo "! timezone (want $ZONE)"
+[[ $(timedatectl show -p NTP --value) == yes ]] || echo "! NTP off"

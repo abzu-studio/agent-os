@@ -3,6 +3,7 @@
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DOTFILES="$REPO/dotfiles"
 PACKAGES="$REPO/packages"
+ZONE=America/Puerto_Rico   # system time zone; NTP via systemd-timesyncd
 
 if [[ -t 1 ]]; then c_ok=$'\e[32m' c_warn=$'\e[33m' c_err=$'\e[31m' c_off=$'\e[0m'; fi
 ok()   { printf '%s ok%s   %s\n' "${c_ok-}" "${c_off-}" "$*"; }
