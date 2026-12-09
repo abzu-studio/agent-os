@@ -5,7 +5,8 @@ The Claude OS top bar for Hyprland.
 ![cosbar preview](preview.png)
 
 - **Centre:** a round Claude button. Click or tap it to open Claude.
-- **Left:** workspaces. Click one to switch to it.
+- **Left:** workspaces. Click one to switch to it; hover one for a live
+  preview of its windows (refreshed 4 times a second, only while hovering).
 - **Right:** a fullscreen toggle for the focused window, and the clock.
 
 ## Why a custom bar
@@ -24,7 +25,7 @@ over.
 
 Dependencies: `smithay-client-toolkit` (Wayland and layer-shell, default
 features off), `ab_glyph` (text), `rustix` (`poll`, already pulled in by
-smithay). Runtime: `setsid` (util-linux) and `fc-match` (fontconfig), both
+smithay), `wayland-protocols-hyprland` (window capture for the preview). Runtime: `setsid` (util-linux) and `fc-match` (fontconfig), both
 already on any Arch desktop.
 
 ## Install
@@ -70,6 +71,11 @@ Then delete the cosbar block from `hyprland.lua`. Nothing else is touched.
 `cosbar --preview out.ppm` renders the bar to an image without Wayland.
 
 ## Notes
+
+- The workspace preview uses Hyprland's `hyprland-toplevel-export-v1`.
+  While hovering it costs one window capture per window every 250 ms;
+  closing it frees the capture buffers. Windows that can't be captured
+  show as boxes with their app name.
 
 - Hyprland 0.55+ with a Lua config changed the IPC `dispatch` syntax. cosbar
   sends the Lua form (`hl.dsp.window.fullscreen`, `hl.dsp.focus`) first and

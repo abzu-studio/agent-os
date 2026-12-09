@@ -9,11 +9,13 @@ mod clock;
 mod config;
 mod draw;
 mod hypr;
+mod preview;
 mod ui;
 
 use std::num::NonZeroU32;
 use std::os::fd::AsFd;
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Instant;
 
 use ab_glyph::FontVec;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -48,6 +50,7 @@ use smithay_client_toolkit::{
 
 use config::Config;
 use ui::Action;
+use wayland_protocols_hyprland::toplevel_export::v1::client::hyprland_toplevel_export_manager_v1::HyprlandToplevelExportManagerV1;
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -92,6 +95,9 @@ struct Bar {
     shm: Shm,
     pool: SlotPool,
     layer: LayerSurface,
+    layer_shell: LayerShell,
+    export: Option<HyprlandToplevelExportManagerV1>,
+    preview: Option<preview::Preview>,
     pointer: Option<ThemedPointer>,
     touch: Option<wl_touch::WlTouch>,
     /// Touch id -> action under the finger when it went down.
@@ -149,6 +155,9 @@ fn run() -> Res<()> {
         compositor,
         shm,
         layer,
+        export: globals.bind(&qh, 1..=2, preview::Cap).ok(),
+        layer_shell,
+        preview: None,
         pointer: None,
         touch: None,
         touches: Vec::new(),
@@ -173,16 +182,23 @@ fn run() -> Res<()> {
         if bar.dirty {
             bar.draw();
         }
+        if bar.preview.as_ref().is_some_and(|p| p.dirty) {
+            bar.preview_draw();
+        }
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
 
-        let timeout_ms = if bar.cfg.clock {
+        let mut timeout_ms = if bar.cfg.clock {
             clock::ms_to_next_minute()
         } else {
             3_600_000
         };
+        if let Some(due) = bar.preview.as_ref().and_then(|p| p.due) {
+            timeout_ms =
+                timeout_ms.min(due.saturating_duration_since(Instant::now()).as_millis() as u64);
+        }
         let ts = Timespec {
             tv_sec: (timeout_ms / 1000) as _,
             tv_nsec: ((timeout_ms % 1000) * 1_000_000) as _,
@@ -227,6 +243,8 @@ fn run() -> Res<()> {
                 return Ok(());
             }
         }
+
+        bar.preview_tick(&qh);
 
         if bar.cfg.clock {
             let now = clock::format(&bar.zone, clock::now());
@@ -300,10 +318,24 @@ impl Bar {
         }
     }
 
-    fn set_hover(&mut self, h: Option<Action>) {
-        if self.hover != h {
-            self.hover = h;
-            self.dirty = true;
+    /// Highlight `h`; with a queue handle (pointer, not touch) also open or
+    /// close the workspace preview.
+    fn set_hover(&mut self, qh: Option<&QueueHandle<Self>>, h: Option<Action>) {
+        if self.hover == h {
+            return;
+        }
+        self.hover = h;
+        self.dirty = true;
+        match (qh, h) {
+            (Some(qh), Some(Action::Workspace(n))) => {
+                let x = self
+                    .hits
+                    .iter()
+                    .find(|t| t.action == Action::Workspace(n))
+                    .map_or(0.0, |t| t.x0);
+                self.preview_open(qh, n, x);
+            }
+            _ => self.preview = None,
         }
     }
 }
@@ -448,18 +480,27 @@ impl OutputHandler for Bar {
 }
 
 impl LayerShellHandler for Bar {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
-        self.exit = true;
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface) {
+        if self.preview.as_ref().is_some_and(|p| &p.layer == l) {
+            self.preview = None;
+        } else {
+            self.exit = true;
+        }
     }
 
     fn configure(
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &LayerSurface,
+        l: &LayerSurface,
         cfg: LayerSurfaceConfigure,
         _: u32,
     ) {
+        if let Some(p) = self.preview.as_mut().filter(|p| &p.layer == l) {
+            p.configured = true;
+            p.dirty = true;
+            return;
+        }
         let w = NonZeroU32::new(cfg.new_size.0).map_or(1920, NonZeroU32::get);
         let h = NonZeroU32::new(cfg.new_size.1).map_or(self.cfg.height, NonZeroU32::get);
         if (w, h) != (self.width, self.height) || !self.configured {
@@ -528,7 +569,7 @@ impl PointerHandler for Bar {
     fn pointer_frame(
         &mut self,
         conn: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
@@ -547,9 +588,9 @@ impl PointerHandler for Bar {
                         };
                         let _ = p.set_cursor(conn, icon);
                     }
-                    self.set_hover(h);
+                    self.set_hover(Some(qh), h);
                 }
-                PointerEventKind::Leave { .. } => self.set_hover(None),
+                PointerEventKind::Leave { .. } => self.set_hover(Some(qh), None),
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => {
@@ -579,7 +620,7 @@ impl TouchHandler for Bar {
             let a = ui::hit_at(&self.hits, pos.0);
             self.touches.retain(|t| t.0 != id);
             self.touches.push((id, a));
-            self.set_hover(a);
+            self.set_hover(None, a);
         }
     }
 
@@ -594,7 +635,7 @@ impl TouchHandler for Bar {
     ) {
         if let Some(i) = self.touches.iter().position(|t| t.0 == id) {
             let (_, a) = self.touches.swap_remove(i);
-            self.set_hover(None);
+            self.set_hover(None, None);
             if let Some(a) = a {
                 self.activate(a);
             }
@@ -640,7 +681,7 @@ impl TouchHandler for Bar {
 
     fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {
         self.touches.clear();
-        self.set_hover(None);
+        self.set_hover(None, None);
     }
 }
 
