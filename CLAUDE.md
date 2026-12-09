@@ -4,12 +4,12 @@ Guidance for Claude Code working in this repository.
 
 ## What this is
 
-Claude OS is a personal Arch Linux setup that will evolve into an agentic OS.
+Agent OS is a personal Arch Linux setup that will evolve into an agentic OS.
 The repo is the source of truth for configs, scripts and custom tooling.
 
 Current stack: Arch Linux, Limine bootloader, ly display manager, Hyprland
 (Wayland), Brave browser, Claude Code via the native installer.
-The machine clones this repo to `~/projects/claude-os`.
+The machine clones this repo to `~/projects/agent-os`.
 
 ## How to work here
 

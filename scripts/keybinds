@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Toggle: a second press closes the open cheatsheet.
-pidfile="${XDG_RUNTIME_DIR:-/tmp}/claude-os-keybinds.pid"
+pidfile="${XDG_RUNTIME_DIR:-/tmp}/agent-os-keybinds.pid"
 if [[ -f $pidfile ]] && kill "$(<"$pidfile")" 2>/dev/null; then
   rm -f "$pidfile"; exit 0
 fi
@@ -48,7 +48,7 @@ END                     { flush() }
 
 wofi --dmenu --insensitive \
         --prompt "Keybinds" \
-        --name claude-os-keybinds \
+        --name agent-os-keybinds \
         --width 760 --height 640 \
         --cache-file /dev/null < "${pidfile%.pid}.txt" >/dev/null &
 echo $! > "$pidfile"

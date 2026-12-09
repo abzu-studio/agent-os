@@ -4,8 +4,8 @@
 use crate::draw::{Canvas, Rgba, text_width};
 use ab_glyph::FontVec;
 
-/// Colours from the active Claude OS theme,
-/// `~/.config/claude-os/theme/colors.toml` (Omarchy's format).
+/// Colours from the active Agent OS theme,
+/// `~/.config/agent-os/theme/colors.toml` (Omarchy's format).
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub bg: u32,
@@ -23,7 +23,7 @@ impl Theme {
             accent: 0xd97757,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
-        let file = std::path::Path::new(&home).join(".config/claude-os/theme/colors.toml");
+        let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
         for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;

@@ -1,8 +1,8 @@
 # KDE colour scheme (Dolphin and other KDE/Qt apps). Content sits on
 # background, the window chrome on dark_background, selections on accent.
 [General]
-ColorScheme=ClaudeOS
-Name=Claude OS
+ColorScheme=AgentOS
+Name=Agent OS
 
 [KDE]
 contrast=0

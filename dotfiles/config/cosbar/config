@@ -1,4 +1,4 @@
-# cosbar: Claude OS top bar. Linked to ~/.config/cosbar/config.
+# cosbar: Agent OS top bar. Linked to ~/.config/cosbar/config.
 # Restart the bar after editing:  pkill -x cosbar; setsid -f cosbar
 
 # Command the centre Claude button runs. Set this to whatever your

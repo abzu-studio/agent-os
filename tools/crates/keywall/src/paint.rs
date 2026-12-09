@@ -188,7 +188,7 @@ pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset:
     let left = (c.w as f32 - lines.iter().map(|l| total(l)).fold(0.0, f32::max)) / 2.0;
 
     // Title, aligned with the left edge of the columns.
-    spaced(c, &f.mono, 15.0 * u, left, y + 10.0 * u, "CLAUDE OS", 5.0 * u, th.accent(0.0, 0.9));
+    spaced(c, &f.mono, 15.0 * u, left, y + 10.0 * u, "AGENT OS", 5.0 * u, th.accent(0.0, 0.9));
     c.text(&f.sans, 54.0 * u, left - 3.0 * u, y + 62.0 * u, "Keybinds", text_c);
     let tw = text_width(&f.sans, 54.0 * u, "Keybinds");
     c.text(

@@ -1,6 +1,6 @@
 # tools
 
-Cargo workspace for Claude OS tools, CLIs, daemons and APIs. Every crate in
+Cargo workspace for Agent OS tools, CLIs, daemons and APIs. Every crate in
 `crates/` is a member automatically.
 
 ```sh

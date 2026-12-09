@@ -1,6 +1,6 @@
 [package]
 name = "cosbar"
-description = "Claude OS top bar: tiny Wayland layer-shell bar for Hyprland"
+description = "Agent OS top bar: tiny Wayland layer-shell bar for Hyprland"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

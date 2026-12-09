@@ -108,10 +108,10 @@ hl.env("SSH_AUTH_SOCK", os.getenv("HOME") .. "/.1password/agent.sock")
 ---- LOOK AND FEEL ----
 -----------------------
 
--- Active theme (claude-os/themes, switched with scripts/theme): read
+-- Active theme (agent-os/themes, switched with scripts/theme): read
 -- `key = "#rrggbb"` pairs from colors.toml; missing keys use the defaults.
 local theme = {}
-local tf = io and io.open(os.getenv("HOME") .. "/.config/claude-os/theme/colors.toml")
+local tf = io and io.open(os.getenv("HOME") .. "/.config/agent-os/theme/colors.toml")
 if tf then
     for k, v in tf:read("a"):gmatch('([%w_]+)%s*=%s*"#(%x+)"') do theme[k] = v end
     tf:close()
@@ -315,15 +315,15 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher"
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
--- Keybind cheatsheet (claude-os/scripts/keybinds): press again or Esc to close
-hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/claude-os/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
+-- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
+hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/agent-os/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
 
 -- 1Password
 hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("1password --quick-access"), { description = "1Password quick access" })
 hl.bind(mainMod .. " + SHIFT + P",     hl.dsp.exec_cmd("1password"), { description = "Open 1Password" })
 
--- Theme picker (claude-os/scripts/theme)
-hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/claude-os/scripts/theme"), { description = "Pick theme" })
+-- Theme picker (agent-os/scripts/theme)
+hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/agent-os/scripts/theme"), { description = "Pick theme" })
 
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })

@@ -1,4 +1,4 @@
-//! Colours from the active theme, `~/.config/claude-os/theme/colors.toml`
+//! Colours from the active theme, `~/.config/agent-os/theme/colors.toml`
 //! (Omarchy's format: `key = "#rrggbb"`). Missing keys keep the defaults.
 
 use crate::draw::Rgba;
@@ -30,7 +30,7 @@ impl Theme {
             mods: 0x9fb3c8,
         };
         let path = std::env::var_os("HOME").unwrap_or_default();
-        let text = std::fs::read_to_string(std::path::Path::new(&path).join(".config/claude-os/theme/colors.toml"));
+        let text = std::fs::read_to_string(std::path::Path::new(&path).join(".config/agent-os/theme/colors.toml"));
         for line in text.unwrap_or_default().lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16) else {

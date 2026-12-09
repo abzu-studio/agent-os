@@ -1,4 +1,4 @@
-# Claude OS default theme. Same keys as Omarchy's colors.toml.
+# Agent OS default theme. Same keys as Omarchy's colors.toml.
 mode = "dark"
 accent = "#33ccff"
 green = "#00ff99"

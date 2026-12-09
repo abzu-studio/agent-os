@@ -1,4 +1,4 @@
-# Claude OS
+# Agent OS
 
 A clean Arch Linux install that grows, piece by piece, into a personal agentic OS.
 
@@ -22,7 +22,7 @@ A clean Arch Linux install that grows, piece by piece, into a personal agentic O
 
 | Path        | What lives there |
 |-------------|------------------|
-| `install.sh` | Fresh Arch to Claude OS, idempotent |
+| `install.sh` | Fresh Arch to Agent OS, idempotent |
 | `dotfiles/` | Configs; `manifest.txt` says where each one goes |
 | `packages/` | Package lists by source: `pacman`, `cachyos`, `aur`, `secureboot` |
 | `tools/`    | Rust workspace: `cosbar` (top bar), `keywall` (keybind wallpaper) |
@@ -37,10 +37,10 @@ in `wheel`, zram on. Then, logged in as that user:
 ```sh
 sudo pacman -S --needed git github-cli
 gh auth login                      # the repo is private
-gh repo clone abzu-studio/claude-os ~/projects/claude-os
-~/projects/claude-os/install.sh    # packages, services, configs, Rust tools, Claude Code
+gh repo clone abzu-studio/agent-os ~/projects/agent-os
+~/projects/agent-os/install.sh    # packages, services, configs, Rust tools, Claude Code
 reboot
-~/projects/claude-os/scripts/secureboot   # optional: Secure Boot + Fortnite; re-run until done
+~/projects/agent-os/scripts/secureboot   # optional: Secure Boot + Fortnite; re-run until done
 ```
 
 Not automated: the Epic Games Launcher AppImage (download it to `~/Applications`) and

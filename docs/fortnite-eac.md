@@ -1,4 +1,4 @@
-# Fortnite (Easy Anti-Cheat Linux v2) on claude-os
+# Fortnite (Easy Anti-Cheat Linux v2) on agent-os
 
 Status: **applied and verified 2026-12-09.** `eac-status` in the EAC boot reports "All checks passed". Play: `sudo eac-setup boot`.
 The game launches (GE-Proton11-14, wow64, D3D12 on the RTX 3070), reaches the lobby and opens the default audio output (PipeWire, currently the HyperX QuadCast S headphone jack). A full match is not yet confirmed: see "Game tuning" below.

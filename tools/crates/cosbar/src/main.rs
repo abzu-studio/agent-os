@@ -1,4 +1,4 @@
-//! `cosbar`: the Claude OS top bar.
+//! `cosbar`: the Agent OS top bar.
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket and the Hyprland event socket, and wakes on its own only

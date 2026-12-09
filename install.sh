@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turn a fresh Arch install into Claude OS. Idempotent: re-run any time.
+# Turn a fresh Arch install into Agent OS. Idempotent: re-run any time.
 #
 #   install.sh                     packages, links, tools (everything but boot)
 #   install.sh packages|links|tools   one step
@@ -9,7 +9,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 (( EUID )) || die "run as your user, not root (sudo is called when needed)"
-[[ $REPO == "$HOME/projects/claude-os" ]] || warn "repo is at $REPO; Hyprland binds expect ~/projects/claude-os"
+[[ $REPO == "$HOME/projects/agent-os" ]] || warn "repo is at $REPO; Hyprland binds expect ~/projects/agent-os"
 
 packages() {
     # [cachyos] goes last so Arch wins for every package both carry (docs/fortnite-eac.md).
@@ -53,7 +53,7 @@ links() {
         ok "$dst"
     done < <(manifest)
     # Active theme is user state (scripts/theme switches it): only set the default once.
-    [[ -L ~/.config/claude-os/theme ]] || "$REPO/scripts/theme" --no-reload tokyo-night
+    [[ -L ~/.config/agent-os/theme ]] || "$REPO/scripts/theme" --no-reload tokyo-night
 }
 
 tools() {

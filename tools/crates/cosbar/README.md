@@ -1,6 +1,6 @@
 # cosbar
 
-The Claude OS top bar for Hyprland.
+The Agent OS top bar for Hyprland.
 
 ![cosbar preview](preview.png)
 
@@ -31,7 +31,7 @@ already on any Arch desktop.
 ## Install
 
 ```sh
-cd ~/projects/claude-os
+cd ~/projects/agent-os
 ./install.sh tools links   # builds ~/.local/bin/cosbar, links ~/.config/cosbar
 ```
 
