@@ -19,6 +19,8 @@
 #          /usr/local/bin/eac-{setup,status} /usr/local/share/applications/cachyos-eac-boot.desktop
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+on gaming || die "this is the \"gaming\" module: add it to MODULES in your hosts/<name>/host.conf"
+on gpu-nvidia || die "the EAC kernel set in packages/secureboot.txt is NVIDIA-only for now"
 
 efi()   { od -An -t u1 "/sys/firmware/efi/efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2>/dev/null | awk '{print $NF}'; }
 entry() { efibootmgr | sed -n "s/^Boot\([0-9A-F]\{4\}\)\* $1\t.*/\1/p"; }

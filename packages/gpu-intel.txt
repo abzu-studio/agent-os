@@ -1,0 +1,3 @@
+# Intel GPU (detected)
+vulkan-intel
+intel-media-driver

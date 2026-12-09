@@ -29,13 +29,7 @@ hl.monitor({
     scale    = "auto",
 })
 
--- Ultrawide at its full refresh rate ("preferred" picks 100 Hz)
-hl.monitor({
-    output   = "DP-2",
-    mode     = "3440x1440@165",
-    position = "auto",
-    scale    = 1,
-})
+-- A host's own monitor modes go in hosts/<name>/hypr.lua (see the end of this file)
 
 
 ---------------------
@@ -64,10 +58,9 @@ local menu        = "pkill -x wofi || wofi --show drun --insensitive --allow-ima
 -- end)
 
 
--- 1Password: the polkit agent is needed for system-auth unlock and `op` integration
+-- Polkit agent: password prompts for GUI apps (1Password unlock, udisks, ...)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
-    hl.exec_cmd("command -v 1password >/dev/null && 1password --silent")
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosbar")
     -- Wallpaper listing the live keybinds; redraws itself on config reload
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
@@ -84,7 +77,6 @@ end)
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
-hl.env("SSH_AUTH_SOCK", os.getenv("HOME") .. "/.1password/agent.sock")
 -- ly's PATH lacks ~/.local/bin; without it wofi hides .desktop entries whose
 -- Exec lives there (cargo-installed tools, claude). Guarded: reloads re-run this.
 local bin = os.getenv("HOME") .. "/.local/bin"
@@ -293,7 +285,6 @@ hl.config({
         follow_mouse = 1,
 
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
-        accel_profile = "flat", -- no mouse acceleration anywhere: 1:1 pointer movement
 
         touchpad = {
             natural_scroll = false,
@@ -333,14 +324,11 @@ hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseud
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
-hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/agent-os/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
+hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
 
--- 1Password
-hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("1password --quick-access"), { description = "1Password quick access" })
-hl.bind(mainMod .. " + SHIFT + P",     hl.dsp.exec_cmd("1password"), { description = "Open 1Password" })
 
 -- Theme picker (agent-os/scripts/theme)
-hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/projects/agent-os/scripts/theme"), { description = "Pick theme" })
+hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
@@ -454,10 +442,15 @@ hl.window_rule({
     float = true,
 })
 
--- Fortnite (Proton/XWayland): tear instead of waiting for vsync, scanned out directly
-hl.window_rule({
-    name      = "fortnite-low-latency",
-    match     = { class = "(?i)^fortniteclient" },
-    immediate = true,
-    content   = "game",
-})
+
+------------------
+----- LAYERS -----
+------------------
+
+-- Detected hardware, opted-in modules and this host, in that order: install.sh
+-- lists the Lua file of each active layer (dotfiles/hypr/<layer>.lua, hosts/<name>/hypr.lua).
+local layers = io.open(os.getenv("HOME") .. "/.config/agent-os/hypr-layers")
+if layers then
+    for f in layers:lines() do dofile(f) end
+    layers:close()
+end

@@ -12,9 +12,7 @@ gnome-keyring
 grim
 htop
 hyprland
-intel-ucode
 kitty
-libva-nvidia-driver
 limine
 linux
 linux-firmware
@@ -27,7 +25,6 @@ noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
-nvidia-open
 pipewire-alsa
 pipewire-pulse
 polkit-kde-agent

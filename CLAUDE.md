@@ -4,15 +4,31 @@ Guidance for Claude Code working in this repository.
 
 ## What this is
 
-Agent OS is a personal Arch Linux setup that will evolve into an agentic OS.
-The repo is the source of truth for configs, scripts and custom tooling.
+Agent OS is an Arch-based Linux distro: agentic-AI first and obsessively
+optimized. Anyone can clone it anywhere on a clean Arch install and run
+`install.sh`. The repo is the source of truth for configs, scripts and tooling.
 
 Current stack: Arch Linux, Limine bootloader, ly display manager, Hyprland
 (Wayland), Brave browser, Claude Code via the native installer.
-The machine clones this repo to `~/projects/agent-os`.
+The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 
 ## How to work here
 
+- **Distro first.** Everything you add is for every user unless it can't be.
+  Before you commit, sort each change into one layer:
+  - **Base** (`dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/`):
+    what every Agent OS install gets. No user names, home paths, IPs, time
+    zones, monitor names or modes, or vendor-specific drivers here.
+  - **Hardware** (`packages/gpu-*.txt`, `cpu-*.txt`, `dotfiles/hypr/<layer>.lua`,
+    manifest lines tagged with the layer): detected by `hardware()` in
+    `scripts/lib.sh`. Add detection rather than assuming this machine's parts.
+  - **Module** (opt-in feature such as `gaming`, `1password`, `nopasswd`):
+    `packages/<module>.txt`, manifest lines tagged `<module>`,
+    `dotfiles/hypr/<module>.lua`, and `on <module>` checks in scripts.
+  - **Host** (`hosts/<name>/host.conf`, `hosts/<name>/hypr.lua`): one
+    machine's choices only: time zone, modules, monitor overrides. Keep it tiny.
+  Never write a literal `/home/<user>` or a username; use `$HOME`, `~` or `$USER`.
+  Secrets, tokens and keys never go in the repo.
 - **Performance is the top priority.** Prefer the fastest, leanest option.
   Justify any new dependency, daemon or background service. Note startup
   time, memory and CPU impact when it matters.
@@ -38,11 +54,15 @@ The machine clones this repo to `~/projects/agent-os`.
 - `install.sh` turns a fresh Arch into this system; idempotent, steps
   `packages`, `links`, `tools`. Never touches boot.
 - `dotfiles/manifest.txt` maps each config to its target: `link` (symlink)
-  or `copy` (sudo outside ~).
+  or `copy` (sudo outside ~), and an optional 4th column naming its layer.
+- `hosts/<name>/` per-machine choices; `AOS_HOST=<name> ./install.sh` picks one
+  once (remembered in `~/.config/agent-os/host`). No host = distro defaults.
 - `dotfiles/units.txt` the enable/disable/mask/D-Bus-only state of every unit
   that differs from the package default; `install.sh units` applies it.
-- `packages/*.txt` by source: `pacman`, `cachyos`, `aur`, and `secureboot`
-  (installed only by `scripts/secureboot`, which owns every boot change).
+- `packages/*.txt`: the base by source (`pacman`, `cachyos`, `aur`), one list
+  per hardware or module layer (installed with yay), and `secureboot`
+  (module `gaming`; installed only by `scripts/secureboot`, which owns every
+  boot change).
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.

@@ -1,0 +1,3 @@
+# NVIDIA GPU (detected). Open kernel modules: Turing (RTX 20, GTX 16) and newer.
+nvidia-open
+libva-nvidia-driver
