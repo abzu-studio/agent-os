@@ -5,6 +5,7 @@
 use std::ffi::{CStr, CString};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
 
 use crate::mix::N;
 use pulseaudio::protocol::{self as p, Command, CommandReply, TagStructReader};
@@ -130,7 +131,12 @@ pub struct App {
     pub name: String,
     /// Strip the app plays into, or None when it goes straight to a device.
     pub strip: Option<usize>,
+    /// When its stream went away. Kept for HOLD, so a stream that pauses
+    /// and comes back (an iPad over Bluetooth between songs) does not flicker.
+    pub gone: Option<Instant>,
 }
+
+const HOLD: Duration = Duration::from_secs(15);
 
 /// Device streams: Mic, In 2, In 3 capture and A1, A2, A3 playback.
 const DEV: [&str; 6] = [
@@ -201,6 +207,7 @@ impl Model {
                     idx: i.index,
                     name,
                     strip,
+                    gone: None,
                 });
             }
         }
@@ -228,6 +235,34 @@ impl Model {
             };
         }
         Ok(m)
+    }
+}
+
+impl Model {
+    /// Load again, holding apps that just went away (see `App::gone`).
+    pub fn reload(&mut self, c: &mut Conn) -> Res<()> {
+        let mut m = Self::load(c)?;
+        let now = Instant::now();
+        for a in &self.apps {
+            if !m.apps.iter().any(|b| b.name == a.name) {
+                m.apps.push(App {
+                    gone: a.gone.or(Some(now)),
+                    ..a.clone()
+                });
+            }
+        }
+        m.expire();
+        m.apps.sort_by(|a, b| a.name.cmp(&b.name));
+        *self = m;
+        Ok(())
+    }
+
+    /// Drop held apps past HOLD; true if any went.
+    pub fn expire(&mut self) -> bool {
+        let n = self.apps.len();
+        self.apps
+            .retain(|a| a.gone.is_none_or(|t| t.elapsed() < HOLD));
+        n != self.apps.len()
     }
 }
 

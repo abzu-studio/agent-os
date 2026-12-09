@@ -13,9 +13,15 @@ const CSS = `
 .win{width:340px;display:flex;flex-direction:column;gap:3px}
 .win p{color:var(--dark_foreground);margin-bottom:6px}
 .win h2{font-size:24px;font-weight:600;line-height:1.15;color:var(--bright_foreground);max-height:3.45em;overflow:hidden}
-.win .app{margin:6px 0 22px;color:var(--accent)}
+.win .app{color:var(--accent)}
 .win button{height:56px;padding:0 18px;text-align:left;font-size:16px;background:var(--dark_background);color:var(--foreground)}
 .win button.on{background:var(--accent);color:var(--background)}
+.card{padding:14px 16px 16px;margin:0 -16px 22px;touch-action:none}
+.card .app{margin:6px 0 0}
+.card small{display:block;margin-top:12px;color:var(--dark_foreground)}
+.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);max-width:300px;padding:10px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;background:var(--dark_background);color:var(--bright_foreground);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
+.win.none small{visibility:hidden}
+.t.drop{box-shadow:inset 0 0 0 2px var(--accent)}
 .win .close{margin-top:auto;color:var(--red)}
 .win .close.armed{background:var(--red);color:var(--background)}
 .win.none button{opacity:.3;pointer-events:none}
@@ -41,7 +47,23 @@ export default (root, post) => {
     return [t, h('span', '', t), h('span', '', t)]
   })
   h('p', '', side, 'Focused window')
-  const title = h('h2', '', side), app = h('div', 'app', side)
+  // Drag the focused window onto a workspace tile to move it there.
+  const card = h('div', 'card', side), title = h('h2', '', card), app = h('div', 'app', card)
+  h('small', '', card, 'Drag onto a workspace to move it')
+  card.onpointerdown = ev => {
+    if (side.classList.contains('none')) return
+    card.setPointerCapture(ev.pointerId)
+    let ghost, over
+    card.onpointermove = m => {
+      if (!ghost && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < 8) return
+      ghost ||= root.appendChild(h('div', 'ghost', null, title.textContent))
+      ghost.style.left = m.clientX + 'px', ghost.style.top = m.clientY + 'px'
+      over = tiles.findIndex(([t]) => t.contains(document.elementFromPoint(m.clientX, m.clientY)))
+      tiles.forEach(([t], i) => t.classList.toggle('drop', i == over))
+    }
+    card.onpointerup = () => ghost && over >= 0 && send(1, over + 1)
+    card.onlostpointercapture = () => (card.onpointermove = null, ghost?.remove(), tiles.forEach(([t]) => t.classList.remove('drop')))
+  }
   const fs = h('button', '', side, 'Fullscreen'), fl = h('button', '', side, 'Float'), mv = h('button', '', side, 'Move to workspace')
   fs.onclick = () => send(2)
   fl.onclick = () => send(3)

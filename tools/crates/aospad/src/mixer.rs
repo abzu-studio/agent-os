@@ -8,7 +8,7 @@
 //! `[5, c]` next device for strip c, `[6, s, 0, 0, u32 app]` move an app into
 //! strip s (3-5; anything else sends it back to the default device).
 //! Apps and devices, from the sound server, go out as `[2, JSON]` when they
-//! change: `{"apps":[[id,"name",strip or -1],..],"sub":[12 card subtitles]}`.
+//! change: `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],"sub":[12 card subtitles]}`.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ struct Mixer {
     sent: [u8; 2 * N],
     tick: Instant,
     save: Option<Instant>,
+    /// The apps frame last sent: the server reports far more changes than the page shows.
+    apps_sent: Vec<u8>,
     /// The sound server, for apps and devices; None if it is not running.
     pa: Option<(Conn, Model)>,
 }
@@ -45,6 +47,7 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         sent: [0; 2 * N],
         tick: Instant::now(),
         save: None,
+        apps_sent: Vec::new(),
         pa: Conn::watch("aospad")
             .and_then(|mut c| Model::load(&mut c).map(|m| (c, m)))
             .ok(),
@@ -79,7 +82,10 @@ impl Mixer {
                     "[{},{},{}]",
                     a.idx,
                     js(&a.name),
-                    a.strip.map_or(-1, |s| s as i32)
+                    match a.gone {
+                        Some(_) => -2,
+                        None => a.strip.map_or(-1, |s| s as i32),
+                    }
                 )
             })
             .collect();
@@ -179,13 +185,11 @@ impl crate::Module for Mixer {
                 }
             }
             if let Some((conn, model)) = &mut self.pa
-                && conn.changed
+                && (model.expire() | (conn.changed && model.reload(conn).is_ok()))
+                && let Some(a) = self.apps().filter(|a| *a != self.apps_sent)
             {
-                match Model::load(conn) {
-                    Ok(m) => *model = m,
-                    Err(_) => self.pa = None,
-                }
-                out.extend(self.apps());
+                self.apps_sent.clone_from(&a);
+                out.push(a);
             }
         }
         let b = self.s.bytes();
