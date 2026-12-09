@@ -8,6 +8,7 @@ Limine, ly. Secure Boot is ON with our own sbctl keys, Microsoft's and the Cachy
 
 ## Done
 - keybind wallpaper (`keywall`, autostarted; redraws on config reload),
+  themes (`themes/`, Omarchy format; SUPER+CTRL+T or `scripts/theme NAME`),
   SUPER+H keybind cheatsheet, SUPER+R wofi launcher, SUPER+A Claude app
 - 1Password app, CLI, SSH agent; gnome-keyring; PipeWire audio packages
 - Fortnite EAC boot: `eac-status` passed. `sudo eac-setup boot` to play, normal reboot to leave

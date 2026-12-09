@@ -1,0 +1,11 @@
+# Claude OS default theme. Same keys as Omarchy's colors.toml.
+mode = "dark"
+accent = "#33ccff"
+green = "#00ff99"
+background = "#121a23"
+dark_background = "#0c1117"
+darker_background = "#05070a"
+lighter_background = "#17222e"
+foreground = "#9fb3c8"
+dark_foreground = "#8b98a5"
+bright_foreground = "#e6edf3"

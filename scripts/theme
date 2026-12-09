@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Switch the Claude OS theme: `theme [name]`, or pick one in wofi.
+# Relinks ~/.config/claude-os/theme and reloads Hyprland, which recolours the
+# window borders (hyprland.lua) and the wallpaper (keywall redraws on reload).
+set -euo pipefail
+dir="$(cd "$(dirname "$(readlink -f "$0")")/../themes" && pwd)"
+name="${1:-$(ls "$dir" | grep -v README | wofi --dmenu --insensitive --prompt Theme --cache-file /dev/null)}"
+[[ -f $dir/$name/colors.toml ]] || { echo "theme: no theme '$name'" >&2; exit 1; }
+mkdir -p ~/.config/claude-os
+ln -sfn "$dir/$name" ~/.config/claude-os/theme
+hyprctl reload >/dev/null
