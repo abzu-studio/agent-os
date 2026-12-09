@@ -27,12 +27,19 @@ once), double-tap to reset, tap the route, MONO, SOLO, MUTE, NR and REC
 buttons, tap a preset to load it and hold it to save. Device picking and app
 routing stay in the desktop window.
 
+**Desktop tab**: workspaces 1-9 as large tiles showing what is on each; tap
+one to go there, or tap **Move to workspace** first to send the focused window
+there instead. The focused window's fullscreen and float toggles, and hold to
+close it. Driven over Hyprland's IPC; the event socket is read only while the
+tab is open.
+
 ## Modules
 
 `~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
 
 ```
 mixer = on
+desktop = on
 ```
 
 An off module serves nothing. An on module starts when the iPad opens its tab
