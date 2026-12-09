@@ -7,7 +7,8 @@ ASUS G15CE, i7-11700F, RTX 3070, 32 GB, 3440x1440@165. Arch, Hyprland 0.57 (Lua 
 Limine, ly. Secure Boot is ON with our own sbctl keys, Microsoft's and the CachyOS EAC CA.
 
 ## Done
-- SUPER+H keybind cheatsheet, SUPER+R wofi launcher, SUPER+A Claude app
+- keybind wallpaper (`keywall`, autostarted; redraws on config reload),
+  SUPER+H keybind cheatsheet, SUPER+R wofi launcher, SUPER+A Claude app
 - 1Password app, CLI, SSH agent; gnome-keyring; PipeWire audio packages
 - Fortnite EAC boot: `eac-status` passed. `sudo eac-setup boot` to play, normal reboot to leave
 - Epic Games Launcher AppImage in `~/Applications`
