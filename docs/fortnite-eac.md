@@ -79,6 +79,12 @@ USB. After any manual edit of `/boot/limine.conf`, run `sudo limine-enroll-confi
 Then install the Epic Games Launcher AppImage to `~/Applications` (see `install.sh`) and
 Fortnite; the game installs EAC v2 (`/usr/local/bin/easyanticheat_eos`) itself.
 
+## EAC boot as the default (optional)
+`sudo scripts/eac-default on` puts "CachyOS EAC" first in the firmware BootOrder and
+Limine second; `sudo scripts/eac-default off` restores Limine first. Only BootOrder
+changes (no /boot files, no signing). Trade-offs: every boot runs linux-cachyos-eac
+(no unsigned/DKMS modules, no hibernation, kernel updates follow CachyOS).
+
 ## Ongoing costs
 - `nvidia-utils=620.85.02` is pinned by the EAC module. Arch's NVIDIA updates block
   `pacman -Syu` until CachyOS rebuilds. Wait, don't force it.
