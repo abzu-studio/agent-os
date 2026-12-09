@@ -16,3 +16,6 @@ link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers
+copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf
+copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules
+copy  etc/tmpfiles.d/cpu-epp.conf           /etc/tmpfiles.d/cpu-epp.conf
