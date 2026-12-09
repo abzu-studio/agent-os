@@ -22,6 +22,9 @@ mkinitcpio
 nano
 network-manager-applet
 networkmanager
+noto-fonts
+noto-fonts-cjk
+noto-fonts-emoji
 nvidia-open
 pipewire-alsa
 pipewire-pulse
@@ -32,6 +35,7 @@ rustup
 slurp
 smartmontools
 sudo
+ttf-jetbrains-mono-nerd
 uwsm
 vim
 wget
