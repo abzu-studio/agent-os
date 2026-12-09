@@ -21,5 +21,5 @@ manifest() {
     done < "$DOTFILES/manifest.txt"
 }
 
-# Ask before a step; --yes (YES=1) skips the question.
-confirm() { (( ${YES:-0} )) && return; read -rp "$* [y/N] " a; [[ $a == [yY] ]]; }
+# Ask before a step.
+confirm() { read -rp "$* [y/N] " a; [[ $a == [yY] ]]; }

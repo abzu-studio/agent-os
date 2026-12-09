@@ -9,6 +9,7 @@
 #  1 Limine managed by limine-mkinitcpio-hook, EAC kernel installed.
 #    Undo: sudo efibootmgr -b <Limine> -B; sudo pacman -Rns $(packages/secureboot.txt);
 #          sudo rm -r /boot/limine.conf /boot/EFI/limine /etc/default/limine /etc/kernel/cmdline
+#          (the previous limine.conf is saved as /root/limine.conf.orig)
 #  2 Limine first in the boot order.   Undo: sudo efibootmgr --bootorder <old order>
 #  3 Keys: ours + Microsoft + CachyOS EAC CA; Limine config enrolled and signed.
 #    Undo: clear keys in the BIOS (never restore factory keys afterwards).
@@ -18,7 +19,6 @@
 #          /usr/local/bin/eac-{setup,status} /usr/local/share/applications/cachyos-eac-boot.desktop
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-[[ ${1-} == --yes ]] && YES=1
 
 efi()   { od -An -t u1 "/sys/firmware/efi/efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2>/dev/null | awk '{print $NF}'; }
 entry() { efibootmgr | sed -n "s/^Boot\([0-9A-F]\{4\}\)\* $1\t.*/\1/p"; }
@@ -40,11 +40,14 @@ if ! pacman -T $(list secureboot) >/dev/null; then
     sudo install -d /etc/kernel
     sed -E 's/(^| )(BOOT_IMAGE|initrd)=[^ ]*//g; s/^ +//' /proc/cmdline | sudo tee /etc/kernel/cmdline >/dev/null
     printf 'ESP_PATH=/boot\nENABLE_UKI=no\nUEFI_BOOT_ORDER=last\n' | sudo tee /etc/default/limine >/dev/null
+    sudo find /boot -name limine.conf -exec cp -n {} /root/limine.conf.orig \; -quit
     sudo test -f /boot/limine.conf || echo 'timeout: 5' | sudo tee /boot/limine.conf >/dev/null
     # The EAC kernel pins nvidia-utils and systemd to exact versions. If Arch is newer, pacman
     # stops here: wait for CachyOS to rebuild. Never force it (-dd, --overwrite).
-    sudo pacman -Syu --needed $(list secureboot) ||
+    # Kernels first, then the hook that takes over limine.conf (the order that worked).
+    sudo pacman -Syu --needed $(list secureboot | grep -vx limine-mkinitcpio-hook) ||
         die "pacman refused (usually the nvidia-utils/systemd pin). Wait for a CachyOS rebuild, then re-run."
+    sudo pacman -S --needed limine-mkinitcpio-hook
     sudo limine-update
     sudo cat /boot/limine.conf
 fi
@@ -60,6 +63,8 @@ if [[ $order != "$lim"* ]]; then
     echo "Step 2: make Limine ($lim) first in the boot order (now $order), stock kernel preselected."
     confirm "Continue?" || exit 1
     sudo grep -q '^default_entry:' /boot/limine.conf || sudo sed -i '1i default_entry: Arch Linux/linux' /boot/limine.conf
+    # A hook that copies Limine to EFI/BOOT only refreshes the old, now unused loader.
+    h=/etc/pacman.d/hooks/99-limine.hook; [[ -f $h ]] && sudo mv "$h" "$h.disabled"
     sudo efibootmgr --bootorder "$lim$(sed "s/\(^\|,\)$lim//; s/^,*/,/; s/,$//" <<< "$order")" >/dev/null
 fi
 
@@ -76,6 +81,9 @@ if ! ca_ok; then
 fi
 if ! sudo grep -q '^ENABLE_ENROLL_LIMINE_CONFIG=yes' /etc/default/limine ||
    ! sudo sbverify --cert /var/lib/sbctl/keys/db/db.pem /boot/EFI/limine/limine_x64.efi &>/dev/null; then
+    echo "Step 3b: lock Limine to its config checksum and sign it with our key."
+    confirm "Continue?" || exit 1
+    sudo sed -i '/^ENABLE_ENROLL_LIMINE_CONFIG=/d' /etc/default/limine
     echo 'ENABLE_ENROLL_LIMINE_CONFIG=yes' | sudo tee -a /etc/default/limine >/dev/null
     sudo limine-update
     sudo limine-enroll-config
