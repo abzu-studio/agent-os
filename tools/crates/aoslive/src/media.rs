@@ -39,6 +39,8 @@ pub struct Player {
     pub at: Instant,
     /// Last play/pause change.
     pub since: Instant,
+    /// The aosmusic (YouTube Music) browser: control it through its socket.
+    pub music: bool,
 }
 
 impl Player {
@@ -55,6 +57,7 @@ impl Player {
             pos: 0,
             at: now,
             since: now,
+            music: false,
         }
     }
 
@@ -171,6 +174,8 @@ enum Wait {
     All(String),
     Identity(String),
     Position(String),
+    /// The process behind a player's unique name.
+    Pid(String),
     Objects,
 }
 
@@ -283,13 +288,21 @@ impl Media {
                     .map_or_else(|| fallback(&name), |i| i.1.clone());
                 if self.player(Src::Mpris, &m.sender).is_none() {
                     self.players.push(Player::new(Src::Mpris, &m.sender, label));
+                    let pid = Arg::Str(&m.sender);
+                    let path = "/org/freedesktop/DBus";
+                    if let Ok(s) = bus.call(DBUS, path, DBUS, "GetConnectionUnixProcessID", &[pid])
+                    {
+                        self.wait.push((Src::Mpris, s, Wait::Pid(m.sender.clone())));
+                    }
                 }
                 self.player(Src::Mpris, &m.sender).unwrap().mpris(m.arg(0));
                 true
             }
             Wait::Identity(name) => {
                 let id = m.arg(0).str().unwrap_or("").to_owned();
-                if let Some(p) = self.player(Src::Mpris, &m.sender) {
+                if let Some(p) = self.player(Src::Mpris, &m.sender)
+                    && !p.music
+                {
                     p.source.clone_from(&id);
                 }
                 self.idents.push((name, id));
@@ -300,6 +313,24 @@ impl Media {
                 self.player(Src::Mpris, &id)
                     .map(|p| p.set_pos(us))
                     .is_some()
+            }
+            Wait::Pid(id) => {
+                // aosmusic's Brave runs with its own profile; its MPRIS name
+                // looks like any other Brave's, so tell it by command line.
+                let cmd = std::fs::read(format!("/proc/{}/cmdline", m.arg(0).int().unwrap_or(0)));
+                let music = cmd.is_ok_and(|c| {
+                    c.split(|&b| b == 0).any(|a| {
+                        a.starts_with(b"--user-data-dir=") && a.ends_with(b"/.local/share/aosmusic")
+                    })
+                });
+                match self.player(Src::Mpris, &id) {
+                    Some(p) if music => {
+                        p.music = true;
+                        p.source = "YouTube Music".into();
+                        true
+                    }
+                    _ => false,
+                }
             }
             Wait::Objects => {
                 self.players.retain(|p| p.src != Src::Bt);
@@ -481,10 +512,27 @@ impl Media {
             (Cmd::Toggle, Src::Bt, true) => "Pause",
             (Cmd::Toggle, Src::Bt, false) => "Play",
         };
+        if p.music && music(c).is_ok() {
+            return;
+        }
         if let Some(b) = bus {
             let _ = b.call(dest, path, iface, member, &[]);
         }
     }
+}
+
+/// One command to aosmusic's socket. Its browser is running (it owns this
+/// player), so this never starts the daemon from cold.
+fn music(c: Cmd) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
+    let mut s =
+        std::os::unix::net::UnixStream::connect(std::path::Path::new(&dir).join("aosmusic.sock"))?;
+    s.write_all(match c {
+        Cmd::Prev => b"prev\n",
+        Cmd::Toggle => b"toggle\n",
+        Cmd::Next => b"next\n",
+    })
 }
 
 /// "org.mpris.MediaPlayer2.chromium.instance42" -> "chromium"

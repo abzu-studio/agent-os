@@ -512,10 +512,11 @@ fn preview(out: &str) -> Res<()> {
         pos: pos * 1_000_000,
         at: now,
         since: now,
+        music: src == Src::Mpris,
     };
     let a = p(
         Src::Mpris,
-        "SoundCloud",
+        "YouTube Music",
         "Midnight Drive (Extended Mix)",
         "Kaytranada, Sango",
         true,

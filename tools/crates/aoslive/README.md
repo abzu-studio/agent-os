@@ -6,8 +6,8 @@ hide while the focused window is fullscreen and come back when it isn't.
 
 ![aoslive preview](preview.png)
 
-- **What shows:** every MPRIS player on the session bus (the SoundCloud
-  client, browsers, mpv) and a phone or iPad streaming to this PC over
+- **What shows:** every MPRIS player on the session bus (aosmusic's YouTube
+  Music, browsers, mpv) and a phone or iPad streaming to this PC over
   Bluetooth (BlueZ's AVRCP player: title, artist, length, position). Up to
   three cards, in order of arrival so a card never jumps under the pointer.
   A paused player stays for 5 minutes so it can be resumed, then its card
@@ -19,6 +19,13 @@ hide while the focused window is fullscreen and come back when it isn't.
   player, a phone included.
 - **Drag** anywhere outside the buttons. The position (margins from the
   top-right corner) is saved in `~/.local/state/aoslive/pos` on release.
+- **YouTube Music (aosmusic):** its Brave publishes MPRIS like any other
+  Brave, so aoslive asks the bus for the player's process and checks for
+  aosmusic's profile (`--user-data-dir=~/.local/share/aosmusic`). That card
+  is labelled YouTube Music, and its buttons go to aosmusic's socket
+  (`toggle`, `next`, `prev`), falling back to MPRIS. aoslive never connects
+  to the socket on its own, so it never starts the daemon; track data comes
+  from MPRIS, so there is no 500 ms watch stream to wake on.
 - **Media keys** run `aoslive play-pause|next|previous`, which drives the
   player that most recently started playing. This replaces the old
   `playerctl` binds (playerctl was never installed, so those keys did
