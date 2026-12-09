@@ -33,7 +33,7 @@ games() {
     hyprctl clients 2>/dev/null | awk '/^\tclass:/ {c=$2} /^\tpid:/ {p=$2} /^\tfullscreen:/ {f=$2}
         /^\tcontentType:/ && f > 0 && ($2 == "game" || c ~ /\.exe$|^steam_app_/) {printf "%s%s", s, p; s=","}'
 }
-while g=$(games) && [[ -n $g ]]; do pidwait -p "$g" || true; done
+while g=$(games) && [[ -n $g ]]; do pidwait -p "$g" || sleep 30; done
 
 m=$(want "${1:-}"); [[ $m == light || $m == dark ]] || { echo "usage: daynight [light|dark]" >&2; exit 2; }
 cur=$(readlink -f "$cfg/theme" 2>/dev/null || true)
