@@ -155,6 +155,13 @@ DirectX 11 is gone from Fortnite (v40.10, April 2026), so Performance mode is D3
 feature level ES3_1 through vkd3d-proton, the same path that hung. If it hangs again with
 the workaround, fall back to `scripts/fortnite-tune dx12` (DX12 lobby ran fine).
 
+**2026-12-09 13:49: it did hang again.** Performance mode with the workaround in place:
+same `Xid 109 ... GameThread ... CTX SWITCH TIMEOUT` about 10 s after loading the
+match map (`Vega_Terrain`). Two of two Performance-mode match loads have hung, so
+Performance mode is off for now and the game is set to DirectX 12 (not yet tested
+in a match). If the next test is on DX12 and the GPU still hangs, the fault is in
+vkd3d-proton/driver 620.85.02 generally, not in Performance mode.
+
 Not added on purpose: lib32 packages (Proton runs wow64), gamemode/MangoHud,
 NVIDIA/GBM session variables (the game already renders on the 3070 without them).
 
