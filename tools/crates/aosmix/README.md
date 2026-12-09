@@ -1,58 +1,84 @@
 # aosmix
 
-The Agent OS mixer: virtual audio strips and buses on PipeWire, in the
-spirit of VoiceMeeter, with its own look.
+The Agent OS mixer: a full virtual mixing desk on PipeWire, in the spirit of
+VoiceMeeter Potato, with its own look and a fraction of the weight.
 
 ![aosmix preview](preview.png)
 
-- **Inputs:** Mic (your mic through RNNoise noise suppression, which also
-  mutes it between words),
-  Game, Chat and Music. Each has a fader, a live peak meter, mute, and route
-  buttons: **A** sends it to your phones, **B** to the stream mic.
-- **Outputs:** Bus A "Phones" (any output device) and Bus B "Stream", which
-  apps see as a microphone called **Agent OS Mic** (pick it in Discord or OBS).
-- **Now playing:** every app making sound. Drag one onto Game, Chat or Music
-  to route it there, or back onto the tray to send it straight to the device.
-  WirePlumber remembers where each app goes.
-- Click the device under Mic or Phones to switch to the next device. Scroll
-  a strip to nudge its fader, right-click it for 0 dB. Esc closes.
+- **Hardware inputs:** Mic (your default mic, with RNNoise noise suppression
+  on the **NR** button), In 2 and In 3 (click the device line to pick any
+  input).
+- **Virtual inputs:** Game, Chat and Music. Apps play into them: drag an app
+  from the **Now playing** tray onto one (or back onto the tray to send it
+  straight to the device). WirePlumber remembers where each app goes.
+- **Every strip:** fader (-60 to +12 dB), stereo peak meter, gate, one-knob
+  compressor, 3-band EQ (120 Hz shelf, 1.2 kHz bell, 8 kHz shelf, ±12 dB),
+  pan, MONO, SOLO, MUTE, and the bus matrix: send it to any of A1-A3 and
+  B1-B3.
+- **Hardware outputs A1-A3:** A1 follows your default output; pick a device
+  for A2 and A3 (speakers, a second headset, HDMI).
+- **Virtual outputs B1-B3:** microphones apps can record: **Agent OS Mic**,
+  **Agent OS B2** and **Agent OS B3** (pick them in Discord or OBS).
+- **Every bus:** fader, meter, compressor, EQ, pan, MONO, MUTE and **REC**,
+  which records the bus to `~/Music/aosmix/<bus>-<time>.flac` and keeps going
+  with the window closed (click again to stop).
+- **Presets 1-4** in the header: click to load, right-click to save the mix.
+- Drag or scroll any fader or knob row; right-click resets it. Esc closes.
 - Colours follow the active theme (`~/.config/agent-os/theme/colors.toml`).
 
 ## How it works
 
-The routing is plain PipeWire, declared in
-`dotfiles/config/pipewire/pipewire.conf.d/aosmix.conf`: four null-sink
-strips, two loopback buses, one loopback per route and an RNNoise filter
-chain for the mic (`noise-suppression-for-voice`; PipeWire's built-in gate
-never opens on 1.6). It keeps working with the window closed. Every node is passive, so the
-graph sleeps when nothing plays (checked: the HyperX sink suspends).
+```
+Mic -> RNNoise --+                     +--> A1 A2 A3  hardware outputs
+In 2, In 3 ------+--> aosmix engine ---+
+Game Chat Music -+    (12 ch in/out)   +--> B1 B2 B3  virtual mics
+```
+
+The whole mix is one PipeWire filter-chain node running aosmix's own engine,
+a LADSPA plugin built from this crate (`src/dsp.rs`, `src/ladspa.rs`): EQ,
+gate, compressor, pan, mono, solo, faders, the bus matrix and the meters for
+all 12 channels, in 32-sample chunks with every gain change ramped, so
+nothing clicks. It does about 10 µs of work per quantum and adds no latency:
+no buffering, no lookahead, nothing between the strips and the buses but
+arithmetic.
+
+The window and the engine share one 484-byte memory page
+(`$XDG_RUNTIME_DIR/aosmix`, `src/mix.rs`): the window writes parameters, the
+engine writes meter peaks, both as relaxed atomics. A knob takes effect on the
+next quantum; no sockets, no messages, no locks, and the audio thread never
+makes a syscall. The mix is saved to `~/.local/state/aosmix/live` (presets
+`1`-`4` next to it) and the engine loads it when it starts.
+
+Strips and buses are loopbacks that meet the engine by channel position
+(`AUXn`, `stream.dont-remix`), so the engine is no device and apps never list
+it. The graph is `dotfiles/config/pipewire/aosmix.conf`, run by
+`aosmix.service` as its own PipeWire client: updating the mixer restarts that
+service, never PipeWire. Every node is passive, so with nothing playing or
+recording the whole graph sleeps (checked: the headset suspends).
 
 The window is a layer-shell panel drawn into a shared-memory buffer (same
-stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse over the
-native PulseAudio protocol in pure Rust, so nothing links against
-libpipewire and the build needs no clang. Meters are 30 Hz peak streams that
-exist only while the window is open, and only their rectangles repaint.
+stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse in pure Rust
+only for devices and apps. Meters repaint only their own rectangles, at most
+30 times a second.
 
 | | aosmix |
 |---|---|
-| Binary | ~1.1 MB, pure Rust |
-| Closed | nothing running (`--restore` runs once at login and exits) |
-| Open | ~11 MB RSS; idle in `poll(2)`; ~5% of one core while meters move (30 fps cap) |
+| Engine | ~10 µs per quantum for all 12 channels; one ~6 MB process, asleep when idle |
+| Window, closed | nothing running (`--restore` runs once at login and exits) |
+| Window, open | ~11 MB RSS; idle in `poll(2)` |
 
 Dependencies: `smithay-client-toolkit`, `ab_glyph`, `rustix` (shared with
-aosbar), `pulseaudio` (native protocol client, pure Rust).
+aosbar), `pulseaudio` (native protocol client, pure Rust). The LADSPA ABI is
+written by hand; its FFI and the one mmap are the crate's only unsafe code.
 
 ## Install
 
 `install.sh` covers it: `noise-suppression-for-voice` is in
-`packages/pacman.txt`, `~/.config/pipewire` is in the manifest, and
-`hypr/hyprland.lua` binds SUPER + SHIFT + M, runs `aosmix --restore` at login
-and blurs the panel. On a running system, after `install.sh`:
+`packages/pacman.txt`, `~/.config/pipewire` and the service are in the
+manifest, `tools` installs the plugin to `~/.local/lib/ladspa/aosmix.so` and
+enables `aosmix.service`, and `hypr/hyprland.lua` binds SUPER + SHIFT + M,
+runs `aosmix --restore` at login and blurs the panel. On a running system,
+after `install.sh`: `systemctl --user start aosmix`.
 
-```sh
-systemctl --user restart pipewire pipewire-pulse wireplumber
-~/.local/bin/aosmix --restore    # first run: B off except the mic
-```
-
-Saved state: `~/.local/state/aosmix`. To remove: delete the `~/.config/pipewire`
-link and restart the three services.
+To remove: `systemctl --user disable --now aosmix`, then delete the service
+link and `~/.local/lib/ladspa/aosmix.so`.

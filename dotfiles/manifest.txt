@@ -5,6 +5,7 @@
 link  hypr/hyprland.lua                     ~/.config/hypr/hyprland.lua
 link  config/aosbar                         ~/.config/aosbar
 link  config/pipewire                       ~/.config/pipewire
+link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.service
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop

@@ -2,8 +2,9 @@
 //!
 //! A centred layer-shell panel over the desktop, opened on demand and closed
 //! with Esc or its close button. Single-threaded: it blocks in poll(2) on the
-//! Wayland socket and two PulseAudio connections (changes, peak meters).
-//! Meters repaint only their own rectangles, at most once per frame.
+//! Wayland socket and a PulseAudio connection (devices and apps). The mix
+//! itself and the meters live in shared memory with the engine (`aosmix::mix`).
+//! Meters repaint only their own rectangles, at most 30 times a second.
 
 mod draw;
 mod pa;
@@ -46,6 +47,7 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
 
+use aosmix::mix::{self, BUS, GAIN, IN, N, NAMES, Shared};
 use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
@@ -53,7 +55,7 @@ const HELP: &str = "\
 usage: aosmix [--restore | --preview FILE.ppm | --version]
 
 Agent OS mixer. Run without arguments to open it; Esc closes it.
-  --restore        apply the saved faders, mutes and routes (run at login)
+  --restore        make sure no aosmix node is the default device (run at login)
   --preview FILE   render the mixer to a PPM image (no Wayland needed)
 ";
 
@@ -93,8 +95,10 @@ struct Mixer {
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
     pa: pa::Conn,
-    meters: Option<pa::Meters>,
+    mix: &'static Shared,
     model: Model,
+    rec: [bool; BUS],
+    presets: [bool; 4],
     theme: theme::Theme,
     font: FontVec,
 
@@ -114,7 +118,7 @@ struct Mixer {
     drag: Option<Drag>,
     pos: (f32, f32),
     /// Displayed meter levels, which fall back smoothly between readings.
-    level: [f32; 6],
+    level: [[f32; 2]; N],
     tick: Instant,
     drawn: Instant,
 }
@@ -127,6 +131,7 @@ fn run() -> Res<()> {
         pa.ack(Command::Subscribe(mask))?;
     }
     let model = Model::load(&mut pa)?;
+    let mix = Shared::open()?;
 
     let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
@@ -155,10 +160,10 @@ fn run() -> Res<()> {
         layer,
         pointer: None,
         keyboard: None,
-        meters: pa::Meters::open(&model)
-            .map_err(|e| eprintln!("aosmix: meters off: {e}"))
-            .ok(),
         pa,
+        mix,
+        rec: recording(),
+        presets: std::array::from_fn(|i| mix::state(&(i + 1).to_string()).exists()),
         model,
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
@@ -175,7 +180,7 @@ fn run() -> Res<()> {
         hover: None,
         drag: None,
         pos: (0.0, 0.0),
-        level: [0.0; 6],
+        level: [[0.0; 2]; N],
         tick: Instant::now(),
         drawn: Instant::now(),
     };
@@ -185,24 +190,22 @@ fn run() -> Res<()> {
         if mx.pa.changed {
             mx.model = Model::load(&mut mx.pa)?;
             mx.dirty = true;
-            if std::mem::take(&mut mx.save) {
-                pa::save(&mx.model);
-            }
         }
-        // Meters repaint at most 30 times a second, and fall smoothly while lit.
-        let lit = mx.level.iter().any(|&l| l > 0.0);
+        if mx.save && mx.drag.is_none() {
+            mx.save = false;
+            mx.write("live");
+        }
+        // Meters: read the engine's peaks once a frame, fall smoothly between.
         let wait = METER_FRAME.saturating_sub(mx.drawn.elapsed());
-        if !mx.frame_pending && (mx.dirty || ((mx.meters_dirty || lit) && wait.is_zero())) {
-            mx.decay();
+        if wait.is_zero() {
+            mx.meter();
+        }
+        if !mx.frame_pending && (mx.dirty || (mx.meters_dirty && wait.is_zero())) {
             mx.draw(&qh);
         }
         queue.flush()?;
-        let (ctl, met) = (
-            mx.pa.buffered(),
-            mx.meters.as_ref().is_some_and(|m| m.c.buffered()),
-        );
-        if ctl || met {
-            mx.read_audio(ctl, met)?;
+        if mx.pa.buffered() {
+            mx.pa.packet()?;
             continue;
         }
         let Some(guard) = queue.prepare_read() else {
@@ -212,25 +215,17 @@ fn run() -> Res<()> {
             tv_sec: 0,
             tv_nsec: wait.max(Duration::from_millis(1)).as_nanos() as _,
         };
-        let (wl, ctl, met) = {
+        let (wl, ctl) = {
             let wl_fd = guard.connection_fd();
-            let mut fds = vec![
+            let mut fds = [
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(mx.pa.fd(), PollFlags::IN),
             ];
-            if let Some(m) = &mx.meters {
-                fds.push(PollFd::new(m.c.fd(), PollFlags::IN));
-            }
-            match poll(&mut fds, (lit || mx.meters_dirty).then_some(&ts)) {
+            match poll(&mut fds, Some(&ts)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            let ready = |f: &PollFd| !f.revents().is_empty();
-            (
-                ready(&fds[0]),
-                ready(&fds[1]),
-                fds.get(2).is_some_and(ready),
-            )
+            (!fds[0].revents().is_empty(), !fds[1].revents().is_empty())
         };
         if wl {
             if let Err(e) = guard.read() {
@@ -243,50 +238,65 @@ fn run() -> Res<()> {
         } else {
             drop(guard);
         }
-        mx.read_audio(ctl, met)?;
+        if ctl {
+            mx.pa.packet()?;
+        }
     }
     if mx.save {
-        pa::save(&Model::load(&mut mx.pa)?);
+        mx.write("live");
     }
     Ok(())
 }
 
-impl Mixer {
-    fn read_audio(&mut self, ctl: bool, met: bool) -> Res<()> {
-        if ctl {
-            self.pa.packet()?;
+/// Buses being recorded: their pw-record carries `node.name=aosrec.<bus>`.
+fn recording() -> [bool; BUS] {
+    let mut r = [false; BUS];
+    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Ok(c) = std::fs::read(e.path().join("cmdline")) else {
+            continue;
+        };
+        for (b, on) in r.iter_mut().enumerate() {
+            let tag = format!("node.name=aosrec.{}", NAMES[IN + b]);
+            *on |= c.windows(tag.len()).any(|w| w == tag.as_bytes());
         }
-        if met
-            && let Some(m) = &mut self.meters
-            && let Some((i, v)) = m.read()?
-        {
-            self.decay();
-            if v > self.level[i] {
-                self.level[i] = v;
-                self.meters_dirty = true;
+    }
+    r
+}
+
+impl Mixer {
+    /// Take the engine's peaks; shown levels fall about 20 dB per 300 ms.
+    fn meter(&mut self) {
+        let k = 0.1f32.powf(self.tick.elapsed().as_secs_f32() / 0.3);
+        self.tick = Instant::now();
+        for (c, l) in self.level.iter_mut().enumerate() {
+            for (side, l) in l.iter_mut().enumerate() {
+                let v = (*l * k).max(self.mix.take(c, side));
+                let v = if v < 0.001 { 0.0 } else { v };
+                self.meters_dirty |= v != *l;
+                *l = v;
             }
         }
-        Ok(())
     }
 
-    /// Peak-hold style fall: about 20 dB per 300 ms.
-    fn decay(&mut self) {
-        let dt = self.tick.elapsed().as_secs_f32();
-        self.tick = Instant::now();
-        let k = 0.1f32.powf(dt / 0.3);
-        for l in &mut self.level {
-            *l = if *l * k < 0.001 { 0.0 } else { *l * k };
+    fn write(&self, name: &str) {
+        let path = mix::state(name);
+        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+        if let Err(e) = std::fs::write(&path, self.mix.bytes()) {
+            eprintln!("aosmix: {}: {e}", path.display());
         }
     }
 
     fn view(&self) -> ui::View<'_> {
         ui::View {
             m: &self.model,
+            s: self.mix,
             t: &self.theme,
             font: &self.font,
             scale: self.scale as f32,
             hover: self.hover,
             drag: self.drag,
+            rec: self.rec,
+            presets: self.presets,
         }
     }
 
@@ -315,7 +325,7 @@ impl Mixer {
             damage.push((0, 0, w, h));
         } else {
             // Restore the meter areas from the clean panel, then draw over them.
-            for i in 0..pa::STRIPS.len() {
+            for i in 0..N {
                 let r = ui::meter_rect(i);
                 let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
                 let (x1, y1) = (
@@ -365,33 +375,86 @@ impl Mixer {
     }
 
     fn set(&mut self, set: Set) {
-        self.save = true;
         if let Err(e) = pa::apply(&mut self.pa, &self.model, set) {
             eprintln!("aosmix: {e}");
         }
     }
 
-    fn set_vol(&mut self, i: usize, v: f32) {
-        self.model.strips[i].vol = v.clamp(0.0, 1.0);
+    fn param(&mut self, c: usize, k: usize, v: f32) {
+        let (lo, hi) = ui::range(k);
+        self.mix.set(c, k, v.clamp(lo, hi));
         self.dirty = true;
-        self.set(Set::Vol(i, self.model.strips[i].vol));
+        self.save = true;
+    }
+
+    fn flag(&mut self, c: usize, f: u32) {
+        self.mix.toggle(c, f);
+        self.dirty = true;
+        self.save = true;
+    }
+
+    fn record(&mut self, b: usize) {
+        let tag = format!("node.name=aosrec.{}", NAMES[IN + b]);
+        let r = if self.rec[b] {
+            Command::new("pkill")
+                .args(["-INT", "-f", &tag])
+                .status()
+                .map(drop)
+        } else {
+            let ch = format!("AUX{},AUX{}", 2 * b, 2 * b + 1);
+            Command::new("sh")
+                .args(["-c", r#"d=~/Music/aosmix; mkdir -p $d && exec pw-record --target aos.out -P "{ $0 stream.dont-remix=true }" --channels 2 --channel-map $1 $d/$2-$(date +%Y%m%d-%H%M%S).flac"#])
+                .args([&tag, &ch, NAMES[IN + b]])
+                .spawn()
+                .map(drop)
+        };
+        match r {
+            Ok(()) => self.rec[b] ^= true,
+            Err(e) => eprintln!("aosmix: recorder: {e}"),
+        }
+        self.dirty = true;
+    }
+
+    fn preset(&mut self, i: usize, save: bool) {
+        let name = (i + 1).to_string();
+        if save {
+            self.write(&name);
+            self.presets[i] = true;
+        } else if let Ok(b) = std::fs::read(mix::state(&name)) {
+            self.mix.load(&b);
+            self.save = true;
+        }
+        self.dirty = true;
     }
 
     fn press(&mut self, button: u32) {
         let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
             return;
         };
+        let (x, y) = self.pos;
         match (button, h) {
-            (BTN_RIGHT, Hit::Fader(i) | Hit::Card(i)) => self.set_vol(i, 1.0),
+            (BTN_RIGHT, Hit::Fader(c) | Hit::Card(c)) => self.param(c, GAIN, 0.0),
+            (BTN_RIGHT, Hit::Knob(c, k)) => self.param(c, k, 0.0),
+            (BTN_RIGHT, Hit::Preset(i)) => self.preset(i, true),
+            (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
             (BTN_LEFT, Hit::Close) => self.exit = true,
-            (BTN_LEFT, Hit::Fader(i)) => {
-                self.drag = Some(Drag::Fader(i));
-                self.set_vol(i, ui::fader_value(self.pos.1));
+            (BTN_LEFT, Hit::Fader(c)) => {
+                self.drag = Some(Drag::Fader(c));
+                self.param(c, GAIN, ui::fader_value(y));
             }
-            (BTN_LEFT, Hit::Device(i)) => self.set(Set::Device(i)),
-            (BTN_LEFT, Hit::Route(i, b)) => self.set(Set::Route(i, b)),
-            (BTN_LEFT, Hit::Mute(i)) => self.set(Set::Mute(i)),
-            (BTN_LEFT, Hit::App(n)) => self.drag = Some(Drag::App(n, self.pos.0, self.pos.1)),
+            (BTN_LEFT, Hit::Knob(c, k)) => {
+                self.drag = Some(Drag::Knob(c, k));
+                self.param(c, k, ui::knob_value(c, k, x));
+            }
+            (BTN_LEFT, Hit::Device(c)) => {
+                if let Some(d) = pa::dev_slot(c) {
+                    self.set(Set::Device(d));
+                }
+            }
+            (BTN_LEFT, Hit::Route(c, b)) => self.flag(c, mix::route(b)),
+            (BTN_LEFT, Hit::Flag(c, f)) => self.flag(c, f),
+            (BTN_LEFT, Hit::Rec(b)) => self.record(b),
+            (BTN_LEFT, Hit::App(n)) => self.drag = Some(Drag::App(n, x, y)),
             _ => {}
         }
     }
@@ -399,11 +462,13 @@ impl Mixer {
     fn release(&mut self) {
         if let Some(Drag::App(n, x, y)) = self.drag.take() {
             let to = match ui::hit(&self.hits, x, y) {
-                Some(Hit::Card(i) | Hit::Fader(i) | Hit::Mute(i) | Hit::Route(i, _))
-                    if (1..pa::INPUTS).contains(&i) =>
-                {
-                    Some(Some(i))
-                }
+                Some(
+                    Hit::Card(c)
+                    | Hit::Fader(c)
+                    | Hit::Knob(c, _)
+                    | Hit::Flag(c, _)
+                    | Hit::Route(c, _),
+                ) if (3..IN).contains(&c) => Some(Some(c)),
                 Some(Hit::Tray | Hit::App(_)) => Some(None),
                 _ => None,
             };
@@ -420,7 +485,8 @@ impl Mixer {
     fn motion(&mut self, conn: &Connection) {
         let (x, y) = self.pos;
         match self.drag {
-            Some(Drag::Fader(i)) => self.set_vol(i, ui::fader_value(y)),
+            Some(Drag::Fader(c)) => self.param(c, GAIN, ui::fader_value(y)),
+            Some(Drag::Knob(c, k)) => self.param(c, k, ui::knob_value(c, k, x)),
             Some(Drag::App(n, ..)) => {
                 self.drag = Some(Drag::App(n, x, y));
                 self.dirty = true;
@@ -433,6 +499,7 @@ impl Mixer {
                     let icon = match h {
                         None | Some(Hit::Card(_) | Hit::Tray) => CursorIcon::Default,
                         Some(Hit::Fader(_) | Hit::App(_)) => CursorIcon::Grab,
+                        Some(Hit::Knob(..)) => CursorIcon::EwResize,
                         _ => CursorIcon::Pointer,
                     };
                     if let Some(p) = &self.pointer {
@@ -463,28 +530,30 @@ fn load_font() -> Option<FontVec> {
 
 /// Render the mixer with sample data to a PPM file, for checking the look.
 fn preview(out: &str) -> Res<()> {
-    let mut m = Model::default();
-    let subs = [
+    let mut m = Model {
+        virt: [Some(1), Some(2), Some(3)],
+        ..Default::default()
+    };
+    m.sub = [
         "HyperX QuadCast S",
+        "No device",
+        "No device",
         "2 apps",
         "1 app",
         "1 app",
         "HyperX QuadCast S",
+        "HDMI / DisplayPort",
+        "No device",
         "Agent OS Mic",
-    ];
-    for (i, st) in m.strips.iter_mut().enumerate() {
-        st.vol = [0.92, 0.8, 0.66, 0.5, 0.85, 1.0][i];
-        st.mute = i == 3;
-        st.sub = subs[i].into();
-        if i < pa::INPUTS {
-            st.route = [(i != 0).then_some((0, true)), Some((0, i == 0))];
-        }
-    }
+        "Agent OS B2",
+        "Agent OS B3",
+    ]
+    .map(Into::into);
     for (n, (name, strip)) in [
-        ("Fortnite", Some(1)),
-        ("Brave", Some(1)),
-        ("Discord", Some(2)),
-        ("Spotify", Some(3)),
+        ("Fortnite", Some(3)),
+        ("Brave", Some(3)),
+        ("Discord", Some(4)),
+        ("Spotify", Some(5)),
         ("Claude", None),
     ]
     .iter()
@@ -496,6 +565,29 @@ fn preview(out: &str) -> Res<()> {
             strip: *strip,
         });
     }
+    // A sample mix in a private copy of the shared state.
+    let sh: &Shared = Box::leak(Box::default());
+    sh.load(&[]);
+    for (c, g) in [
+        -3.0, 0.0, -60.0, -6.0, -2.5, -14.0, 0.0, -8.0, 0.0, 0.0, -4.0, 0.0,
+    ]
+    .iter()
+    .enumerate()
+    {
+        sh.set(c, GAIN, *g);
+    }
+    for (c, k, v) in [
+        (0, mix::GATE, 0.4),
+        (0, mix::COMP, 0.5),
+        (0, mix::LOW, -4.0),
+        (0, mix::HIGH, 3.0),
+        (5, mix::PAN, -0.3),
+        (6, mix::MID, 2.0),
+    ] {
+        sh.set(c, k, v);
+    }
+    sh.toggle(5, mix::MUTE);
+    sh.toggle(3, mix::route(3));
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
     let (w, h) = ((ui::W * s) as usize, (ui::H * s) as usize);
     let mut buf = vec![0u8; w * h * 4];
@@ -506,14 +598,18 @@ fn preview(out: &str) -> Res<()> {
     };
     let v = ui::View {
         m: &m,
+        s: sh,
         t: &t,
         font: &font,
         scale: s,
-        hover: Some(Hit::Route(1, 1)),
+        hover: Some(Hit::Knob(0, mix::COMP)),
         drag: None,
+        rec: [false, false, false, true, false, false],
+        presets: [true, true, false, false],
     };
     ui::paint(&mut c, &v);
-    ui::meters(&mut c, &t, s, &[0.5, 0.9, 0.3, 0.0, 0.7, 0.45]);
+    let lv = [0.5, 0.0, 0.0, 0.9, 0.3, 0.0, 0.7, 0.2, 0.0, 0.45, 0.0, 0.0];
+    ui::meters(&mut c, &t, s, &lv.map(|v| [v, v * 0.85]));
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     for px in buf.as_chunks::<4>().0 {
         // Composite over a dim wallpaper grey.
@@ -696,11 +792,17 @@ impl PointerHandler for Mixer {
                     } else {
                         (vertical.absolute / 15.0) as f32
                     };
-                    if let Some(Hit::Fader(i) | Hit::Card(i)) =
-                        ui::hit(&self.hits, self.pos.0, self.pos.1)
+                    let step = match ui::hit(&self.hits, self.pos.0, self.pos.1) {
+                        Some(Hit::Fader(c) | Hit::Card(c)) => Some((c, GAIN, 0.5)),
+                        Some(Hit::Knob(c, k)) => {
+                            Some((c, k, (ui::range(k).1 - ui::range(k).0) / 48.0))
+                        }
+                        _ => None,
+                    };
+                    if let Some((c, k, d)) = step
                         && steps != 0.0
                     {
-                        self.set_vol(i, self.model.strips[i].vol - steps * 0.02);
+                        self.param(c, k, self.mix.get(c, k) - steps * d);
                     }
                 }
                 _ => {}

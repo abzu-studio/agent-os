@@ -69,11 +69,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Axis-aligned square of half-size `r` centred on (cx, cy).
-    pub fn square(&mut self, cx: f32, cy: f32, r: f32, c: Rgba) {
-        self.rect(cx - r, cy - r, 2.0 * r, 2.0 * r, c);
-    }
-
     /// A line segment with square caps (thickness = 2 * r).
     pub fn line(&mut self, a: (f32, f32), b: (f32, f32), r: f32, c: Rgba) {
         let bb = (

@@ -1,0 +1,17 @@
+# aosmix engine: the mixer's strips, buses and DSP as its own PipeWire client
+# (dotfiles/config/pipewire/aosmix.conf), so the mixer can be updated or
+# restarted without restarting PipeWire. Starts and stops with PipeWire.
+# Cost: one ~6 MB process that sleeps with the graph when nothing plays.
+[Unit]
+Description=aosmix audio engine
+After=pipewire.service wireplumber.service
+BindsTo=pipewire.service
+
+[Service]
+Environment=LADSPA_PATH=%h/.local/lib/ladspa:/usr/lib/ladspa
+ExecStart=/usr/bin/pipewire -c aosmix.conf
+Restart=on-failure
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service
