@@ -31,10 +31,13 @@ mv "$F" "$T"
 git -C "$T" worktree repair $wts
 git -C "$T" remote set-url origin "https://github.com/abzu-studio/$to.git"
 
-# Symlinks into the repo (dotfiles, ssh config, active theme)
+# Symlinks into the repo (dotfiles, ssh config, active theme). One into a
+# worktree (.wt/<name>/x) moves to the main checkout when that has x.
 [[ -d ~/.config/$from ]] && mv ~/.config/"$from" ~/.config/"$to" && links=${links//\/.config\/$from\//\/.config\/$to\/}
 for l in $links; do
-    ln -sfn "$T$(readlink "$l" | cut -c$((${#F} + 1))-)" "$l"
+    t=$T$(readlink "$l" | cut -c$((${#F} + 1))-) m=$T/${t#"$T"/.wt/*/}
+    [[ -e $m ]] && t=$m
+    ln -sfn "$t" "$l"
 done
 
 # Claude Code keeps sessions and memory per folder path
