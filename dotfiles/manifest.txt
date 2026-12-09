@@ -1,4 +1,5 @@
-# <kind> <repo path under dotfiles/> <target>
+# <kind> <repo path under dotfiles/> <target> [layer]
+#   layer: installed only when that hardware is detected or the host opts into that module
 #   link  symlinked; edits land in the repo
 #   copy  copied (sudo for targets outside ~); for files other programs rewrite in place
 # Boot files are not here: scripts/secureboot owns them.
@@ -8,11 +9,17 @@ link  config/pipewire                       ~/.config/pipewire
 link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.service
 link  config/systemd/aospad.socket          ~/.config/systemd/user/aospad.socket
 link  config/systemd/aospad.service         ~/.config/systemd/user/aospad.service
+link  config/systemd/agent-os-daynight.service ~/.config/systemd/user/agent-os-daynight.service
+link  config/systemd/agent-os-daynight.timer ~/.config/systemd/user/agent-os-daynight.timer
 link  config/aospad                         ~/.config/aospad
 link  config/kitty                          ~/.config/kitty
-link  ssh/config                            ~/.ssh/config
-link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop
+link  ssh/config                            ~/.ssh/config                                           1password
+link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
 link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list
+copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
-copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers
+copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
+copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
+copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming
+copy  etc/tmpfiles.d/cpu-epp.conf           /etc/tmpfiles.d/cpu-epp.conf                            gaming

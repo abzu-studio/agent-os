@@ -88,24 +88,25 @@ fn read_binds(dir: &std::path::Path) -> Vec<binds::Group> {
     binds::condense(&binds::parse(&text.unwrap_or_default()))
 }
 
-fn font(pattern: &str, preferred: &[&str]) -> Option<FontVec> {
+/// fontconfig's pick first (file and face index, for collections like Inter.ttc), then `fallback`.
+fn font(pattern: &str, fallback: &str) -> Option<FontVec> {
     let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", pattern])
+        .args(["-f", "%{file}\n%{index}", pattern])
         .output()
         .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok());
-    preferred
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    let (f, i) = fc.split_once('\n').unwrap_or_default();
+    [(f, i.parse().unwrap_or(0)), (fallback, 0)]
         .iter()
-        .copied()
-        .chain(fc.as_deref())
-        .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+        .find_map(|&(p, i)| FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, i).ok())
 }
 
 fn fonts() -> Res<paint::Fonts> {
     Ok(paint::Fonts {
-        sans: font("sans-serif:medium", &["/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf"])
+        sans: font("sans-serif:medium", "/usr/share/fonts/noto/NotoSans-Medium.ttf")
             .ok_or("no sans-serif font found")?,
-        mono: font("monospace:bold", &["/usr/share/fonts/Adwaita/AdwaitaMono-Bold.ttf"])
+        mono: font("monospace:bold", "/usr/share/fonts/noto/NotoSansMono-Bold.ttf")
             .ok_or("no monospace font found")?,
     })
 }

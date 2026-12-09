@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Prove the repo installs on a clean Arch: boot a fresh Arch container (systemd-nspawn),
+# run install.sh twice as a normal user, then scripts/drift inside. Prints only problems;
+# exit 0 = the install works and is idempotent.
+#
+#   scripts/cleantest [ref] [host]   ref: git ref to test (default origin/main)
+#                                    host: hosts/<name> to apply (default: none, distro only)
+#
+# Runs at idle CPU/IO priority. Needs sudo, ~10 GB in /var/tmp, and network.
+# Not covered: boot, Secure Boot and the EAC kernel (scripts/secureboot), GPU drivers loading.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+ref=${1:-origin/main} host=${2:-} m=aos-cleantest r=/var/tmp/aos-cleantest log=/var/tmp/aos-cleantest.log
+cleanup() { sudo machinectl terminate $m &>/dev/null || true; sleep 2; sudo rm -rf --one-file-system $r; }
+trap cleanup EXIT
+cleanup
+git -C "$REPO" fetch -q origin 2>/dev/null || true
+
+# A vanilla Arch root: only [core] and [extra], whatever this machine has configured.
+sudo mkdir -p $r/var/lib/pacman
+printf '[options]\nArchitecture = auto\nSigLevel = Required DatabaseOptional\n[core]\nInclude = /etc/pacman.d/mirrorlist\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n' |
+    sudo tee $r.conf >/dev/null
+sudo nice -n19 pacman -r $r --config $r.conf --gpgdir /etc/pacman.d/gnupg -Sy --noconfirm \
+    base base-devel sudo git >$log 2>&1 || { tail -5 $log; die "pacman could not build the container root"; }
+sudo cp $r.conf $r/etc/pacman.conf; sudo cp /etc/pacman.d/mirrorlist $r/etc/pacman.d/
+sudo rm $r.conf
+
+# A user like archinstall makes: in wheel, with sudo (no password: nobody types here).
+sudo systemd-nspawn -q -D $r sh -c 'useradd -m -G wheel t && echo "t ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/t && pacman-key --init >/dev/null && pacman-key --populate archlinux >/dev/null'
+git -C "$REPO" archive --prefix=agent-os/ "$ref" | sudo tar -x -C $r/home/t
+sudo systemd-nspawn -q -D $r chown -R t:t /home/t
+
+sudo systemd-run -q --unit=$m -p CPUWeight=idle -p IOWeight=1 systemd-nspawn -q -b -D $r -M $m
+for _ in {1..60}; do [[ $(sudo machinectl show $m -p State --value 2>/dev/null) == running ]] && break; sleep 1; done
+sleep 3
+run() { sudo machinectl shell -q t@$m /bin/bash -lc "cd ~/agent-os && $*"; }
+
+fail=0
+for pass in 1 2; do
+    run "AOS_HOST=$host ./install.sh" >>$log 2>&1 || { echo "install.sh run $pass failed:"; tail -15 $log; exit 1; }
+done
+# Second run must change nothing: no backups, one [cachyos] block.
+run 'ls -a ~ ~/.config ~/.ssh 2>/dev/null | grep -c "\.bak\." || true' | grep -qx 0 || { echo "second run backed up files"; fail=1; }
+[[ $(run 'grep -cx "\[cachyos\]" /etc/pacman.conf') == 1* ]] || { echo "[cachyos] added twice"; fail=1; }
+d=$(run ./scripts/drift 2>&1) || true
+# Container-only differences: no NTP in a container.
+d=$(grep -v -e '^! NTP off' <<<"$d" || true)
+[[ -z $d ]] || { echo "drift after a clean install ($ref${host:+, host $host}):"; echo "$d"; fail=1; }
+exit $fail

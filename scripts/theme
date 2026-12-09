@@ -33,6 +33,11 @@ mode=$(sed -nE 's/^mode *= *"(.*)"/\1/p' "$colors")
 gsettings set org.gnome.desktop.interface color-scheme "prefer-${mode:-dark}" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface gtk-theme "Adwaita$([[ $mode == light ]] || echo -dark)" 2>/dev/null || true
 
+# Fonts (fontconfig defaults live in /etc/fonts/conf.d/52-agent-os-fonts.conf)
+for k in font-name:Inter document-font-name:Inter "monospace-font-name:JetBrainsMono Nerd Font"; do
+  gsettings set org.gnome.desktop.interface "${k%%:*}" "${k#*:} 11" 2>/dev/null || true
+done
+
 pkill -USR1 -x kitty || true         # kitty rereads its config
 dunstctl reload 2>/dev/null || true
 # Login screen: root-owned helper, passwordless once `sudo scripts/ly-theme --install` ran

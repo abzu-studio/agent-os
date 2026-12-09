@@ -1,0 +1,2 @@
+# AMD GPU (detected). Mesa itself comes with Hyprland.
+vulkan-radeon
