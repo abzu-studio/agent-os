@@ -1,31 +1,16 @@
 //! Synchronous PulseAudio-protocol client (served by pipewire-pulse) and the
-//! mixer model built from it. The strips and buses themselves are PipeWire
-//! nodes declared in `pipewire.conf.d/aosmix.conf`; this only reads and
-//! steers them, so routing keeps working with the window closed.
+//! parts of the mixer that live in the sound server: which device each
+//! hardware strip and bus uses, and which app plays into which strip.
 
 use std::ffi::{CStr, CString};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 
-use pulseaudio::protocol::{
-    self as p, ChannelVolume, Command, CommandReply, TagStructReader, Volume,
-    stream::{BufferAttr, StreamFlags},
-};
+use aosmix::mix::N;
+use pulseaudio::protocol::{self as p, Command, CommandReply, TagStructReader};
 
 pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// Strip keys (node `aos.<key>`) and labels. The first four are inputs that
-/// route to the buses; the last two are the buses.
-pub const STRIPS: [(&str, &str); 6] = [
-    ("voice", "Mic"),
-    ("game", "Game"),
-    ("chat", "Chat"),
-    ("music", "Music"),
-    ("a", "Phones"),
-    ("b", "Stream"),
-];
-pub const INPUTS: usize = 4;
-const NORM: f32 = 65536.0;
 const EVENT: u32 = 66;
 
 pub struct Conn {
@@ -130,33 +115,6 @@ fn text(s: &Option<CString>) -> String {
         .unwrap_or_default()
 }
 
-fn level(cv: &ChannelVolume) -> f32 {
-    cv.channels()
-        .iter()
-        .map(|v| v.as_u32() as f32 / NORM)
-        .fold(0.0, f32::max)
-}
-
-fn volume(v: f32) -> ChannelVolume {
-    let mut cv = ChannelVolume::empty();
-    for _ in 0..2 {
-        cv.push(Volume::from_u32_clamped((v.clamp(0.0, 1.0) * NORM) as u32));
-    }
-    cv
-}
-
-#[derive(Default, Clone, PartialEq)]
-pub struct Strip {
-    pub sink: Option<u32>,
-    pub monitor: Option<u32>,
-    /// Fader position 0..1 (PulseAudio's cubic volume scale, 1 = 0 dB).
-    pub vol: f32,
-    pub mute: bool,
-    /// Route loopback stream to bus A / B: (sink-input index, on).
-    pub route: [Option<(u32, bool)>; 2],
-    pub sub: String,
-}
-
 #[derive(Clone, PartialEq)]
 pub struct App {
     pub idx: u32,
@@ -165,16 +123,38 @@ pub struct App {
     pub strip: Option<usize>,
 }
 
+/// Device streams: Mic, In 2, In 3 capture and A1, A2, A3 playback.
+const DEV: [&str; 6] = [
+    "aos.hw1",
+    "aos.hw2",
+    "aos.hw3",
+    "aos.a1.out",
+    "aos.a2.out",
+    "aos.a3.out",
+];
+const VIRT: [&str; 3] = ["aos.game", "aos.chat", "aos.music"];
+
 #[derive(Default, Clone, PartialEq)]
 pub struct Model {
-    pub strips: [Strip; 6],
     pub apps: Vec<App>,
     /// Hardware outputs and inputs: (index, description).
     pub outs: Vec<(u32, String)>,
     pub ins: Vec<(u32, String)>,
-    /// Bus A's output stream and the Mic strip's capture stream: (stream, device).
-    pub a_out: Option<(u32, u32)>,
-    pub mic_in: Option<(u32, u32)>,
+    /// (stream, device) for each of DEV; device u32::MAX while unlinked.
+    pub dev: [Option<(u32, u32)>; 6],
+    /// Sink indexes of the virtual inputs.
+    pub virt: [Option<u32>; 3],
+    /// Card subtitles.
+    pub sub: [String; N],
+}
+
+/// The DEV slot of a strip or bus that has a device to pick.
+pub fn dev_slot(c: usize) -> Option<usize> {
+    match c {
+        0..3 => Some(c),
+        6..9 => Some(c - 3),
+        _ => None,
+    }
 }
 
 impl Model {
@@ -183,49 +163,31 @@ impl Model {
         let mut m = Model::default();
         for s in c.call::<p::SinkInfoList>(Command::GetSinkInfoList)? {
             let name = s.name.to_string_lossy();
-            match STRIPS
-                .iter()
-                .position(|k| name.strip_prefix("aos.") == Some(k.0))
-            {
-                Some(i) => {
-                    m.strips[i] = Strip {
-                        sink: Some(s.index),
-                        monitor: s.monitor_source_index,
-                        vol: level(&s.cvolume),
-                        mute: s.muted,
-                        ..Default::default()
-                    }
-                }
-                None if !name.starts_with("aos.") => m.outs.push((s.index, text(&s.description))),
-                None => {}
+            if let Some(i) = VIRT.iter().position(|v| *v == name) {
+                m.virt[i] = Some(s.index);
+            } else if !name.starts_with("aos.") {
+                m.outs.push((s.index, text(&s.description)));
             }
         }
         for s in c.call::<p::SourceInfoList>(Command::GetSourceInfoList)? {
-            let name = s.name.to_string_lossy();
-            if !name.starts_with("aos.") && s.monitor_of_sink_index.is_none() {
+            if !s.name.to_string_lossy().starts_with("aos.") && s.monitor_of_sink_index.is_none() {
                 m.ins.push((s.index, text(&s.description)));
             }
         }
         for i in c.call::<p::SinkInputInfoList>(Command::GetSinkInputInfoList)? {
             let node = prop(&i.props, c"node.name");
-            if node == "aos.a.out" {
-                m.a_out = Some((i.index, i.sink_index));
-            } else if let Some((k, bus)) = node.strip_prefix("aos.").and_then(|n| n.split_once('.'))
-            {
-                if let (Some(s), Some(b)) = (
-                    STRIPS.iter().position(|x| x.0 == k),
-                    ["a", "b"].iter().position(|x| *x == bus),
-                ) {
-                    m.strips[s].route[b] = Some((i.index, !i.muted));
-                }
+            if let Some(d) = DEV.iter().position(|d| *d == node) {
+                m.dev[d] = Some((i.index, i.sink_index));
             } else if !node.starts_with("aos.") {
                 let mut name = prop(&i.props, c"application.name");
                 if name.is_empty() {
                     name = i.name.to_string_lossy().into_owned();
                 }
-                let strip = m.strips[..INPUTS]
+                let strip = m
+                    .virt
                     .iter()
-                    .position(|s| s.sink == Some(i.sink_index));
+                    .position(|s| *s == Some(i.sink_index))
+                    .map(|s| s + 3);
                 m.apps.push(App {
                     idx: i.index,
                     name,
@@ -234,78 +196,51 @@ impl Model {
             }
         }
         for o in c.call::<p::SourceOutputInfoList>(Command::GetSourceOutputInfoList)? {
-            if prop(&o.props, c"node.name") == "aos.voice.src" {
-                m.mic_in = Some((o.index, o.source_index));
+            let node = prop(&o.props, c"node.name");
+            if let Some(d) = DEV.iter().position(|d| *d == node) {
+                m.dev[d] = Some((o.index, o.source_index));
             }
         }
         m.apps.sort_by(|a, b| a.name.cmp(&b.name));
-        let find = |l: &[(u32, String)], i: Option<(u32, u32)>| {
-            i.and_then(|(_, d)| l.iter().find(|x| x.0 == d))
-                .map(|x| x.1.clone())
-                .unwrap_or_else(|| "No device".into())
-        };
-        m.strips[0].sub = find(&m.ins, m.mic_in);
-        for s in 1..INPUTS {
-            let n = m.apps.iter().filter(|a| a.strip == Some(s)).count();
-            m.strips[s].sub = match n {
-                0 => "No apps".into(),
-                1 => "1 app".into(),
-                n => format!("{n} apps"),
+        for c in 0..N {
+            m.sub[c] = match (dev_slot(c), c) {
+                (Some(d), _) => {
+                    let l = if d < 3 { &m.ins } else { &m.outs };
+                    m.dev[d]
+                        .and_then(|(_, dv)| l.iter().find(|x| x.0 == dv))
+                        .map_or("No device".into(), |x| x.1.clone())
+                }
+                (_, 3..6) => match m.apps.iter().filter(|a| a.strip == Some(c)).count() {
+                    0 => "No apps".into(),
+                    1 => "1 app".into(),
+                    n => format!("{n} apps"),
+                },
+                _ => ["Agent OS Mic", "Agent OS B2", "Agent OS B3"][c - 9].into(),
             };
         }
-        m.strips[4].sub = find(&m.outs, m.a_out);
-        m.strips[5].sub = "Agent OS Mic".into();
         Ok(m)
     }
 }
 
-/// Changes the window can ask for.
+/// Changes that go through the sound server (the mix itself goes through
+/// shared memory, see `aosmix::mix`).
 pub enum Set {
-    Vol(usize, f32),
-    Mute(usize),
-    Route(usize, usize),
-    /// Send the Mic strip's capture, or bus A's output, to the next device.
+    /// Send a strip's capture, or a bus's output, to the next device.
     Device(usize),
-    /// Move an app into a strip, or back to the default device.
+    /// Move an app into a virtual input, or back to the default device.
     App(u32, Option<usize>),
 }
 
 pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
-    let sink = |s: usize| {
-        m.strips[s]
-            .sink
-            .ok_or("strip is missing; is aosmix.conf loaded?")
-    };
     match set {
-        Set::Vol(s, v) => c.ack(Command::SetSinkVolume(p::SetDeviceVolumeParams {
-            device_index: Some(sink(s)?),
-            device_name: None,
-            volume: volume(v),
-        })),
-        Set::Mute(s) => c.ack(Command::SetSinkMute(p::SetDeviceMuteParams {
-            device_index: Some(sink(s)?),
-            device_name: None,
-            mute: !m.strips[s].mute,
-        })),
-        Set::Route(s, b) => match m.strips[s].route[b] {
-            Some((index, on)) => c.ack(Command::SetSinkInputMute(p::SetStreamMuteParams {
-                index,
-                mute: on,
-            })),
-            None => Ok(()),
-        },
-        Set::Device(s) => {
-            let (list, cur) = if s == 0 {
-                (&m.ins, m.mic_in)
-            } else {
-                (&m.outs, m.a_out)
-            };
-            let Some((index, dev)) = cur else {
+        Set::Device(d) => {
+            let list = if d < 3 { &m.ins } else { &m.outs };
+            let Some((index, dev)) = m.dev[d] else {
                 return Ok(());
             };
             let i = list
                 .iter()
-                .position(|d| d.0 == dev)
+                .position(|x| x.0 == dev)
                 .map_or(0, |i| (i + 1) % list.len().max(1));
             let Some(&(next, _)) = list.get(i) else {
                 return Ok(());
@@ -315,7 +250,7 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
                 device_index: Some(next),
                 device_name: None,
             };
-            c.ack(if s == 0 {
+            c.ack(if d < 3 {
                 Command::MoveSourceOutput(mv)
             } else {
                 Command::MoveSinkInput(mv)
@@ -323,105 +258,17 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
         }
         Set::App(index, to) => c.ack(Command::MoveSinkInput(p::MoveStreamParams {
             index: Some(index),
-            device_index: to.map(sink).transpose()?,
+            device_index: to.and_then(|s| m.virt[s - 3]),
             device_name: to.is_none().then(|| p::DEFAULT_SINK.to_owned()),
         })),
     }
 }
 
-/// Peak meters: one 30 Hz peak-detect record stream per strip monitor.
-pub struct Meters {
-    pub c: Conn,
-    chans: Vec<(u32, usize)>,
-}
-
-impl Meters {
-    pub fn open(m: &Model) -> Res<Self> {
-        let mut me = Meters {
-            c: Conn::open("aosmix meters")?,
-            chans: Vec::new(),
-        };
-        let mut map = p::ChannelMap::default();
-        map.push(p::ChannelPosition::Mono);
-        for (i, s) in m.strips.iter().enumerate() {
-            let Some(src) = s.monitor else { continue };
-            let r: p::CreateRecordStreamReply =
-                me.c.call(Command::CreateRecordStream(p::RecordStreamParams {
-                    sample_spec: p::SampleSpec {
-                        format: p::SampleFormat::Float32Le,
-                        channels: 1,
-                        sample_rate: 30,
-                    },
-                    channel_map: map,
-                    source_index: Some(src),
-                    buffer_attr: BufferAttr {
-                        max_length: u32::MAX,
-                        fragment_size: 4,
-                        ..Default::default()
-                    },
-                    flags: StreamFlags {
-                        peak_detect: true,
-                        adjust_latency: true,
-                        no_move: true,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }))?;
-            me.chans.push((r.channel, i));
-        }
-        Ok(me)
-    }
-
-    /// Read one packet: (strip, peak) when it is a meter reading.
-    pub fn read(&mut self) -> Res<Option<(usize, f32)>> {
-        let (ch, b) = self.c.packet()?;
-        let strip = self.chans.iter().find(|x| x.0 == ch).map(|x| x.1);
-        let peak = b
-            .rchunks_exact(4)
-            .next()
-            .map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]).abs().min(1.0));
-        Ok(strip.zip(peak))
-    }
-}
-
-fn state_path() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .map(Into::into)
-        .unwrap_or_else(|| {
-            std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/state")
-        });
-    base.join("aosmix")
-}
-
-/// Remember faders, mutes and routes: `key vol mute routeA routeB` per strip.
-pub fn save(m: &Model) {
-    let mut out = String::new();
-    for ((k, _), s) in STRIPS.iter().zip(&m.strips) {
-        let r = |b: usize| s.route[b].map_or(0, |x| x.1 as u8);
-        out += &format!("{k} {:.4} {} {} {}\n", s.vol, s.mute as u8, r(0), r(1));
-    }
-    let path = state_path();
-    let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
-    if let Err(e) = std::fs::write(&path, out) {
-        eprintln!("aosmix: {}: {e}", path.display());
-    }
-}
-
-/// Apply the saved state (or safe defaults) once PipeWire has created the
-/// strips. Run at login: `aosmix --restore`.
+/// An aos.* default sink or source would feed a bus back into itself: put
+/// the hardware back. Run at login: `aosmix --restore`.
 pub fn restore() -> Res<()> {
     let mut c = Conn::open("aosmix")?;
-    let mut m = Model::load(&mut c)?;
-    for _ in 0..40 {
-        if m.strips.iter().all(|s| s.sink.is_some())
-            && m.strips[..INPUTS].iter().all(|s| s.route[1].is_some())
-        {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-        m = Model::load(&mut c)?;
-    }
-    // A aos.* default would feed bus A back into itself: fall back to hardware.
+    let m = Model::load(&mut c)?;
     let info: p::ServerInfo = c.call(Command::GetServerInfo)?;
     let virt = |n: &Option<CString>| text(n).starts_with("aos.");
     if virt(&info.default_sink_name)
@@ -445,31 +292,6 @@ pub fn restore() -> Res<()> {
             }))?
             .name;
         c.ack(Command::SetDefaultSource(name))?;
-    }
-    let saved = std::fs::read_to_string(state_path()).unwrap_or_default();
-    for (i, (k, _)) in STRIPS.iter().enumerate() {
-        // Defaults: everything at 0 dB, inputs to the phones, only the mic to the stream.
-        let mut f = [1.0, 0.0, (i != 0) as u8 as f32, (i == 0) as u8 as f32];
-        if let Some(l) = saved.lines().find(|l| l.split(' ').next() == Some(k)) {
-            for (d, v) in f.iter_mut().zip(l.split(' ').skip(1)) {
-                *d = v.parse().unwrap_or(*d);
-            }
-        }
-        if m.strips[i].sink.is_none() {
-            continue;
-        }
-        apply(&mut c, &m, Set::Vol(i, f[0]))?;
-        if m.strips[i].mute != (f[1] > 0.5) {
-            apply(&mut c, &m, Set::Mute(i))?;
-        }
-        for b in 0..2 {
-            if let Some((index, _)) = m.strips[i].route[b] {
-                c.ack(Command::SetSinkInputMute(p::SetStreamMuteParams {
-                    index,
-                    mute: f[2 + b] < 0.5,
-                }))?;
-            }
-        }
     }
     Ok(())
 }

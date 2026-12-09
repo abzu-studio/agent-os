@@ -7,11 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 # Pure Rust, nothing links against system C libraries (no libpipewire, no clang).
+# The engine is a LADSPA plugin (cdylib) PipeWire loads; the window links the
+# same crate for the shared-state layout.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 # Same Wayland stack as aosbar: layer-shell surface, shm buffers, no GPU.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
-rustix = { version = "1", features = ["event"] }
+rustix = { version = "1", features = ["event", "mm"] }
 # Native PulseAudio protocol (talks to pipewire-pulse): volumes, routing, peak meters.
 pulseaudio = "0.3"
 
