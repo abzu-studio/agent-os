@@ -32,6 +32,8 @@ pub struct Player {
     pub source: String,
     pub title: String,
     pub artist: String,
+    /// `mpris:artUrl`, empty when the player sends none.
+    pub art: String,
     pub playing: bool,
     /// Track length and position at `at`, in microseconds.
     pub len: u64,
@@ -52,6 +54,7 @@ impl Player {
             source,
             title: String::new(),
             artist: String::new(),
+            art: String::new(),
             playing: false,
             len: 0,
             pos: 0,
@@ -103,6 +106,7 @@ impl Player {
                 "Position" => self.set_pos(v.int().unwrap_or(0).max(0) as u64),
                 "Metadata" => {
                     let (mut title, mut artist, mut len) = (String::new(), String::new(), 0);
+                    self.art.clear();
                     for (k, v) in v.get().dict() {
                         match k {
                             "xesam:title" => title = v.str().unwrap_or("").into(),
@@ -116,6 +120,7 @@ impl Player {
                                     .join(", ")
                             }
                             "mpris:length" => len = v.int().unwrap_or(0).max(0) as u64,
+                            "mpris:artUrl" => self.art = v.str().unwrap_or("").into(),
                             _ => {}
                         }
                     }

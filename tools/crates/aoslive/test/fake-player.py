@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """A fake MPRIS player for testing aoslive: `fake-player.py [seconds]`.
+Set FAKE_ART to a file:// or https:// URL to send album art.
 
 Owns org.mpris.MediaPlayer2.aostest, starts Playing, logs every control
 call, and flips play/pause or changes track like a real player. Needs only
 python-dbus (GLib's loop is driven through ctypes, so no python-gobject).
 """
-import ctypes, sys, time
+import ctypes, os, sys, time
 import dbus, dbus.service, dbus.mainloop.glib
 
 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
@@ -21,7 +22,8 @@ class P(dbus.service.Object):
     def meta(self):
         t, a = TRACKS[self.track]
         return dbus.Dictionary({"xesam:title": t, "xesam:artist": dbus.Array([a], "s"),
-                                "mpris:length": dbus.Int64(200_000_000)}, "sv")
+                                "mpris:length": dbus.Int64(200_000_000),
+                                "mpris:artUrl": os.environ.get("FAKE_ART", "")}, "sv")
 
     def player(self):
         return {"PlaybackStatus": self.status, "Metadata": self.meta(), "Position": dbus.Int64(30_000_000)}
