@@ -9,8 +9,9 @@ hide while the focused window is fullscreen and come back when it isn't.
 - **What shows:** every MPRIS player on the session bus (the SoundCloud
   client, browsers, mpv) and a phone or iPad streaming to this PC over
   Bluetooth (BlueZ's AVRCP player: title, artist, length, position). Up to
-  three cards, playing first, newest on top. A paused player stays for
-  5 minutes so it can be resumed, then its card goes.
+  three cards, in order of arrival so a card never jumps under the pointer.
+  A paused player stays for 5 minutes so it can be resumed, then its card
+  goes. Album art is not shown yet.
 - **Each card:** source (app name, or the device name and "Bluetooth"),
   title, artist, elapsed and total time, a progress line, and an accent edge
   while playing.
@@ -19,8 +20,9 @@ hide while the focused window is fullscreen and come back when it isn't.
 - **Drag** anywhere outside the buttons. The position (margins from the
   top-right corner) is saved in `~/.local/state/aoslive/pos` on release.
 - **Media keys** run `aoslive play-pause|next|previous`, which drives the
-  top card's player. This replaces the old `playerctl` binds (playerctl was
-  never installed, so those keys did nothing).
+  player that most recently started playing. This replaces the old
+  `playerctl` binds (playerctl was never installed, so those keys did
+  nothing).
 - `aoslive --status` lists the players it sees; `--preview FILE.ppm`
   renders sample cards without Wayland.
 
@@ -31,11 +33,11 @@ reuses [aosblue](../aosblue)'s hand-written D-Bus client (no zbus, no
 libdbus, no async runtime) on both buses, and draws into a shared-memory
 buffer with the same tiny SDF renderer as the other Agent OS panels.
 
-| State | What it holds |
-|---|---|
-| Nothing playing | two D-Bus sockets; no Wayland connection, no font, no timer, wakes only on player signals |
-| Playing | + Hyprland event socket, a `Top` layer-shell surface (`aoslive`), one redraw per second of track time |
-| Fullscreen window | the surface is destroyed (Wayland disconnected); waits for Hyprland's next focus or fullscreen event |
+| State | What it holds | Measured |
+|---|---|---|
+| Nothing playing | two D-Bus sockets; no Wayland connection, no font, no timer, wakes only on player signals | 3.3 MB RSS |
+| Playing | + Hyprland event socket, a `Top` layer-shell surface (`aoslive`), one redraw per second of track time | 16.5 MB RSS, ~1 wakeup/s |
+| Fullscreen window | the surface is destroyed (Wayland disconnected); waits for Hyprland's next focus or fullscreen event | 3.5 MB RSS |
 
 Why a process at all when idle: nothing can D-Bus-activate a program when a
 player appears, so something has to listen. Listening costs two idle
@@ -61,5 +63,10 @@ python3 crates/aoslive/test/fake-player.py 30 &   # a fake MPRIS player (python-
 cargo run -p aoslive                              # a card appears; hover and click
 ```
 
-The Bluetooth path was checked live with an iPad streaming to the PC: the
-card shows the device name, track, artist and time.
+Checked live on Hyprland 0.57: an iPad streaming over Bluetooth (device
+name, track, artist, time), the fake player and a browser tab together,
+`play-pause`/`next` from the command line, and fullscreen both ways (the
+card leaves when a window goes fullscreen, a player that starts during
+fullscreen shows nothing, and the card returns after). Not yet exercised
+with a real pointer: hover, clicking the buttons, and dragging (including
+whether Hyprland's layer animation makes the drag lag).

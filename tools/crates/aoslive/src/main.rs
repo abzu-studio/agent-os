@@ -58,7 +58,7 @@ usage: aoslive [play-pause | next | previous | --status | --preview FILE.ppm | -
 
 Agent OS live activities: what is playing, as cards you can drag anywhere.
   play-pause, next, previous
-                   control the top card's player (for the media keys)
+                   control the player that last started (media keys)
   --status         list the players it sees, then exit
   --preview FILE   render sample cards to a PPM image (no Wayland needed)
 ";
@@ -143,7 +143,7 @@ fn run() -> Res<()> {
                 Ok(u) => ui = Some(u),
                 Err(e) => eprintln!("aoslive: {e}"),
             }
-        } else if (!want || full) && ui.is_some() {
+        } else if (!want || full || ui.as_ref().is_some_and(|u| u.1.closed)) && ui.is_some() {
             ui = None;
         }
 
@@ -253,7 +253,7 @@ fn run() -> Res<()> {
 }
 
 /// Load every player (half a second at most), then list them or send a
-/// command to the one the top card shows.
+/// command to the one that most recently started playing.
 fn status(cmd: &str) -> Res<()> {
     let mut media = Media::default();
     let mut buses: Vec<(Src, Bus)> = Vec::new();
@@ -292,7 +292,7 @@ fn status(cmd: &str) -> Res<()> {
         _ => media::Cmd::Prev,
     };
     if cmd != "--status" {
-        let top = media.shown(now).first().copied().or(media.players.first());
+        let top = media.top(now);
         let p = top.ok_or("nothing is playing")?;
         let (mut s, mut y) = (None, None);
         for (src, b) in buses {
@@ -366,6 +366,7 @@ struct App {
     /// Margins from the top and right edges.
     margin: (i32, i32),
     cmds: Vec<(usize, media::Cmd)>,
+    closed: bool,
 }
 
 impl App {
@@ -412,6 +413,7 @@ impl App {
             grab: None,
             margin,
             cmds: Vec::new(),
+            closed: false,
         };
         Ok((queue, app))
     }
@@ -608,7 +610,8 @@ impl OutputHandler for App {
 
 impl LayerShellHandler for App {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
-        self.configured = false;
+        // Its output went away: reopen on the next loop.
+        self.closed = true;
     }
     fn configure(
         &mut self,

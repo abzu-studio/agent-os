@@ -430,24 +430,39 @@ impl Media {
 
     /// What to show, most relevant first: playing, then the latest paused.
     pub fn shown(&self, now: Instant) -> Vec<&Player> {
-        let mut v: Vec<&Player> = self.players.iter().filter(|p| p.shown(now)).collect();
-        v.sort_by_key(|p| (!p.playing, std::cmp::Reverse(p.since)));
-        v.truncate(3);
-        v
+        // Order of arrival, so a card never jumps under the pointer.
+        self.players
+            .iter()
+            .filter(|p| p.shown(now))
+            .take(3)
+            .collect()
+    }
+
+    /// The player the media keys drive: the latest to start playing.
+    pub fn top(&self, now: Instant) -> Option<&Player> {
+        let shown = self.shown(now);
+        let latest = |p: &&&Player| p.since;
+        (shown.iter().filter(|p| p.playing).max_by_key(latest))
+            .or(shown.iter().max_by_key(latest))
+            .copied()
+            .or(self.players.first())
     }
 
     /// When the screen next needs a redraw on its own: the next second of a
-    /// playing track, or a paused one leaving.
+    /// playing track, or a paused card leaving.
     pub fn deadline(&self, now: Instant) -> Option<Duration> {
         // Ticks land on whole seconds of the track, so other wakeups never
         // push the clock back.
         self.shown(now)
             .iter()
-            .map(|p| {
-                if p.playing {
-                    Duration::from_micros(1_000_000 - p.position(now) % 1_000_000)
+            .filter_map(|p| {
+                let at = p.position(now);
+                if !p.playing {
+                    Some((p.since + HOLD).saturating_duration_since(now))
+                } else if p.len > 0 && at < p.len {
+                    Some(Duration::from_micros(1_000_000 - at % 1_000_000))
                 } else {
-                    (p.since + HOLD).saturating_duration_since(now)
+                    None // no clock to advance
                 }
             })
             .min()
