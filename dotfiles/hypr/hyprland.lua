@@ -149,8 +149,7 @@ hl.config({
     },
 
     decoration = {
-        rounding       = 10,
-        rounding_power = 2,
+        rounding = 0, -- square corners everywhere (J's rule: no roundness)
 
         -- Change transparency of focused and unfocused windows
         active_opacity   = 1.0,
@@ -221,6 +220,13 @@ hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "
 --     border_size = 0,
 --     rounding    = 0,
 -- })
+
+-- Window groups: square tabs too
+hl.config({
+    group = {
+        groupbar = { rounding = 0, gradient_rounding = 0 },
+    },
+})
 
 -- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
 hl.config({

@@ -1,0 +1,2 @@
+/* No rounded corners in GTK apps (Agent OS rule: no roundness). */
+* { border-radius: 0; }

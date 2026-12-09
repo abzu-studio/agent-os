@@ -26,6 +26,8 @@ ln -sfn "$out/wofi.css" ~/.config/wofi/style.css
 mkdir -p ~/.local/share/color-schemes
 ln -sfn "$out/agent-os.colors" ~/.local/share/color-schemes/AgentOS.colors
 cp -f --remove-destination "$out/agent-os.colors" ~/.config/kdeglobals  # KDE apps rewrite it, so a copy
+# GTK 3/4 apps: square corners
+for g in gtk-3.0 gtk-4.0; do mkdir -p ~/.config/$g && ln -sfn "$out/gtk.css" ~/.config/$g/gtk.css; done
 
 mode=$(sed -nE 's/^mode *= *"(.*)"/\1/p' "$colors")
 gsettings set org.gnome.desktop.interface color-scheme "prefer-${mode:-dark}" 2>/dev/null || true

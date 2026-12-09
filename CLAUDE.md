@@ -37,6 +37,8 @@ The machine clones this repo to `~/projects/agent-os`.
 - `packages/*.txt` by source: `pacman`, `cachyos`, `aur`, and `secureboot`
   (installed only by `scripts/secureboot`, which owns every boot change).
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed.
+  A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
+  links it into the app launcher.
 - `scripts/drift` shows what differs between the machine and the repo.
 
 Anything installed or configured by hand must land in these files, or a
