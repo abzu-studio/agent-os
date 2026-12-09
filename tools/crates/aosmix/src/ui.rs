@@ -460,7 +460,10 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     let mut cx = tray.0 + 10.0;
     let mut floating = None;
     for (n, a) in m.apps.iter().enumerate() {
-        let to = a.strip.map_or("Direct", |i| NAMES[i]);
+        let to = match (a.gone, a.strip) {
+            (Some(_), _) => "Paused",
+            (_, s) => s.map_or("Direct", |i| NAMES[i]),
+        };
         let name = p.fit(12.0, &a.name, 150.0);
         let w = p.width(12.0, &name) + p.width(11.0, to) + 46.0;
         if cx + w > tray.0 + tray.2 - 10.0 {

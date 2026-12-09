@@ -8,7 +8,7 @@
 //! `[5, c]` next device for strip c, `[6, s, 0, 0, u32 app]` move an app into
 //! strip s (3-5; anything else sends it back to the default device).
 //! Apps and devices, from the sound server, go out as `[2, JSON]` when they
-//! change: `{"apps":[[id,"name",strip or -1],..],"sub":[12 card subtitles]}`.
+//! change: `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],"sub":[12 card subtitles]}`.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -82,7 +82,10 @@ impl Mixer {
                     "[{},{},{}]",
                     a.idx,
                     js(&a.name),
-                    a.strip.map_or(-1, |s| s as i32)
+                    match a.gone {
+                        Some(_) => -2,
+                        None => a.strip.map_or(-1, |s| s as i32),
+                    }
                 )
             })
             .collect();
@@ -182,16 +185,11 @@ impl crate::Module for Mixer {
                 }
             }
             if let Some((conn, model)) = &mut self.pa
-                && conn.changed
+                && (model.expire() | (conn.changed && model.reload(conn).is_ok()))
+                && let Some(a) = self.apps().filter(|a| *a != self.apps_sent)
             {
-                match Model::load(conn) {
-                    Ok(m) => *model = m,
-                    Err(_) => self.pa = None,
-                }
-                if let Some(a) = self.apps().filter(|a| *a != self.apps_sent) {
-                    self.apps_sent.clone_from(&a);
-                    out.push(a);
-                }
+                self.apps_sent.clone_from(&a);
+                out.push(a);
             }
         }
         let b = self.s.bytes();

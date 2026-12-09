@@ -13,6 +13,7 @@ const CSS = `
 .tray.drop{box-shadow:inset 0 -2px var(--accent)}
 .bar .chip,.ghost{width:auto;height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--dark_background);color:var(--bright_foreground)}
 .chip small,.ghost small{font-size:11px;color:var(--accent)}
+.bar .chip.paused{opacity:.45}.chip.paused small{color:var(--dark_foreground)}
 .ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
 .st.drop .col{box-shadow:inset 0 0 0 2px var(--accent)}
 .sub{height:14px;margin-top:-2px;text-align:left;font-size:11px;font-weight:400;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -202,8 +203,9 @@ export default (root, post) => {
     a.sub.forEach((t, c) => strips[c].sub.textContent = t)
     tray.replaceChildren(h('span', '', null, a.apps.length ? 'Now playing' : 'Nothing is playing'))
     for (const [id, name, strip] of a.apps) {
-      const chip = h('button', 'chip', tray, name)
-      h('small', '', chip, strip < 0 ? 'Device' : NAMES[strip])
+      const chip = h('button', strip == -2 ? 'chip paused' : 'chip', tray, name)
+      h('small', '', chip, strip == -2 ? 'Paused' : strip < 0 ? 'Device' : NAMES[strip])
+      if (strip == -2) continue
       chip.onpointerdown = ev => {
         chip.setPointerCapture(ev.pointerId)
         holding = true

@@ -186,7 +186,7 @@ fn run() -> Res<()> {
     while !mx.exit {
         queue.dispatch_pending(&mut mx)?;
         if mx.pa.changed {
-            mx.model = Model::load(&mut mx.pa)?;
+            mx.model.reload(&mut mx.pa)?;
             mx.dirty = true;
         }
         if mx.save && mx.drag.is_none() {
@@ -249,6 +249,7 @@ fn run() -> Res<()> {
 impl Mixer {
     /// Take the engine's peaks; shown levels fall about 20 dB per 300 ms.
     fn meter(&mut self) {
+        self.dirty |= self.model.expire();
         let k = 0.1f32.powf(self.tick.elapsed().as_secs_f32() / 0.3);
         self.tick = Instant::now();
         for (c, l) in self.level.iter_mut().enumerate() {
@@ -416,7 +417,12 @@ impl Mixer {
             (BTN_LEFT, Hit::Rec(b)) => self.record(b),
             (BTN_LEFT, Hit::App(n)) => {
                 // By the app's server index: the list can change mid-drag.
-                self.drag = self.model.apps.get(n).map(|a| Drag::App(a.idx, x, y));
+                self.drag = self
+                    .model
+                    .apps
+                    .get(n)
+                    .filter(|a| a.gone.is_none())
+                    .map(|a| Drag::App(a.idx, x, y));
             }
             _ => {}
         }
@@ -519,6 +525,7 @@ fn preview(out: &str) -> Res<()> {
             idx: n as u32,
             name: (*name).into(),
             strip: *strip,
+            gone: None,
         });
     }
     // A sample mix in a private copy of the shared state.
