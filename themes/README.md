@@ -14,7 +14,9 @@ there, so any Omarchy theme folder drops in as is.
 | Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
 | Notifications (dunst) | `templates/dunst.conf` -> `~/.config/dunst/dunstrc`, `dunstctl reload` |
 | GTK apps | `mode` sets Adwaita dark or light via gsettings |
+| Qt/KDE apps (Dolphin, polkit agent) | `templates/claude-os.colors` copied to `~/.config/kdeglobals`; KF6 applies it, no extra package. Restart the app to see it |
+| ly login screen | Automatic after a one-time `sudo scripts/ly-theme --install` (root-owned helper + sudoers rule for it alone). Edits 5 colour keys in `/etc/ly/config.ini`, keeps `config.ini.claude-os-orig` for rollback |
 
-Templates use `{{ key }}` for any colors.toml key and render into
+Templates use `{{ key }}` (`#rrggbb`) or `{{ key_rgb }}` (`r,g,b`) for any colors.toml key and render into
 `~/.config/claude-os/current/`. Top bar and audio mixer read the theme
 themselves.

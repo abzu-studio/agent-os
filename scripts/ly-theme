@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Colour the ly login screen from the active Claude OS theme.
+#
+#   sudo scripts/ly-theme --install   once: installs a root-owned copy and a
+#                                     sudoers rule so scripts/theme can run it
+#                                     on every switch with no password
+#   sudo scripts/ly-theme             apply now
+#
+# Changes only these keys in /etc/ly/config.ini: bg, fg, border_fg, error_fg,
+# error_bg. The first run saves the original to config.ini.claude-os-orig.
+# Rollback: sudo cp /etc/ly/config.ini.claude-os-orig /etc/ly/config.ini
+# Remove the automation: sudo rm /etc/sudoers.d/claude-os-ly-theme /usr/local/bin/claude-os-ly-theme
+# Takes effect at the next login screen.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "ly-theme: run with sudo" >&2; exit 1; }
+user=${SUDO_USER:?run via sudo}
+bin=/usr/local/bin/claude-os-ly-theme
+
+if [[ ${1:-} == --install ]]; then
+  # Root-owned copy: the user must not be able to edit what sudo runs.
+  install -o root -g root -m 755 "$(readlink -f "$0")" "$bin"
+  rule=$(mktemp)
+  echo "$user ALL=(root) NOPASSWD: $bin" > "$rule"
+  visudo -cqf "$rule" && install -o root -g root -m 440 "$rule" /etc/sudoers.d/claude-os-ly-theme
+  rm -f "$rule"
+  echo "installed $bin and /etc/sudoers.d/claude-os-ly-theme"
+fi
+
+home=$(getent passwd "$user" | cut -d: -f6)
+colors=$home/.config/claude-os/theme/colors.toml
+conf=/etc/ly/config.ini
+[[ -f $colors && -f $conf ]] || { echo "ly-theme: missing $colors or $conf" >&2; exit 1; }
+# Only six hex digits ever reach the config, whatever the file contains.
+hex() {
+  local v; v=$(sed -nE "s/^$1 *= *\"#([0-9a-fA-F]{6})\".*/\1/p" "$colors" | head -1 | tr a-f A-F)
+  [[ $v =~ ^[0-9A-F]{6}$ ]] && echo "$v" || echo "$2"
+}
+
+[[ -f $conf.claude-os-orig ]] || cp -a "$conf" "$conf.claude-os-orig"
+# 0x00 = no styling, 0x01 = bold.
+sed -i -E \
+  -e "s/^bg = .*/bg = 0x00$(hex darker_background 0E0E14)/" \
+  -e "s/^fg = .*/fg = 0x00$(hex foreground FFFFFF)/" \
+  -e "s/^border_fg = .*/border_fg = 0x00$(hex accent FFFFFF)/" \
+  -e "s/^error_fg = .*/error_fg = 0x01$(hex red FF0000)/" \
+  -e "s/^error_bg = .*/error_bg = 0x00$(hex darker_background 0E0E14)/" \
+  "$conf"
+grep -E "^(bg|fg|border_fg|error_fg|error_bg) =" "$conf"
