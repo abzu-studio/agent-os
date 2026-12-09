@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Mixer
+GenericName=cosmix
+Exec=sh -c "pkill -x cosmix || exec cosmix"
+TryExec=cosmix
+Icon=multimedia-volume-control-symbolic
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
