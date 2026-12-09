@@ -15,6 +15,7 @@
 # --- Compositor and desktop ---
 user    config/hypr             ~/.config/hypr
 user    config/waybar           ~/.config/waybar
+user    config/cosbar           ~/.config/cosbar
 user    config/mako             ~/.config/mako
 user    config/fuzzel           ~/.config/fuzzel
 user    config/foot             ~/.config/foot
