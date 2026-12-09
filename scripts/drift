@@ -4,13 +4,16 @@
 #   ! manifest target not linked / copied from the repo
 #   ~ unit not in the state dotfiles/units.txt gives it
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-diff <(for l in pacman cachyos aur secureboot; do list "$l"; done | sort) <(pacman -Qqe | sort) |
+diff <({ for l in pacman cachyos aur; do list "$l"; done; layerpkgs; ! on gaming || list secureboot; } | sort) <(pacman -Qqe | sort) |
     sed -n 's/^> /+ /p; s/^< /- /p'
 while read -r kind src dst; do
     if [[ $kind == link ]]; then [[ $(readlink -- "$dst") == "$src" ]] || echo "! $dst"
     else cmp -s -- "$src" "$dst" || echo "! $dst"; fi
 done < <(manifest)
-[[ $(timedatectl show -p Timezone --value) == "$ZONE" ]] || echo "! timezone (want $ZONE)"
+[[ -z $ZONE || $(timedatectl show -p Timezone --value) == "$ZONE" ]] || echo "! timezone (want $ZONE)"
+[[ $(sudo -n cat /etc/sudoers.d/10-agent-os 2>/dev/null) == "$(sudoers)" ]] || echo "! /etc/sudoers.d/10-agent-os"
+cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr/local/bin/agent-os-ly-theme"
+[[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"
 [[ $(timedatectl show -p NTP --value) == yes ]] || echo "! NTP off"
 while read -r scope state unit; do
     f=$(uflag "$scope")

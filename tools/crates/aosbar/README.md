@@ -38,7 +38,7 @@ already on any Arch desktop.
 ## Install
 
 ```sh
-cd ~/projects/agent-os
+cd "$(readlink ~/.config/agent-os/repo)"
 ./install.sh tools links   # builds ~/.local/bin/aosbar, links ~/.config/aosbar
 ```
 
