@@ -1,4 +1,4 @@
-# Started by aosmusic.socket on demand. The player (Brave) runs in this unit's
+# Started by aosmusic.socket on demand. The player (mpv) runs in this unit's
 # cgroup, so stopping the service closes it too.
 [Unit]
 Description=aosmusic YouTube Music
