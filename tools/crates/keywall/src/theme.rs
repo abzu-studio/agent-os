@@ -15,7 +15,7 @@ pub struct Theme {
 impl Theme {
     pub fn load() -> Self {
         let mut t = Theme {
-            a1: 0x33ccff,
+            a1: 0x88a4d4,
             a2: 0x00ff99,
             top: 0x0c1117,
             bottom: 0x05070a,
