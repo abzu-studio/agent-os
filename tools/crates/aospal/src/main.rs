@@ -438,8 +438,12 @@ fn run(tab: Option<Kind>) -> Res<()> {
     app.refresh();
 
     let watch = aosglass::ThemeWatch::new()?;
-    while !app.exit {
+    loop {
         queue.dispatch_pending(&mut app)?;
+        // Esc or Enter may have come with its release in one read: act now.
+        if app.exit {
+            break;
+        }
         let moving = app.step();
         if app.dirty {
             app.draw();
