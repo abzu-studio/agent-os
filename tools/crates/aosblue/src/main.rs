@@ -111,8 +111,6 @@ struct App {
     /// A pairing request from BlueZ, answered from the panel.
     prompt: Option<Msg>,
     status: String,
-    /// Devices we already asked BlueZ to trust.
-    trusting: Vec<String>,
     /// We made the PC visible, so hide it again on exit.
     shown: bool,
 
@@ -168,7 +166,6 @@ fn run() -> Res<()> {
         calls: Vec::new(),
         prompt: None,
         status: String::new(),
-        trusting: Vec::new(),
         shown: false,
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
@@ -295,6 +292,9 @@ impl App {
                         act.doing().trim_end_matches('…').to_lowercase()
                     );
                 } else if act == Act::Pair {
+                    // Paired from here: trust it so it reconnects (and streams
+                    // audio) by itself, then connect.
+                    let _ = bluez::set(&mut self.bus, &path, DEVICE, "Trusted", true);
                     self.call(&path, Act::Connect);
                 }
             }
@@ -305,28 +305,19 @@ impl App {
                     Ok(_) => {}
                     Err(e) => self.status = format!("BlueZ: {e}"),
                 }
-                // Trust what pairs while the panel is open, so it can
-                // reconnect (and stream audio) when the panel is closed.
-                let new: Vec<String> = self
-                    .bt
-                    .devs
-                    .iter()
-                    .filter(|d| d.paired && !d.trusted && !self.trusting.contains(&d.path))
-                    .map(|d| d.path.clone())
-                    .collect();
-                for p in new {
-                    let _ = bluez::set(&mut self.bus, &p, DEVICE, "Trusted", true);
-                    self.trusting.push(p);
-                }
             }
         }
     }
 
     /// org.bluez.Agent1. Confirmations wait for the user; the rest answer now.
+    /// A device that asks for a PIN gets the usual "0000" only when the user
+    /// is pairing it from here; otherwise the user is asked first.
     fn agent(&mut self, m: Msg) {
         let dev = m.arg(0).str().unwrap_or("").to_owned();
+        let ours = self.calls.iter().any(|c| c.1 == dev && c.2 == Act::Pair);
         let r = match m.member.as_str() {
-            "RequestConfirmation" | "RequestAuthorization" => {
+            "RequestPinCode" if ours => self.bus.reply(&m, &[Arg::Str("0000")]),
+            "RequestConfirmation" | "RequestAuthorization" | "RequestPinCode" => {
                 if let Some(old) = self.prompt.take() {
                     let _ = self.bus.error(&old, "org.bluez.Error.Canceled");
                 }
@@ -352,7 +343,6 @@ impl App {
                 );
                 self.bus.reply(&m, &[])
             }
-            "RequestPinCode" => self.bus.reply(&m, &[Arg::Str("0000")]),
             // Only paired devices get here: accept their services.
             "AuthorizeService" | "Release" => self.bus.reply(&m, &[]),
             _ => self.bus.error(&m, "org.bluez.Error.Rejected"),
@@ -444,7 +434,15 @@ impl App {
             Hit::Answer(yes) => {
                 let Some(m) = self.prompt.take() else { return };
                 if yes {
-                    self.bus.reply(&m, &[])
+                    // The user said yes: trust it, as if paired from here.
+                    if let Some(d) = m.arg(0).str() {
+                        let _ = bluez::set(&mut self.bus, d, DEVICE, "Trusted", true);
+                    }
+                    if m.member == "RequestPinCode" {
+                        self.bus.reply(&m, &[Arg::Str("0000")])
+                    } else {
+                        self.bus.reply(&m, &[])
+                    }
                 } else {
                     self.bus.error(&m, "org.bluez.Error.Rejected")
                 }
