@@ -381,7 +381,7 @@ hl.layout.register("modules", {
         end
     end,
 })
-hl.workspace_rule({ workspace = "name:modules", layout = "modules" })
+hl.workspace_rule({ workspace = "name:modules", layout = "lua:modules" })
 for _, m in ipairs(modules) do
     hl.window_rule({ name = m[1], match = { class = "^" .. m[1] .. "$" }, workspace = "name:modules silent", no_shadow = true })
 end
