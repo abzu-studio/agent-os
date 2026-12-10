@@ -64,7 +64,8 @@ impl Parakeet {
         let blank = vocab
             .iter()
             .position(|t| t == "<blk>")
-            .unwrap_or(vocab.len() - 1);
+            .or(vocab.len().checked_sub(1))
+            .ok_or("empty vocab.txt")?;
         Ok(Parakeet {
             mel: session(&d.join("nemo128.onnx"), 2)?,
             enc: session(&d.join("encoder-model.int8.onnx"), cores())?,

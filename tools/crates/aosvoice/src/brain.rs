@@ -58,12 +58,13 @@ impl Brain {
             &mcp,
             "--strict-mcp-config",
         ])
-        // Built-in tools limited to the web: the desktop is reached only through aos, never a shell.
+        // Built-in tools limited to web search: the desktop is reached only through aos,
+        // never a shell, and no fetched page sits next to the desktop tools.
         .args([
             "--tools",
-            "WebSearch,WebFetch",
+            "WebSearch",
             "--allowedTools",
-            "mcp__aos,WebSearch,WebFetch",
+            "mcp__aos,WebSearch",
             "--append-system-prompt",
             PROMPT,
         ]);

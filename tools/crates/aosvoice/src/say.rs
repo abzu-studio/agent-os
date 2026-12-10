@@ -45,6 +45,7 @@ impl Voice {
                 "--ipa",
                 "-v",
                 if es { "es-419" } else { "en-us" },
+                "--",
                 text,
             ])
             .output()?
@@ -89,7 +90,7 @@ impl Voice {
             let (name, w) = part.split_once(':').unwrap_or((part, "1"));
             let w: f32 = w.parse().unwrap_or(1.0);
             let v = std::fs::read(self.dir.join(format!("{name}.bin")))?;
-            let row = tokens.min(v.len() / 1024 - 1);
+            let row = tokens.min((v.len() / 1024).checked_sub(1).ok_or("short voice file")?);
             for (s, b) in style
                 .iter_mut()
                 .zip(v[row * 1024..][..1024].as_chunks::<4>().0.iter())
