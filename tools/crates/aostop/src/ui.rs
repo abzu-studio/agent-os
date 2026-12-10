@@ -67,6 +67,14 @@ pub struct View<'a> {
     pub status: &'a str,
 }
 
+/// The selection's glass, rendered once per size and theme and then copied to
+/// whichever row it sits on: a full-width lens is the costliest thing drawn.
+#[derive(Default)]
+pub struct Cache {
+    key: (usize, usize, u32, u32),
+    strip: Vec<u8>,
+}
+
 /// What `paint` laid out: the hit regions, how many rows fit, and where the
 /// markers want to be (the selection's row, the sort header's x and width).
 pub struct Layout {
@@ -161,11 +169,11 @@ impl P<'_, '_> {
 }
 
 /// Paint the view into `c` (physical pixels).
-pub fn paint(c: &mut Canvas, v: &View) -> Layout {
+pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
     let (t, sys) = (v.t, v.sys);
     let mut p = P { c, v };
     // Denser than the cards so small text stays clear of what is behind.
-    p.c.glass(Rgba::hex(t.bg, 0.93), 10.0 * v.scale);
+    p.c.glass(Rgba::hex(t.bg, 0.97), 10.0 * v.scale);
     let mut hits = Vec::new();
     let (x0, right) = (PAD, v.w - PAD);
 
@@ -295,7 +303,31 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
         .sel
         .and_then(|s| shown.iter().position(|&i| sys.procs[i].pid == s))
         .map(|i| i as f32);
-    // Hover tint, then the selection's glass gliding over it.
+    // The selection's glass gliding between rows (from the cache), hover over it.
+    if let Some(sr) = sel {
+        let at = if v.sel_at.is_nan() { sr } else { v.sel_at };
+        let s = v.scale;
+        let (w, sh) = (p.c.w, (1.5 * ROW * s).round() as usize);
+        let top = ((y + (at - 0.25) * ROW) * s).round() as isize;
+        let key = (w, sh, t.accent, t.bg);
+        if cache.key != key {
+            // Under the glass sits only the panel's glass: take it from here.
+            let from = top.clamp(0, p.c.h.saturating_sub(sh) as isize) as usize * w * 4;
+            let mut strip = p.c.buf[from..from + w * sh * 4].to_vec();
+            let mut l =
+                aosglass::button((x0, ROW / 4.0, right - x0, ROW), 0.0, 0.0, (t.accent, 0.22));
+            (l.tint.0, l.tint_to) = (t.deep, t.accent);
+            aosglass::lens(&mut strip, w, sh, s, &l, t.bg);
+            *cache = Cache { key, strip };
+        }
+        for (r, row) in cache.strip.chunks_exact(w * 4).enumerate() {
+            let ty = top + r as isize;
+            if (0..p.c.h as isize).contains(&ty) {
+                let i = ty as usize * w * 4;
+                p.c.buf[i..i + w * 4].copy_from_slice(row);
+            }
+        }
+    }
     for (k, &i) in shown.iter().enumerate() {
         let pid = sys.procs[i].pid;
         if matches!(v.hover, Some(Hit::Row(p) | Hit::End(p)) if p == pid) {
@@ -304,10 +336,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
                 Rgba::hex(t.text, aosglass::HOVER * 0.6),
             );
         }
-    }
-    if let Some(s) = sel {
-        let at = if v.sel_at.is_nan() { s } else { v.sel_at };
-        p.glass((x0, y + at * ROW, right - x0, ROW), false, (t.accent, 0.22));
     }
     for (k, &i) in shown.iter().enumerate() {
         let pr = &sys.procs[i];

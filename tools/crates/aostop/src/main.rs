@@ -209,6 +209,7 @@ struct App {
     pool: SlotPool,
     window: Window,
     bufs: [Option<Buffer>; 2],
+    cache: ui::Cache,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -261,6 +262,7 @@ fn run() -> Res<()> {
         shm,
         window,
         bufs: [None, None],
+        cache: Default::default(),
         pointer: None,
         keyboard: None,
         s,
@@ -350,6 +352,7 @@ impl App {
         let s = self.scale.max(1);
         let (w, h) = (self.size.0 * s, self.size.1 * s);
         let stride = w * 4;
+        let z = self.zoom();
         let rows = (
             self.clamp_scroll(),
             self.hover,
@@ -388,9 +391,10 @@ impl App {
         let Some(canvas) = self.bufs[i].as_mut().and_then(|b| b.canvas(&mut self.pool)) else {
             return;
         };
-        let v = self
-            .s
-            .view((self.size.0 as f32, self.size.1 as f32), s as f32, rows);
+        // Real scale: the view grows with its tile (1x at 1500 px wide, up to
+        // 1.5x), so it stays readable full-width on a big screen.
+        let (lw, lh) = (self.size.0 as f32 / z, self.size.1 as f32 / z);
+        let v = self.s.view((lw, lh), s as f32 * z, rows);
         let l = ui::paint(
             &mut draw::Canvas {
                 buf: canvas,
@@ -398,6 +402,7 @@ impl App {
                 h: h as usize,
             },
             &v,
+            &mut self.cache,
         );
         self.hits = l.hits;
         self.rows = l.rows;
@@ -437,6 +442,10 @@ impl App {
             self.shown = false;
             self.drawn = Instant::now();
         }
+    }
+
+    fn zoom(&self) -> f32 {
+        (self.size.0 as f32 / 1500.0).clamp(1.0, 1.5)
     }
 
     fn clamp_scroll(&mut self) -> usize {
@@ -561,6 +570,7 @@ fn preview(out: &str) -> Res<()> {
             h,
         },
         &v,
+        &mut ui::Cache::default(),
     );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     for px in buf.as_chunks::<4>().0 {
@@ -747,7 +757,8 @@ impl PointerHandler for App {
             if ev.surface.id() != self.window.wl_surface().id() {
                 continue;
             }
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            let z = self.zoom();
+            self.pos = (ev.position.0 as f32 / z, ev.position.1 as f32 / z);
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)

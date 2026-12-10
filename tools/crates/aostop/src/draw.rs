@@ -107,12 +107,19 @@ impl Canvas<'_> {
         }
     }
 
-    /// Blend `c` over whole pixels from (x0, y0) to (x1, y1).
+    /// Blend `c` over whole pixels from (x0, y0) to (x1, y1), in integer math:
+    /// the card panes cover much of the window.
     fn fill(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, c: Rgba) {
         let px = |v: f32, m: usize| (v.round().max(0.0) as usize).min(m);
+        let (x0, x1) = (px(x0, self.w), px(x1, self.w));
+        let a = (c.3 * 255.0 + 0.5) as u16;
+        let src = [c.2, c.1, c.0, 1.0].map(|v| (v * c.3 * 255.0 + 0.5) as u16);
         for py in px(y0, self.h)..px(y1, self.h) {
-            for qx in px(x0, self.w)..px(x1, self.w) {
-                self.blend(qx, py, c, 1.0);
+            let row = &mut self.buf[(py * self.w + x0) * 4..(py * self.w + x1) * 4];
+            for d in row.as_chunks_mut::<4>().0 {
+                for k in 0..4 {
+                    d[k] = (src[k] + (d[k] as u16 * (255 - a) + 127) / 255).min(255) as u8;
+                }
             }
         }
     }
@@ -133,28 +140,8 @@ impl Canvas<'_> {
         }
     }
 
-    /// Fill the area where `sdf(x, y) < 0`, anti-aliased over one pixel.
-    /// `bb` is the bounding box (x0, y0, x1, y1) in pixels.
-    pub fn shape(&mut self, bb: (f32, f32, f32, f32), c: Rgba, sdf: impl Fn(f32, f32) -> f32) {
-        let x0 = bb.0.floor().max(0.0) as usize;
-        let y0 = bb.1.floor().max(0.0) as usize;
-        let x1 = (bb.2.ceil().max(0.0) as usize).min(self.w);
-        let y1 = (bb.3.ceil().max(0.0) as usize).min(self.h);
-        for y in y0..y1 {
-            for x in x0..x1 {
-                let d = sdf(x as f32 + 0.5, y as f32 + 0.5);
-                let cov = (0.5 - d).clamp(0.0, 1.0);
-                if cov > 0.0 {
-                    self.blend(x, y, c, cov);
-                }
-            }
-        }
-    }
-
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
-        self.shape((x - 1.0, y - 1.0, x + w + 1.0, y + h + 1.0), c, |px, py| {
-            sd_box(px, py, x, y, w, h)
-        });
+        self.fill(x, y, x + w, y + h, c);
     }
 
     /// Draw `text` with its left edge at `x` and vertically centred on `cy`.
@@ -200,11 +187,4 @@ pub fn text_width(font: &FontVec, size: f32, text: &str) -> f32 {
         prev = Some(id);
     }
     w
-}
-
-#[inline]
-fn sd_box(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32) -> f32 {
-    let qx = (px - x - w / 2.0).abs() - w / 2.0;
-    let qy = (py - y - h / 2.0).abs() - h / 2.0;
-    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
 }

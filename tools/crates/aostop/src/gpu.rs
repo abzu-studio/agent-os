@@ -105,6 +105,9 @@ pub struct Nvml {
     dev: Dev,
     util: extern "C" fn(Dev, *mut [c_uint; 2]) -> c_int,
     mem: extern "C" fn(Dev, *mut [u64; 3]) -> c_int,
+    /// nvmlDeviceGetMemoryInfo_v2 (drivers 510+): "used" without the driver's
+    /// reserve, as nvidia-smi reports it.
+    mem2: Option<extern "C" fn(Dev, *mut [u64; 5]) -> c_int>,
     temp: extern "C" fn(Dev, c_uint, *mut c_uint) -> c_int,
     power: extern "C" fn(Dev, *mut c_uint) -> c_int,
     procs: extern "C" fn(Dev, *mut c_uint, *mut ProcInfo) -> c_int,
@@ -144,6 +147,7 @@ impl Nvml {
                 dev,
                 util: sym(lib, c"nvmlDeviceGetUtilizationRates")?,
                 mem: sym(lib, c"nvmlDeviceGetMemoryInfo")?,
+                mem2: sym(lib, c"nvmlDeviceGetMemoryInfo_v2"),
                 temp: sym(lib, c"nvmlDeviceGetTemperature")?,
                 power: sym(lib, c"nvmlDeviceGetPowerUsage")?,
                 procs: sym(lib, c"nvmlDeviceGetGraphicsRunningProcesses_v3")?,
@@ -169,7 +173,11 @@ impl Nvml {
         if (self.util)(self.dev, &mut u) == 0 {
             g.util = u[0] as f32 / 100.0;
         }
-        if (self.mem)(self.dev, &mut m) == 0 {
+        // nvmlMemory_v2_t: version (sizeof | 2 << 24), total, reserved, free, used.
+        let mut m2 = [40 | 2 << 24, 0, 0, 0, 0];
+        if self.mem2.is_some_and(|f| f(self.dev, &mut m2) == 0) {
+            g.vram = (m2[4], m2[1]);
+        } else if (self.mem)(self.dev, &mut m) == 0 {
             g.vram = (m[2], m[0]);
         }
         g.temp = ((self.temp)(self.dev, 0, &mut t) == 0).then_some(t as f32);
