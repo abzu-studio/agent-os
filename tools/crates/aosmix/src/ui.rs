@@ -376,7 +376,7 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
             "Device  ·  remembered by name, used again whenever it is there".into()
         }
         _ if m.apps.is_empty() => "Nothing playing".into(),
-        _ => "Playing  ·  drag an app onto Game, Chat or Music".into(),
+        _ => "Playing  ·  drag an app onto Game, Chat or Music, or here for A1's device".into(),
     };
     p.text(tray.0, ty + 15.0, 11.0, &hint, Rgba::hex(t.dim, 1.0));
     let mut cx = tray.0;

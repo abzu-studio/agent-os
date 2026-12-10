@@ -7,17 +7,20 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
 
 - **Hardware inputs:** Mic (your default mic, with RNNoise noise suppression
   on the **NR** button), In 2 and In 3.
-- **Virtual inputs:** Game, Chat and Music. Apps play into them: drag an app
-  from the **Now playing** tray onto one (or back onto the tray to send it
-  straight to the device). WirePlumber remembers where each app goes.
+- **Virtual inputs:** Game, Chat and Music. Game is the default output, so
+  every app plays through the mixer; drag an app from the **Now playing**
+  tray onto Chat or Music (or back onto the tray to play it straight on A1's
+  device). WirePlumber remembers where each app goes. While the engine is
+  stopped, apps fall back to the hardware default.
 - **Every strip:** fader (-60 to +12 dB), stereo peak meter, gate, one-knob
   compressor, 3-band EQ (120 Hz shelf, 1.2 kHz bell, 8 kHz shelf, ±12 dB),
   pan, MONO, SOLO, MUTE, and the bus matrix: send it to any of A1-A3 and
   B1-B3.
-- **Hardware outputs A1-A3:** A1 follows your default output; pick a device
-  for A2 and A3 (speakers, a second headset, HDMI).
+- **Hardware outputs A1-A3:** pick a device for each (headphones, speakers,
+  HDMI). A1 starts on the hardware default and plays the mix you hear; with
+  no device on A1, the hardware stays the default output.
 - **Devices:** click a hardware strip's or bus's device line for its list:
-  Default (Mic and A1), None, then every device. The pick is kept by device
+  Default (Mic), None, then every device. The pick is kept by device
   name, so it comes back by itself after a restart, a reboot, a Bluetooth
   reconnect or a replug; while the device is away the strip shows it as
   *away* and is silent, never sent to another device. Esc or a click
