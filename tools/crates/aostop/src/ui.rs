@@ -156,10 +156,10 @@ impl P<'_, '_> {
         let t = self.v.t;
         self.rect(r, Rgba::hex(t.text, if hover { 0.06 } else { 0.035 }));
         let (x, y) = (r.0 + 20.0, r.1);
-        self.text(x, y + 26.0, 14.0, g.name, t.accent);
-        self.text(x, y + 66.0, 38.0, &g.big, t.text);
-        self.text(x, y + 104.0, 14.0, &g.lines[0], t.fg);
-        self.text(x, y + 126.0, 14.0, &g.lines[1], t.dim);
+        self.text(x, y + 28.0, 17.0, g.name, t.accent);
+        self.text(x, y + 70.0, 40.0, &g.big, t.text);
+        self.text(x, y + 110.0, 17.0, &g.lines[0], t.fg);
+        self.text(x, y + 136.0, 17.0, &g.lines[1], t.dim);
         // Newest on the right; the minute fills in from there.
         let mut vals = vec![0.0; HIST];
         let h: Vec<f32> = g.hist.iter().collect();
@@ -168,7 +168,7 @@ impl P<'_, '_> {
             let x0 = r.0 + (r.2 * 0.35).max(300.0);
             (x0, r.1 + 20.0, r.0 + r.2 - 20.0 - x0, r.3 - 40.0)
         } else {
-            let top = r.1 + 148.0;
+            let top = r.1 + 160.0;
             (
                 r.0 + 20.0,
                 top,
