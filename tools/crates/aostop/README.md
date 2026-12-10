@@ -1,20 +1,26 @@
 # aostop
 
-The Agent OS task manager: CPU, memory and GPU at a glance with their last
-minute as LED columns (a retro htop/btop look in liquid glass, monospace), and the processes, which you can sort and end.
+The Agent OS task manager: graphs first. One graph per resource (CPU, memory,
+GPU, power), each its own kind, filling the tile in a grid that follows its
+shape. Click a graph and it opens into the processes, from most to least of
+that resource. A retro htop/btop look in liquid glass, monospace.
 
 ![aostop preview](preview.png)
 
-- **Open it** by going to the modules workspace (Super+`), where it
-  tiles beside the mixer and Bluetooth like a dashboard; arriving there empty
-  starts them all. Any other workspace works too: it fills whatever tile it gets.
-- **Sort** by clicking name, cpu%, mem or vram; a glass marker
-  glides to the column.
+- **Open it** on the modules workspace (Super+`), where it tiles beside the
+  mixer and Bluetooth; any other workspace works too.
+- **Graphs:** CPU as LED columns (plus an LED column per thread, temperature,
+  load), memory as a waffle of 100 squares (one per percent), GPU as a smooth
+  area (temperature, watts, VRAM), power as thin bars. NVIDIA through NVML,
+  AMD through amdgpu's sysfs; other GPUs leave the GPU graph out.
+- **Power** is the CPU package (RAPL) plus the graphics card: the bulk of the
+  draw, not the wall (board, drives and fans have no sensor). The kernel keeps
+  RAPL root-only, so without access the CPU part reads n/a.
+- **Click a graph** (not power) for its processes: CPU share, resident memory
+  or VRAM, each with a ten-cell meter. Click the graph again, or Esc, to go back.
 - **Select** a row (click, Up/Down, Page Up/Down) and **kill** it with its
-  button or Delete (SIGTERM). A process that ignores it shows **kill -9**. Scroll for more rows. Esc closes.
-- CPU shows a bar per thread and the package temperature where coretemp,
-  k10temp or zenpower report it. GPU is detected: NVIDIA through NVML (with
-  VRAM per process), AMD through amdgpu's sysfs; other GPUs leave the card out.
+  button or Delete (SIGTERM). A process that ignores it shows **kill -9**.
+- Type scales with the tile (1.25x to 1.6x), readable narrow or full-width.
 - Colours follow the active theme, reread whenever it is shown again.
 
 ## How it works
