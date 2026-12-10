@@ -69,6 +69,7 @@ aosglass ── liquid-glass controls (lens, springs), no dependencies
   ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
   ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
   ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
+  ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
   ├─ aoslive    now-playing cards ── MPRIS over D-Bus
   └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP

@@ -64,7 +64,7 @@ pub fn parse(text: &str) -> Vec<Bind> {
     out
 }
 
-fn mod_chips(m: u32) -> Vec<String> {
+pub fn mod_chips(m: u32) -> Vec<String> {
     [(64, "Super"), (4, "Ctrl"), (8, "Alt"), (1, "Shift")]
         .iter()
         .filter(|(bit, _)| m & bit != 0)
@@ -72,7 +72,7 @@ fn mod_chips(m: u32) -> Vec<String> {
         .collect()
 }
 
-fn key_label(k: &str) -> String {
+pub fn key_label(k: &str) -> String {
     let named = match k {
         "mouse:272" => "LMB",
         "mouse:273" => "RMB",

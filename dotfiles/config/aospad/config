@@ -12,3 +12,5 @@ desktop = on
 music = on
 # Clipboard history and screenshots (aosclip)
 clipboard = on
+# The command palette's apps, windows, settings, keybinds and files (aospal)
+palette = on

@@ -25,6 +25,7 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS; hide under fullscreen windows. |
 | [`aosmix`](crates/aosmix) | Virtual mixing desk on PipeWire: strips, buses, noise suppression, EQ. The engine is a LADSPA plugin inside PipeWire. |
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |
+| [`aospal`](crates/aospal) | Command palette (Super+K): apps, windows, settings, keybinds, files and ask Claude in one box. Runs only while open. |
 | [`aospad`](crates/aospad) | Companion app: a touch web app for any phone, tablet or browser, served on the LAN with a tab per desktop module; socket-activated. |
 | [`aostop`](crates/aostop) | Task manager: CPU, memory, GPU and power graphs that open into their processes. |
 | [`aosvoice`](crates/aosvoice) | Voice control: push-to-talk speech recognition on your GPU, Claude Code with an Agent OS MCP server, spoken replies. |
