@@ -88,7 +88,12 @@ pub fn model_name(m: &Meta) -> String {
     let id = model(m).map_or(m.model.as_str(), |x| if x.resolved.is_empty() { &x.value } else { &x.resolved });
     let id = if id.starts_with("claude-") { id } else { m.model.as_str() };
     let Some(rest) = id.strip_prefix("claude-") else {
-        return model(m).map_or_else(|| "Model".into(), |x| x.name.trim_end_matches(" (recommended)").to_owned());
+        return match model(m) {
+            Some(x) => x.name.trim_end_matches(" (recommended)").to_owned(),
+            // Before Claude Code starts: the alias from settings, capitalised.
+            None if !m.model.is_empty() => m.model[..1].to_uppercase() + &m.model[1..],
+            None => "Model".into(),
+        };
     };
     let mut parts = rest.split(['-', '[']).filter(|p| p.len() < 8);
     let family = parts.next().unwrap_or("");
@@ -105,12 +110,13 @@ pub fn efforts(m: &Meta) -> Vec<String> {
 }
 
 /// The effort level set in Claude Code's user settings, if any.
-pub fn settings_effort() -> String {
+/// A string from the user's Claude Code settings.json.
+pub fn setting(key: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     std::fs::read_to_string(format!("{home}/.claude/settings.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v["effortLevel"].as_str().map(str::to_owned))
+        .and_then(|v| v[key].as_str().map(str::to_owned))
         .unwrap_or_default()
 }
 

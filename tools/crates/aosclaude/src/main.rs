@@ -116,6 +116,13 @@ fn main() -> ExitCode {
     report(run(cwd, resume, prompt, restore))
 }
 
+/// Run a helper without waiting, and reap it so it leaves no zombie.
+fn run_bg(c: &mut Command) {
+    if let Ok(mut ch) = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        std::thread::spawn(move || ch.wait());
+    }
+}
+
 fn report(r: Res<()>) -> ExitCode {
     match r {
         Ok(()) => ExitCode::SUCCESS,
@@ -215,6 +222,7 @@ pub struct St {
 impl St {
     pub fn new(cwd: String) -> Self {
         let mut st = Self::bare(cwd);
+        st.chat.meta.model = ui::setting("model");
         let t = st.blank_tab(String::new());
         st.tabs.push(t);
         st
@@ -404,7 +412,6 @@ impl St {
             sessions::load(&self.cwd, id, &mut self.chat);
             self.chat.meta.session = id.into();
         }
-        self.spawn();
         let name = self.cwd.rsplit('/').next().unwrap_or("");
         self.title = Some(format!("Claude · {name}"));
         self.dirty = true;
@@ -470,11 +477,7 @@ impl St {
         if let Some(n) = self.chat.notify.take()
             && !self.focused
         {
-            let _ = Command::new("notify-send")
-                .args(["-a", "Claude", "Claude", &n])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
+            run_bg(Command::new("notify-send").args(["-a", "Claude", "Claude", &n]));
         }
         self.dirty = true;
     }
@@ -527,7 +530,7 @@ impl St {
                     m.mode = p.into();
                 }
                 if m.effort.is_empty() {
-                    m.effort = ui::settings_effort();
+                    m.effort = ui::setting("effortLevel");
                 }
                 if m.version.is_empty() {
                     m.version = v["claude_code_version"].as_str().unwrap_or("").into();
@@ -643,6 +646,10 @@ impl St {
 
     fn key(&mut self, ev: KeyEvent) {
         self.dirty = true;
+        // Claude Code starts once the tab is used: typing in it is the sign.
+        if self.claude.is_none() {
+            self.spawn();
+        }
         let ctrl = self.mods.ctrl;
         let k = ev.keysym;
         let comp = self.completions();
@@ -1078,6 +1085,7 @@ impl St {
             Menu::Sessions => self.sessions = sessions::list(&self.cwd),
             Menu::Folders => self.folders = sessions::folders(),
             Menu::Mcp => self.control("mcp_status", json!({})),
+            Menu::Model | Menu::Effort | Menu::Mode if self.claude.is_none() => self.spawn(),
             _ => {}
         }
         self.menu = if self.menu == Some(m) { None } else { Some(m) };
@@ -1288,7 +1296,7 @@ impl St {
             && a == b
         {
             if let Some(url) = ui::link_at(self, a) {
-                let _ = Command::new("xdg-open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+                run_bg(Command::new("xdg-open").arg(url));
             }
             self.sel = None;
         }

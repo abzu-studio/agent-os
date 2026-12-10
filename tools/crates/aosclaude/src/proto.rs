@@ -53,6 +53,13 @@ impl Claude {
             c.args(["--permission-mode", mode]);
         }
         c.args(extra);
+        // It dies with the window, even when the window is killed.
+        // SAFETY: prctl(PR_SET_PDEATHSIG) is async-signal-safe and allocates nothing.
+        #[allow(unsafe_code)]
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            c.pre_exec(|| Ok(rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::TERM))?));
+        }
         // An app launched by Claude Desktop inherits its updater switch-off.
         c.env_remove("DISABLE_AUTOUPDATER")
             .env_remove("CLAUDE_CODE_AUTOUPDATER_DISABLED_BY_HOST")

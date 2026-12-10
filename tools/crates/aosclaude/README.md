@@ -55,8 +55,9 @@ The window runs `claude -p` in its SDK mode (`--input-format stream-json
 --output-format stream-json --permission-prompt-tool stdio`), the same
 protocol the Agent SDK uses, so new Claude Code features arrive with `claude
 update`, not with a new aosclaude. Each tab is one `claude` process, started
-when the tab is first shown or sent to, so restored tabs cost nothing until
-used. Sessions are Claude Code's own transcripts under
+when you first type in its tab or it is sent a message, so open and restored
+tabs cost nothing until used. Each `claude` dies with the window, however it
+ends. Sessions are Claude Code's own transcripts under
 `~/.claude/projects`, so the CLI and this window resume each other's.
 
 Drawing is the aos stack (smithay-client-toolkit, shared-memory buffers, no

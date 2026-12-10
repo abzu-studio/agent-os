@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 smithay-client-toolkit = { version = "0.21", default-features = false, features = ["xkbcommon"] }
-rustix = { version = "1", features = ["event", "pipe", "fs"] }
+rustix = { version = "1", features = ["event", "pipe", "fs", "process"] }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 serde_json = "1"

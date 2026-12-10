@@ -138,9 +138,6 @@ impl St {
         self.tabs[i].unread = false;
         self.menu = None;
         self.hover = None;
-        if self.claude.is_none() {
-            self.spawn();
-        }
         let name = self.cwd.rsplit('/').next().unwrap_or("");
         self.title = Some(format!("Claude · {name}"));
         self.dirty = true;
@@ -174,7 +171,7 @@ impl St {
         t.chat.meta.effort = self.chat.meta.effort.clone();
         self.tabs.push(t);
         let i = self.tabs.len() - 1;
-        // Claude Code starts when the tab is shown or sent to, not before.
+        // Claude Code starts when the tab is used, not before.
         if let Some(id) = id {
             self.on(i, |st| {
                 sessions::load(&st.cwd, id, &mut st.chat);
