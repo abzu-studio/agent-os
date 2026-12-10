@@ -80,8 +80,8 @@ The repo is public and every change ships to strangers. Follow
   that differs from the package default; `install.sh units` applies it.
 - `packages/*.txt`: the base by source (`pacman`, `cachyos`, `aur`), one list
   per hardware or module layer (installed with yay), and `secureboot`
-  (module `gaming`; installed only by `scripts/secureboot`, which owns every
-  boot change).
+  (module `gaming`; installed only by `scripts/secureboot`) and `snapshots`
+  (installed only by `scripts/snapshots`). These two scripts own every boot change.
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed,
   except one whose `layer` file names a layer that is off; one deleted or
   switched off is uninstalled.

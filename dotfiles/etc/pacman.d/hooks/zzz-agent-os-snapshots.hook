@@ -1,0 +1,13 @@
+# scripts/snapshots: after snap-pac's "post" snapshot, drop the oldest numbered snapshots
+# beyond the root config's NUMBER_LIMIT, instead of a cleanup timer.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Removing the oldest system snapshots...
+When = PostTransaction
+Exec = /usr/bin/snapper --no-dbus -c root cleanup number

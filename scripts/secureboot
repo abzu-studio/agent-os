@@ -22,9 +22,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 on gaming || die "this is the \"gaming\" module: add it to MODULES in your hosts/<name>/host.conf"
 on gpu-nvidia || die "the EAC kernel set in packages/secureboot.txt is NVIDIA-only for now"
 
-efi()   { od -An -t u1 "/sys/firmware/efi/efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2>/dev/null | awk '{print $NF}'; }
-entry() { efibootmgr | sed -n "s/^Boot\([0-9A-F]\{4\}\)\* $1\t.*/\1/p"; }
-next()  { printf '\nNext: %s\nThen run scripts/secureboot again.\n' "$*"; exit 0; }
 hex()   { od -An -v -tx1 "$1" | tr -d ' \n'; }
 db=/sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f
 ca=/usr/share/cachyos-eac/cachyos-eac-ca.der
@@ -38,12 +35,9 @@ if ! pacman -T $(list secureboot) >/dev/null; then
     echo "Step 1: install the EAC kernel and let limine-mkinitcpio-hook manage /boot/limine.conf."
     echo "It adds a firmware entry \"Limine\" at the END of the boot order; the current entry stays default."
     confirm "Continue?" || exit 1
-    # Read by the package's install hook. EAC flags never go here: they would block the NVIDIA module.
-    sudo install -d /etc/kernel
-    sed -E 's/(^| )(BOOT_IMAGE|initrd)=[^ ]*//g; s/^ +//' /proc/cmdline | sudo tee /etc/kernel/cmdline >/dev/null
-    printf 'ESP_PATH=/boot\nENABLE_UKI=no\nUEFI_BOOT_ORDER=last\n' | sudo tee /etc/default/limine >/dev/null
-    sudo find /boot -name limine.conf -exec cp -n {} /root/limine.conf.orig \; -quit
-    sudo test -f /boot/limine.conf || echo 'timeout: 5' | sudo tee /boot/limine.conf >/dev/null
+    # Read by the package's install hook (unless scripts/snapshots set it up already).
+    # EAC flags never go in /etc/kernel/cmdline: they would block the NVIDIA module.
+    pacman -Q limine-mkinitcpio-hook &>/dev/null || limine_prep
     # The EAC kernel pins nvidia-utils and systemd to exact versions. If Arch is newer, pacman
     # stops here: wait for CachyOS to rebuild. Never force it (-dd, --overwrite).
     # Kernels first, then the hook that takes over limine.conf (the order that worked).
@@ -53,22 +47,8 @@ if ! pacman -T $(list secureboot) >/dev/null; then
     sudo limine-update
     sudo cat /boot/limine.conf
 fi
-lim=$(entry Limine)
-[[ -n $lim ]] || die "no \"Limine\" firmware entry; run: sudo limine-update"
-
 # 2. Boot through Limine once, then make it the default.
-if [[ $(efibootmgr | sed -n 's/^BootCurrent: //p') != "$lim" ]]; then
-    next "test the new entry once: sudo efibootmgr --bootnext $lim && reboot (a failed boot recovers on the next restart)"
-fi
-order=$(efibootmgr | sed -n 's/^BootOrder: //p')
-if [[ $order != "$lim"* ]]; then
-    echo "Step 2: make Limine ($lim) first in the boot order (now $order), stock kernel preselected."
-    confirm "Continue?" || exit 1
-    sudo grep -q '^default_entry:' /boot/limine.conf || sudo sed -i '1i default_entry: Arch Linux/linux' /boot/limine.conf
-    # A hook that copies Limine to EFI/BOOT only refreshes the old, now unused loader.
-    h=/etc/pacman.d/hooks/99-limine.hook; [[ -f $h ]] && sudo mv "$h" "$h.disabled"
-    sudo efibootmgr --bootorder "$lim$(sed "s/\(^\|,\)$lim//; s/^,*/,/; s/,$//" <<< "$order")" >/dev/null
-fi
+limine_first
 
 # 3. Keys. Needs the firmware in Setup Mode (keys cleared in the BIOS).
 ca_ok() { [[ -r $db && $(hex "$db") == *"$(hex "$ca")"* ]] && grep -qa Microsoft "$db"; }
@@ -85,8 +65,7 @@ if ! sudo grep -q '^ENABLE_ENROLL_LIMINE_CONFIG=yes' /etc/default/limine ||
    ! sudo sbverify --cert /var/lib/sbctl/keys/db/db.pem /boot/EFI/limine/limine_x64.efi &>/dev/null; then
     echo "Step 3b: lock Limine to its config checksum and sign it with our key."
     confirm "Continue?" || exit 1
-    sudo sed -i '/^ENABLE_ENROLL_LIMINE_CONFIG=/d' /etc/default/limine
-    echo 'ENABLE_ENROLL_LIMINE_CONFIG=yes' | sudo tee -a /etc/default/limine >/dev/null
+    limine_set ENABLE_ENROLL_LIMINE_CONFIG yes || true
     sudo limine-update
     sudo limine-enroll-config
     sudo sbverify --cert /var/lib/sbctl/keys/db/db.pem /boot/EFI/limine/limine_x64.efi || die "Limine is not signed with our key"
@@ -99,7 +78,7 @@ sudo grep -qa "$(sudo b2sum /boot/limine.conf | cut -d' ' -f1)" /boot/EFI/limine
     next "reboot, turn Secure Boot ON in the BIOS (custom/user keys, never \"Standard\": it wipes the CachyOS CA), boot normally."
 
 # 5. EAC boot entry. Only eac-setup/eac-status are taken from cachyos-settings (the package itself stays off).
-if [[ -z $(entry 'CachyOS EAC') ]]; then
+if [[ -z $(efientry 'CachyOS EAC') ]]; then
     echo "Step 5: add the one-time \"CachyOS EAC\" boot entry (Limine stays the default)."
     confirm "Continue?" || exit 1
     sudo pacman -Swdd --noconfirm cachyos-settings   # download only; pacman checks the signature

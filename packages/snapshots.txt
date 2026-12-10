@@ -1,0 +1,6 @@
+# System snapshots and boot rollback. Installed only by scripts/snapshots (it changes the boot menu).
+snapper
+snap-pac
+limine-snapper-sync
+limine-mkinitcpio-hook
+rsync      # restores to a root that is not a subvolume (RESTORE_METHOD=rsync)

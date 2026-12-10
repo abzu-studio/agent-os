@@ -16,6 +16,7 @@ system  enable   nftables.service                # firewall: loads /etc/nftables
 system  disable  NetworkManager-wait-online.service  # nothing here waits for "online"
 system  dbus     bluetooth.service               # bluetoothd starts when something asks bluez
 system  mask     shadow.timer                    # daily passwd/group lint
+system  disable  snapper-timeline.timer          # scripts/snapshots: snapshots come from pacman, not the clock
 global  enable   pipewire.socket
 global  enable   pipewire-pulse.socket
 global  disable  p11-kit-server.socket           # PKCS#11 forwarding for containers; unused

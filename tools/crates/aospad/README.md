@@ -4,7 +4,8 @@ The Agent OS companion app: a web app the machine serves on the LAN for any
 phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
 is a module you switch on or off, one for each desktop module: Mixer, Task,
-Bluetooth, Voice, Desktop, Music, Clipboard and Palette.
+Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings, Activity and
+Snapshots.
 
 ## Use it
 
@@ -80,6 +81,11 @@ each Claude Code session on the desktop is doing, with Allow and Deny on a
 permission request, then the notification center: tap a notification to open
 it, × to dismiss it, its action buttons, or Clear all. It follows aoslive's
 `org.agentos.Live` D-Bus interface, so the desktop and the tablet always agree.
+
+**Snapshots tab** ([snapshots](../../../docs/snapshots.md)): the system
+snapshots, newest first, each named by what came next ("Before pacman -Syu")
+with the packages it changed. **Take a snapshot** takes one now; it is in the
+boot menu by the time the list shows it. snapper answers for users in `wheel`.
 
 ## Modules
 

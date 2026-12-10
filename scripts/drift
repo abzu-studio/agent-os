@@ -4,13 +4,17 @@
 #   ! manifest target not linked / copied from the repo
 #   ~ unit not in the state dotfiles/units.txt gives it
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-diff <({ for l in pacman cachyos aur; do list "$l"; done; layerpkgs; ! on gaming || list secureboot; } | sort) <(pacman -Qqe | sort) |
+snap=; [[ -x /usr/bin/snapper ]] && snap=1   # scripts/snapshots ran
+diff <({ for l in pacman cachyos aur; do list "$l"; done; layerpkgs; ! on gaming || list secureboot; [[ -z $snap ]] || list snapshots; } | sort -u) <(pacman -Qqe | sort) |
     sed -n 's/^> /+ /p; s/^< /- /p'
 while read -r kind src dst; do
     if [[ $kind == link ]]; then [[ $(readlink -- "$dst") == "$src" ]] || echo "! $dst"
     else cmp -s -- "$src" "$dst" || echo "! $dst"; fi
 done < <(manifest)
 [[ $(sudo -n cat /etc/sudoers.d/10-agent-os 2>/dev/null) == "$(sudoers)" ]] || echo "! /etc/sudoers.d/10-agent-os"
+[[ -z $snap ]] || for f in etc/mkinitcpio.conf.d/agent-os-snapshots.conf etc/pacman.d/hooks/zzz-agent-os-snapshots.hook; do
+    cmp -s "$DOTFILES/$f" "/$f" || echo "! /$f"
+done
 cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr/local/bin/agent-os-ly-theme"
 [[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"
 esp_ok || echo "! /etc/fstab: /boot not mounted on demand"

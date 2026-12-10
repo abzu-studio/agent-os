@@ -17,3 +17,5 @@ palette = on
 settings = on
 # Notifications and Claude sessions; needs aoslive running (it is in the base)
 activity = on
+# System snapshots and boot rollback; needs scripts/snapshots
+snapshots = on
