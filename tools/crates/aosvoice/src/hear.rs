@@ -17,6 +17,7 @@ pub enum Ear {
 impl Ear {
     pub fn load(dir: &Path, gpu: bool) -> Res<Ear> {
         Ok(if gpu {
+            whisper_rs::install_logging_hooks(); // whisper.cpp's log goes nowhere
             let mut p = WhisperContextParameters::default();
             p.use_gpu(true).flash_attn(true);
             let f = dir.join("whisper/ggml-large-v3-turbo-q5_0.bin");

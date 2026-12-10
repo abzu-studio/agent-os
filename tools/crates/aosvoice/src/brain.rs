@@ -50,7 +50,7 @@ impl Brain {
         if let Some(id) = fresh.then(|| std::fs::read_to_string(&f).ok()).flatten() {
             c.args(["--resume", id.trim()]);
         }
-        let mut child = c.current_dir(std::env::var_os("HOME").unwrap_or_default())
+        let mut child = c.env("ENABLE_TOOL_SEARCH", "false").current_dir(std::env::var_os("HOME").unwrap_or_default())
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
             .spawn()?;
         let (stdin, out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));

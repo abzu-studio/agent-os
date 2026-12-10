@@ -275,7 +275,9 @@ impl D {
             let _ = m.child.wait();
         }
         let pcm = std::mem::take(&mut self.pcm);
-        if pcm.len() < MIC as usize * 3 / 10 {
+        let loud = pcm.chunks(MIC as usize / 20)
+            .any(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt() > 0.01);
+        if pcm.len() < MIC as usize * 3 / 10 || !loud {
             self.set(None);
             return;
         }
@@ -420,7 +422,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
     let (tx, done) = channel();
     let (mut wake, wake_w) = UnixStream::pair()?;
     wake.set_nonblocking(true)?;
-    std::thread::spawn(move || worker(rx, tx, wake_w));
+    let work = std::thread::spawn(move || worker(rx, tx, wake_w));
 
     let conn = Connection::connect_to_env()?;
     let (mut ui, mut queue) = Ui::new(&conn)?;
@@ -465,6 +467,10 @@ fn serve(lis: &UnixListener) -> Res<()> {
         }
         queue.flush()?;
         if d.phase.is_none() && !ui.shown() && d.last.elapsed() > LINGER {
+            // Close the job queue and wait for the worker to drop its models: the
+            // GPU driver's exit-time teardown must not race a live Vulkan context.
+            drop(d);
+            let _ = work.join();
             return Ok(());
         }
 

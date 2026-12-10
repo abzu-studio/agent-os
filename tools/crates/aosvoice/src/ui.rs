@@ -218,7 +218,7 @@ impl Light {
         match self.phase {
             Phase::Listen => {
                 let breathe = 0.5 + 0.5 * (t * 2.2).sin();
-                let base = 0.22 + 0.08 * breathe + 0.7 * self.level;
+                let base = 0.4 + 0.1 * breathe + 0.5 * self.level;
                 base * (0.45 + 0.55 * gauss(circ(bc), per * 0.22))
             }
             Phase::Hear => {
@@ -235,9 +235,9 @@ impl Light {
                     if ahead < d { gauss(ahead, per * 0.01) } else { gauss(d, per * 0.07) }
                 };
                 let flash = if self.phase == Phase::Act { 0.5 * (-t * 3.0).exp() } else { 0.0 };
-                0.1 + 0.85 * comet(head).max(comet(head + per / 2.0)) + flash
+                0.18 + 0.82 * comet(head).max(comet(head + per / 2.0)) + flash
             }
-            Phase::Speak => 0.12 + 0.75 * self.level * gauss(circ(bc), per * 0.12),
+            Phase::Speak => 0.2 + 0.75 * self.level * gauss(circ(bc), per * 0.12),
             Phase::Error => 0.6 * (-t * 1.5).exp() * gauss(circ(bc), per * 0.25),
         }
         .clamp(0.0, 1.0)
