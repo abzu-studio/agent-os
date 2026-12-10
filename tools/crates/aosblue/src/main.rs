@@ -1,8 +1,7 @@
 //! `aosblue`: the Agent OS Bluetooth panel.
 //!
 //! A module: a tiled window on the modules workspace (Super+` or the bar's
-//! Bluetooth icon), the panel centred in its tile, closed with Esc or its
-//! close button. Single-threaded: it blocks in
+//! Bluetooth icon) that fills its tile, closed with Esc. Single-threaded: it blocks in
 //! poll(2) on the Wayland socket and the system bus. While open it is
 //! BlueZ's pairing agent, so phones and tablets can pair with this PC (it
 //! shows the code to compare); paired devices are trusted, so they connect
@@ -21,7 +20,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_subsurface, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -40,15 +39,11 @@ use smithay_client_toolkit::{
     shell::{
         WaylandSurface,
         xdg::{
-            XdgShell, XdgSurface,
+            XdgShell,
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{
-        Shm, ShmHandler,
-        slot::{Buffer, SlotPool},
-    },
-    subcompositor::SubcompositorState,
+    shm::{Shm, ShmHandler, slot::SlotPool},
 };
 
 use ui::{Act, Hit};
@@ -66,14 +61,9 @@ Agent OS Bluetooth: pair, connect, trust and forget devices. Esc closes it.
   --preview FILE   render the panel to a PPM image (no Wayland needed)
 ";
 
-/// The most a big tile enlarges the panel: larger, readable text, drawn
-/// sharp at the tile's own pixels.
-const MAX_FIT: f32 = 1.5;
-
-/// A layout length in surface units at `fit`.
-fn logical(len: f32, fit: f32) -> i32 {
-    (len * fit).round() as i32
-}
+/// The most a big window enlarges text and controls; past it rows just
+/// get wider.
+const MAX_ZOOM: f32 = 1.5;
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -105,13 +95,12 @@ struct App {
     compositor: CompositorState,
     shm: Shm,
     pool: SlotPool,
-    /// The tile: an empty window whose subsurface `panel` is centred in it.
     window: Window,
-    sub: wl_subsurface::WlSubsurface,
-    panel: wl_surface::WlSurface,
-    root: Option<Buffer>,
-    /// The tile's logical size.
-    tile: (i32, i32),
+    /// The size the compositor gave the window (tiled); none while it lets
+    /// the panel choose (floating), when it hugs the content.
+    tile: Option<(i32, i32)>,
+    /// Layout units per logical pixel, so pointer positions map back.
+    zoom: f32,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -130,8 +119,6 @@ struct App {
     theme: theme::Theme,
     font: FontVec,
     scale: i32,
-    /// Logical height of the surface, which follows the content.
-    h: f32,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -162,9 +149,6 @@ fn run() -> Res<()> {
     );
     window.set_app_id("aosblue");
     window.set_title("Bluetooth");
-    let (sub, panel) = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)?
-        .create_subsurface(window.wl_surface().clone(), &qh);
-    sub.set_desync();
     window.commit();
 
     let mut app = App {
@@ -175,10 +159,8 @@ fn run() -> Res<()> {
         compositor,
         shm,
         window,
-        sub,
-        panel,
-        root: None,
-        tile: (0, 0),
+        tile: None,
+        zoom: 1.0,
         pointer: None,
         keyboard: None,
         bus,
@@ -191,7 +173,6 @@ fn run() -> Res<()> {
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
         scale: 1,
-        h: 200.0,
         configured: false,
         dirty: true,
         exit: false,
@@ -482,7 +463,7 @@ impl App {
             t: &self.theme,
             font: &self.font,
             scale: s as f32,
-            h: self.h,
+            w: ui::W,
             hover: self.hover,
             busy: &busy,
             prompt: prompt_name.as_deref().map(|n| {
@@ -495,7 +476,9 @@ impl App {
             status: &self.status,
             knob: (self.knob.0.x, self.knob.1.x),
         };
-        // Measure first: the panel follows the content's height, re-centred.
+        // Measure first: text and controls grow with the window up to
+        // MAX_ZOOM, as long as the content still fits its height, and rows
+        // span the width that leaves. Floating, the window hugs the content.
         let need = ui::paint(
             &mut draw::Canvas {
                 buf: &mut [],
@@ -506,14 +489,11 @@ impl App {
         )
         .1
         .ceil();
-        if need != self.h {
-            self.h = need;
-            self.place();
-        }
-        v.h = self.h;
-        let fit = self.fit();
-        let (w, h) = (logical(ui::W, fit) * s, logical(self.h, fit) * s);
-        v.scale = w as f32 / ui::W;
+        let (tw, th) = self.tile.unwrap_or((ui::W as i32, need as i32));
+        self.zoom = (tw as f32 / ui::W).min(th as f32 / need).min(MAX_ZOOM);
+        v.w = tw as f32 / self.zoom;
+        v.scale = s as f32 * self.zoom;
+        let (w, h) = (tw * s, th * s);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -531,30 +511,13 @@ impl App {
         )
         .0;
         self.dirty = false;
-        let surface = &self.panel;
+        let surface = self.window.wl_surface();
         surface.set_buffer_scale(s);
         surface.damage_buffer(0, 0, w, h);
         let _ = qh;
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
         }
-    }
-
-    /// The panel's size in its tile: as large as fits, up to `MAX_FIT`.
-    fn fit(&self) -> f32 {
-        (self.tile.0 as f32 / ui::W)
-            .min(self.tile.1 as f32 / self.h)
-            .min(MAX_FIT)
-    }
-
-    /// Centre the panel in the tile (the move lands with the window's commit).
-    fn place(&self) {
-        let ((tw, th), fit) = (self.tile, self.fit());
-        self.sub.set_position(
-            (tw - logical(ui::W, fit)) / 2,
-            (th - logical(self.h, fit)) / 2,
-        );
-        self.window.commit();
     }
 
     fn motion(&mut self, conn: &Connection) {
@@ -639,12 +602,12 @@ fn preview(out: &str) -> Res<()> {
     };
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
     let busy = [("/org/bluez/hci0/dev_WH-1000XM5".to_owned(), Act::Connect)];
-    let mut v = ui::View {
+    let v = ui::View {
         bt: &bt,
         t: &t,
         font: &font,
         scale: s,
-        h: 0.0,
+        w: ui::W,
         hover: Some(Hit::Dev(0, Act::Disconnect)),
         busy: &busy,
         prompt: Some(("iPhone", Some(482_913))),
@@ -658,7 +621,7 @@ fn preview(out: &str) -> Res<()> {
             })
             .unwrap_or((1.0, 0.0)),
     };
-    v.h = ui::paint(
+    let need = ui::paint(
         &mut draw::Canvas {
             buf: &mut [],
             w: 0,
@@ -668,7 +631,7 @@ fn preview(out: &str) -> Res<()> {
     )
     .1
     .ceil();
-    let (w, h) = ((ui::W * s) as usize, (v.h * s) as usize);
+    let (w, h) = ((ui::W * s) as usize, (need * s) as usize);
     let mut buf = vec![0u8; w * h * 4];
     ui::paint(
         &mut draw::Canvas {
@@ -742,23 +705,15 @@ impl WindowHandler for App {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        w: &Window,
+        _: &Window,
         c: WindowConfigure,
         _: u32,
     ) {
-        // Tiled, the compositor sizes the tile and the panel scales to it,
-        // never squeezed; floating, the tile is the panel.
-        let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
-        self.tile = (tile(c.new_size.0, ui::W), tile(c.new_size.1, self.h));
-        w.set_window_geometry(0, 0, self.tile.0 as u32, self.tile.1 as u32);
-        if self.root.is_none()
-            && let Ok((b, px)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
-        {
-            px.fill(0);
-            let _ = b.attach_to(w.wl_surface());
-            self.root = Some(b);
-        }
-        self.place();
+        // Tiled, the panel fills the size it is given; floating, it picks its own.
+        self.tile = match c.new_size {
+            (Some(w), Some(h)) => Some((w.get() as i32, h.get() as i32)),
+            _ => None,
+        };
         self.configured = true;
         self.dirty = true;
     }
@@ -847,11 +802,13 @@ impl PointerHandler for App {
         events: &[PointerEvent],
     ) {
         for ev in events {
-            if ev.surface.id() != self.panel.id() {
+            if ev.surface.id() != self.window.wl_surface().id() {
                 continue;
             }
-            let fit = self.fit();
-            self.pos = (ev.position.0 as f32 / fit, ev.position.1 as f32 / fit);
+            self.pos = (
+                ev.position.0 as f32 / self.zoom,
+                ev.position.1 as f32 / self.zoom,
+            );
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)

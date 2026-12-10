@@ -1,5 +1,6 @@
-//! Layout, painting and hit testing, in logical pixels (times `scale` when
-//! drawn). The panel's height follows its content: `paint` returns it.
+//! Layout, painting and hit testing, in layout units (times `scale` when
+//! drawn). The panel fills its window: rows span its width (`View::w`), and
+//! `paint` returns the height the content needs.
 
 use ab_glyph::FontVec;
 use aosblue::bluez::{Bt, Dev};
@@ -7,9 +8,8 @@ use aosblue::bluez::{Bt, Dev};
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
 
-/// Transparent margin around the panel, for its shadow.
-const MARGIN: f32 = 14.0;
 const PAD: f32 = 18.0;
+/// The narrowest layout.
 pub const W: f32 = 430.0;
 const ROW: f32 = 46.0;
 const NEAR: usize = 8;
@@ -58,8 +58,8 @@ pub struct View<'a> {
     pub t: &'a Theme,
     pub font: &'a FontVec,
     pub scale: f32,
-    /// Total height in logical pixels (from the last `paint`).
-    pub h: f32,
+    /// Layout width (at least `W`).
+    pub w: f32,
     pub hover: Option<Hit>,
     /// Device path -> the action in flight on it.
     pub busy: &'a [(String, Act)],
@@ -183,11 +183,11 @@ impl P<'_, '_> {
     }
     fn label(&mut self, y: &mut f32, s: &str) {
         let t = self.v.t;
-        self.text(MARGIN + PAD, *y + 8.0, 11.0, s, t.dim, 1.0);
+        self.text(PAD, *y + 8.0, 11.0, s, t.dim, 1.0);
         *y += 20.0;
     }
     fn note(&mut self, y: &mut f32, s: &str, col: u32) {
-        self.text(MARGIN + PAD, *y + 10.0, 12.0, s, col, 1.0);
+        self.text(PAD, *y + 10.0, 12.0, s, col, 1.0);
         *y += 26.0;
     }
 
@@ -195,14 +195,14 @@ impl P<'_, '_> {
         let (v, t) = (self.v, self.v.t);
         let d = &v.bt.devs[i];
         let busy = v.busy.iter().find(|b| b.0 == d.path).map(|b| b.1);
-        let (x0, cy) = (MARGIN + PAD, *y + ROW / 2.0);
-        let right = W - MARGIN - PAD;
+        let (x0, cy) = (PAD, *y + ROW / 2.0);
+        let right = v.w - PAD;
         let row = v
             .hover
             .is_some_and(|h| matches!(h, Hit::Dev(j, _) if j == i));
         if row {
             self.rect(
-                (MARGIN, *y, W - 2.0 * MARGIN, ROW),
+                (0.0, *y, v.w, ROW),
                 Rgba::hex(t.text, aosglass::HOVER * 0.6),
             );
         }
@@ -263,32 +263,14 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         v,
         hits: Vec::new(),
     };
-    let (pw, ph) = (W - 2.0 * MARGIN, v.h - 2.0 * MARGIN);
-    let s = v.scale;
-    p.c.glow(
-        MARGIN * s,
-        (MARGIN + 4.0) * s,
-        pw * s,
-        ph * s,
-        MARGIN * s,
-        Rgba::hex(0, 0.45),
-    );
-    // Glass over the compositor's blur; denser than the cards (0.7) so the
-    // panel's small text stays clear of whatever is behind it.
-    let sc = v.scale;
-    let px = |q: f32| (q * sc).round() as usize;
-    p.c.glass(
-        px(MARGIN),
-        px(MARGIN),
-        px(pw),
-        px(ph),
-        Rgba::hex(t.bg, 0.86),
-        10.0 * sc,
-    );
+    // Glass over the compositor's blur, across the whole window; denser than
+    // the cards (0.7) so the small text stays clear of whatever is behind it.
+    let (w, h) = (p.c.w, p.c.h);
+    p.c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.86), 10.0 * v.scale);
 
     // Header: title, adapter name, power switch, close.
-    let (x0, right) = (MARGIN + PAD, W - MARGIN - PAD);
-    let mut y = MARGIN + PAD;
+    let (x0, right) = (PAD, v.w - PAD);
+    let mut y = PAD;
     let hy = y + 14.0;
     // Minimal header: the name and the power switch. No close button: Esc,
     // the bar's Bluetooth icon or a click elsewhere closes the panel.
@@ -387,7 +369,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
                 }
             }
             y += 8.0;
-            let r = (MARGIN, y, W - 2.0 * MARGIN, 34.0);
+            let r = (0.0, y, v.w, 34.0);
             let on = a.discovering;
             if p.hovered(Hit::Scan) {
                 p.glass(r, true, (t.text, aosglass::HOVER));
@@ -409,5 +391,5 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             y += 34.0 - PAD + 4.0;
         }
     }
-    (p.hits, y + PAD + MARGIN)
+    (p.hits, y + PAD)
 }
