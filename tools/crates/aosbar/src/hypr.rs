@@ -112,12 +112,12 @@ impl Hypr {
     pub fn snapshot(&self) -> State {
         let mut st = State::default();
         if let Ok(out) = self.request("workspaces") {
-            for (id, name) in out.lines().filter_map(workspace) {
-                add(&mut st, id, name);
+            for id in out.lines().filter_map(workspace) {
+                add(&mut st, id);
             }
         }
         if let Ok(out) = self.request("activeworkspace") {
-            st.active = out.lines().find_map(workspace).map_or(1, |w| w.0);
+            st.active = out.lines().find_map(workspace).unwrap_or(1);
         }
         st.fullscreen = self.active_fullscreen();
         st
@@ -168,7 +168,7 @@ impl Hypr {
                     let (a, b) = f(k)?.split_once(',')?;
                     Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
                 };
-                let on_ws = f("workspace: ")?.split_whitespace().next()? == ws.to_string();
+                let on_ws = key(f("workspace: ")?.split_whitespace().next()?, "") == Some(ws);
                 let shown = f("mapped: ") == Some("1") && f("hidden: ") != Some("1");
                 let ((x, y), (w, h)) = (pair("at: ")?, pair("size: ")?);
                 let class = f("class: ")?.into();
@@ -220,7 +220,7 @@ impl Hypr {
                 continue;
             };
             let (first, name) = data.split_once(',').unwrap_or((data, ""));
-            let first_id = || first.parse::<i32>().ok();
+            let first_id = || key(first, name);
             match ev {
                 "workspacev2" => {
                     if let Some(id) = first_id() {
@@ -229,14 +229,14 @@ impl Hypr {
                     }
                 }
                 "focusedmonv2" => {
-                    if let Some(id) = data.rsplit(',').next().and_then(|s| s.parse().ok()) {
+                    if let Some(id) = data.rsplit(',').next().and_then(|s| key(s, "")) {
                         changed |= set_active(st, id);
                         requery = true;
                     }
                 }
                 "createworkspacev2" => {
                     if let Some(id) = first_id() {
-                        changed |= add(st, id, name);
+                        changed |= add(st, id);
                     }
                 }
                 "destroyworkspacev2" => {
@@ -270,16 +270,28 @@ impl Hypr {
 }
 
 fn set_active(st: &mut State, id: i32) -> bool {
-    add(st, id, "");
+    add(st, id);
     let changed = st.active != id;
     st.active = id;
     changed
 }
 
+/// The id the bar keeps for the modules workspace, which Hyprland 0.57
+/// names without a number (`workspace modules (modules)`, `workspacev2>>modules,modules`).
+pub const MODULES: i32 = -1;
+
+/// A workspace token (and its name, where the event has one) as an id.
+fn key(tok: &str, name: &str) -> Option<i32> {
+    if tok == "modules" || name == "modules" {
+        Some(MODULES)
+    } else {
+        tok.parse().ok()
+    }
+}
+
 /// Show a numbered workspace or the modules one; numbers first, in order.
-fn add(st: &mut State, id: i32, name: &str) -> bool {
-    let show = id > 0 || name == "modules";
-    if !show || st.workspaces.contains(&id) {
+fn add(st: &mut State, id: i32) -> bool {
+    if !(id > 0 || id == MODULES) || st.workspaces.contains(&id) {
         return false;
     }
     st.workspaces.push(id);
@@ -296,13 +308,12 @@ fn target(n: i32) -> String {
     }
 }
 
-/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> (3, "3")
-fn workspace(line: &str) -> Option<(i32, &str)> {
+/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> 3
+fn workspace(line: &str) -> Option<i32> {
     let rest = line.strip_prefix("workspace ")?;
     let rest = rest.strip_prefix("ID ").unwrap_or(rest);
     let (id, rest) = rest.split_once(' ')?;
-    let name = rest.strip_prefix('(')?.split_once(')')?.0;
-    Some((id.parse().ok()?, name))
+    key(id, rest.strip_prefix('(')?.split_once(')')?.0)
 }
 
 #[cfg(test)]
@@ -311,26 +322,29 @@ mod tests {
 
     #[test]
     fn parses_workspace_lines() {
-        assert_eq!(
-            workspace("workspace ID 3 (3) on monitor DP-1:"),
-            Some((3, "3"))
-        );
+        assert_eq!(workspace("workspace ID 3 (3) on monitor DP-1:"), Some(3));
         assert_eq!(
             workspace("workspace ID -98 (special:x) on monitor DP-1:"),
-            Some((-98, "special:x"))
+            Some(-98)
+        );
+        assert_eq!(workspace("workspace 1 (1) on monitor DP-2:"), Some(1));
+        // 0.57: a named workspace has no number
+        assert_eq!(
+            workspace("workspace modules (modules) on monitor DP-2:"),
+            Some(MODULES)
         );
         assert_eq!(
-            workspace("workspace 1 (1) on monitor DP-2:"),
-            Some((1, "1"))
+            workspace("workspace ID -1337 (modules) on monitor DP-2:"),
+            Some(MODULES)
         );
         assert_eq!(workspace("\tmonitorID: 0"), None);
         let mut st = State::default();
-        for (id, name) in [(3, "3"), (-1337, "modules"), (-98, "special:x"), (1, "1")] {
-            add(&mut st, id, name);
+        for id in [3, MODULES, -98, 1] {
+            add(&mut st, id);
         }
-        assert_eq!(st.workspaces, [1, 3, -1337]);
+        assert_eq!(st.workspaces, [1, 3, MODULES]);
         assert_eq!(
-            Dispatch::Workspace(-1337).legacy(),
+            Dispatch::Workspace(MODULES).legacy(),
             "dispatch workspace name:modules"
         );
     }

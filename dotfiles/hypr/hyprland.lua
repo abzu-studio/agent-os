@@ -231,6 +231,9 @@ hl.config({
 hl.config({
     scrolling = {
         fullscreen_on_one_column = true,
+        -- The modules workspace's widths add up to the screen: a module that
+        -- (re)opens must not scroll the row and push the others off it.
+        follow_focus = 0,
     },
 })
 
@@ -338,7 +341,7 @@ hl.bind(mainMod .. " + W", function()
     local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
     hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
     hl.dispatch(hl.dsp.window.center())
-end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / 32:9 / tiled" })
+end, { description = "Cycle window aspect ratio" })
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
@@ -350,15 +353,19 @@ hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
--- Modules: one shared workspace (name:modules) where module apps tile side by
--- side like a dashboard. Super+` goes there; arriving at it empty starts them all.
-local modules = { "aosmix", "aosblue", "aostop" }
+-- Modules: one shared workspace (name:modules) where module apps sit side by
+-- side like a dashboard, on a scrolling layout so each gets a fixed share of
+-- the width (the mixer half, wide enough to read). Super+` goes there;
+-- arriving starts any module that isn't running.
+local modules = { aosmix = 0.5, aosblue = 0.25, aostop = 0.25 }
 hl.bind(mainMod .. " + grave", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
-hl.window_rule({ name = "modules", match = { class = "^(" .. table.concat(modules, "|") .. ")$" }, workspace = "name:modules", no_shadow = true })
-hl.on("workspace.created", function(ws)
-    if ws.name ~= "modules" or not ws.is_empty then return end
-    -- pgrep: an app opened from the launcher creates the workspace itself
-    for _, app in ipairs(modules) do
+hl.workspace_rule({ workspace = "name:modules", layout = "scrolling" })
+for app, width in pairs(modules) do
+    hl.window_rule({ name = app, match = { class = "^" .. app .. "$" }, workspace = "name:modules", scrolling_width = width, no_shadow = true })
+end
+hl.on("workspace.active", function(ws)
+    if ws.name ~= "modules" then return end
+    for app in pairs(modules) do
         hl.exec_cmd("pgrep -x " .. app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. app)
     end
 end)

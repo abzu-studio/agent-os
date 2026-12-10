@@ -1,5 +1,6 @@
-//! Layout, painting and hit testing, in logical pixels (times `scale` when
-//! drawn). The panel floats inside a transparent margin that holds its glow.
+//! Layout, painting and hit testing, in layout units (times `scale` when
+//! drawn). The mixer fills its whole window: strips widen with it and faders
+//! lengthen with its height (`Geo`).
 
 use ab_glyph::FontVec;
 use aosmix::mix::*;
@@ -8,25 +9,86 @@ use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
 use aosmix::pa::{Model, dev_slot};
 
-const MARGIN: f32 = 28.0;
 const PAD: f32 = 24.0;
+/// The narrowest strip and shortest card the layout keeps.
 const CW: f32 = 96.0;
 const CH: f32 = 510.0;
 const GAP: f32 = 8.0;
-const TOP_Y: f32 = MARGIN + PAD + 58.0;
-/// Fader travel inside a card.
+const TOP_Y: f32 = PAD + 58.0;
+/// Where the fader starts in a card; it ends `BELOW` above the card's foot.
 const FT: f32 = 198.0;
-const FB: f32 = 394.0;
+const BELOW: f32 = 116.0;
 const ROW: f32 = 58.0;
 const TRAY: f32 = 70.0;
+/// Extra space between the four strip groups.
+const GROUPS: [f32; 4] = [0.0, 20.0, 76.0, 96.0];
+/// Between the inputs row and the outputs row, when there are two.
+const ROW_GAP: f32 = 40.0;
 
-/// Strips sit in four groups: hardware in, virtual in, hardware out, virtual out.
-const fn card_x(c: usize) -> f32 {
-    MARGIN + PAD + c as f32 * (CW + GAP) + [0.0, 20.0, 76.0, 96.0][c / 3]
+/// The smallest size the mixer lays out at in one row, in layout units.
+pub const W: f32 = width(N);
+pub const H: f32 = height(1);
+
+/// Smallest width of a row of `n` strips (one or two groups' gaps).
+const fn width(n: usize) -> f32 {
+    2.0 * PAD + n as f32 * CW + (n - 1) as f32 * GAP + GROUPS[n / 3 - 1]
 }
 
-pub const W: f32 = card_x(N - 1) + CW + MARGIN + PAD;
-pub const H: f32 = TOP_Y + CH + 14.0 + TRAY + PAD + MARGIN;
+/// Smallest height with `rows` rows of cards.
+const fn height(rows: usize) -> f32 {
+    TOP_Y + rows as f32 * CH + (rows - 1) as f32 * ROW_GAP + 14.0 + TRAY + PAD
+}
+
+/// The layout for a window: strips share its width and cards its height. A
+/// narrow window gets two rows (inputs over outputs) when that keeps the
+/// text larger.
+#[derive(Clone, Copy)]
+pub struct Geo {
+    pub w: f32,
+    cw: f32,
+    ch: f32,
+    two: bool,
+}
+
+impl Geo {
+    /// The layout for a `tw` x `th` window, and the zoom (pixels per layout
+    /// unit) it is drawn at: as large as fits, up to `max`.
+    pub fn fit(tw: f32, th: f32, max: f32) -> (Geo, f32) {
+        let zoom = |rows: usize| (tw / width(N / rows)).min(th / height(rows));
+        let two = zoom(2) > zoom(1);
+        let z = zoom(1 + two as usize).min(max);
+        let (rows, per) = if two { (2, IN) } else { (1, N) };
+        let (w, h) = ((tw / z).max(width(per)), (th / z).max(height(rows)));
+        let geo = Geo {
+            w,
+            cw: CW + (w - width(per)) / per as f32,
+            ch: CH + (h - height(rows)) / rows as f32,
+            two,
+        };
+        (geo, z)
+    }
+
+    /// Strips sit in four groups: hardware in, virtual in, hardware out,
+    /// virtual out; with two rows the outputs start the second row.
+    fn card_x(&self, c: usize) -> f32 {
+        let (i, g) = if self.two && c >= IN {
+            (c - IN, GROUPS[c / 3] - GROUPS[2])
+        } else {
+            (c, GROUPS[c / 3])
+        };
+        PAD + i as f32 * (self.cw + GAP) + g
+    }
+
+    /// The top of strip `c`'s card.
+    fn card_y(&self, c: usize) -> f32 {
+        TOP_Y + (self.two && c >= IN) as u8 as f32 * (self.ch + ROW_GAP)
+    }
+
+    /// Fader top and bottom, from the card's top.
+    fn fader(&self) -> (f32, f32) {
+        (FT, self.ch - BELOW)
+    }
+}
 
 /// Knob rows: (param, label). Buses have no gate.
 const KNOBS: [(usize, &str); 6] = [
@@ -61,6 +123,7 @@ pub enum Drag {
 }
 
 pub struct View<'a> {
+    pub g: Geo,
     pub m: &'a Model,
     pub s: &'a Shared,
     pub t: &'a Theme,
@@ -78,33 +141,55 @@ pub struct View<'a> {
 
 pub type Rect = (f32, f32, f32, f32);
 
-/// Fader value (dB) for pointer height `y`.
-pub fn fader_value(y: f32) -> f32 {
-    FLOOR + (TOP - FLOOR) * ((TOP_Y + FB - y) / (FB - FT)).clamp(0.0, 1.0)
-}
+impl Geo {
+    /// Fader value (dB) for pointer height `y` on strip `c`.
+    pub fn fader_value(&self, c: usize, y: f32) -> f32 {
+        let (ft, fb) = self.fader();
+        FLOOR + (TOP - FLOOR) * ((self.card_y(c) + fb - y) / (fb - ft)).clamp(0.0, 1.0)
+    }
 
-/// Knob value for pointer x on strip `c`.
-pub fn knob_value(c: usize, k: usize, x: f32) -> f32 {
-    let (lo, hi) = range(k);
-    // The glass thumb's middle runs 8.25 px in from each end of the track.
-    let x0 = card_x(c) + 44.0 + 8.25;
-    lo + (hi - lo) * ((x - x0) / (CW - 54.0 - 16.5)).clamp(0.0, 1.0)
+    /// Knob value for pointer x on strip `c`.
+    pub fn knob_value(&self, c: usize, k: usize, x: f32) -> f32 {
+        let (lo, hi) = range(k);
+        // The glass thumb's middle runs 8.25 px in from each end of the track.
+        let x0 = self.card_x(c) + 44.0 + 8.25;
+        lo + (hi - lo) * ((x - x0) / (self.cw - 54.0 - 16.5)).clamp(0.0, 1.0)
+    }
+
+    /// The virtual input (Game, Chat, Music) whose card is under (x, y).
+    pub fn drop_strip(&self, x: f32, y: f32) -> Option<usize> {
+        (3..IN).find(|&c| {
+            (self.card_x(c)..self.card_x(c) + self.cw).contains(&x)
+                && (self.card_y(c)..self.card_y(c) + self.ch).contains(&y)
+        })
+    }
+
+    /// Meter rectangle (both channels).
+    pub fn meter_rect(&self, c: usize) -> Rect {
+        let (ft, fb) = self.fader();
+        (
+            self.card_x(c) + self.cw - 24.0,
+            self.card_y(c) + ft,
+            11.0,
+            fb - ft,
+        )
+    }
+
+    /// The area strip `c` owns: its card and half the gap each side.
+    pub fn strip_rect(&self, c: usize) -> Rect {
+        (
+            self.card_x(c) - GAP / 2.0,
+            self.card_y(c) - 4.0,
+            self.cw + GAP,
+            self.ch + 8.0,
+        )
+    }
 }
 
 pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
     hits.iter()
         .find(|(r, _)| x >= r.0 && y >= r.1 && x < r.0 + r.2 && y < r.1 + r.3)
         .map(|h| h.1)
-}
-
-/// Meter rectangle (both channels), in logical pixels.
-/// The virtual input (Game, Chat, Music) whose card is under (x, y).
-pub fn drop_strip(x: f32, y: f32) -> Option<usize> {
-    (3..IN).find(|&c| (card_x(c)..card_x(c) + CW).contains(&x) && (TOP_Y..TOP_Y + CH).contains(&y))
-}
-
-pub fn meter_rect(c: usize) -> Rect {
-    (card_x(c) + CW - 24.0, TOP_Y + FT, 11.0, FB - FT)
 }
 
 fn knob_text(k: usize, v: f32) -> String {
@@ -202,36 +287,20 @@ impl P<'_, '_> {
     }
 }
 
-/// The panel itself, shadow and glass, with nothing on it: cached, since it never changes.
+/// The window's glass, with nothing on it: cached, since it only changes with the size.
 pub fn background(c: &mut Canvas, v: &View) {
-    let (pw, ph) = (W - 2.0 * MARGIN, H - 2.0 * MARGIN);
-    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
-    let mut p = P { c, v };
-    p.glow(
-        (MARGIN, MARGIN + 6.0, pw, ph),
-        MARGIN,
-        Rgba::hex(0x000000, 0.45),
-    );
     // Glass over the compositor's blur; denser than the cards (0.7) so the
-    // panel's small text stays clear of whatever is behind it.
-    let (t, sc) = (v.t, v.scale);
-    let px = |q: f32| (q * sc).round() as usize;
-    p.c.glass(
-        px(MARGIN),
-        px(MARGIN),
-        px(pw),
-        px(ph),
-        Rgba::hex(t.bg, 0.86),
-        10.0 * sc,
-    );
+    // small text stays clear of whatever is behind it.
+    let (w, h) = (c.w, c.h);
+    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
+    c.glass(0, 0, w, h, Rgba::hex(v.t.bg, 0.86), 10.0 * v.scale);
 }
 
 /// Everything on the panel, over `bg` (the panel from `background`), or over a
 /// fresh background when there is none yet.
 pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     let (t, m, sh) = (v.t, v.m, v.s);
-    let mut hits = Vec::new();
-    let pw = W - 2.0 * MARGIN;
+    let (mut hits, g) = (Vec::new(), v.g);
     match bg {
         Some(b) if b.len() == c.buf.len() => c.buf.copy_from_slice(b),
         _ => background(c, v),
@@ -241,14 +310,14 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
 
     // Header: the title, and the presets on the right. The engine state shows
     // only when something is wrong; Esc closes the mixer.
-    let (x0, hy) = (MARGIN + PAD, MARGIN + PAD + 14.0);
+    let (x0, hy) = (PAD, PAD + 14.0);
     p.text(x0, hy, 15.0, "Mixer", Rgba::hex(t.text, 1.0));
     if !m.virt.iter().all(Option::is_some) {
         let tw = p.width(15.0, "Mixer");
         let off = "Engine off: systemctl --user start aosmix";
         p.text(x0 + tw + 12.0, hy + 1.0, 12.0, off, Rgba::hex(t.red, 1.0));
     }
-    let px = W - MARGIN - PAD - 4.0 * 28.0 + 2.0;
+    let px = g.w - PAD - 4.0 * 28.0 + 2.0;
     for (i, &saved) in v.presets.iter().enumerate() {
         let r = (px + i as f32 * 28.0, hy - 13.0, 26.0, 26.0);
         p.button(
@@ -272,8 +341,8 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
         .enumerate()
     {
         p.text(
-            card_x(3 * g),
-            TOP_Y - 14.0,
+            v.g.card_x(3 * g),
+            v.g.card_y(3 * g) - 14.0,
             11.0,
             label,
             Rgba::hex(t.dim, 1.0),
@@ -281,7 +350,7 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     }
 
     let drop = match v.drag {
-        Some(Drag::App(_, x, y)) => drop_strip(x, y),
+        Some(Drag::App(_, x, y)) => g.drop_strip(x, y),
         _ => None,
     };
     let solo = (0..IN).any(|c| sh.flags(c) & SOLO != 0);
@@ -290,8 +359,8 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     }
 
     // Now playing tray: one chip per app, drag onto a virtual input to route it.
-    let ty = TOP_Y + CH + 14.0;
-    let tray = (x0, ty, pw - 2.0 * PAD, TRAY);
+    let ty = g.card_y(N - 1) + g.ch + 14.0;
+    let tray = (x0, ty, g.w - 2.0 * PAD, TRAY);
     let hint = match v.hover {
         Some(Hit::Preset(i)) => format!(
             "Preset {}  ·  click to load, right-click to save the current mix",
@@ -386,9 +455,9 @@ fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
 
 /// Draw the stereo level meters (post-fader peaks, -60..0 dB) over a clean
 /// background: two thin continuous bars, green, then yellow and red near the top.
-pub fn meters(c: &mut Canvas, t: &Theme, s: f32, peaks: &[[f32; 2]; N]) {
+pub fn meters(c: &mut Canvas, t: &Theme, g: &Geo, s: f32, peaks: &[[f32; 2]; N]) {
     for (i, pk) in peaks.iter().enumerate() {
-        let (x, y, _, h) = meter_rect(i);
+        let (x, y, _, h) = g.meter_rect(i);
         for (side, &v) in pk.iter().enumerate() {
             let lit = ((20.0 * v.max(1e-6).log10() + 60.0) / 60.0).clamp(0.0, 1.0);
             let mx = (x + 2.0 + side as f32 * 5.0) * s;
@@ -415,17 +484,13 @@ pub fn strip_only(c: &mut Canvas, v: &View, idx: usize) {
     strip(&mut P { c, v }, &mut Vec::new(), idx, None, solo);
 }
 
-/// The area strip `c` owns: its card and half the gap each side.
-pub fn strip_rect(c: usize) -> Rect {
-    (card_x(c) - GAP / 2.0, TOP_Y - 4.0, CW + GAP, CH + 8.0)
-}
-
 fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, solo: bool) {
     let v = p.v;
     let (t, m, sh, s) = (v.t, v.m, v.s, v.scale);
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
-    let (x, y, f) = (card_x(c), TOP_Y, sh.flags(c));
-    let card = (x, y, CW, CH);
+    let (g, f) = (v.g, sh.flags(c));
+    let (x, y, cw, ch) = (g.card_x(c), g.card_y(c), g.cw, g.ch);
+    let card = (x, y, cw, ch);
     // No card: strips stand on the glass, set apart by space. A faint tint
     // follows the pointer.
     if v.hover.is_some_and(|h| strip_of(h) == Some(c)) && v.drag.is_none() {
@@ -443,7 +508,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     } else {
         t.dim
     };
-    let sub = p.fit(10.5, &m.sub[c], CW - 24.0 - if dev { 9.0 } else { 0.0 });
+    let sub = p.fit(10.5, &m.sub[c], cw - 24.0 - if dev { 9.0 } else { 0.0 });
     p.text(x + 12.0, y + 40.0, 10.5, &sub, Rgba::hex(sub_col, 1.0));
     if dev {
         let ax = x + 16.0 + p.width(10.5, &sub);
@@ -455,10 +520,10 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
                 Rgba::hex(sub_col, 1.0),
             );
         }
-        hits.push(((x + 6.0, y + 30.0, CW - 12.0, 20.0), Hit::Device(c)));
+        hits.push(((x + 6.0, y + 30.0, cw - 12.0, 20.0), Hit::Device(c)));
     }
     if c == 0 {
-        let r = (x + CW - 34.0, y + 13.0, 24.0, 18.0);
+        let r = (x + cw - 34.0, y + 13.0, 24.0, 18.0);
         p.button(
             r,
             "NR",
@@ -477,7 +542,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         let ry = y + ROW + n as f32 * 20.0;
         let val = sh.get(c, k);
         let (lo, hi) = range(k);
-        let (bx, bw) = (x + 44.0, CW - 54.0);
+        let (bx, bw) = (x + 44.0, cw - 54.0);
         let active = v.drag == Some(Drag::Knob(c, k)) || hover(Hit::Knob(c, k));
         let txt = if active {
             knob_text(k, val)
@@ -515,14 +580,16 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         let hw = 66.0 * u;
         let f = (val - lo) / (hi - lo);
         (l.x, l.y) = ((bx + hw + (bw - 2.0 * hw) * f) / u, (ry + 10.0) / u);
-        let (cw, ch) = (p.c.w, p.c.h);
-        aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
-        hits.push(((x + 6.0, ry, CW - 12.0, 20.0), Hit::Knob(c, k)));
+        let (pw, ph) = (p.c.w, p.c.h);
+        aosglass::lens(p.c.buf, pw, ph, u * s, &l, t.bg);
+        hits.push(((x + 6.0, ry, cw - 12.0, 20.0), Hit::Knob(c, k)));
     }
 
     // Fader: track, fill up to the cap, cap; 0 dB tick stands out.
-    let (ft, fb) = (y + FT, y + FB);
-    let tx = x + 36.0;
+    let (ft, fb) = g.fader();
+    let (ft, fb) = (y + ft, y + fb);
+    // The fader sits in the middle of the room left of the meter.
+    let tx = x + (cw - 24.0) / 2.0;
     let g = sh.get(c, GAIN);
     let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
     let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
@@ -550,10 +617,10 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         &aosglass::SLIDER,
     );
     (l.x, l.y) = (tx / u, ky / u);
-    let (cw, ch) = (p.c.w, p.c.h);
-    aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
+    let (pw, ph) = (p.c.w, p.c.h);
+    aosglass::lens(p.c.buf, pw, ph, u * s, &l, t.bg);
     hits.push((
-        (x + 6.0, ft - 10.0, CW - 34.0, fb - ft + 20.0),
+        (x + 6.0, ft - 10.0, cw - 34.0, fb - ft + 20.0),
         Hit::Fader(c),
     ));
     let db = if f & MUTE != 0 {
@@ -564,20 +631,20 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         format!("{g:+.1} dB")
     };
     p.centre(
-        x + CW / 2.0,
-        y + 414.0,
+        x + cw / 2.0,
+        y + ch - 96.0,
         12.0,
         &db,
         Rgba::hex(if f & MUTE != 0 { t.red } else { t.text }, 1.0),
     );
 
     // Inputs: the bus matrix. Buses: the recorder.
-    let bw = (CW - 24.0 - 8.0) / 3.0;
+    let bw = (cw - 24.0 - 8.0) / 3.0;
     if c < IN {
         for b in 0..BUS {
             let r = (
                 x + 12.0 + (b % 3) as f32 * (bw + 4.0),
-                y + 430.0 + (b / 3) as f32 * 24.0,
+                y + ch - 80.0 + (b / 3) as f32 * 24.0,
                 bw,
                 20.0,
             );
@@ -592,7 +659,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
             hits.push((r, Hit::Route(c, b)));
         }
     } else {
-        let r = (x + 12.0, y + 430.0, CW - 24.0, 20.0);
+        let r = (x + 12.0, y + ch - 80.0, cw - 24.0, 20.0);
         let on = v.rec[c - IN];
         p.button(r, "Rec", on, hover(Hit::Rec(c - IN)), t.red);
         hits.push((r, Hit::Rec(c - IN)));
@@ -606,9 +673,9 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     } else {
         &[(MONO, "Mono", t.accent), (MUTE, "Mute", t.red)]
     };
-    let w = (CW - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
+    let w = (cw - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
     for (n, &(fl, label, col)) in flags.iter().enumerate() {
-        let r = (x + 12.0 + n as f32 * (w + 4.0), y + 480.0, w, 20.0);
+        let r = (x + 12.0 + n as f32 * (w + 4.0), y + ch - 30.0, w, 20.0);
         p.button(r, label, f & fl != 0, hover(Hit::Flag(c, fl)), col);
         hits.push((r, Hit::Flag(c, fl)));
     }

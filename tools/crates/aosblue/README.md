@@ -8,7 +8,7 @@ it.
 
 - **Open it** with Super+` or the Bluetooth rune in [aosbar](../aosbar)
   (top right): it is a module, tiled with the others on their shared
-  workspace (`name:modules`), the panel scaled to fit its tile. Esc closes it.
+  workspace (`name:modules`), filling its tile (rows span its width, text grows up to 1.5x). Esc closes it.
 - **Power switch** in the header turns the radio on and off.
 - **My devices:** paired devices, connected first, with battery where the
   device reports it. Connect or Disconnect, Trust (a trusted device may
@@ -33,9 +33,8 @@ the device.
 
 ## How it works
 
-One process, open only while you use it: a centred panel (a subsurface in
-an empty xdg-shell tile) drawn into a
-shared-memory buffer (same stack as aosmix, no toolkit, no GPU) and a
+One process, open only while you use it: an xdg-shell window laid out for
+its tile, drawn into a shared-memory buffer (same stack as aosmix, no toolkit, no GPU) and a
 hand-written D-Bus client on the system bus (`src/dbus.rs`, std
 `UnixStream`, no libdbus, no async runtime). It loads BlueZ's objects once
 (`GetManagedObjects`), then follows its signals; the panel grows and shrinks

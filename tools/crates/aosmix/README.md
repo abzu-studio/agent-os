@@ -24,7 +24,8 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   with the window closed (click again to stop).
 - **Presets 1-4** in the header: click to load, right-click to save the mix.
 - It is a module: it tiles with the other modules on their shared workspace
-  (`name:modules`, Super+`), and the panel scales to fit its tile.
+  (`name:modules`, Super+`), and fills its tile: strips widen and faders lengthen
+  with it, text grows up to 1.5x.
 - Drag or scroll any fader or knob row; right-click resets it. Esc closes.
 - Colours follow the active theme (`~/.config/agent-os/theme/colors.toml`).
 
@@ -59,9 +60,8 @@ it. The graph is `dotfiles/config/pipewire/aosmix.conf`, run by
 service, never PipeWire. Every node is passive, so with nothing playing or
 recording the whole graph sleeps (checked: the headset suspends).
 
-The window is an empty tile (xdg-shell) with the panel as a centred
-subsurface, drawn into a shared-memory buffer (same
-stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse in pure Rust
+The window is an xdg-shell toplevel laid out for its tile, drawn into a
+shared-memory buffer (same stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse in pure Rust
 only for devices and apps. Meters repaint only their own rectangles, at most
 30 times a second.
 

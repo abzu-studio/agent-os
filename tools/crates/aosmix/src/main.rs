@@ -1,7 +1,7 @@
 //! `aosmix`: the Agent OS mixer.
 //!
-//! A module: a tiled window on the modules workspace (Super+`), the panel
-//! centred in its tile, closed with Esc. Single-threaded: it blocks in poll(2) on the
+//! A module: a tiled window on the modules workspace (Super+`) that lays
+//! itself out to fill its tile, closed with Esc. Single-threaded: it blocks in poll(2) on the
 //! Wayland socket and a PulseAudio connection (devices and apps). The mix
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
 //! Meters repaint only their own rectangles, at most 30 times a second.
@@ -20,7 +20,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_subsurface, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -39,15 +39,11 @@ use smithay_client_toolkit::{
     shell::{
         WaylandSurface,
         xdg::{
-            XdgShell, XdgSurface,
+            XdgShell,
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{
-        Shm, ShmHandler,
-        slot::{Buffer, SlotPool},
-    },
-    subcompositor::SubcompositorState,
+    shm::{Shm, ShmHandler, slot::SlotPool},
 };
 
 use aosmix::mix::{self, BUS, GAIN, N, Shared};
@@ -94,11 +90,7 @@ struct Mixer {
     compositor: CompositorState,
     shm: Shm,
     pool: SlotPool,
-    /// The tile: an empty window whose subsurface `panel` is centred in it.
-    _window: Window,
-    sub: wl_subsurface::WlSubsurface,
-    panel: wl_surface::WlSurface,
-    root: Option<Buffer>,
+    window: Window,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -111,10 +103,12 @@ struct Mixer {
     font: FontVec,
 
     scale: i32,
-    /// The panel's size in its tile (as large as fits, up to `MAX_FIT`), and
-    /// the pixels per layout unit it is drawn at.
-    fit: f32,
+    /// The window's logical size, layout units per logical pixel (`zoom`),
+    /// pixels per layout unit, and the layout that fills the window.
+    tile: (i32, i32),
+    zoom: f32,
     px: f32,
+    geo: ui::Geo,
     configured: bool,
     /// Full repaint needed / only the meters changed / waiting for a frame.
     dirty: bool,
@@ -163,9 +157,6 @@ fn run() -> Res<()> {
     );
     window.set_app_id("aosmix");
     window.set_title("Mixer");
-    let (sub, panel) = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)?
-        .create_subsurface(window.wl_surface().clone(), &qh);
-    sub.set_desync();
     window.commit();
 
     let mut mx = Mixer {
@@ -175,10 +166,7 @@ fn run() -> Res<()> {
         pool: SlotPool::new((ui::W * ui::H * 4.0) as usize, &shm)?,
         compositor,
         shm,
-        _window: window,
-        sub,
-        panel,
-        root: None,
+        window,
         pointer: None,
         keyboard: None,
         pa,
@@ -189,8 +177,10 @@ fn run() -> Res<()> {
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
         scale: 1,
-        fit: 1.0,
+        tile: (ui::W as i32, ui::H as i32),
+        zoom: 1.0,
         px: 1.0,
+        geo: ui::Geo::fit(ui::W, ui::H, 1.0).0,
         configured: false,
         dirty: true,
         meters_dirty: false,
@@ -330,6 +320,7 @@ impl Mixer {
 
     fn view(&self) -> ui::View<'_> {
         ui::View {
+            g: self.geo,
             m: &self.model,
             s: self.mix,
             t: &self.theme,
@@ -350,11 +341,11 @@ impl Mixer {
         }
         self.seen = self.mix.bytes();
         let s = self.scale.max(1);
-        let (w, h) = (logical(ui::W, self.fit) * s, logical(ui::H, self.fit) * s);
-        self.px = w as f32 / ui::W;
+        let (w, h) = (self.tile.0 * s, self.tile.1 * s);
+        self.px = s as f32 * self.zoom;
         let px = self.px;
         let len = (w * h * 4) as usize;
-        let surface = self.panel.clone();
+        let surface = self.window.wl_surface().clone();
         let mut damage = Vec::new();
         if self.dirty || self.base.len() != len {
             let mut base = std::mem::take(&mut self.base);
@@ -391,7 +382,7 @@ impl Mixer {
             let mut work = std::mem::take(&mut self.work);
             work.resize(len, 0);
             for c in (0..N).filter(|c| self.strips >> c & 1 != 0) {
-                let r = ui::strip_rect(c);
+                let r = self.geo.strip_rect(c);
                 let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
                     (((r.0 + r.2) * px) as usize).min(w as usize),
@@ -419,7 +410,7 @@ impl Mixer {
             self.work = work;
             // Restore the meter areas from the clean panel, then draw over them.
             for i in 0..N {
-                let r = ui::meter_rect(i);
+                let r = self.geo.meter_rect(i);
                 let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
                     ((r.0 + r.2) * px).ceil() as usize + 1,
@@ -439,6 +430,7 @@ impl Mixer {
                 h: h as usize,
             },
             &self.theme,
+            &self.geo,
             px,
             &self.level,
         );
@@ -518,11 +510,11 @@ impl Mixer {
             (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
             (BTN_LEFT, Hit::Fader(c)) => {
                 self.drag = Some(Drag::Fader(c));
-                self.param(c, GAIN, ui::fader_value(y));
+                self.param(c, GAIN, self.geo.fader_value(c, y));
             }
             (BTN_LEFT, Hit::Knob(c, k)) => {
                 self.drag = Some(Drag::Knob(c, k));
-                self.param(c, k, ui::knob_value(c, k, x));
+                self.param(c, k, self.geo.knob_value(c, k, x));
             }
             (BTN_LEFT, Hit::Device(c)) => {
                 if let Some(d) = pa::dev_slot(c) {
@@ -547,7 +539,7 @@ impl Mixer {
 
     fn release(&mut self) {
         if let Some(Drag::App(idx, x, y)) = self.drag.take() {
-            let to = match (ui::drop_strip(x, y), ui::hit(&self.hits, x, y)) {
+            let to = match (self.geo.drop_strip(x, y), ui::hit(&self.hits, x, y)) {
                 (Some(c), _) => Some(Some(c)),
                 (_, Some(Hit::Tray | Hit::App(_))) => Some(None),
                 _ => None,
@@ -564,8 +556,8 @@ impl Mixer {
     fn motion(&mut self, conn: &Connection) {
         let (x, y) = self.pos;
         match self.drag {
-            Some(Drag::Fader(c)) => self.param(c, GAIN, ui::fader_value(y)),
-            Some(Drag::Knob(c, k)) => self.param(c, k, ui::knob_value(c, k, x)),
+            Some(Drag::Fader(c)) => self.param(c, GAIN, self.geo.fader_value(c, y)),
+            Some(Drag::Knob(c, k)) => self.param(c, k, self.geo.knob_value(c, k, x)),
             Some(Drag::App(n, ..)) => {
                 self.drag = Some(Drag::App(n, x, y));
                 self.dirty = true;
@@ -590,14 +582,9 @@ impl Mixer {
     }
 }
 
-/// The most a big tile enlarges the panel: larger, readable text, drawn
-/// sharp at the tile's own pixels.
-const MAX_FIT: f32 = 1.5;
-
-/// A layout length in surface units at `fit`.
-fn logical(len: f32, fit: f32) -> i32 {
-    (len * fit).round() as i32
-}
+/// The most a big window enlarges text and controls; past it the layout
+/// just gets more room.
+const MAX_ZOOM: f32 = 1.5;
 
 fn load_font() -> Option<FontVec> {
     // (file, face index): a collection such as Inter.ttc holds every weight.
@@ -687,6 +674,7 @@ fn preview(out: &str) -> Res<()> {
         h,
     };
     let v = ui::View {
+        g: ui::Geo::fit(ui::W, ui::H, 1.0).0,
         m: &m,
         s: sh,
         t: &t,
@@ -701,7 +689,7 @@ fn preview(out: &str) -> Res<()> {
     };
     ui::paint(&mut c, &v, None);
     let lv = [0.5, 0.0, 0.0, 0.9, 0.3, 0.0, 0.7, 0.2, 0.0, 0.45, 0.0, 0.0];
-    ui::meters(&mut c, &t, s, &lv.map(|v| [v, v * 0.85]));
+    ui::meters(&mut c, &t, &v.g, s, &lv.map(|v| [v, v * 0.85]));
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     for px in buf.as_chunks::<4>().0 {
         // Composite over a dim wallpaper grey.
@@ -769,29 +757,18 @@ impl WindowHandler for Mixer {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        w: &Window,
+        _: &Window,
         c: WindowConfigure,
         _: u32,
     ) {
-        // The tile is the compositor's (tiled, it fills its share); the panel
-        // sits in the middle, scaled to fit it, never squeezed.
-        // Floating, the tile is the panel.
+        // The mixer fills whatever tile it gets: text and controls grow with the
+        // tile up to MAX_ZOOM, a narrow tile stacks outputs under inputs to keep
+        // them large, and the layout takes the rest (wider strips, longer
+        // faders). Floating, it opens at the smallest layout.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
-        self.fit = (tw as f32 / ui::W).min(th as f32 / ui::H).min(MAX_FIT);
-        w.set_window_geometry(0, 0, tw as u32, th as u32);
-        self.sub.set_position(
-            (tw - logical(ui::W, self.fit)) / 2,
-            (th - logical(ui::H, self.fit)) / 2,
-        );
-        if self.root.is_none()
-            && let Ok((b, px)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
-        {
-            px.fill(0);
-            let _ = b.attach_to(w.wl_surface());
-            self.root = Some(b);
-        }
-        w.commit();
+        self.tile = (tw, th);
+        (self.geo, self.zoom) = ui::Geo::fit(tw as f32, th as f32, MAX_ZOOM);
         self.configured = true;
         self.dirty = true;
         self.frame_pending = false;
@@ -881,12 +858,12 @@ impl PointerHandler for Mixer {
         events: &[PointerEvent],
     ) {
         for ev in events {
-            if ev.surface.id() != self.panel.id() {
+            if ev.surface.id() != self.window.wl_surface().id() {
                 continue;
             }
             self.pos = (
-                ev.position.0 as f32 / self.fit,
-                ev.position.1 as f32 / self.fit,
+                ev.position.0 as f32 / self.zoom,
+                ev.position.1 as f32 / self.zoom,
             );
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {

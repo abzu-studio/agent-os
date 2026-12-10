@@ -124,12 +124,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Soft glow or shadow around a rect, fading out over `blur` pixels.
-    pub fn glow(&mut self, x: f32, y: f32, w: f32, h: f32, blur: f32, c: Rgba) {
-        let bb = (x - blur, y - blur, x + w + blur, y + h + blur);
-        self.shape(bb, c, |px, py| sd_box(px, py, x, y, w, h) / blur - 0.5);
-    }
-
     /// Draw `text` with its left edge at `x` and vertically centred on `cy`.
     pub fn text(&mut self, font: &FontVec, size: f32, x: f32, cy: f32, text: &str, c: Rgba) {
         let sf = font.as_scaled(PxScale::from(size));
