@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a module, tool or improvement.
+labels: [feature]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposal
+      description: How it could work on the desktop and on the iPad companion. Note any new package, daemon or service and its cost.
+    validations: {required: true}
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      description: See CONTRIBUTING.md.
+      options: [Base (every install), Hardware (detected), Module (opt-in), Not sure]
+    validations: {required: true}

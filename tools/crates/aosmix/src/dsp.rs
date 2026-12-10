@@ -189,9 +189,10 @@ impl Engine {
             g *= db(over * (1.0 / r - 1.0) - thr * (1.0 - 1.0 / r) * 0.5);
         }
         if f & MONO != 0 {
-            for i in 0..C {
-                let m = (x[0][i] + x[1][i]) * 0.5;
-                (x[0][i], x[1][i]) = (m, m);
+            let [l, r] = x;
+            for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+                let m = (*l + *r) * 0.5;
+                (*l, *r) = (m, m);
             }
         }
         let fader = s.get(c, GAIN);

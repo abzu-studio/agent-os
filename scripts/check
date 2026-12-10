@@ -5,7 +5,7 @@
 # Skips (exit 0, silent) while a game runs: nothing here should cost a frame.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-pgrep -f 'FortniteClient|\.exe$' >/dev/null && exit 0
+game && exit 0
 out=$(
     "$REPO/scripts/drift"
     # Lean: every unit enabled at boot must be one units.txt asks for. Allowed besides:

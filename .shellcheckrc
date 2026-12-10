@@ -1,0 +1,4 @@
+# Package and unit lists are split into words on purpose ($(list pacman), $f).
+disable=SC2046
+external-sources=true
+source-path=SCRIPTDIR

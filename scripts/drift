@@ -10,7 +10,6 @@ while read -r kind src dst; do
     if [[ $kind == link ]]; then [[ $(readlink -- "$dst") == "$src" ]] || echo "! $dst"
     else cmp -s -- "$src" "$dst" || echo "! $dst"; fi
 done < <(manifest)
-[[ -z $ZONE || $(timedatectl show -p Timezone --value) == "$ZONE" ]] || echo "! timezone (want $ZONE)"
 [[ $(sudo -n cat /etc/sudoers.d/10-agent-os 2>/dev/null) == "$(sudoers)" ]] || echo "! /etc/sudoers.d/10-agent-os"
 cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr/local/bin/agent-os-ly-theme"
 [[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"

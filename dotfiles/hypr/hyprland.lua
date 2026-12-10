@@ -113,7 +113,7 @@ end
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
-        -- Minimal and seamless: tight gaps, no borders (J's rule: no outlines).
+        -- Minimal and seamless: tight gaps, no borders (design rule: no outlines).
         -- The focused window is told apart by its soft shadow (decoration.shadow).
         gaps_in  = 4,
         gaps_out = 8,
@@ -133,7 +133,7 @@ hl.config({
     },
 
     decoration = {
-        rounding = 0, -- square corners everywhere (J's rule: no roundness)
+        rounding = 0, -- square corners everywhere (design rule: no rounded corners)
 
         -- Change transparency of focused and unfocused windows
         active_opacity   = 1.0,

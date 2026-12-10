@@ -6,11 +6,12 @@
 #   AOS_HOST=<name> install.sh     also apply hosts/<name>/ (remembered for later runs)
 #
 # Installs the distro base plus the layers for this machine: detected GPU/CPU and the
-# modules hosts/<name>/host.conf opts into. Boot, Secure Boot and the EAC kernel
+# modules hosts/<name>/host.conf opts into. Boot, Secure Boot and the anti-cheat kernel
 # (module "gaming") need BIOS visits and reboots: run scripts/secureboot afterwards.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 (( EUID )) || die "run as your user, not root (sudo is called when needed)"
+[[ -f /etc/arch-release ]] || die "Agent OS installs on top of Arch Linux"
 mkdir -p "$AOS"
 [[ -z $HOST ]] || echo "$HOST" > "$AOS/host"
 ok "layers:$LAYERS(host ${HOST:-none})"
@@ -22,7 +23,7 @@ packages() {
         sudo visudo -cqf "$t" && sudo install -m440 "$t" /etc/sudoers.d/10-agent-os
     fi
     rm -f "$t"
-    # [cachyos] goes last so Arch wins for every package both carry (docs/fortnite-eac.md).
+    # [cachyos] goes last so Arch wins for every package both carry (docs/gaming.md).
     if ! grep -qx '\[cachyos\]' /etc/pacman.conf; then
         sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
         sudo pacman-key --lsign-key F3B607488DB35A47
@@ -40,7 +41,6 @@ packages() {
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
     yay -S --needed --noconfirm $(list aur) $(layerpkgs)
 
-    [[ -z $ZONE || $(timedatectl show -p Timezone --value) == "$ZONE" ]] || sudo timedatectl set-timezone "$ZONE"
     sudo timedatectl set-ntp true
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"
@@ -104,7 +104,7 @@ tools() {
                 install -Dm755 "$REPO/tools/target/release/lib$n.so" "$d"
             d=$(systemctl --user show -P ActiveEnterTimestamp "$n" 2>/dev/null)
             if [[ -n $d ]] && (( $(stat -Lc %Y ~/.local/lib/ladspa/"$n".so ~/.config/pipewire/"$n".conf | sort -n | tail -1) > $(date -d "$d" +%s) )); then
-                if pgrep -f 'FortniteClient|\.exe$' >/dev/null; then
+                if game; then
                     warn "$n: a game is running; restart it later: systemctl --user restart $n"
                 else
                     systemctl --user try-restart "$n" && ok "restarted $n"
@@ -171,3 +171,4 @@ units() {
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
+(( $# < 4 )) || ok "Agent OS is installed. Reboot and log in; Super+H lists every keybind."

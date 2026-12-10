@@ -1,0 +1,16 @@
+# Sections of the generated release notes, by pull request label.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+    authors: [dependabot]
+  categories:
+    - title: New features
+      labels: [feature]
+    - title: Fixes
+      labels: [fix]
+    - title: Performance
+      labels: [performance]
+    - title: iPad companion
+      labels: [ipad]
+    - title: Other changes
+      labels: ['*']

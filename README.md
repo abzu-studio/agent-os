@@ -1,76 +1,117 @@
 # Agent OS
 
-An Arch-based Linux distro: agentic-AI first, obsessively optimized, installed on top of a clean Arch with one command.
+[![CI](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml/badge.svg)](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/abzu-studio/agent-os)](https://github.com/abzu-studio/agent-os/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Base system
+An Arch-based Linux distribution built around AI agents and obsessively
+optimized. One command turns a clean Arch install into a fast, minimal
+Hyprland desktop where Claude is a first-class part of the system, and
+everything the desktop needs is a small Rust tool, not a framework.
 
-- **Distro:** Arch Linux (clean install)
-- **Bootloader:** Limine
-- **Display manager:** ly
-- **Compositor:** Hyprland (Wayland)
-- **Browser:** Brave
-- **Agent:** Claude Code (native installer)
+![The Agent OS mixer](tools/crates/aosmix/preview.png)
 
-## Principles
+## Highlights
 
-- Performance first. Measure before and after every change.
-- Lightweight by default. No heavy daemons, no bloat, minimal dependencies.
-- Rust for custom tools, services and APIs.
-- Everything reproducible from this repo.
+- **Agent-first.** Claude Code is installed and kept current. Hold
+  **Super+Space** and talk: `aosvoice` hears you on your own GPU, acts on the
+  desktop through an MCP server, and answers aloud.
+- **Lean by design.** No idle services: everything starts on demand and exits
+  when idle. The top bar idles at about 4 MB and wakes once a minute.
+- **A desktop of small Rust tools.** Bar, mixer, Bluetooth, task manager,
+  now-playing cards and a keybind wallpaper, each software-rendered with no
+  toolkit, sharing one liquid-glass design language.
+- **An iPad companion.** `aospad` turns an iPad into a touch control surface
+  for every desktop module, served from your machine over the LAN.
+- **Hardware-aware.** GPU and CPU drivers are detected and installed;
+  optional modules add gaming, 1Password and more.
+- **Reproducible.** The repo is the source of truth. `scripts/drift` shows
+  anything on the machine that differs from it.
 
-## Layout
+## The desktop
 
-| Path        | What lives there |
-|-------------|------------------|
-| `install.sh` | Fresh Arch to Agent OS, idempotent |
-| `dotfiles/` | Configs; `manifest.txt` says where each one goes |
-| `packages/` | Base lists by source (`pacman`, `cachyos`, `aur`), one list per hardware or module layer, `secureboot` |
-| `hosts/`    | Per-machine choices: time zone, modules, monitor overrides |
-| `tools/`    | Rust workspace: `aosbar` (top bar), `aosmix` (mixer), `aostop` (task manager), `aospad` (iPad companion), `keywall` (keybind wallpaper) |
-| `themes/`   | Omarchy-format palettes; `scripts/theme` switches (default `tokyo-night`) |
-| `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `theme`, `keybinds`, `fortnite-tune` |
+| | |
+|---|---|
+| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Task manager](tools/crates/aostop/preview.png) **aostop**, the task manager |
+| ![Bluetooth](tools/crates/aosblue/preview.png) **aosblue**, Bluetooth | ![Now playing](tools/crates/aoslive/preview.png) **aoslive**, now-playing cards |
+| ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, voice control | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper |
 
-## Install on a fresh Arch
+Every tool is documented in [`tools/`](tools/README.md).
 
-Base install with `archinstall`: Limine bootloader, btrfs, NetworkManager, your user in
-`wheel`, zram on. Then, logged in as that user:
+## Install
+
+You need an x86-64 PC with UEFI and a fresh Arch Linux install. With
+`archinstall`, choose the Limine bootloader, btrfs, NetworkManager, zram, your
+time zone, and a user in `wheel`. Then, logged in as that user:
 
 ```sh
 sudo pacman -S --needed git
 git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
-~/agent-os/install.sh      # distro + detected GPU/CPU drivers, configs, Rust tools, Claude Code
+~/agent-os/install.sh
 reboot
 ```
 
-## Layers
+Log in at the ly screen. **Super+H** shows every keybind; **Super+R** opens the
+launcher; **Super+Space** talks to Agent OS. To pair an iPad, run `aospad url`
+and open the address in Safari.
 
-| Layer | Where | Applied when |
-|-------|-------|--------------|
-| Base | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` | always |
-| Hardware | `packages/{gpu,cpu}-*.txt` | detected: NVIDIA, AMD or Intel GPU; Intel or AMD CPU |
-| Module | `packages/<module>.txt`, `dotfiles/hypr/<module>.lua`, manifest lines tagged `<module>`, crates with a `layer` file | the host opts in |
-| Host | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` | `AOS_HOST=<name> install.sh`, remembered |
+`install.sh` is safe to re-run at any time. Update with
+`git -C ~/agent-os pull && ~/agent-os/install.sh`.
 
-Modules: `gaming` (low-latency Hyprland rules, NTSYNC, performance CPU EPP, Epic launcher;
-then `scripts/secureboot` for Secure Boot and the Fortnite EAC kernel, NVIDIA only for now),
-`1password` (app, CLI, SSH agent for ssh and git), `nopasswd` (sudo without a password,
-for unattended agents), `music` (YouTube Music through `aosmusic`: SUPER+Y search, iPad tab).
+## Modules and hosts
 
-A host file is a few lines, e.g. `hosts/jay-desktop/host.conf`:
+Optional features are modules. Turn them on in a host file,
+`hosts/<name>/host.conf`, and pick it once:
 
 ```sh
-ZONE=America/Puerto_Rico
-MODULES=(gaming 1password nopasswd)
+# hosts/my-pc/host.conf
+MODULES=(gaming 1password)
 ```
 
-Not automated: the Epic Games Launcher AppImage (download it to `~/Applications`) and
-sign-ins (1Password, Brave, Claude). Versions are whatever Arch ships that day; the EAC
-kernel's `nvidia-utils`/`systemd` pins are respected, never forced.
+```sh
+AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
+```
 
-## Keep it in sync
+| Module | Adds |
+|---|---|
+| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
+| `music` | YouTube Music without a browser (`aosmusic`, Super+Y, iPad tab) |
+| `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
-`scripts/drift` prints every package or config that differs from the repo; no output means
-the machine matches. Configs are symlinks into this checkout, so edits land here directly.
+A host can also override monitors in `hosts/<name>/hypr.lua`; see
+[`hosts/workstation`](hosts/workstation) for an example. With no host, you get
+the distro defaults.
 
-`scripts/check` adds lean-service and config checks and prints only problems;
-`scripts/check --clean` also proves a clean install in an Arch container.
+Not automated: downloading the Epic Games Launcher AppImage to
+`~/Applications`, and signing in to your apps.
+
+## Keeping in sync
+
+- `scripts/drift` lists every package or config that differs from the repo. No
+  output means the machine matches.
+- `scripts/check` adds service and config checks and prints only problems;
+  `scripts/check --clean` also proves a clean install in an Arch container.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
+- [Gaming](docs/gaming.md): the gaming module and the anti-cheat boot
+- [Themes](themes/README.md): palettes, templates, light and dark on a schedule
+- [Tools](tools/README.md): the Rust workspace and every crate
+
+## Releases
+
+Weekly, calendar-versioned (`vYYYY.MM.DD`), with notes generated from merged
+pull requests. See [Releases](https://github.com/abzu-studio/agent-os/releases).
+
+## Contributing
+
+Issues and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md);
+report security issues as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). Theme palettes other than Agent OS's own come from
+[Omarchy](https://github.com/basecamp/omarchy) (MIT).

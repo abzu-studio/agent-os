@@ -27,7 +27,8 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
     `dotfiles/hypr/<module>.lua`, `on <module>` checks in scripts, and a
     `layer` file in a crate that only that module installs.
   - **Host** (`hosts/<name>/host.conf`, `hosts/<name>/hypr.lua`): one
-    machine's choices only: time zone, modules, monitor overrides. Keep it tiny.
+    machine's choices only: modules, monitor overrides. Keep it tiny.
+    The time zone is the installer's job (archinstall), never the repo's.
   Never write a literal `/home/<user>` or a username; use `$HOME`, `~` or `$USER`.
   Secrets, tokens and keys never go in the repo.
 - **Performance is the top priority.** Prefer the fastest, leanest option.
@@ -53,6 +54,19 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 - **Safe changes.** Do not touch the bootloader, kernel parameters or
   display manager config without explaining the change and a rollback.
 
+## A public product
+
+The repo is public and every change ships to strangers. Follow
+`CONTRIBUTING.md`:
+- Frame every change as a product feature for any user, never as one
+  person's setup: name things by what they do (`game-low-latency`, not after
+  one game), and put one machine's choices only in `hosts/`.
+- PR titles `area: what changes`; descriptions written for a public reader
+  (what changes for users and why), from the PR template; label each PR
+  `feature`, `fix`, `performance` or `ipad`.
+- No personal names, hardware, notes or session logs in code, comments,
+  docs or commit messages.
+
 ## Layout
 
 - `install.sh` turns a fresh Arch into this system; idempotent, steps
@@ -74,8 +88,10 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   links it into the app launcher.
 - `scripts/drift` shows what differs between the machine and the repo.
 - `.github/workflows/release.yml` cuts a `vYYYY.MM.DD` GitHub release every
-  Monday 09:00 (America/Puerto_Rico) with notes from merged PRs; skips
-  weeks with no new commits. Run it by hand from the Actions tab.
+  Monday 13:00 UTC with notes from merged PRs, sorted by label
+  (`.github/release.yml`); skips weeks with no new commits.
+- `.github/workflows/ci.yml` runs clippy (`-D warnings`), tests, shellcheck,
+  a Lua syntax check and a manifest check on every PR. Keep it green.
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
   failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
   clean install of `origin/main` in an Arch container (run twice, then drift).

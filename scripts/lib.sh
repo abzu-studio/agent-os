@@ -8,9 +8,10 @@ AOS=~/.config/agent-os    # per-user state: theme, host, repo link, hypr-layers
 # Layers on top of the distro base: detected hardware, then the modules the host opts into.
 # The host (hosts/<name>/host.conf) is picked once with AOS_HOST=<name> ./install.sh.
 HOST=${AOS_HOST:-$(cat "$AOS/host" 2>/dev/null || true)}
-ZONE= MODULES=()           # host.conf sets them; no host = distro defaults only
+MODULES=()                # host.conf sets it; no host = distro defaults only
 if [[ -n $HOST ]]; then
     [[ -f $REPO/hosts/$HOST/host.conf ]] || { echo "no hosts/$HOST/host.conf" >&2; exit 1; }
+    # shellcheck source=/dev/null
     source "$REPO/hosts/$HOST/host.conf"
 fi
 hardware() {
@@ -23,6 +24,8 @@ hardware() {
 }
 LAYERS=" $(hardware | xargs) ${MODULES[*]} "
 on() { [[ $LAYERS == *" $1 "* ]]; }
+# Is a Windows game (Proton/Wine) running? Nothing heavy should start then.
+game() { pgrep -f '\.exe( |$)' >/dev/null; }
 
 if [[ -t 1 ]]; then c_ok=$'\e[32m' c_warn=$'\e[33m' c_err=$'\e[31m' c_off=$'\e[0m'; fi
 ok()   { printf '%s ok%s   %s\n' "${c_ok-}" "${c_off-}" "$*"; }

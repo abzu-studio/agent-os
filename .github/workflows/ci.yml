@@ -1,0 +1,36 @@
+# Checks every pull request and push to main, on Arch (the distro this repo targets).
+name: ci
+on:
+  pull_request:
+  push: {branches: [main]}
+permissions: {contents: read}
+concurrency: {group: 'ci-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults: {run: {working-directory: tools}}
+    steps:
+      # whisper-rs (aosvoice) builds whisper.cpp with Vulkan: cmake, clang, Vulkan headers, glslc.
+      - run: pacman -Syu --noconfirm --needed rust cmake clang git vulkan-headers vulkan-icd-loader shaderc
+        working-directory: /
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: {workspaces: tools}
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+  lint:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed shellcheck lua git
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -S warning install.sh $(grep -l '^#!/usr/bin/env bash' scripts/*)
+      - name: lua syntax
+        run: for f in dotfiles/hypr/*.lua hosts/*/*.lua; do luac -p "$f" || exit 1; done
+      - name: manifest sources exist
+        run: |
+          awk '!/^#/ && NF {print "dotfiles/" $2}' dotfiles/manifest.txt | while read -r f; do
+            [ -e "$f" ] || { echo "missing: $f"; exit 1; }
+          done

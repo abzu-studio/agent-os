@@ -1,0 +1,11 @@
+# Weekly, grouped dependency updates: one PR for Rust crates, one for Actions.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /tools
+    schedule: {interval: weekly}
+    groups: {crates: {patterns: ['*']}}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ['*']}}
