@@ -5,16 +5,18 @@
 //! param block) when anything changes, from here or from the desktop window.
 //! From the page: `[0, c, k, 0, f32]` set a param, `[1, c, 0, 0, u32]` toggle
 //! flag bits, `[2, b]` record bus b, `[3, i]` load preset i, `[4, i]` save it,
-//! `[5, c]` next device for strip c, `[6, s, 0, 0, u32 app]` move an app into
-//! strip s (3-5; anything else sends it back to the default device).
-//! Apps and devices, from the sound server, go out as `[2, JSON]` when they
-//! change: `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],"sub":[12 card subtitles]}`.
+//! `[5, c, i]` send strip c to its device choice i, `[6, s, 0, 0, u32 app]`
+//! move an app into strip s (3-5; anything else sends it back to the default
+//! device). Apps and devices, from the sound server, go out as `[2, JSON]`
+//! when they change: `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],
+//! "sub":[12 card subtitles],"dev":[[picked, "choice",..] for Mic, In 2, In 3, A1-A3]}`.
 
 use std::io;
 use std::time::{Duration, Instant};
 
 use aosmix::mix::{self, BUS, DENOISE, FLAGS, MONO, MUTE, N, REMOTE, SOLO, Shared};
 use aosmix::pa::{self, Conn, Model, Set};
+use crate::js;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 /// Flags a client may toggle: strip buttons and the six bus routes.
@@ -58,19 +60,6 @@ fn bits(b: &[bool]) -> u8 {
     b.iter().rev().fold(0, |a, &on| a << 1 | on as u8)
 }
 
-/// A JSON string literal.
-fn js(s: &str) -> String {
-    let mut o = String::from('"');
-    for ch in s.chars() {
-        match ch {
-            '"' | '\\' => o.extend(['\\', ch]),
-            c if (c as u32) < 32 => o += &format!("\\u{:04x}", c as u32),
-            c => o.push(c),
-        }
-    }
-    o + "\""
-}
-
 impl Mixer {
     fn apps(&self) -> Option<Vec<u8>> {
         let m = &self.pa.as_ref()?.1;
@@ -90,12 +79,22 @@ impl Mixer {
             })
             .collect();
         let sub: Vec<String> = m.sub.iter().map(|s| js(s)).collect();
+        // Each device slot's choices, as the window's picker lists them.
+        let dev: Vec<String> = (0..6)
+            .map(|d| {
+                let c = m.choices(d);
+                let on = c.iter().position(|x| x.0 == m.pick[d]).unwrap_or(0);
+                let l: Vec<String> = c.iter().map(|x| js(&x.1)).collect();
+                format!("[{on},{}]", l.join(","))
+            })
+            .collect();
         let mut v = vec![2];
         v.extend(
             format!(
-                r#"{{"apps":[{}],"sub":[{}]}}"#,
+                r#"{{"apps":[{}],"sub":[{}],"dev":[{}]}}"#,
                 apps.join(","),
-                sub.join(",")
+                sub.join(","),
+                dev.join(",")
             )
             .bytes(),
         );
@@ -142,7 +141,7 @@ impl crate::Module for Mixer {
             Some(5 | 6) => {
                 if let Some((conn, model)) = &mut self.pa {
                     let set = if m[0] == 5 {
-                        pa::dev_slot(c).map(|d| Set::Device(d, model.next(d)))
+                        pa::dev_slot(c).and_then(|d| Some(Set::Device(d, model.choices(d).get(k)?.0.clone())))
                     } else {
                         Some(Set::App(v, (3..6).contains(&c).then_some(c)))
                     };

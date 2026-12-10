@@ -1,7 +1,9 @@
 // The desktop tab: Hyprland workspaces and the focused window. Wire format: src/desktop.rs.
 const CSS = `
 .dk{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
-.ws{flex:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px}
+.ws{flex:1;display:grid;grid-template:repeat(3,1fr) .55fr/repeat(3,1fr);gap:3px}
+.ws .mod{grid-column:1/4;flex-direction:row;align-items:flex-end;gap:16px}
+.ws .mod b{position:static;font-size:30px;margin-right:auto}
 .t{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:16px 18px;text-align:left;background:var(--dark_background);color:var(--dark_foreground)}
 .t b{position:absolute;top:10px;left:16px;font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--muted)}
 .t span{font-size:15px;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -41,9 +43,12 @@ export default (root, post) => {
   root.replaceChildren(h('style', '', null, CSS))
   const dk = h('div', 'dk', root), grid = h('div', 'ws', dk), side = h('div', 'win', dk)
   const move = on => (dk.classList.toggle('moving', moving = on), mv.classList.toggle('on', on))
-  const tiles = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
+  // Workspaces 1-9, then the modules workspace (n 0) across the bottom.
+  const NS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+  const tiles = NS.map(n => {
     const t = h('button', 't', grid)
-    h('b', '', t, n)
+    if (!n) t.classList.add('mod')
+    h('b', '', t, n || 'Modules')
     t.onclick = () => (send(moving ? 1 : 0, n), move(false))
     return [t, h('span', '', t), h('span', '', t)]
   })
@@ -62,7 +67,7 @@ export default (root, post) => {
       over = tiles.findIndex(([t]) => t.contains(document.elementFromPoint(m.clientX, m.clientY)))
       tiles.forEach(([t], i) => t.classList.toggle('drop', i == over))
     }
-    card.onpointerup = () => ghost && over >= 0 && send(1, over + 1)
+    card.onpointerup = () => ghost && over >= 0 && send(1, NS[over])
     card.onlostpointercapture = () => (card.onpointermove = null, ghost?.remove(), tiles.forEach(([t]) => t.classList.remove('drop')))
   }
   const fs = h('button', '', side, 'Fullscreen'), fl = h('button', '', side, 'Float'), mv = h('button', '', side, 'Move to workspace')
@@ -78,8 +83,8 @@ export default (root, post) => {
   return data => {
     const { ws, on, win } = JSON.parse(new TextDecoder().decode(data))
     for (const [i, [t, top, sub]] of tiles.entries()) {
-      const w = ws?.find(w => w.id == i + 1)
-      t.classList.toggle('on', on?.id == i + 1)
+      const is = w => NS[i] ? w?.id == NS[i] : w?.name == 'modules', w = ws?.find(is)
+      t.classList.toggle('on', is(on))
       t.classList.toggle('used', !!w?.windows)
       top.textContent = w?.windows ? w.lastwindowtitle.trim() || 'Untitled' : ''
       sub.textContent = w?.windows ? `${w.windows} window${w.windows > 1 ? 's' : ''}` : 'Empty'
