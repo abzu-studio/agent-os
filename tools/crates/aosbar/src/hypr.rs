@@ -13,6 +13,8 @@ use std::path::PathBuf;
 
 #[derive(Default)]
 pub struct State {
+    /// Numbered workspaces, then the modules workspace (`name:modules`, the
+    /// only named one shown) under its negative id.
     pub workspaces: Vec<i32>,
     pub active: i32,
     pub fullscreen: bool,
@@ -37,7 +39,12 @@ pub enum Dispatch {
 impl Dispatch {
     fn lua(&self) -> String {
         match self {
-            Dispatch::Workspace(n) => format!("dispatch hl.dsp.focus({{ workspace = \"{n}\" }})"),
+            Dispatch::Workspace(n) => {
+                format!(
+                    "dispatch hl.dsp.focus({{ workspace = \"{}\" }})",
+                    target(*n)
+                )
+            }
             Dispatch::Fullscreen => {
                 "dispatch hl.dsp.window.fullscreen({ mode = \"fullscreen\" })".into()
             }
@@ -46,7 +53,7 @@ impl Dispatch {
 
     fn legacy(&self) -> String {
         match self {
-            Dispatch::Workspace(n) => format!("dispatch workspace {n}"),
+            Dispatch::Workspace(n) => format!("dispatch workspace {}", target(*n)),
             Dispatch::Fullscreen => "dispatch fullscreen 0".into(),
         }
     }
@@ -105,15 +112,12 @@ impl Hypr {
     pub fn snapshot(&self) -> State {
         let mut st = State::default();
         if let Ok(out) = self.request("workspaces") {
-            st.workspaces = out
-                .lines()
-                .filter_map(workspace_id)
-                .filter(|&id| id > 0)
-                .collect();
-            st.workspaces.sort_unstable();
+            for (id, name) in out.lines().filter_map(workspace) {
+                add(&mut st, id, name);
+            }
         }
         if let Ok(out) = self.request("activeworkspace") {
-            st.active = out.lines().find_map(workspace_id).unwrap_or(1);
+            st.active = out.lines().find_map(workspace).map_or(1, |w| w.0);
         }
         st.fullscreen = self.active_fullscreen();
         st
@@ -215,7 +219,8 @@ impl Hypr {
             let Some((ev, data)) = line.split_once(">>") else {
                 continue;
             };
-            let first_id = || data.split(',').next().and_then(|s| s.parse::<i32>().ok());
+            let (first, name) = data.split_once(',').unwrap_or((data, ""));
+            let first_id = || first.parse::<i32>().ok();
             match ev {
                 "workspacev2" => {
                     if let Some(id) = first_id() {
@@ -230,19 +235,15 @@ impl Hypr {
                     }
                 }
                 "createworkspacev2" => {
-                    if let Some(id) = first_id().filter(|&id| id > 0)
-                        && let Err(i) = st.workspaces.binary_search(&id)
-                    {
-                        st.workspaces.insert(i, id);
-                        changed = true;
+                    if let Some(id) = first_id() {
+                        changed |= add(st, id, name);
                     }
                 }
                 "destroyworkspacev2" => {
-                    if let Some(id) = first_id()
-                        && let Ok(i) = st.workspaces.binary_search(&id)
-                    {
-                        st.workspaces.remove(i);
-                        changed = true;
+                    if let Some(id) = first_id() {
+                        let n = st.workspaces.len();
+                        st.workspaces.retain(|&w| w != id);
+                        changed |= st.workspaces.len() != n;
                     }
                 }
                 "fullscreen" => {
@@ -269,25 +270,39 @@ impl Hypr {
 }
 
 fn set_active(st: &mut State, id: i32) -> bool {
-    if id > 0
-        && let Err(i) = st.workspaces.binary_search(&id)
-    {
-        st.workspaces.insert(i, id);
-    }
+    add(st, id, "");
     let changed = st.active != id;
     st.active = id;
     changed
 }
 
-/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> 3
-fn workspace_id(line: &str) -> Option<i32> {
+/// Show a numbered workspace or the modules one; numbers first, in order.
+fn add(st: &mut State, id: i32, name: &str) -> bool {
+    let show = id > 0 || name == "modules";
+    if !show || st.workspaces.contains(&id) {
+        return false;
+    }
+    st.workspaces.push(id);
+    st.workspaces.sort_unstable_by_key(|&w| (w < 0, w));
+    true
+}
+
+/// What `focus` takes for a shown workspace id.
+fn target(n: i32) -> String {
+    if n < 0 {
+        "name:modules".into()
+    } else {
+        n.to_string()
+    }
+}
+
+/// `workspace 3 (3) on monitor DP-1:` (0.57+) or `workspace ID 3 ...` -> (3, "3")
+fn workspace(line: &str) -> Option<(i32, &str)> {
     let rest = line.strip_prefix("workspace ")?;
-    rest.strip_prefix("ID ")
-        .unwrap_or(rest)
-        .split_whitespace()
-        .next()?
-        .parse()
-        .ok()
+    let rest = rest.strip_prefix("ID ").unwrap_or(rest);
+    let (id, rest) = rest.split_once(' ')?;
+    let name = rest.strip_prefix('(')?.split_once(')')?.0;
+    Some((id.parse().ok()?, name))
 }
 
 #[cfg(test)]
@@ -296,13 +311,28 @@ mod tests {
 
     #[test]
     fn parses_workspace_lines() {
-        assert_eq!(workspace_id("workspace ID 3 (3) on monitor DP-1:"), Some(3));
         assert_eq!(
-            workspace_id("workspace ID -98 (special:x) on monitor DP-1:"),
-            Some(-98)
+            workspace("workspace ID 3 (3) on monitor DP-1:"),
+            Some((3, "3"))
         );
-        assert_eq!(workspace_id("workspace 1 (1) on monitor DP-2:"), Some(1));
-        assert_eq!(workspace_id("\tmonitorID: 0"), None);
+        assert_eq!(
+            workspace("workspace ID -98 (special:x) on monitor DP-1:"),
+            Some((-98, "special:x"))
+        );
+        assert_eq!(
+            workspace("workspace 1 (1) on monitor DP-2:"),
+            Some((1, "1"))
+        );
+        assert_eq!(workspace("\tmonitorID: 0"), None);
+        let mut st = State::default();
+        for (id, name) in [(3, "3"), (-1337, "modules"), (-98, "special:x"), (1, "1")] {
+            add(&mut st, id, name);
+        }
+        assert_eq!(st.workspaces, [1, 3, -1337]);
+        assert_eq!(
+            Dispatch::Workspace(-1337).legacy(),
+            "dispatch workspace name:modules"
+        );
     }
 
     #[test]

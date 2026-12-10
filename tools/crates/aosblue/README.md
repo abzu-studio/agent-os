@@ -6,10 +6,9 @@ it.
 
 ![aosblue preview](preview.png)
 
-- **Open it** with Super+B or the Bluetooth rune in [aosbar](../aosbar)
-  (top right): it is a module with its own workspace (`special:bluetooth`),
-  shown or hidden by the same key. Moved to a regular workspace it tiles
-  like any window. Esc closes it.
+- **Open it** with Super+` or the Bluetooth rune in [aosbar](../aosbar)
+  (top right): it is a module, tiled with the others on their shared
+  workspace (`name:modules`), the panel scaled to fit its tile. Esc closes it.
 - **Power switch** in the header turns the radio on and off.
 - **My devices:** paired devices, connected first, with battery where the
   device reports it. Connect or Disconnect, Trust (a trusted device may

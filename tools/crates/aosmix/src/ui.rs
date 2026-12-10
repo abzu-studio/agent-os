@@ -240,7 +240,7 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
 
     // Header: the title, and the presets on the right. The engine state shows
-    // only when something is wrong; Esc or Super+Shift+M closes the mixer.
+    // only when something is wrong; Esc closes the mixer.
     let (x0, hy) = (MARGIN + PAD, MARGIN + PAD + 14.0);
     p.text(x0, hy, 15.0, "Mixer", Rgba::hex(t.text, 1.0));
     if !m.virt.iter().all(Option::is_some) {

@@ -23,9 +23,8 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   which records the bus to `~/Music/aosmix/<bus>-<time>.flac` and keeps going
   with the window closed (click again to stop).
 - **Presets 1-4** in the header: click to load, right-click to save the mix.
-- It is a module: Super+Shift+M shows or hides its own workspace
-  (`special:mixer`), starting it the first time. Move it to a regular
-  workspace (Super+Shift+1-0) and it tiles beside other windows.
+- It is a module: it tiles with the other modules on their shared workspace
+  (`name:modules`, Super+`), and the panel scales to fit its tile.
 - Drag or scroll any fader or knob row; right-click resets it. Esc closes.
 - Colours follow the active theme (`~/.config/agent-os/theme/colors.toml`).
 
@@ -81,8 +80,8 @@ written by hand; its FFI and the one mmap are the crate's only unsafe code.
 `install.sh` covers it: `noise-suppression-for-voice` is in
 `packages/pacman.txt`, `~/.config/pipewire` and the service are in the
 manifest, `tools` installs the plugin to `~/.local/lib/ladspa/aosmix.so` and
-enables `aosmix.service`, and `hypr/hyprland.lua` binds SUPER + SHIFT + M,
-runs `aosmix --restore` at login and blurs the panel. On a running system,
+enables `aosmix.service`, and `hypr/hyprland.lua` starts it on
+the modules workspace and runs `aosmix --restore` at login. On a running system,
 after `install.sh`: `systemctl --user start aosmix`.
 
 To remove: `systemctl --user disable --now aosmix`, then delete the service

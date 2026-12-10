@@ -438,7 +438,7 @@ impl Bar {
         match action {
             Action::Claude => spawn(&self.cfg.claude),
             Action::Bluetooth => {
-                spawn(r#"hyprctl dispatch 'hl.dsp.workspace.toggle_special("bluetooth")'"#)
+                spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
@@ -545,7 +545,7 @@ fn preview(out: &str) -> ExitCode {
         w: (w as i32 * s) as usize,
         h: (h as i32 * s) as usize,
     };
-    let ws = [1, 2, 3, 5];
+    let ws = [1, 2, 3, 5, -1337];
     ui::paint(
         &mut canvas,
         &ui::View {
