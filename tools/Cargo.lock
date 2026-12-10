@@ -59,6 +59,7 @@ dependencies = [
  "aosblue",
  "aosglass",
  "rustix",
+ "serde_json",
  "smithay-client-toolkit",
  "zune-core",
  "zune-jpeg",

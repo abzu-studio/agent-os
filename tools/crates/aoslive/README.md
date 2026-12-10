@@ -1,10 +1,54 @@
 # aoslive
 
-Agent OS live activities: square, floating cards that show what is playing,
-with controls on hover. Drag them anywhere; the spot is remembered. They
-hide while the focused window is fullscreen and come back when it isn't.
+Agent OS live activities: floating cards for what is playing, desktop
+notifications and what each Claude Code session is doing. Drag them anywhere;
+the spot is remembered. They hide while the focused window is fullscreen and
+come back when it isn't.
 
 ![aoslive preview](preview.png)
+
+## Notifications
+
+aoslive is the session's notification server (`org.freedesktop.Notifications`,
+spec 1.2; it replaces dunst). A notification shows as a card for 6 seconds
+(or the time the app asks for; critical ones stay), then waits in the
+**notification center**: Super+N, the bell in [aosbar](../aosbar), or
+`aoslive center` opens and closes it. The center lists every notification,
+newest first (the last 50, kept in memory), with **Clear all**; the mouse
+wheel scrolls it.
+
+- Cards sit below the bar on the right. Dragged elsewhere, a stack that
+  would run off the screen rises to fit, and returns when it shrinks.
+- **Click** a card to open it (the app's default action) and dismiss it;
+  **×** dismisses it. The app's other actions show as buttons on hover.
+- **Icons:** the picture the app sends (`image-data`), an image path, or a
+  PNG from the icon theme; otherwise the app's initial on the accent.
+- **Games:** while a window is fullscreen nothing pops up. Notifications go
+  straight to the center and the bell's dot says they arrived.
+- Body markup is shown as plain text; `transient` notifications leave with
+  their card; `resident` ones stay after an action.
+
+## Claude Code sessions
+
+Every Claude Code session on the machine reports what it is doing through
+hooks installed system-wide in
+`/etc/claude-code/managed-settings.d/50-agent-os.json` (from
+`dotfiles/etc/claude-code/`). Each hook runs `aoslive hook`, a ~1 ms call
+that hands the event to the running aoslive over D-Bus and exits.
+
+- **A card per session:** the project (its folder), and Working with the
+  current step ("Editing main.rs", the shell command's description),
+  Waiting for you, or Done with Claude's last line. A done or waiting card
+  stays 5 minutes. The bar shows how many sessions are at work beside
+  Claude's spark.
+- **Permission requests** turn the card yellow with the tool and its full
+  command, and **Allow** and **Deny** buttons. Answer there, in the
+  companion app's Activity tab, or in Claude Code itself: whichever comes
+  first wins (Claude Code's own prompt shows at the same time), and the
+  card clears when the request is settled anywhere.
+  Without aoslive the hook answers nothing and Claude Code asks as usual.
+
+## Now playing
 
 - **What shows:** every MPRIS player on the session bus (aosmusic's YouTube
   Music, browsers, mpv) and a phone or tablet streaming to this PC over
@@ -31,7 +75,7 @@ hide while the focused window is fullscreen and come back when it isn't.
   `playerctl` binds (playerctl was never installed, so those keys did
   nothing).
 - `aoslive --status` lists the players it sees; `--preview FILE.ppm`
-  renders sample cards without Wayland.
+  renders sample cards (the open center) without Wayland.
 
 ## How it works
 
@@ -48,7 +92,21 @@ buffer with the same tiny SDF renderer as the other Agent OS panels.
 
 Why a process at all when idle: nothing can D-Bus-activate a program when a
 player appears, so something has to listen. Listening costs two idle
-sockets and zero wakeups, which is cheaper than restarting a watcher.
+sockets and zero wakeups, which is cheaper than restarting a watcher. The
+same idle process owns `org.freedesktop.Notifications` and
+`org.agentos.Live`, so notifications and Claude sessions add no process,
+no socket and no wakeup of their own: a notification costs one D-Bus message
+and, while its card shows, the surface above.
+
+`org.agentos.Live` (path `/org/agentos/Live`), for the bar, the keyboard,
+the hook and the companion app: `Center()`, `List() -> s` (JSON of the
+notifications and sessions), `Dismiss(u id)` (0: all), `Invoke(u id, s action)`,
+`Agent(s session, s cwd, s event, s detail)`, `Ask(s session, s cwd, s tool,
+s detail) -> u`, `Answer(u id, b allow)`; signals `Changed()` and
+`Answered(u id, b allow)` and `Settled(u id)` (a request answered
+elsewhere: its waiting hook exits). A second aoslive finds the name taken and exits.
+The bar reads `$XDG_RUNTIME_DIR/aoslive` ("unread working asking"),
+rewritten only when one of those numbers changes.
 
 Fullscreen is fullscreen proper (`hyprctl activewindow` mode bit 2), not
 maximized. The surface is never created while a fullscreen window has focus,
@@ -67,8 +125,9 @@ state, never polled. MPRIS `Seeked`, play/pause and track changes resync it.
 The keyboard is never taken (`KeyboardInteractivity::None`).
 
 Dependencies: `aosblue` (path), `smithay-client-toolkit`, `ab_glyph`,
-`rustix` (already in the workspace), and `zune-jpeg`, `zune-png` for album
-art. Runtime: `curl` (in Arch base, pacman needs it) for art over https. Release binary ~1.2 MB.
+`rustix`, `serde_json` (already in the workspace: the hook's event and the
+companion app's list are JSON), and `zune-jpeg`, `zune-png` for album
+art and notification icons. Runtime: `curl` (in Arch base, pacman needs it) for art over https. Release binary ~1.2 MB.
 
 ## Test
 

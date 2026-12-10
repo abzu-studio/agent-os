@@ -504,6 +504,7 @@ hl.bind("XF86AudioNext",  hl.dsp.exec_cmd(live .. "next"),       { locked = true
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
 hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd(live .. "previous"),   { locked = true , description = "Previous track" })
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(live .. "center"), { description = "Notification center" })
 
 
 --------------------------------
@@ -554,7 +555,7 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
--- Live activity cards (aoslive): blur behind them
+-- Live activity cards (aoslive: now playing, notifications, Claude sessions): blur behind them
 hl.layer_rule({
     name  = "aoslive-blur",
     match = { namespace = "^aoslive$" },
@@ -570,10 +571,10 @@ hl.layer_rule({
     ignore_alpha = 0.55,
 })
 
--- The palette, wofi menus and notifications (dunst) are glass too
+-- The palette and wofi menus are glass too
 hl.layer_rule({
     name  = "menu-blur",
-    match = { namespace = "^(aospal|wofi|notifications)$" },
+    match = { namespace = "^(aospal|wofi)$" },
     blur = true,
     ignore_alpha = 0.3,
 })

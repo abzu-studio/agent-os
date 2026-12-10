@@ -1,6 +1,6 @@
 [package]
 name = "aoslive"
-description = "Agent OS live activities: floating, draggable now-playing cards"
+description = "Agent OS live activities: now playing, notifications and Claude sessions as floating cards"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -19,6 +19,8 @@ rustix = { version = "1", features = ["event"] }
 zune-jpeg = "0.5.15"
 zune-png = "0.5.2"
 zune-core = "0.5.4"
+# The Claude Code hook reads its event as JSON; the companion app gets JSON.
+serde_json = "1"
 
 [lints]
 workspace = true

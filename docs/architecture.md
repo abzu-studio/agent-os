@@ -71,7 +71,7 @@ aosglass ── liquid-glass controls (lens, springs), no dependencies
   ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
   ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
-  ├─ aoslive    now-playing cards ── MPRIS over D-Bus
+  ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
   └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
 keywall         keybind wallpaper ── hyprctl binds
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
@@ -90,5 +90,5 @@ ships on both at once.
 
 Square corners, no borders, liquid-glass controls, and an ultramarine accent.
 Themes are Omarchy-format `colors.toml` files in `themes/`; the Rust tools read
-them directly and templates render the rest (terminal, launcher, notifications,
+them directly and templates render the rest (terminal, launcher,
 GTK, Qt, the login screen). See [themes/README.md](../themes/README.md).

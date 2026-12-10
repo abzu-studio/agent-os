@@ -53,7 +53,7 @@ pub const REST_FROST: f32 = 0.75;
 pub const PRESS: (f32, f32) = (16.0, 0.6);
 
 // The Agent OS design language, shared by every surface (panels, bar, cards,
-// and mirrored in hyprland.lua and the wofi, dunst and aospad styles):
+// and mirrored in hyprland.lua and the wofi and aospad styles):
 // minimal and seamless, square, no borders, content first, glass motion.
 
 /// Something that glides to a new place (a selection, a marker): quick, a hint of bounce.

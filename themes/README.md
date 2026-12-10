@@ -11,7 +11,6 @@ there, so any Omarchy theme folder drops in as is.
 | Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; keywall redraws on reload |
 | Terminal (kitty) | `templates/kitty.conf`, kitty reloads on SIGUSR1 |
 | Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
-| Notifications (dunst) | `templates/dunst.conf` -> `~/.config/dunst/dunstrc`, `dunstctl reload` |
 | Lock screen (hyprlock) | `templates/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`, read at each lock |
 | GTK apps | `mode` sets Adwaita dark or light via gsettings; `templates/gtk.css` squares every corner |
 | Qt/KDE apps (Dolphin, polkit agent) | `templates/agent-os.colors` copied to `~/.config/kdeglobals`; KF6 applies it, no extra package. Restart the app to see it |

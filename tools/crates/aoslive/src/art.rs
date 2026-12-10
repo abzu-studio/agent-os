@@ -118,11 +118,15 @@ pub fn decode(data: &[u8]) -> Option<Art> {
         let i = d.info()?;
         (px, i.width as usize, i.height as usize)
     };
-    let ch = px.len() / (w * h).max(1);
-    if w == 0 || h == 0 || ch == 0 {
+    square(&px, w, h, px.len() / (w * h).max(1))
+}
+
+/// The centre square of `w` x `h` pixels of `ch` channels (grey, grey+alpha,
+/// RGB or RGBA), box-filtered down to at most 128 px.
+pub fn square(px: &[u8], w: usize, h: usize, ch: usize) -> Option<Art> {
+    if w == 0 || h == 0 || ch == 0 || px.len() < w * h * ch {
         return None;
     }
-    // Centre square, box-filtered down to at most MAX px.
     let side = w.min(h);
     let (x0, y0) = ((w - side) / 2, (h - side) / 2);
     let n = side.min(MAX);
