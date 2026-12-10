@@ -437,7 +437,9 @@ impl Bar {
     fn activate(&mut self, action: Action) {
         match action {
             Action::Claude => spawn(&self.cfg.claude),
-            Action::Bluetooth => spawn("pkill -x aosblue || exec aosblue"),
+            Action::Bluetooth => {
+                spawn(r#"hyprctl dispatch 'hl.dsp.workspace.toggle_special("bluetooth")'"#)
+            }
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);

@@ -1,7 +1,8 @@
 //! `aosblue`: the Agent OS Bluetooth panel.
 //!
-//! A layer-shell panel under the bar's top-right corner, opened on demand
-//! and closed with Esc or its close button. Single-threaded: it blocks in
+//! A module: a tiled window on its own workspace (Super+B or the bar's
+//! Bluetooth icon), the panel centred in its tile, closed with Esc or its
+//! close button. Single-threaded: it blocks in
 //! poll(2) on the Wayland socket and the system bus. While open it is
 //! BlueZ's pairing agent, so phones and tablets can pair with this PC (it
 //! shows the code to compare); paired devices are trusted, so they connect
@@ -20,7 +21,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_subsurface, wl_surface},
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -38,12 +39,16 @@ use smithay_client_toolkit::{
     },
     shell::{
         WaylandSurface,
-        wlr_layer::{
-            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
-            LayerSurfaceConfigure,
+        xdg::{
+            XdgShell, XdgSurface,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{
+        Shm, ShmHandler,
+        slot::{Buffer, SlotPool},
+    },
+    subcompositor::SubcompositorState,
 };
 
 use ui::{Act, Hit};
@@ -60,6 +65,11 @@ usage: aosblue [--preview FILE.ppm | --version]
 Agent OS Bluetooth: pair, connect, trust and forget devices. Esc closes it.
   --preview FILE   render the panel to a PPM image (no Wayland needed)
 ";
+
+/// A layout length in surface units at `fit`.
+fn logical(len: f32, fit: f32) -> i32 {
+    (len * fit).round() as i32
+}
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -91,7 +101,13 @@ struct App {
     compositor: CompositorState,
     shm: Shm,
     pool: SlotPool,
-    layer: LayerSurface,
+    /// The tile: an empty window whose subsurface `panel` is centred in it.
+    window: Window,
+    sub: wl_subsurface::WlSubsurface,
+    panel: wl_surface::WlSurface,
+    root: Option<Buffer>,
+    /// The tile's logical size.
+    tile: (i32, i32),
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -135,18 +151,17 @@ fn run() -> Res<()> {
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
-    let surface = compositor.create_surface(&qh);
-    let layer = LayerShell::bind(&globals, &qh)?.create_layer_surface(
+    let window = XdgShell::bind(&globals, &qh)?.create_window(
+        compositor.create_surface(&qh),
+        WindowDecorations::None,
         &qh,
-        surface,
-        Layer::Overlay,
-        Some("aosblue"),
-        None,
     );
-    layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
-    layer.set_size(ui::W as u32, 200);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
-    layer.commit();
+    window.set_app_id("aosblue");
+    window.set_title("Bluetooth");
+    let (sub, panel) = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)?
+        .create_subsurface(window.wl_surface().clone(), &qh);
+    sub.set_desync();
+    window.commit();
 
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -155,7 +170,11 @@ fn run() -> Res<()> {
         pool: SlotPool::new((ui::W * 600.0 * 4.0) as usize, &shm)?,
         compositor,
         shm,
-        layer,
+        window,
+        sub,
+        panel,
+        root: None,
+        tile: (0, 0),
         pointer: None,
         keyboard: None,
         bus,
@@ -472,8 +491,7 @@ impl App {
             status: &self.status,
             knob: (self.knob.0.x, self.knob.1.x),
         };
-        // Measure first; when the content needs another height, resize and
-        // paint on the configure that follows.
+        // Measure first: the panel follows the content's height, re-centred.
         let need = ui::paint(
             &mut draw::Canvas {
                 buf: &mut [],
@@ -486,13 +504,12 @@ impl App {
         .ceil();
         if need != self.h {
             self.h = need;
-            self.layer.set_size(ui::W as u32, need as u32);
-            self.layer.commit();
-            self.configured = false;
-            return;
+            self.place();
         }
         v.h = self.h;
-        let (w, h) = ((ui::W as i32) * s, (self.h as i32) * s);
+        let fit = self.fit();
+        let (w, h) = (logical(ui::W, fit) * s, logical(self.h, fit) * s);
+        v.scale = w as f32 / ui::W;
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -510,13 +527,30 @@ impl App {
         )
         .0;
         self.dirty = false;
-        let surface = self.layer.wl_surface();
+        let surface = &self.panel;
         surface.set_buffer_scale(s);
         surface.damage_buffer(0, 0, w, h);
         let _ = qh;
         if buffer.attach_to(surface).is_ok() {
-            self.layer.commit();
+            surface.commit();
         }
+    }
+
+    /// The panel's size in its tile: 1, or less to fit a smaller tile.
+    fn fit(&self) -> f32 {
+        (self.tile.0 as f32 / ui::W)
+            .min(self.tile.1 as f32 / self.h)
+            .min(1.0)
+    }
+
+    /// Centre the panel in the tile (the move lands with the window's commit).
+    fn place(&self) {
+        let ((tw, th), fit) = (self.tile, self.fit());
+        self.sub.set_position(
+            (tw - logical(ui::W, fit)) / 2,
+            (th - logical(self.h, fit)) / 2,
+        );
+        self.window.commit();
     }
 
     fn motion(&mut self, conn: &Connection) {
@@ -696,18 +730,31 @@ impl OutputHandler for App {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
-impl LayerShellHandler for App {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
+impl WindowHandler for App {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         self.exit = true;
     }
     fn configure(
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &LayerSurface,
-        _: LayerSurfaceConfigure,
+        w: &Window,
+        c: WindowConfigure,
         _: u32,
     ) {
+        // Tiled, the compositor sizes the tile (a smaller one shrinks the panel
+        // to fit, never squeezes it); floating, the tile is the panel.
+        let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
+        self.tile = (tile(c.new_size.0, ui::W), tile(c.new_size.1, self.h));
+        w.set_window_geometry(0, 0, self.tile.0 as u32, self.tile.1 as u32);
+        if self.root.is_none()
+            && let Ok((b, px)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
+        {
+            px.fill(0);
+            let _ = b.attach_to(w.wl_surface());
+            self.root = Some(b);
+        }
+        self.place();
         self.configured = true;
         self.dirty = true;
     }
@@ -796,10 +843,11 @@ impl PointerHandler for App {
         events: &[PointerEvent],
     ) {
         for ev in events {
-            if ev.surface.id() != self.layer.wl_surface().id() {
+            if ev.surface.id() != self.panel.id() {
                 continue;
             }
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            let fit = self.fit();
+            self.pos = (ev.position.0 as f32 / fit, ev.position.1 as f32 / fit);
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)

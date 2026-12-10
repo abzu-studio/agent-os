@@ -1,7 +1,7 @@
 //! `aosmix`: the Agent OS mixer.
 //!
-//! A centred layer-shell panel over the desktop, opened on demand and closed
-//! with Esc or Super+Shift+M. Single-threaded: it blocks in poll(2) on the
+//! A module: a tiled window on its own workspace (Super+Shift+M), the panel
+//! centred in its tile, closed with Esc. Single-threaded: it blocks in poll(2) on the
 //! Wayland socket and a PulseAudio connection (devices and apps). The mix
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
 //! Meters repaint only their own rectangles, at most 30 times a second.
@@ -20,7 +20,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_subsurface, wl_surface},
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -38,12 +38,16 @@ use smithay_client_toolkit::{
     },
     shell::{
         WaylandSurface,
-        wlr_layer::{
-            KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
-            LayerSurfaceConfigure,
+        xdg::{
+            XdgShell, XdgSurface,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{
+        Shm, ShmHandler,
+        slot::{Buffer, SlotPool},
+    },
+    subcompositor::SubcompositorState,
 };
 
 use aosmix::mix::{self, BUS, GAIN, N, Shared};
@@ -90,7 +94,11 @@ struct Mixer {
     compositor: CompositorState,
     shm: Shm,
     pool: SlotPool,
-    layer: LayerSurface,
+    /// The tile: an empty window whose subsurface `panel` is centred in it.
+    _window: Window,
+    sub: wl_subsurface::WlSubsurface,
+    panel: wl_surface::WlSurface,
+    root: Option<Buffer>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -103,6 +111,10 @@ struct Mixer {
     font: FontVec,
 
     scale: i32,
+    /// The panel's size in its tile (1, or less when the tile is smaller), and
+    /// the pixels per layout unit it is drawn at.
+    fit: f32,
+    px: f32,
     configured: bool,
     /// Full repaint needed / only the meters changed / waiting for a frame.
     dirty: bool,
@@ -144,17 +156,17 @@ fn run() -> Res<()> {
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
-    let surface = compositor.create_surface(&qh);
-    let layer = LayerShell::bind(&globals, &qh)?.create_layer_surface(
+    let window = XdgShell::bind(&globals, &qh)?.create_window(
+        compositor.create_surface(&qh),
+        WindowDecorations::None,
         &qh,
-        surface,
-        Layer::Overlay,
-        Some("aosmix"),
-        None,
     );
-    layer.set_size(ui::W as u32, ui::H as u32);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
-    layer.commit();
+    window.set_app_id("aosmix");
+    window.set_title("Mixer");
+    let (sub, panel) = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)?
+        .create_subsurface(window.wl_surface().clone(), &qh);
+    sub.set_desync();
+    window.commit();
 
     let mut mx = Mixer {
         registry: RegistryState::new(&globals),
@@ -163,7 +175,10 @@ fn run() -> Res<()> {
         pool: SlotPool::new((ui::W * ui::H * 4.0) as usize, &shm)?,
         compositor,
         shm,
-        layer,
+        _window: window,
+        sub,
+        panel,
+        root: None,
         pointer: None,
         keyboard: None,
         pa,
@@ -174,6 +189,8 @@ fn run() -> Res<()> {
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
         scale: 1,
+        fit: 1.0,
+        px: 1.0,
         configured: false,
         dirty: true,
         meters_dirty: false,
@@ -317,7 +334,7 @@ impl Mixer {
             s: self.mix,
             t: &self.theme,
             font: &self.font,
-            scale: self.scale as f32,
+            scale: self.px,
             hover: self.hover,
             drag: self.drag,
             rec: self.rec,
@@ -333,9 +350,11 @@ impl Mixer {
         }
         self.seen = self.mix.bytes();
         let s = self.scale.max(1);
-        let (w, h) = ((ui::W as i32) * s, (ui::H as i32) * s);
+        let (w, h) = (logical(ui::W, self.fit) * s, logical(ui::H, self.fit) * s);
+        self.px = w as f32 / ui::W;
+        let px = self.px;
         let len = (w * h * 4) as usize;
-        let surface = self.layer.wl_surface().clone();
+        let surface = self.panel.clone();
         let mut damage = Vec::new();
         if self.dirty || self.base.len() != len {
             let mut base = std::mem::take(&mut self.base);
@@ -373,10 +392,10 @@ impl Mixer {
             work.resize(len, 0);
             for c in (0..N).filter(|c| self.strips >> c & 1 != 0) {
                 let r = ui::strip_rect(c);
-                let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
+                let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
-                    (((r.0 + r.2) * s as f32) as usize).min(w as usize),
-                    (((r.1 + r.3) * s as f32) as usize).min(h as usize),
+                    (((r.0 + r.2) * px) as usize).min(w as usize),
+                    (((r.1 + r.3) * px) as usize).min(h as usize),
                 );
                 let rows = |y: usize| (y * w as usize + x0) * 4..(y * w as usize + x1) * 4;
                 for y in y0..y1 {
@@ -401,10 +420,10 @@ impl Mixer {
             // Restore the meter areas from the clean panel, then draw over them.
             for i in 0..N {
                 let r = ui::meter_rect(i);
-                let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
+                let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
-                    ((r.0 + r.2) * s as f32).ceil() as usize + 1,
-                    ((r.1 + r.3) * s as f32).ceil() as usize + 1,
+                    ((r.0 + r.2) * px).ceil() as usize + 1,
+                    ((r.1 + r.3) * px).ceil() as usize + 1,
                 );
                 for y in y0..y1 {
                     let row = (y * w as usize + x0) * 4..(y * w as usize + x1) * 4;
@@ -420,7 +439,7 @@ impl Mixer {
                 h: h as usize,
             },
             &self.theme,
-            s as f32,
+            px,
             &self.level,
         );
         let Ok((buffer, buf)) = self
@@ -445,7 +464,7 @@ impl Mixer {
         self.frame_pending = true;
         self.drawn = Instant::now();
         if buffer.attach_to(&surface).is_ok() {
-            self.layer.commit();
+            surface.commit();
         }
     }
 
@@ -569,6 +588,11 @@ impl Mixer {
             }
         }
     }
+}
+
+/// A layout length in surface units at `fit`.
+fn logical(len: f32, fit: f32) -> i32 {
+    (len * fit).round() as i32
 }
 
 fn load_font() -> Option<FontVec> {
@@ -733,18 +757,37 @@ impl OutputHandler for Mixer {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
-impl LayerShellHandler for Mixer {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
+impl WindowHandler for Mixer {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         self.exit = true;
     }
     fn configure(
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &LayerSurface,
-        _: LayerSurfaceConfigure,
+        w: &Window,
+        c: WindowConfigure,
         _: u32,
     ) {
+        // The tile is the compositor's (tiled, it fills its share); the panel
+        // sits in the middle, shrunk to fit a smaller tile, never squeezed.
+        // Floating, the tile is the panel.
+        let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
+        let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
+        self.fit = (tw as f32 / ui::W).min(th as f32 / ui::H).min(1.0);
+        w.set_window_geometry(0, 0, tw as u32, th as u32);
+        self.sub.set_position(
+            (tw - logical(ui::W, self.fit)) / 2,
+            (th - logical(ui::H, self.fit)) / 2,
+        );
+        if self.root.is_none()
+            && let Ok((b, px)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
+        {
+            px.fill(0);
+            let _ = b.attach_to(w.wl_surface());
+            self.root = Some(b);
+        }
+        w.commit();
         self.configured = true;
         self.dirty = true;
         self.frame_pending = false;
@@ -834,10 +877,13 @@ impl PointerHandler for Mixer {
         events: &[PointerEvent],
     ) {
         for ev in events {
-            if ev.surface.id() != self.layer.wl_surface().id() {
+            if ev.surface.id() != self.panel.id() {
                 continue;
             }
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            self.pos = (
+                ev.position.0 as f32 / self.fit,
+                ev.position.1 as f32 / self.fit,
+            );
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)
