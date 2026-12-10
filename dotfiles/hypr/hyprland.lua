@@ -231,6 +231,9 @@ hl.config({
 hl.config({
     scrolling = {
         fullscreen_on_one_column = true,
+        -- The modules workspace's widths add up to the screen: a module that
+        -- (re)opens must not scroll the row and push the others off it.
+        follow_focus = 0,
     },
 })
 
@@ -365,10 +368,6 @@ hl.on("workspace.active", function(ws)
     for app in pairs(modules) do
         hl.exec_cmd("pgrep -x " .. app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. app)
     end
-end)
--- The shares add up to the screen: after a module (re)opens, show them all again
-hl.on("window.open", function(w)
-    if modules[w.class] then hl.dispatch(hl.dsp.layout("fit all")) end
 end)
 
 -- Move focus with mainMod + arrow keys

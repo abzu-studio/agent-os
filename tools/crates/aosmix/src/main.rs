@@ -180,7 +180,7 @@ fn run() -> Res<()> {
         tile: (ui::W as i32, ui::H as i32),
         zoom: 1.0,
         px: 1.0,
-        geo: ui::Geo::new(ui::W, ui::H),
+        geo: ui::Geo::fit(ui::W, ui::H, 1.0).0,
         configured: false,
         dirty: true,
         meters_dirty: false,
@@ -510,7 +510,7 @@ impl Mixer {
             (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
             (BTN_LEFT, Hit::Fader(c)) => {
                 self.drag = Some(Drag::Fader(c));
-                self.param(c, GAIN, self.geo.fader_value(y));
+                self.param(c, GAIN, self.geo.fader_value(c, y));
             }
             (BTN_LEFT, Hit::Knob(c, k)) => {
                 self.drag = Some(Drag::Knob(c, k));
@@ -556,7 +556,7 @@ impl Mixer {
     fn motion(&mut self, conn: &Connection) {
         let (x, y) = self.pos;
         match self.drag {
-            Some(Drag::Fader(c)) => self.param(c, GAIN, self.geo.fader_value(y)),
+            Some(Drag::Fader(c)) => self.param(c, GAIN, self.geo.fader_value(c, y)),
             Some(Drag::Knob(c, k)) => self.param(c, k, self.geo.knob_value(c, k, x)),
             Some(Drag::App(n, ..)) => {
                 self.drag = Some(Drag::App(n, x, y));
@@ -674,7 +674,7 @@ fn preview(out: &str) -> Res<()> {
         h,
     };
     let v = ui::View {
-        g: ui::Geo::new(ui::W, ui::H),
+        g: ui::Geo::fit(ui::W, ui::H, 1.0).0,
         m: &m,
         s: sh,
         t: &t,
@@ -762,14 +762,13 @@ impl WindowHandler for Mixer {
         _: u32,
     ) {
         // The mixer fills whatever tile it gets: text and controls grow with the
-        // tile up to MAX_ZOOM (shrinking only below the smallest layout), and the
-        // layout takes the rest (wider strips, longer faders). Floating, it
-        // opens at the smallest layout.
+        // tile up to MAX_ZOOM, a narrow tile stacks outputs under inputs to keep
+        // them large, and the layout takes the rest (wider strips, longer
+        // faders). Floating, it opens at the smallest layout.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
         self.tile = (tw, th);
-        self.zoom = (tw as f32 / ui::W).min(th as f32 / ui::H).min(MAX_ZOOM);
-        self.geo = ui::Geo::new(tw as f32 / self.zoom, th as f32 / self.zoom);
+        (self.geo, self.zoom) = ui::Geo::fit(tw as f32, th as f32, MAX_ZOOM);
         self.configured = true;
         self.dirty = true;
         self.frame_pending = false;

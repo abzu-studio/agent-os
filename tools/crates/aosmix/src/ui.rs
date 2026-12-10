@@ -22,33 +22,66 @@ const ROW: f32 = 58.0;
 const TRAY: f32 = 70.0;
 /// Extra space between the four strip groups.
 const GROUPS: [f32; 4] = [0.0, 20.0, 76.0, 96.0];
+/// Between the inputs row and the outputs row, when there are two.
+const ROW_GAP: f32 = 40.0;
 
-/// The smallest size the mixer lays out at, in layout units.
-pub const W: f32 = 2.0 * PAD + N as f32 * CW + (N - 1) as f32 * GAP + GROUPS[3];
-pub const H: f32 = TOP_Y + CH + 14.0 + TRAY + PAD;
+/// The smallest size the mixer lays out at in one row, in layout units.
+pub const W: f32 = width(N);
+pub const H: f32 = height(1);
 
-/// The layout for a window of `w` x `h` layout units: strips share the width,
-/// cards take the height left by the header and the tray.
+/// Smallest width of a row of `n` strips (one or two groups' gaps).
+const fn width(n: usize) -> f32 {
+    2.0 * PAD + n as f32 * CW + (n - 1) as f32 * GAP + GROUPS[n / 3 - 1]
+}
+
+/// Smallest height with `rows` rows of cards.
+const fn height(rows: usize) -> f32 {
+    TOP_Y + rows as f32 * CH + (rows - 1) as f32 * ROW_GAP + 14.0 + TRAY + PAD
+}
+
+/// The layout for a window: strips share its width and cards its height. A
+/// narrow window gets two rows (inputs over outputs) when that keeps the
+/// text larger.
 #[derive(Clone, Copy)]
 pub struct Geo {
     pub w: f32,
     cw: f32,
     ch: f32,
+    two: bool,
 }
 
 impl Geo {
-    pub fn new(w: f32, h: f32) -> Geo {
-        let (w, h) = (w.max(W), h.max(H));
-        Geo {
+    /// The layout for a `tw` x `th` window, and the zoom (pixels per layout
+    /// unit) it is drawn at: as large as fits, up to `max`.
+    pub fn fit(tw: f32, th: f32, max: f32) -> (Geo, f32) {
+        let zoom = |rows: usize| (tw / width(N / rows)).min(th / height(rows));
+        let two = zoom(2) > zoom(1);
+        let z = zoom(1 + two as usize).min(max);
+        let (rows, per) = if two { (2, IN) } else { (1, N) };
+        let (w, h) = ((tw / z).max(width(per)), (th / z).max(height(rows)));
+        let geo = Geo {
             w,
-            cw: CW + (w - W) / N as f32,
-            ch: CH + h - H,
-        }
+            cw: CW + (w - width(per)) / per as f32,
+            ch: CH + (h - height(rows)) / rows as f32,
+            two,
+        };
+        (geo, z)
     }
 
-    /// Strips sit in four groups: hardware in, virtual in, hardware out, virtual out.
+    /// Strips sit in four groups: hardware in, virtual in, hardware out,
+    /// virtual out; with two rows the outputs start the second row.
     fn card_x(&self, c: usize) -> f32 {
-        PAD + c as f32 * (self.cw + GAP) + GROUPS[c / 3]
+        let (i, g) = if self.two && c >= IN {
+            (c - IN, GROUPS[c / 3] - GROUPS[2])
+        } else {
+            (c, GROUPS[c / 3])
+        };
+        PAD + i as f32 * (self.cw + GAP) + g
+    }
+
+    /// The top of strip `c`'s card.
+    fn card_y(&self, c: usize) -> f32 {
+        TOP_Y + (self.two && c >= IN) as u8 as f32 * (self.ch + ROW_GAP)
     }
 
     /// Fader top and bottom, from the card's top.
@@ -109,10 +142,10 @@ pub struct View<'a> {
 pub type Rect = (f32, f32, f32, f32);
 
 impl Geo {
-    /// Fader value (dB) for pointer height `y`.
-    pub fn fader_value(&self, y: f32) -> f32 {
+    /// Fader value (dB) for pointer height `y` on strip `c`.
+    pub fn fader_value(&self, c: usize, y: f32) -> f32 {
         let (ft, fb) = self.fader();
-        FLOOR + (TOP - FLOOR) * ((TOP_Y + fb - y) / (fb - ft)).clamp(0.0, 1.0)
+        FLOOR + (TOP - FLOOR) * ((self.card_y(c) + fb - y) / (fb - ft)).clamp(0.0, 1.0)
     }
 
     /// Knob value for pointer x on strip `c`.
@@ -127,21 +160,26 @@ impl Geo {
     pub fn drop_strip(&self, x: f32, y: f32) -> Option<usize> {
         (3..IN).find(|&c| {
             (self.card_x(c)..self.card_x(c) + self.cw).contains(&x)
-                && (TOP_Y..TOP_Y + self.ch).contains(&y)
+                && (self.card_y(c)..self.card_y(c) + self.ch).contains(&y)
         })
     }
 
     /// Meter rectangle (both channels).
     pub fn meter_rect(&self, c: usize) -> Rect {
         let (ft, fb) = self.fader();
-        (self.card_x(c) + self.cw - 24.0, TOP_Y + ft, 11.0, fb - ft)
+        (
+            self.card_x(c) + self.cw - 24.0,
+            self.card_y(c) + ft,
+            11.0,
+            fb - ft,
+        )
     }
 
     /// The area strip `c` owns: its card and half the gap each side.
     pub fn strip_rect(&self, c: usize) -> Rect {
         (
             self.card_x(c) - GAP / 2.0,
-            TOP_Y - 4.0,
+            self.card_y(c) - 4.0,
             self.cw + GAP,
             self.ch + 8.0,
         )
@@ -304,7 +342,7 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     {
         p.text(
             v.g.card_x(3 * g),
-            TOP_Y - 14.0,
+            v.g.card_y(3 * g) - 14.0,
             11.0,
             label,
             Rgba::hex(t.dim, 1.0),
@@ -321,7 +359,7 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     }
 
     // Now playing tray: one chip per app, drag onto a virtual input to route it.
-    let ty = TOP_Y + g.ch + 14.0;
+    let ty = g.card_y(N - 1) + g.ch + 14.0;
     let tray = (x0, ty, g.w - 2.0 * PAD, TRAY);
     let hint = match v.hover {
         Some(Hit::Preset(i)) => format!(
@@ -451,7 +489,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let (t, m, sh, s) = (v.t, v.m, v.s, v.scale);
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
     let (g, f) = (v.g, sh.flags(c));
-    let (x, y, cw, ch) = (g.card_x(c), TOP_Y, g.cw, g.ch);
+    let (x, y, cw, ch) = (g.card_x(c), g.card_y(c), g.cw, g.ch);
     let card = (x, y, cw, ch);
     // No card: strips stand on the glass, set apart by space. A faint tint
     // follows the pointer.
