@@ -173,11 +173,14 @@ hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, da
 -- Liquid glass: a quick spring with a little bounce (damping ratio ~0.8), the
 -- feel of the aosglass controls (aosglass::MOVE), for everything that opens or moves.
 hl.curve("glass",          { type = "spring", mass = 1, stiffness = 420,      damping = 33 })
+-- The same spring critically damped (damping = 2*sqrt(stiffness)): moves and
+-- resizes land without overshoot, so a resized window never wobbles past its tile.
+hl.curve("glide",          { type = "spring", mass = 1, stiffness = 420,      damping = 41 })
 
--- Open and close swell like glass (popin + spring), moves glide, nothing lingers.
+-- Open and close swell like glass (popin + spring), moves and resizes glide, nothing lingers.
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
 hl.animation({ leaf = "border",        enabled = false })
-hl.animation({ leaf = "windows",       enabled = true,  speed = 5,    spring = "glass" })
+hl.animation({ leaf = "windows",       enabled = true,  speed = 5,    spring = "glide" })
 hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 5,    spring = "glass",        style = "popin 92%" })
 hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 96%" })
 hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
@@ -219,24 +222,8 @@ hl.config({
 -- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
 hl.config({
     dwindle = {
-        preserve_split = true, -- You probably want this
-    },
-})
-
--- See https://wiki.hypr.land/configuring/layouts/master-layout/ for more
-hl.config({
-    master = {
-        new_status = "master",
-    },
-})
-
--- See https://wiki.hypr.land/configuring/layouts/scrolling-layout/ for more
-hl.config({
-    scrolling = {
-        fullscreen_on_one_column = true,
-        -- The modules workspace's widths add up to the screen: a module that
-        -- (re)opens must not scroll the row and push the others off it.
-        follow_focus = 0,
+        preserve_split = true, -- a split keeps its direction when windows come and go
+        force_split    = 2,    -- new windows always open right/below, wherever the cursor is
     },
 })
 
@@ -317,33 +304,39 @@ local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close(), { desc
 -- closeWindowBind:set_enabled(false)
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"), { description = "Exit Hyprland" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
-hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle floating" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen" })
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
--- Aspect ratio: each press floats the window at the next ratio, as large as the
--- monitor's free area allows and centred, whatever the monitor's own shape; after
--- the last ratio it tiles again. Read from the live monitor, nothing hardcoded.
+-- Floating: a window floats centred in the monitor's free area at a size set
+-- here, never at whatever size it first mapped with. Super+V toggles it at half
+-- the free width and two thirds of its height; Super+W floats it at the next
+-- aspect ratio, as large as fits, and tiles it again after the last one.
+-- Read from the live monitor, nothing hardcoded.
 local ratios, ratioOf = { 16 / 9, 4 / 3, 21 / 9, 32 / 9 }, {}
+local function float(w, size)
+    if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
+    local m, g = w.monitor, hl.get_config("general.gaps_out")
+    local cw, ch = size(m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right,
+                        m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom)
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
+    hl.dispatch(hl.dsp.window.center())
+end
+hl.bind(mainMod .. " + V", function()
+    local w = hl.get_active_window()
+    if not w then return end
+    ratioOf[w.address] = nil
+    if w.floating then return hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
+    float(w, function(aw, ah) return aw / 2, ah * 2 / 3 end)
+end, { description = "Toggle floating" })
 hl.bind(mainMod .. " + W", function()
     local w = hl.get_active_window()
     if not w then return end
-    local i = w.floating and ratioOf[w.address] or 0
-    i = i % (#ratios + 1) + 1
-    if i > #ratios then
-        ratioOf[w.address] = nil
-        return hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
-    end
-    ratioOf[w.address] = i
-    if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
-    local m, g, r = w.monitor, hl.get_config("general.gaps_out"), ratios[i]
-    local aw = m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right
-    local ah = m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom
-    local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
-    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
-    hl.dispatch(hl.dsp.window.center())
+    local i = (w.floating and ratioOf[w.address] or 0) + 1
+    ratioOf[w.address] = ratios[i] and i or nil
+    if not ratios[i] then return hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
+    float(w, function(aw, ah) return math.min(aw, ah * ratios[i]), math.min(ah, aw / ratios[i]) end)
 end, { description = "Cycle window aspect ratio" })
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
@@ -363,19 +356,40 @@ hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = tr
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
--- side like a dashboard, on a scrolling layout so each gets a fixed share of
--- the width (the mixer widest, each wide enough to read). Super+` goes there;
--- arriving starts any module that isn't running.
-local modules = { aosmix = 0.4, aosblue = 0.2, aostop = 0.2, aostalk = 0.2 }
-hl.bind(mainMod .. " + grave", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
-hl.workspace_rule({ workspace = "name:modules", layout = "scrolling" })
-for app, width in pairs(modules) do
-    hl.window_rule({ name = app, match = { class = "^" .. app .. "$" }, workspace = "name:modules", scrolling_width = width, no_shadow = true })
+-- side like a dashboard, left to right in this order, each column as wide as
+-- its weight's share of the screen. A small layout of our own places them on
+-- every change, so the row always fills the screen in the same order, whichever
+-- module started first, closed or restarted; any other window gets weight 1 at
+-- the end. Super+` goes there; arriving starts any module that isn't running.
+-- Modules open there silently, so a restart never pulls you away.
+local modules, rank = { { "aosmix", 2 }, { "aostop", 1 }, { "aosblue", 1 }, { "aostalk", 1 } }, {}
+for i, m in ipairs(modules) do rank[m[1]] = i end
+hl.layout.register("modules", {
+    recalculate = function(ctx)
+        local cols, total = {}, 0
+        for _, t in ipairs(ctx.targets) do
+            local i = rank[t.window and t.window.class]
+            cols[#cols + 1] = { t = t, r = i or #modules + t.index, w = i and modules[i][2] or 1 }
+            total = total + cols[#cols].w
+        end
+        table.sort(cols, function(a, b) return a.r < b.r end)
+        local a, x = ctx.area, ctx.area.x
+        for _, c in ipairs(cols) do
+            local w = a.w * c.w / total
+            c.t:place({ x = x, y = a.y, w = w, h = a.h })
+            x = x + w
+        end
+    end,
+})
+hl.workspace_rule({ workspace = "name:modules", layout = "lua:modules" })
+for _, m in ipairs(modules) do
+    hl.window_rule({ name = m[1], match = { class = "^" .. m[1] .. "$" }, workspace = "name:modules silent", no_shadow = true })
 end
+hl.bind(mainMod .. " + grave", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
 hl.on("workspace.active", function(ws)
     if ws.name ~= "modules" then return end
-    for app in pairs(modules) do
-        hl.exec_cmd("pgrep -x " .. app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. app)
+    for _, m in ipairs(modules) do
+        hl.exec_cmd("pgrep -x " .. m[1] .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. m[1])
     end
 end)
 
@@ -384,6 +398,16 @@ hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { descript
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }), { description = "Focus right" })
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }),    { description = "Focus up" })
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }),  { description = "Focus down" })
+
+-- Swap the focused window with its neighbour; resize it from the keyboard
+-- (the same as dragging its edge: tiled neighbours give way)
+for _, d in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(mainMod .. " + SHIFT + " .. d, hl.dsp.window.swap({ direction = d }), { description = "Swap window " .. d })
+end
+for key, v in pairs({ minus = { -100, 0, "narrower" }, equal = { 100, 0, "wider" },
+                     ["SHIFT + minus"] = { 0, -100, "shorter" }, ["SHIFT + equal"] = { 0, 100, "taller" } }) do
+    hl.bind(mainMod .. " + " .. key, hl.dsp.window.resize({ x = v[1], y = v[2], relative = true }), { repeating = true, description = "Window " .. v[3] })
+end
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
