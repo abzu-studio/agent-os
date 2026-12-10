@@ -66,6 +66,11 @@ Agent OS Bluetooth: pair, connect, trust and forget devices. Esc closes it.
   --preview FILE   render the panel to a PPM image (no Wayland needed)
 ";
 
+/// A layout length in surface units at `fit`.
+fn logical(len: f32, fit: f32) -> i32 {
+    (len * fit).round() as i32
+}
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
@@ -486,8 +491,7 @@ impl App {
             status: &self.status,
             knob: (self.knob.0.x, self.knob.1.x),
         };
-        // Measure first; when the content needs another height, resize and
-        // paint on the configure that follows.
+        // Measure first: the panel follows the content's height, re-centred.
         let need = ui::paint(
             &mut draw::Canvas {
                 buf: &mut [],
@@ -503,7 +507,9 @@ impl App {
             self.place();
         }
         v.h = self.h;
-        let (w, h) = ((ui::W as i32) * s, (self.h as i32) * s);
+        let fit = self.fit();
+        let (w, h) = (logical(ui::W, fit) * s, logical(self.h, fit) * s);
+        v.scale = w as f32 / ui::W;
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -530,12 +536,19 @@ impl App {
         }
     }
 
+    /// The panel's size in its tile: 1, or less to fit a smaller tile.
+    fn fit(&self) -> f32 {
+        (self.tile.0 as f32 / ui::W)
+            .min(self.tile.1 as f32 / self.h)
+            .min(1.0)
+    }
+
     /// Centre the panel in the tile (the move lands with the window's commit).
     fn place(&self) {
-        let (tw, th) = self.tile;
+        let ((tw, th), fit) = (self.tile, self.fit());
         self.sub.set_position(
-            ((tw - ui::W as i32) / 2).max(0),
-            ((th - self.h as i32) / 2).max(0),
+            (tw - logical(ui::W, fit)) / 2,
+            (th - logical(self.h, fit)) / 2,
         );
         self.window.commit();
     }
@@ -729,7 +742,8 @@ impl WindowHandler for App {
         c: WindowConfigure,
         _: u32,
     ) {
-        // Tiled, the compositor sizes the tile; floating, the tile is the panel.
+        // Tiled, the compositor sizes the tile (a smaller one shrinks the panel
+        // to fit, never squeezes it); floating, the tile is the panel.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         self.tile = (tile(c.new_size.0, ui::W), tile(c.new_size.1, self.h));
         w.set_window_geometry(0, 0, self.tile.0 as u32, self.tile.1 as u32);
@@ -832,7 +846,8 @@ impl PointerHandler for App {
             if ev.surface.id() != self.panel.id() {
                 continue;
             }
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            let fit = self.fit();
+            self.pos = (ev.position.0 as f32 / fit, ev.position.1 as f32 / fit);
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)

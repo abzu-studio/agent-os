@@ -111,6 +111,10 @@ struct Mixer {
     font: FontVec,
 
     scale: i32,
+    /// The panel's size in its tile (1, or less when the tile is smaller), and
+    /// the pixels per layout unit it is drawn at.
+    fit: f32,
+    px: f32,
     configured: bool,
     /// Full repaint needed / only the meters changed / waiting for a frame.
     dirty: bool,
@@ -185,6 +189,8 @@ fn run() -> Res<()> {
         theme: theme::Theme::load(),
         font: load_font().ok_or("no font found (fc-match sans-serif)")?,
         scale: 1,
+        fit: 1.0,
+        px: 1.0,
         configured: false,
         dirty: true,
         meters_dirty: false,
@@ -328,7 +334,7 @@ impl Mixer {
             s: self.mix,
             t: &self.theme,
             font: &self.font,
-            scale: self.scale as f32,
+            scale: self.px,
             hover: self.hover,
             drag: self.drag,
             rec: self.rec,
@@ -344,7 +350,9 @@ impl Mixer {
         }
         self.seen = self.mix.bytes();
         let s = self.scale.max(1);
-        let (w, h) = ((ui::W as i32) * s, (ui::H as i32) * s);
+        let (w, h) = (logical(ui::W, self.fit) * s, logical(ui::H, self.fit) * s);
+        self.px = w as f32 / ui::W;
+        let px = self.px;
         let len = (w * h * 4) as usize;
         let surface = self.panel.clone();
         let mut damage = Vec::new();
@@ -384,10 +392,10 @@ impl Mixer {
             work.resize(len, 0);
             for c in (0..N).filter(|c| self.strips >> c & 1 != 0) {
                 let r = ui::strip_rect(c);
-                let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
+                let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
-                    (((r.0 + r.2) * s as f32) as usize).min(w as usize),
-                    (((r.1 + r.3) * s as f32) as usize).min(h as usize),
+                    (((r.0 + r.2) * px) as usize).min(w as usize),
+                    (((r.1 + r.3) * px) as usize).min(h as usize),
                 );
                 let rows = |y: usize| (y * w as usize + x0) * 4..(y * w as usize + x1) * 4;
                 for y in y0..y1 {
@@ -412,10 +420,10 @@ impl Mixer {
             // Restore the meter areas from the clean panel, then draw over them.
             for i in 0..N {
                 let r = ui::meter_rect(i);
-                let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
+                let (x0, y0) = ((r.0 * px) as usize, (r.1 * px) as usize);
                 let (x1, y1) = (
-                    ((r.0 + r.2) * s as f32).ceil() as usize + 1,
-                    ((r.1 + r.3) * s as f32).ceil() as usize + 1,
+                    ((r.0 + r.2) * px).ceil() as usize + 1,
+                    ((r.1 + r.3) * px).ceil() as usize + 1,
                 );
                 for y in y0..y1 {
                     let row = (y * w as usize + x0) * 4..(y * w as usize + x1) * 4;
@@ -431,7 +439,7 @@ impl Mixer {
                 h: h as usize,
             },
             &self.theme,
-            s as f32,
+            px,
             &self.level,
         );
         let Ok((buffer, buf)) = self
@@ -580,6 +588,11 @@ impl Mixer {
             }
         }
     }
+}
+
+/// A layout length in surface units at `fit`.
+fn logical(len: f32, fit: f32) -> i32 {
+    (len * fit).round() as i32
 }
 
 fn load_font() -> Option<FontVec> {
@@ -757,13 +770,15 @@ impl WindowHandler for Mixer {
         _: u32,
     ) {
         // The tile is the compositor's (tiled, it fills its share); the panel
-        // keeps its size and sits in the middle. Floating, the tile is the panel.
+        // sits in the middle, shrunk to fit a smaller tile, never squeezed.
+        // Floating, the tile is the panel.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
+        self.fit = (tw as f32 / ui::W).min(th as f32 / ui::H).min(1.0);
         w.set_window_geometry(0, 0, tw as u32, th as u32);
         self.sub.set_position(
-            ((tw - ui::W as i32) / 2).max(0),
-            ((th - ui::H as i32) / 2).max(0),
+            (tw - logical(ui::W, self.fit)) / 2,
+            (th - logical(ui::H, self.fit)) / 2,
         );
         if self.root.is_none()
             && let Ok((b, px)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
@@ -865,7 +880,10 @@ impl PointerHandler for Mixer {
             if ev.surface.id() != self.panel.id() {
                 continue;
             }
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            self.pos = (
+                ev.position.0 as f32 / self.fit,
+                ev.position.1 as f32 / self.fit,
+            );
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.motion(conn)
