@@ -179,18 +179,23 @@ impl Sys {
     }
 }
 
-/// A process's name: its executable's file name from the command line (comm is
-/// cut to 15 characters), or comm for processes that rewrote their cmdline.
+/// A process's name: its executable's file name from the command line (comm
+/// is cut to 15 characters, and Wine names it after the main thread, such as
+/// "GameThread"), or comm for processes that rewrote their command line.
 fn name(pid: i32, head: &str) -> String {
     let comm = head.split_once('(').map_or("", |c| c.1);
     let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
     let exe = cmd.split(|&b| b == 0).next().unwrap_or_default();
     let exe = String::from_utf8_lossy(exe);
-    let base = exe.rsplit(['/', '\\']).next().unwrap_or("");
-    if base.starts_with(comm) && !comm.is_empty() {
-        base.into()
-    } else {
+    let base = exe
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(".exe");
+    if base.is_empty() || base.contains(' ') || base.starts_with('-') {
         comm.into()
+    } else {
+        base.into()
     }
 }
 
