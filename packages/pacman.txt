@@ -23,7 +23,6 @@ linux-firmware
 ly
 mkinitcpio
 nano
-network-manager-applet
 networkmanager
 nftables
 noise-suppression-for-voice
