@@ -120,8 +120,11 @@ hl.config({
 
         border_size = 0,
 
-        -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
-        resize_on_border = false,
+        -- Drag any window edge or corner (no modifier) to resize it; tiled
+        -- neighbours give way. Borders are 0px, so the invisible grab zone is
+        -- the gap plus a few px past the edge; the cursor turns into a resize arrow there.
+        resize_on_border = true,
+        extend_border_grab_area = 10,
 
         -- Lets windows with the "immediate" rule (games, below) skip vsync: lowest input lag
         allow_tearing = true,
