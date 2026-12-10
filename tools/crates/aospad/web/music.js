@@ -14,6 +14,7 @@ const CSS = `
 .sk{position:relative;height:28px;touch-action:none}
 .sk::before{content:"";position:absolute;inset:13px 0;background:var(--muted)}
 .sk i{position:absolute;left:0;top:12px;height:4px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.sk u{top:5px;width:34px;height:18px;margin-left:-17px}
 .tm{display:flex;justify-content:space-between;margin-top:-10px;color:var(--dark_foreground)}
 .tp{display:grid;grid-template-columns:1fr 1.4fr 1fr 1fr;gap:3px}
 .tp button{height:64px;display:flex;align-items:center;justify-content:center;background:var(--dark_background);color:var(--bright_foreground)}
@@ -53,6 +54,7 @@ export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
+    if (tag == 'button' && !/^(nm|sub|t$)/.test(cls)) e.classList.add('gl')
     if (text != null) e.textContent = text
     parent?.append(e)
     return e
@@ -68,14 +70,14 @@ export default (root, post) => {
   const title = h('h2', '', np), by = h('div', 'by', np)
   // A bar you drag along; `done` gets the 0-1 position on release.
   const bar = (parent, done, during) => {
-    const b = h('div', 'sk', parent), fill = h('i', '', b)
+    const b = h('div', 'sk', parent), fill = h('i', '', b), th = h('u', 'th', b)
     let dragging = false
     const at = e => Math.min(1, Math.max(0, (e.clientX - b.getBoundingClientRect().left) / b.clientWidth))
-    b.onpointerdown = e => (b.setPointerCapture(e.pointerId), dragging = true, set(at(e)), during?.(at(e)))
+    b.onpointerdown = e => (b.setPointerCapture(e.pointerId), dragging = true, b.classList.add('held'), set(at(e)), during?.(at(e)))
     b.onpointermove = e => dragging && (set(at(e)), during?.(at(e)))
-    b.onpointerup = e => dragging && (dragging = false, done(at(e)))
-    b.onlostpointercapture = () => dragging = false
-    const set = f => fill.style.width = f * 100 + '%'
+    b.onpointerup = e => dragging && (dragging = false, b.classList.remove('held'), done(at(e)))
+    b.onlostpointercapture = () => (dragging = false, b.classList.remove('held'))
+    const set = f => (fill.style.width = f * 100 + '%', th.style.left = `calc(${f} * (100% - 34px) + 17px)`)
     return { set: f => dragging || set(f) }
   }
   let st = null, seen = 0
@@ -123,6 +125,7 @@ export default (root, post) => {
   }
   const row = (t, i, play) => {
     const b = h('button', st?.id && t.id == st.id ? 'on' : '', ls)
+    b.classList.remove('gl')
     const img = h('img', '', b)
     img.loading = 'lazy'
     const src = t.art || t.id && `https://i.ytimg.com/vi/${t.id}/default.jpg`

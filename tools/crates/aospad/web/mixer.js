@@ -35,7 +35,7 @@ const CSS = `
 .rec.on{background:var(--red);color:var(--background)}.rec.on::before{background:var(--background)}
 .col{position:relative;flex:1;background:var(--dark_background);overflow:hidden;--v:0}
 .col .fill{position:absolute;inset:auto 0 0;height:calc(var(--v)*100%);background:linear-gradient(to top,color-mix(in srgb,var(--accent) 6%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
-.col .cap{position:absolute;inset:auto 0;bottom:calc(var(--v)*100% - 1px);height:2px;background:var(--accent);box-shadow:0 0 16px var(--accent)}
+.col{overflow:visible}.col .cap{left:14%;right:14%;bottom:calc(var(--v)*100% - 14px);height:28px;--grow:1.35}
 .col .zero{position:absolute;inset:auto 0;bottom:${-FLOOR / (TOP - FLOOR) * 100}%;height:1px;background:var(--muted)}
 .col .m{position:absolute;bottom:0;right:7px;width:3px;height:100%;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(to top,var(--green) 66%,var(--yellow) 86%,var(--red))}
 .col .m+.m{right:12px}
@@ -58,7 +58,7 @@ const CSS = `
 .sl label b{font-weight:500;color:var(--bright_foreground)}
 .sl .tr{position:relative;height:44px;background:var(--background)}
 .sl .tr i{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 35%,transparent)}
-.sl .tr u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.sl .tr u{top:8px;bottom:8px;width:54px;margin-left:-27px}
 @media (prefers-reduced-motion:reduce){.veil,.sh{transition:none}}
 `
 
@@ -68,6 +68,7 @@ export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
+    if (tag == 'button' && !/^(nm|sub|t$)/.test(cls)) e.classList.add('gl')
     if (text) e.textContent = text
     parent?.append(e)
     return e
@@ -99,9 +100,9 @@ export default (root, post) => {
       last = ev.timeStamp
       const i = c * P + k, v0 = st[i], p0 = vertical ? ev.clientY : ev.clientX
       const size = vertical ? -e.clientHeight : e.clientWidth
-      held.add(i)
+      held.add(i), e.classList.add('held')
       e.onpointermove = m => set(c, k, Math.min(hi, Math.max(lo, v0 + ((vertical ? m.clientY : m.clientX) - p0) / size * (hi - lo))))
-      e.onpointerup = e.onpointercancel = () => (held.delete(i), e.onpointermove = null)
+      e.onpointerup = e.onpointercancel = () => (held.delete(i), e.classList.remove('held'), e.onpointermove = null)
     }
   }
   const tap = (e, f, hold) => {
@@ -136,7 +137,7 @@ export default (root, post) => {
       u.flags.push([e, 256 << b])
     } else tap(u.rec = h('button', 'rec', rt, 'Record'), () => send(2, c - IN))
     u.col = h('div', 'col', s)
-    h('i', 'fill', u.col), h('i', 'zero', u.col), h('i', 'cap', u.col)
+    h('i', 'fill', u.col), h('i', 'zero', u.col), h('i', 'cap th', u.col)
     u.meters = [h('i', 'm', u.col), h('i', 'm', u.col)]
     u.db = h('div', 'db', u.col)
     drag(u.col, GAIN, FLOOR, TOP, true, c)
@@ -165,7 +166,7 @@ export default (root, post) => {
   const sliders = KNOBS.map(([label, k, lo, hi]) => {
     const l = h('div', 'sl', grid), lab = h('label', '', l, label), tr = h('div', 'tr', l)
     drag(tr, k, lo, hi)
-    return [h('b', '', lab), h('i', '', tr), h('u', '', tr), k, lo, hi]
+    return [h('b', '', lab), h('i', '', tr), h('u', 'th', tr), k, lo, hi]
   })
   const pick = c => {
     strips[sel]?.s.classList.remove('sel')
@@ -191,7 +192,7 @@ export default (root, post) => {
     for (const [val, fill, cap, k, lo, hi] of sliders) {
       const v = st[c * P + k], x = (v - lo) / (hi - lo), o = lo < 0 ? .5 : 0
       fill.style.cssText = `left:${Math.min(x, o) * 100}%;width:${Math.abs(x - o) * 100}%`
-      cap.style.left = x * 100 + '%'
+      cap.style.left = `calc(${x} * (100% - 54px) + 27px)` // the thumb stays on the track
       val.textContent = fmt(k, v)
     }
   }
