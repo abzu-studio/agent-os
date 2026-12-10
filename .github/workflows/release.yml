@@ -1,0 +1,19 @@
+# Weekly release: Mondays 09:00 America/Puerto_Rico (UTC-4, no DST).
+# Tags main as vYYYY.MM.DD with notes from merged PRs; skips quiet weeks.
+name: release
+on:
+  schedule: [{cron: '0 13 * * 1'}]
+  workflow_dispatch:
+permissions: {contents: write}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          last=$(git describe --tags --abbrev=0 2>/dev/null) || last=
+          [ -n "$last" ] && [ -z "$(git rev-list "$last..HEAD")" ] && { echo "no changes since $last"; exit 0; }
+          tag=v$(TZ=America/Puerto_Rico date +%Y.%m.%d)
+          gh release create "$tag" --target "$GITHUB_SHA" --generate-notes ${last:+--notes-start-tag "$last"}
