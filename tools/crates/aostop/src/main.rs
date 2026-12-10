@@ -1,0 +1,791 @@
+//! `aostop`: the Agent OS task manager.
+//!
+//! A module: a window on the shared modules workspace (Super+Shift+M), filling
+//! whatever tile it gets. Single-threaded: it blocks in
+//! poll(2) on the Wayland socket. It samples /proc (and the GPU) once a second,
+//! and only while it is on screen: every redraw asks for a frame callback, and
+//! the compositor sends none to a hidden window, so hidden it sleeps in poll
+//! with no timer at all. Animations are paced by the same callbacks.
+
+mod draw;
+mod gpu;
+mod sys;
+mod theme;
+mod ui;
+
+use std::process::{Command, ExitCode};
+use std::time::{Duration, Instant};
+
+use ab_glyph::FontVec;
+use aosglass::Spring;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::process::{Pid, Signal, kill_process};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Proxy, QueueHandle, WEnum,
+    globals::registry_queue_init,
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+};
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState},
+    delegate_registry,
+    dispatch2::Dispatch2,
+    output::{OutputHandler, OutputState},
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{
+            BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
+            ThemedPointer,
+        },
+    },
+    shell::{
+        WaylandSurface,
+        xdg::{
+            XdgShell,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+        },
+    },
+    shm::{
+        Shm, ShmHandler,
+        slot::{Buffer, SlotPool},
+    },
+};
+
+use ui::{Col, Hit};
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+const SAMPLE: Duration = Duration::from_secs(1);
+/// Floating (no size from the compositor), the window opens at this size.
+const SIZE: (i32, i32) = (1180, 780);
+
+const HELP: &str = "\
+usage: aostop [--preview FILE.ppm | --version]
+
+Agent OS task manager: CPU, memory, GPU and processes.
+Click a header to sort, a row to select it, kill to stop it (again: kill -9).
+Keys: Up/Down select, Delete ends the selected process, Esc closes.
+  --preview FILE   render the view to a PPM image (no Wayland needed)
+";
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let r = match args.next().as_deref() {
+        None => run(),
+        Some("--preview") => preview(&args.next().unwrap_or_else(|| "aostop.ppm".into())),
+        Some("-V" | "--version") => {
+            println!("aostop {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        Some(_) => {
+            print!("{HELP}");
+            Ok(())
+        }
+    };
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("aostop: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What is measured and how it is shown, apart from the Wayland plumbing.
+struct State {
+    sys: sys::Sys,
+    gpu: Option<(gpu::Src, gpu::Gpu)>,
+    gpu_hist: sys::Hist,
+    order: Vec<usize>,
+    sort: Col,
+    scroll: usize,
+    sel: Option<i32>,
+    ending: Option<i32>,
+    status: String,
+    theme: theme::Theme,
+    font: FontVec,
+}
+
+impl State {
+    fn new() -> Res<Self> {
+        let mut s = State {
+            sys: sys::Sys::new(),
+            gpu: gpu::Src::detect(),
+            gpu_hist: Default::default(),
+            order: Vec::new(),
+            sort: Col::Cpu,
+            scroll: 0,
+            sel: None,
+            ending: None,
+            status: String::new(),
+            theme: theme::Theme::load(),
+            font: load_font().ok_or("no font found (fc-match monospace)")?,
+        };
+        s.sample();
+        Ok(s)
+    }
+
+    fn sample(&mut self) {
+        self.sys.sample();
+        if let Some((src, g)) = &mut self.gpu {
+            src.sample(g);
+            self.gpu_hist.push(g.util);
+            for &(pid, b) in &g.procs {
+                if let Some(p) = self.sys.procs.iter_mut().find(|p| p.pid == pid) {
+                    p.gpu = b;
+                }
+            }
+        }
+        let alive = |pid: Option<i32>| pid.filter(|&p| self.sys.procs.iter().any(|q| q.pid == p));
+        (self.sel, self.ending) = (alive(self.sel), alive(self.ending));
+        self.reorder();
+    }
+
+    fn reorder(&mut self) {
+        let p = &self.sys.procs;
+        self.order = (0..p.len()).collect();
+        match self.sort {
+            Col::Name => self.order.sort_by_cached_key(|&i| p[i].name.to_lowercase()),
+            Col::Cpu => self.order.sort_by(|&a, &b| p[b].cpu.total_cmp(&p[a].cpu)),
+            Col::Mem => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].mem)),
+            Col::Gpu => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].gpu)),
+        }
+    }
+
+    /// SIGTERM, or SIGKILL when it was already asked to stop.
+    fn end(&mut self, pid: i32) {
+        let force = self.ending == Some(pid);
+        let sig = if force { Signal::KILL } else { Signal::TERM };
+        let name = self
+            .sys
+            .procs
+            .iter()
+            .find(|p| p.pid == pid)
+            .map_or("", |p| p.name.as_str());
+        self.status = match Pid::from_raw(pid).map(|p| kill_process(p, sig)) {
+            Some(Err(rustix::io::Errno::PERM)) => format!("{name} belongs to another user"),
+            Some(Err(e)) => format!("Could not end {name}: {e}"),
+            _ => {
+                self.ending = Some(pid);
+                String::new()
+            }
+        };
+    }
+
+    fn view<'a>(
+        &'a self,
+        (w, h): (f32, f32),
+        scale: f32,
+        rows: (usize, Option<Hit>, f32, (f32, f32)),
+    ) -> ui::View<'a> {
+        ui::View {
+            sys: &self.sys,
+            gpu: self.gpu.as_ref().map(|g| (&g.1, &self.gpu_hist)),
+            t: &self.theme,
+            font: &self.font,
+            scale,
+            w,
+            h,
+            hover: rows.1,
+            sort: self.sort,
+            order: &self.order,
+            scroll: rows.0,
+            sel: self.sel,
+            sel_at: rows.2,
+            sort_at: rows.3,
+            ending: self.ending,
+            status: &self.status,
+        }
+    }
+}
+
+struct App {
+    registry: RegistryState,
+    seat: SeatState,
+    output: OutputState,
+    compositor: CompositorState,
+    shm: Shm,
+    pool: SlotPool,
+    window: Window,
+    bufs: [Option<Buffer>; 2],
+    pointer: Option<ThemedPointer>,
+    keyboard: Option<wl_keyboard::WlKeyboard>,
+
+    s: State,
+    scale: i32,
+    size: (i32, i32),
+    configured: bool,
+    dirty: bool,
+    exit: bool,
+    /// The last redraw's frame callback came: the window is on screen.
+    shown: bool,
+    drawn: Instant,
+    next: Instant,
+
+    hits: Vec<(ui::Rect, Hit)>,
+    hover: Option<Hit>,
+    pos: (f32, f32),
+    rows: usize,
+    /// Glass markers: the selection's row (NaN while there is none) and the
+    /// sort marker's x and width, with where the last layout wants them.
+    sel_at: Spring,
+    sort_at: (Spring, Spring),
+    want: (Option<f32>, (f32, f32)),
+    tick: Instant,
+}
+
+fn run() -> Res<()> {
+    let s = State::new()?;
+    let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
+    let (globals, mut queue) = registry_queue_init(&conn)?;
+    let qh = queue.handle();
+    let compositor = CompositorState::bind(&globals, &qh)?;
+    let shm = Shm::bind(&globals, &qh)?;
+    let window = XdgShell::bind(&globals, &qh)?.create_window(
+        compositor.create_surface(&qh),
+        WindowDecorations::None,
+        &qh,
+    );
+    window.set_app_id("aostop");
+    window.set_title("Task Manager");
+    window.commit();
+
+    let now = Instant::now();
+    let mut app = App {
+        registry: RegistryState::new(&globals),
+        seat: SeatState::new(&globals, &qh),
+        output: OutputState::new(&globals, &qh),
+        pool: SlotPool::new((SIZE.0 * SIZE.1 * 4) as usize, &shm)?,
+        compositor,
+        shm,
+        window,
+        bufs: [None, None],
+        pointer: None,
+        keyboard: None,
+        s,
+        scale: 1,
+        size: SIZE,
+        configured: false,
+        dirty: true,
+        exit: false,
+        shown: true,
+        drawn: now,
+        next: now + SAMPLE,
+        hits: Vec::new(),
+        hover: None,
+        pos: (0.0, 0.0),
+        rows: 0,
+        sel_at: Spring {
+            x: f32::NAN,
+            v: 0.0,
+        },
+        sort_at: Default::default(),
+        want: (None, (0.0, 0.0)),
+        tick: now,
+    };
+
+    while !app.exit {
+        queue.dispatch_pending(&mut app)?;
+        let now = Instant::now();
+        if app.shown && now >= app.next {
+            app.s.sample();
+            app.next = now + SAMPLE;
+            app.dirty = true;
+        }
+        if app.shown && app.configured {
+            app.step();
+            if app.dirty {
+                app.draw(&qh);
+            }
+        }
+        queue.flush()?;
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+        {
+            let fd = guard.connection_fd();
+            let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+            // On screen and idle: wake for the next sample. Waiting for a frame
+            // (animating, or hidden): only the compositor wakes us.
+            let wait = (app.shown && !app.dirty).then(|| {
+                let d = app.next.saturating_duration_since(Instant::now());
+                Timespec {
+                    tv_sec: d.as_secs() as i64,
+                    tv_nsec: d.subsec_nanos() as i64,
+                }
+            });
+            match poll(&mut fds, wait.as_ref()) {
+                Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if let Err(e) = guard.read() {
+            use smithay_client_toolkit::reexports::client::backend::WaylandError;
+            if !matches!(&e, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock) {
+                return Err(e.into());
+            }
+        }
+    }
+    Ok(())
+}
+
+impl App {
+    /// Glide the markers toward the last layout's places (the kit's MOVE spring).
+    fn step(&mut self) {
+        let now = Instant::now();
+        let dt = (now - self.tick).as_secs_f32().min(0.05);
+        self.tick = now;
+        let (o, z) = aosglass::MOVE;
+        let mut moving = false;
+        if let Some(t) = self.want.0 {
+            moving |= self.sel_at.step(t, o, z, dt);
+        }
+        let (x, w) = self.want.1;
+        moving |= self.sort_at.0.step(x, o, z, dt) | self.sort_at.1.step(w, o, z, dt);
+        self.dirty |= moving;
+    }
+
+    fn draw(&mut self, qh: &QueueHandle<Self>) {
+        let s = self.scale.max(1);
+        let (w, h) = (self.size.0 * s, self.size.1 * s);
+        let stride = w * 4;
+        let rows = (
+            self.clamp_scroll(),
+            self.hover,
+            self.sel_at.x,
+            (self.sort_at.0.x, self.sort_at.1.x),
+        );
+        // Two buffers at most, taken in turn: one the compositor holds, one to
+        // paint. A wrong-sized one is replaced; with both held, wait for a frame.
+        let fits = |b: &Option<Buffer>| {
+            b.as_ref()
+                .is_some_and(|b| b.height() == h && b.stride() == stride)
+        };
+        let i = match (0..2).find(|&i| {
+            fits(&self.bufs[i])
+                && self.bufs[i]
+                    .as_mut()
+                    .is_some_and(|b| b.canvas(&mut self.pool).is_some())
+        }) {
+            Some(i) => i,
+            None => {
+                let Some(i) = (0..2).find(|&i| !fits(&self.bufs[i])) else {
+                    return;
+                };
+                self.bufs[i] = None;
+                let Ok((b, _)) = self
+                    .pool
+                    .create_buffer(w, h, stride, wl_shm::Format::Argb8888)
+                else {
+                    eprintln!("aostop: could not allocate a {w}x{h} buffer");
+                    return;
+                };
+                self.bufs[i] = Some(b);
+                i
+            }
+        };
+        let Some(canvas) = self.bufs[i].as_mut().and_then(|b| b.canvas(&mut self.pool)) else {
+            return;
+        };
+        let v = self
+            .s
+            .view((self.size.0 as f32, self.size.1 as f32), s as f32, rows);
+        let l = ui::paint(
+            &mut draw::Canvas {
+                buf: canvas,
+                w: w as usize,
+                h: h as usize,
+            },
+            &v,
+        );
+        self.hits = l.hits;
+        self.rows = l.rows;
+        // A marker that appears (or the first sort) lands without gliding.
+        if l.sel.is_none() || self.sel_at.x.is_nan() {
+            self.sel_at = Spring {
+                x: l.sel.unwrap_or(f32::NAN),
+                v: 0.0,
+            };
+        }
+        if self.sort_at.1.x == 0.0 {
+            self.sort_at = (
+                Spring {
+                    x: l.sort.0,
+                    v: 0.0,
+                },
+                Spring {
+                    x: l.sort.1,
+                    v: 0.0,
+                },
+            );
+        }
+        self.want = (l.sel, l.sort);
+        self.dirty = false;
+
+        let surface = self.window.wl_surface();
+        surface.set_buffer_scale(s);
+        surface.damage_buffer(0, 0, w, h);
+        surface.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
+        );
+        if let Some(b) = &self.bufs[i]
+            && b.attach_to(surface).is_ok()
+        {
+            surface.commit();
+            self.shown = false;
+            self.drawn = Instant::now();
+        }
+    }
+
+    fn clamp_scroll(&mut self) -> usize {
+        self.s.scroll = self
+            .s
+            .scroll
+            .min(self.s.order.len().saturating_sub(self.rows.max(1)));
+        self.s.scroll
+    }
+
+    /// Move the selection by `d` rows, keeping it in view.
+    fn select(&mut self, d: isize) {
+        let o = &self.s.order;
+        if o.is_empty() {
+            return;
+        }
+        let at = self
+            .s
+            .sel
+            .and_then(|p| o.iter().position(|&i| self.s.sys.procs[i].pid == p));
+        let k = at
+            .map_or(self.s.scroll as isize, |k| k as isize + d)
+            .clamp(0, o.len() as isize - 1) as usize;
+        self.s.sel = Some(self.s.sys.procs[o[k]].pid);
+        if k < self.s.scroll {
+            self.s.scroll = k;
+        } else if k >= self.s.scroll + self.rows {
+            self.s.scroll = k + 1 - self.rows.max(1);
+        }
+        self.dirty = true;
+    }
+
+    fn press(&mut self) {
+        let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
+            return;
+        };
+        self.s.status.clear();
+        match h {
+            Hit::Sort(c) => {
+                self.s.sort = c;
+                self.s.scroll = 0;
+                self.s.reorder();
+            }
+            Hit::Row(p) => self.s.sel = Some(p),
+            Hit::End(p) => self.s.end(p),
+        }
+        self.dirty = true;
+    }
+
+    fn motion(&mut self, conn: &Connection) {
+        let h = ui::hit(&self.hits, self.pos.0, self.pos.1);
+        if h != self.hover {
+            self.hover = h;
+            self.dirty = true;
+            if let Some(p) = &self.pointer {
+                let icon = if matches!(h, Some(Hit::Sort(_) | Hit::End(_))) {
+                    CursorIcon::Pointer
+                } else {
+                    CursorIcon::Default
+                };
+                let _ = p.set_cursor(conn, icon);
+            }
+        }
+    }
+}
+
+fn load_font() -> Option<FontVec> {
+    let fc = Command::new("fc-match")
+        .args(["-f", "%{file}", "monospace:medium"])
+        .output()
+        .ok();
+    let fc = fc
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    [
+        fc.as_str(),
+        "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    ]
+    .iter()
+    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+}
+
+/// Render this machine's live numbers (a minute of samples) to a PPM file, for
+/// checking the look. With no GPU found, a sample one stands in.
+fn preview(out: &str) -> Res<()> {
+    let mut s = State::new()?;
+    for _ in 0..sys::HIST {
+        std::thread::sleep(Duration::from_millis(50));
+        s.sample();
+        if s.gpu.is_none() {
+            let k = s.gpu_hist.iter().count() as f32;
+            s.gpu_hist.push(0.55 + 0.3 * (k / 5.0).sin());
+        }
+    }
+    let g = gpu::Gpu {
+        name: "RTX 3070".into(),
+        util: 0.62,
+        vram: (3_300 << 20, 8 << 30),
+        temp: Some(61.0),
+        watts: Some(142.0),
+        procs: Vec::new(),
+    };
+    let s2 = 2.0;
+    let (lw, lh) = (SIZE.0 as f32, SIZE.1 as f32);
+    let hist = if s.gpu.is_none() {
+        std::mem::take(&mut s.gpu_hist)
+    } else {
+        Default::default()
+    };
+    s.sel = s.order.get(1).map(|&i| s.sys.procs[i].pid);
+    let mut v = s.view((lw, lh), s2, (0, s.sel.map(Hit::End), f32::NAN, (0.0, 0.0)));
+    if v.gpu.is_none() {
+        v.gpu = Some((&g, &hist));
+    }
+    let (w, h) = ((lw * s2) as usize, (lh * s2) as usize);
+    let mut buf = vec![0u8; w * h * 4];
+    ui::paint(
+        &mut draw::Canvas {
+            buf: &mut buf,
+            w,
+            h,
+        },
+        &v,
+    );
+    let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
+    for px in buf.as_chunks::<4>().0 {
+        for k in [2, 1, 0] {
+            ppm.push((px[k] as u16 + 0x28 * (255 - px[3] as u16) / 255).min(255) as u8);
+        }
+    }
+    Ok(std::fs::write(out, ppm)?)
+}
+
+impl CompositorHandler for App {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        f: i32,
+    ) {
+        self.scale = f;
+        self.dirty = true;
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        self.shown = true;
+        // A late frame means it was hidden: catch up now, theme included.
+        if self.drawn.elapsed() > SAMPLE * 2 {
+            self.s.theme = theme::Theme::load();
+            self.next = Instant::now();
+            self.tick = Instant::now();
+        }
+    }
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+}
+
+impl OutputHandler for App {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output
+    }
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+impl WindowHandler for App {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
+        self.exit = true;
+    }
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        c: WindowConfigure,
+        _: u32,
+    ) {
+        // Tiled, the compositor sizes it; floating, it keeps its own size.
+        let d = |v: Option<std::num::NonZeroU32>, d: i32| v.map_or(d, |v| v.get() as i32);
+        self.size = (d(c.new_size.0, self.size.0), d(c.new_size.1, self.size.1));
+        self.configured = true;
+        self.dirty = true;
+    }
+}
+
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer && self.pointer.is_none() {
+            let surface = self.compositor.create_surface(qh);
+            self.pointer = self
+                .seat
+                .get_pointer_with_theme::<_, ()>(
+                    qh,
+                    &seat,
+                    self.shm.wl_shm(),
+                    surface,
+                    ThemeSpec::default(),
+                )
+                .ok();
+        }
+        if cap == Capability::Keyboard && self.keyboard.is_none() {
+            self.keyboard = Some(seat.get_keyboard(qh, Keys));
+        }
+    }
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer
+            && let Some(p) = self.pointer.take()
+        {
+            p.pointer().release();
+        }
+        if cap == Capability::Keyboard
+            && let Some(k) = self.keyboard.take()
+        {
+            k.release();
+        }
+    }
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+/// Raw keyboard without xkbcommon: only a few fixed keys (evdev codes).
+struct Keys;
+
+impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
+    fn event(
+        &self,
+        app: &mut App,
+        _: &wl_keyboard::WlKeyboard,
+        ev: wl_keyboard::Event,
+        _: &Connection,
+        _: &QueueHandle<App>,
+    ) {
+        let wl_keyboard::Event::Key {
+            key,
+            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        } = ev
+        else {
+            return;
+        };
+        let page = app.rows.max(1) as isize;
+        match key {
+            1 => app.exit = true,     // Esc
+            103 => app.select(-1),    // Up
+            108 => app.select(1),     // Down
+            104 => app.select(-page), // Page Up
+            109 => app.select(page),  // Page Down
+            111 => {
+                // Delete
+                if let Some(p) = app.s.sel {
+                    app.s.end(p);
+                    app.dirty = true;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for ev in events {
+            if ev.surface.id() != self.window.wl_surface().id() {
+                continue;
+            }
+            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            match ev.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    self.motion(conn)
+                }
+                PointerEventKind::Leave { .. } => {
+                    self.hover = None;
+                    self.dirty = true;
+                }
+                PointerEventKind::Press {
+                    button: BTN_LEFT, ..
+                } => self.press(),
+                PointerEventKind::Axis { vertical, .. } => {
+                    let d = if vertical.discrete != 0 {
+                        vertical.discrete as f64 * 3.0
+                    } else {
+                        vertical.absolute / ui::ROW as f64
+                    };
+                    self.s.scroll = (self.s.scroll as isize + d.round() as isize).max(0) as usize;
+                    self.dirty = true;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl ShmHandler for App {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for App {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(App);
+smithay_client_toolkit::delegate_dispatch2!(App);

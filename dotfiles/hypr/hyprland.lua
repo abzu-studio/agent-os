@@ -352,7 +352,7 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "O
 
 -- Modules: one shared workspace (name:modules) where module apps tile side by
 -- side like a dashboard. Super+Shift+M goes there; arriving at it empty starts them all.
-local modules = { "aosmix", "aosblue" }
+local modules = { "aosmix", "aosblue", "aostop" }
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
 hl.window_rule({ name = "modules", match = { class = "^(" .. table.concat(modules, "|") .. ")$" }, workspace = "name:modules", no_shadow = true })
 hl.on("workspace.created", function(ws)

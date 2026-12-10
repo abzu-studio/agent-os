@@ -43,4 +43,4 @@ What follows: everything in the table above, plus Brave, Chromium, Firefox and
 Electron apps, which read `color-scheme` from the Settings portal
 (`xdg-desktop-portal-gtk`; Brave's theme must be "Same as device"), and the
 aospad page on the iPad, which reconnects and recolours after each switch.
-aosmix and aosblue take the theme when they open.
+aosmix and aosblue take the theme when they open; aostop also when it is shown again.

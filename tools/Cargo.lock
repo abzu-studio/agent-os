@@ -85,6 +85,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aostop"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "aosglass",
+ "rustix",
+ "smithay-client-toolkit",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
