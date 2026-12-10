@@ -782,6 +782,9 @@ impl St {
                         self.answer_questions(0);
                     }
                 }
+                // Approving takes Ctrl+Enter (or a click): a stray Enter in a
+                // window that just took focus must never run a tool.
+                _ if t.is_empty() && !self.mods.ctrl => {}
                 "ExitPlanMode" if t.is_empty() => self.plan(0, Some("acceptEdits")),
                 _ if t.is_empty() => self.allow(0, false),
                 _ => {

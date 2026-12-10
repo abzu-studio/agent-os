@@ -276,7 +276,7 @@ impl St {
         let (k, t) = (self.k(), self.theme);
         let (w, h) = (c.w as f32, c.h as f32);
         self.hits.clear();
-        c.glass(t.bg, 0.9);
+        c.glass(t.bg, 0.96);
         let head = 46.0 * k;
         let anchors = self.header(c, head);
 
@@ -624,7 +624,7 @@ impl St {
                 buttons.push(("Yes, auto-accept edits".into(), true, Hit::Plan(0, Some("acceptEdits"))));
                 buttons.push(("Yes, ask before edits".into(), false, Hit::Plan(0, Some("default"))));
                 buttons.push(("Keep planning".into(), false, Hit::Plan(0, None)));
-                "enter accepts  ·  type feedback and press enter to keep planning"
+                "ctrl+enter accepts  ·  type feedback and press enter to keep planning"
             }
             _ => {
                 let sum = summary(&tool, &input);
@@ -658,7 +658,7 @@ impl St {
                     buttons.push((l, false, Hit::Allow(0, true)));
                 }
                 buttons.push(("No".into(), false, Hit::Deny(0)));
-                "enter allows  ·  esc says no  ·  or type what Claude should do instead"
+                "ctrl+enter allows  ·  esc says no  ·  or type what Claude should do instead"
             }
         };
         let gap = 6.0 * k;

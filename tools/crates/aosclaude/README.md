@@ -15,7 +15,7 @@ rest of the desktop, a few MB instead of an Electron app, and everything the
   to open it. Edits and writes open as diffs; Bash shows its output; agents
   list their steps; to-do lists show their state; failures show in red.
 - **Permissions**: Claude's request shows above the input: **Allow**
-  (Enter), **Always allow** the rule Claude Code suggests (saved like the
+  (Ctrl+Enter, so a stray Enter never runs a tool), **Always allow** the rule Claude Code suggests (saved like the
   CLI's "don't ask again"), or **No** (Esc). Type something first and No
   tells Claude what to do instead.
 - **Plan mode**: the plan opens in the conversation; approve it with

@@ -353,8 +353,8 @@ hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config
 -- Claude desktop app
 -- Claude Code: focus the open window, or start one; Shift always starts a new one.
 hl.bind(mainMod .. " + A", function()
-    local w = hl.get_windows({ class = "aosclaude" })[1]
-    hl.dispatch(w and hl.dsp.focus({ window = w }) or hl.dsp.exec_cmd("aosclaude"))
+    hl.dispatch(hl.get_windows({ class = "aosclaude" })[1] and hl.dsp.focus({ window = "class:aosclaude" })
+        or hl.dsp.exec_cmd("aosclaude"))
 end, { description = "Open Claude Code" })
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("aosclaude"), { description = "New Claude Code window" })
 
