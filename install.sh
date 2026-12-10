@@ -103,6 +103,15 @@ tools() {
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
     find ~/.local/share/applications -xtype l -delete   # entries of removed crates
+    # Crates installed from this repo that it no longer builds (deleted, or
+    # their layer is off): uninstall them, with any LADSPA plugin.
+    local root; root=$(realpath "$REPO")
+    while read -r n _ d; do
+        d=${d#(} d=${d%):}
+        [[ $d == "$root"/tools/crates/* ]] || continue
+        [[ -f $d/src/main.rs ]] && { [[ ! -f $d/layer ]] || on "$(<"$d/layer")"; } && continue
+        cargo uninstall -q --root ~/.local "$n" && rm -f ~/.local/lib/ladspa/"$n".so || warn "could not uninstall $n"
+    done < <(cargo install --list --root ~/.local | grep -v '^ ')
     # Claude Code: native install, then kept current on every run (Claude
     # Desktop turns its auto-updater off for the CLIs it starts).
     if [[ -x ~/.local/bin/claude ]]; then
