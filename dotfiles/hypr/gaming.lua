@@ -13,7 +13,7 @@ hl.window_rule({
 })
 
 -- Auto game mode: a game window that is (or goes) fullscreen starts scripts/gamemode,
--- which holds the performance profile and notifications until the game exits.
+-- which holds the performance profile until the game exits.
 -- A game: content type "game" (set above, or by a native game itself).
 local gamemode = os.getenv("HOME") .. "/.config/agent-os/repo/scripts/gamemode"
 local function game_mode(w)
