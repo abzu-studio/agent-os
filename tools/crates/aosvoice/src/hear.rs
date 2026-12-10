@@ -79,7 +79,7 @@ pub fn session(f: &Path, threads: usize) -> Res<Session> {
     Ok({ b }.commit_from_file(f)?)
 }
 
-fn cores() -> usize {
+pub fn cores() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get()).min(8)
 }
 
