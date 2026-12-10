@@ -142,7 +142,7 @@ impl crate::Module for Mixer {
             Some(5 | 6) => {
                 if let Some((conn, model)) = &mut self.pa {
                     let set = if m[0] == 5 {
-                        pa::dev_slot(c).map(Set::Device)
+                        pa::dev_slot(c).map(|d| Set::Device(d, model.next(d)))
                     } else {
                         Some(Set::App(v, (3..6).contains(&c).then_some(c)))
                     };

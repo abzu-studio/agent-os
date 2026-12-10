@@ -119,6 +119,11 @@ fn prop(props: &p::Props, key: &CStr) -> String {
         .unwrap_or_default()
 }
 
+/// A stream's PipeWire node id.
+fn id(props: &p::Props) -> u32 {
+    prop(props, c"object.id").parse().unwrap_or(u32::MAX)
+}
+
 fn text(s: &Option<CString>) -> String {
     s.as_deref()
         .map(|c| c.to_string_lossy().into_owned())
@@ -139,6 +144,8 @@ pub struct App {
 const HOLD: Duration = Duration::from_secs(15);
 
 /// Device streams: Mic, In 2, In 3 capture and A1, A2, A3 playback.
+/// Mic and A1 follow the default device unless told otherwise; the rest
+/// stay unlinked until a device is picked (`aosmix.conf`).
 const DEV: [&str; 6] = [
     "aos.hw1",
     "aos.hw2",
@@ -149,14 +156,24 @@ const DEV: [&str; 6] = [
 ];
 const VIRT: [&str; 3] = ["aos.game", "aos.chat", "aos.music"];
 
+/// A hardware device: server index, node name, description.
+#[derive(Default, Clone, PartialEq)]
+pub struct Dev {
+    pub idx: u32,
+    pub name: String,
+    pub desc: String,
+}
+
 #[derive(Default, Clone, PartialEq)]
 pub struct Model {
     pub apps: Vec<App>,
-    /// Hardware outputs and inputs: (index, description).
-    pub outs: Vec<(u32, String)>,
-    pub ins: Vec<(u32, String)>,
-    /// (stream, device) for each of DEV; device u32::MAX while unlinked.
+    /// Hardware outputs and inputs.
+    pub outs: Vec<Dev>,
+    pub ins: Vec<Dev>,
+    /// (node id, device index) for each of DEV; device u32::MAX while unlinked.
     pub dev: [Option<(u32, u32)>; 6],
+    /// The device picked for each of DEV (see `picks`).
+    pub pick: [Pick; 6],
     /// Sink indexes of the virtual inputs.
     pub virt: [Option<u32>; 3],
     /// Card subtitles.
@@ -181,18 +198,27 @@ impl Model {
             if let Some(i) = VIRT.iter().position(|v| *v == name) {
                 m.virt[i] = Some(s.index);
             } else if !name.starts_with("aos.") {
-                m.outs.push((s.index, text(&s.description)));
+                m.outs.push(Dev {
+                    idx: s.index,
+                    name: name.into_owned(),
+                    desc: text(&s.description),
+                });
             }
         }
         for s in c.call::<p::SourceInfoList>(Command::GetSourceInfoList)? {
-            if !s.name.to_string_lossy().starts_with("aos.") && s.monitor_of_sink_index.is_none() {
-                m.ins.push((s.index, text(&s.description)));
+            let name = s.name.to_string_lossy();
+            if !name.starts_with("aos.") && s.monitor_of_sink_index.is_none() {
+                m.ins.push(Dev {
+                    idx: s.index,
+                    name: name.into_owned(),
+                    desc: text(&s.description),
+                });
             }
         }
         for i in c.call::<p::SinkInputInfoList>(Command::GetSinkInputInfoList)? {
             let node = prop(&i.props, c"node.name");
             if let Some(d) = DEV.iter().position(|d| *d == node) {
-                m.dev[d] = Some((i.index, i.sink_index));
+                m.dev[d] = Some((id(&i.props), i.sink_index));
             } else if !node.starts_with("aos.") {
                 let mut name = prop(&i.props, c"application.name");
                 if name.is_empty() {
@@ -214,18 +240,22 @@ impl Model {
         for o in c.call::<p::SourceOutputInfoList>(Command::GetSourceOutputInfoList)? {
             let node = prop(&o.props, c"node.name");
             if let Some(d) = DEV.iter().position(|d| *d == node) {
-                m.dev[d] = Some((o.index, o.source_index));
+                m.dev[d] = Some((id(&o.props), o.source_index));
             }
         }
         m.apps.sort_by(|a, b| a.name.cmp(&b.name));
+        m.pick = picks();
         for c in 0..N {
             m.sub[c] = match (dev_slot(c), c) {
-                (Some(d), _) => {
-                    let l = if d < 3 { &m.ins } else { &m.outs };
-                    m.dev[d]
-                        .and_then(|(_, dv)| l.iter().find(|x| x.0 == dv))
-                        .map_or("No device".into(), |x| x.1.clone())
-                }
+                (Some(d), _) => m.dev[d]
+                    .and_then(|(_, dv)| m.list(d).iter().find(|x| x.idx == dv))
+                    .map_or_else(
+                        || match &m.pick[d] {
+                            Pick::Dev(_, desc) => format!("{desc} (away)"),
+                            _ => "No device".into(),
+                        },
+                        |x| x.desc.clone(),
+                    ),
                 (_, 3..6) => match m.apps.iter().filter(|a| a.strip == Some(c)).count() {
                     0 => "No apps".into(),
                     1 => "1 app".into(),
@@ -266,39 +296,127 @@ impl Model {
     }
 }
 
+impl Model {
+    /// The devices DEV slot `d` can use.
+    pub fn list(&self, d: usize) -> &[Dev] {
+        if d < 3 { &self.ins } else { &self.outs }
+    }
+
+    /// What slot `d` can be set to: Default (Mic and A1 only), None, then
+    /// every device, and a picked device that is away. Each with its label.
+    pub fn choices(&self, d: usize) -> Vec<(Pick, String)> {
+        let mut v = vec![(
+            Pick::Auto,
+            if d.is_multiple_of(3) {
+                "Default"
+            } else {
+                "None"
+            }
+            .into(),
+        )];
+        if d.is_multiple_of(3) {
+            v.push((Pick::Off, "None".into()));
+        }
+        v.extend(
+            self.list(d)
+                .iter()
+                .map(|x| (Pick::Dev(x.name.clone(), x.desc.clone()), x.desc.clone())),
+        );
+        if let Pick::Dev(n, desc) = &self.pick[d]
+            && !self.list(d).iter().any(|x| x.name == *n)
+        {
+            v.push((self.pick[d].clone(), format!("{desc} (away)")));
+        }
+        v
+    }
+
+    /// The choice after the current one (aospad's device button).
+    pub fn next(&self, d: usize) -> Pick {
+        let v = self.choices(d);
+        let i = v
+            .iter()
+            .position(|x| x.0 == self.pick[d])
+            .map_or(0, |i| i + 1);
+        v[i % v.len()].0.clone()
+    }
+}
+
+/// A DEV slot's device: Auto (Mic and A1 follow the default device, the
+/// rest have none), Off (none, for Mic and A1), or a device by node name
+/// (with its description, shown while it is away).
+#[derive(Default, Clone, PartialEq, Debug)]
+pub enum Pick {
+    #[default]
+    Auto,
+    Off,
+    Dev(String, String),
+}
+
+/// The picks, saved one per line in `~/.local/state/aosmix/devices`:
+/// empty, `-`, or `node.name<TAB>description`.
+pub fn picks() -> [Pick; 6] {
+    let f = std::fs::read_to_string(crate::mix::state("devices")).unwrap_or_default();
+    let mut l = f.lines();
+    std::array::from_fn(|_| match l.next().unwrap_or_default() {
+        "" => Pick::Auto,
+        "-" => Pick::Off,
+        x => {
+            let (n, d) = x.split_once('\t').unwrap_or((x, x));
+            Pick::Dev(n.into(), d.into())
+        }
+    })
+}
+
+fn save_picks(p: &[Pick; 6]) -> Res<()> {
+    let s: String = p
+        .iter()
+        .map(|p| match p {
+            Pick::Auto => "\n".into(),
+            Pick::Off => "-\n".into(),
+            Pick::Dev(n, d) => format!("{n}\t{d}\n"),
+        })
+        .collect();
+    let path = crate::mix::state("devices");
+    std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+    Ok(std::fs::write(path, s)?)
+}
+
+/// Point DEV stream `d` at its pick: the stream's `target.object` in the
+/// default metadata, by node name, so WirePlumber links it whenever that
+/// device is present (after a Bluetooth reconnect or a replug too) and leaves
+/// it waiting otherwise (`aosmix.conf`). No device is a link to the silent
+/// `aos.none` (playback) or `aos.none.src` (capture).
+fn target(m: &Model, d: usize, pick: &Pick) -> Res<()> {
+    let Some((node, _)) = m.dev[d] else {
+        return Ok(());
+    };
+    let id = node.to_string();
+    let mut md = std::process::Command::new("pw-metadata");
+    match pick {
+        Pick::Auto => md.args(["-d", &id, "target.object"]),
+        Pick::Off => md.args([&id, "target.object", ["aos.none.src", "aos.none"][d / 3]]),
+        Pick::Dev(n, _) => md.args([&id, "target.object", n]),
+    };
+    md.stdout(std::process::Stdio::null()).status()?;
+    Ok(())
+}
+
 /// Changes that go through the sound server (the mix itself goes through
 /// shared memory, see `aosmix::mix`).
 pub enum Set {
-    /// Send a strip's capture, or a bus's output, to the next device.
-    Device(usize),
+    /// Send a strip's capture, or a bus's output, to a device (and remember it).
+    Device(usize, Pick),
     /// Move an app into a virtual input, or back to the default device.
     App(u32, Option<usize>),
 }
 
 pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
     match set {
-        Set::Device(d) => {
-            let list = if d < 3 { &m.ins } else { &m.outs };
-            let Some((index, dev)) = m.dev[d] else {
-                return Ok(());
-            };
-            let i = list
-                .iter()
-                .position(|x| x.0 == dev)
-                .map_or(0, |i| (i + 1) % list.len().max(1));
-            let Some(&(next, _)) = list.get(i) else {
-                return Ok(());
-            };
-            let mv = p::MoveStreamParams {
-                index: Some(index),
-                device_index: Some(next),
-                device_name: None,
-            };
-            c.ack(if d < 3 {
-                Command::MoveSourceOutput(mv)
-            } else {
-                Command::MoveSinkInput(mv)
-            })
+        Set::Device(d, pick) => {
+            let mut p = m.pick.clone();
+            p[d] = pick.clone();
+            save_picks(&p)?;
+            target(m, d, &pick)
         }
         Set::App(index, to) => c.ack(Command::MoveSinkInput(p::MoveStreamParams {
             index: Some(index),
@@ -308,34 +426,34 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
     }
 }
 
-/// An aos.* default sink or source would feed a bus back into itself: put
-/// the hardware back. Run at login: `aosmix --restore`.
+/// Run when the engine starts (`aosmix.service`) and at login: point every
+/// device stream at its saved pick, once the engine's streams are up, and
+/// put the hardware back if an aos.* node became the default sink or source
+/// (it would feed a bus back into itself).
 pub fn restore() -> Res<()> {
     let mut c = Conn::open("aosmix")?;
-    let m = Model::load(&mut c)?;
+    let mut m = Model::load(&mut c)?;
+    for _ in 0..50 {
+        if m.dev.iter().all(Option::is_some) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        m = Model::load(&mut c)?;
+    }
+    for d in 0..DEV.len() {
+        target(&m, d, &m.pick[d])?;
+    }
     let info: p::ServerInfo = c.call(Command::GetServerInfo)?;
     let virt = |n: &Option<CString>| text(n).starts_with("aos.");
     if virt(&info.default_sink_name)
-        && let Some(&(i, _)) = m.outs.first()
+        && let Some(x) = m.outs.first()
     {
-        let name = c
-            .call::<p::SinkInfo>(Command::GetSinkInfo(p::GetSinkInfo {
-                index: Some(i),
-                ..Default::default()
-            }))?
-            .name;
-        c.ack(Command::SetDefaultSink(name))?;
+        c.ack(Command::SetDefaultSink(CString::new(x.name.as_str())?))?;
     }
     if virt(&info.default_source_name)
-        && let Some(&(i, _)) = m.ins.first()
+        && let Some(x) = m.ins.first()
     {
-        let name = c
-            .call::<p::SourceInfo>(Command::GetSourceInfo(p::GetSourceInfo {
-                index: Some(i),
-                ..Default::default()
-            }))?
-            .name;
-        c.ack(Command::SetDefaultSource(name))?;
+        c.ack(Command::SetDefaultSource(CString::new(x.name.as_str())?))?;
     }
     Ok(())
 }

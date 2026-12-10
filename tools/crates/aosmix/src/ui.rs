@@ -105,6 +105,8 @@ pub enum Hit {
     Fader(usize),
     Knob(usize, usize),
     Device(usize),
+    /// Choice `i` in DEV slot `d`'s device list.
+    Pick(usize, usize),
     Route(usize, usize),
     Flag(usize, u32),
     Rec(usize),
@@ -131,6 +133,8 @@ pub struct View<'a> {
     pub scale: f32,
     pub hover: Option<Hit>,
     pub drag: Option<Drag>,
+    /// The strip whose device list is open.
+    pub menu: Option<usize>,
     pub rec: [bool; BUS],
     pub presets: [bool; 4],
     /// How pressed each fader's glass cap is (0 rest, 1 held; springs overshoot).
@@ -368,6 +372,9 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
         ),
         Some(Hit::Rec(_)) => "Record  ·  saves this bus to ~/Music/aosmix as FLAC".into(),
         Some(Hit::Knob(..) | Hit::Fader(_)) => "Drag or scroll  ·  right-click resets".into(),
+        Some(Hit::Device(_) | Hit::Pick(..)) => {
+            "Device  ·  remembered by name, used again whenever it is there".into()
+        }
         _ if m.apps.is_empty() => "Nothing playing".into(),
         _ => "Playing  ·  drag an app onto Game, Chat or Music".into(),
     };
@@ -413,6 +420,56 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
         p.glow((r.0, r.1 + 4.0, r.2, r.3), 16.0, Rgba::hex(0x000000, 0.5));
         chip(&mut p, r, &name, to, routed, true);
     }
+    if let Some(d) = v.menu.and_then(|c| dev_slot(c).map(|d| (c, d))) {
+        hits.splice(0..0, menu(&mut p, d));
+    }
+    hits
+}
+
+/// The device list under strip `c`'s device line: Default or None, then
+/// every device; the current pick is marked. Hits for each row.
+fn menu(p: &mut P, (c, d): (usize, usize)) -> Vec<(Rect, Hit)> {
+    let (v, t) = (p.v, p.v.t);
+    let ch = v.m.choices(d);
+    let w = ch
+        .iter()
+        .map(|x| p.width(12.0, &x.1))
+        .fold(0.0, f32::max)
+        .clamp(v.g.cw - 52.0, 240.0)
+        + 40.0;
+    let x = (v.g.card_x(c) + 6.0).min(v.g.w - PAD - w);
+    let y = v.g.card_y(c) + 52.0;
+    let r = (x, y, w, ch.len() as f32 * 26.0 + 8.0);
+    p.glow((r.0, r.1 + 6.0, r.2, r.3), 20.0, Rgba::hex(0x000000, 0.5));
+    // Dense enough to read over the strips below, then the kit's glass.
+    p.rect(r, Rgba::hex(t.bg, 0.94));
+    p.glass(r, false, (t.light, 0.4));
+    let mut hits = Vec::new();
+    for (i, (pick, label)) in ch.iter().enumerate() {
+        let row = (x + 4.0, y + 4.0 + i as f32 * 26.0, w - 8.0, 26.0);
+        let hover = p.v.hover == Some(Hit::Pick(d, i));
+        if hover {
+            p.glass(row, true, (t.text, aosglass::SELECTED));
+        }
+        let on = *pick == v.m.pick[d];
+        if on {
+            p.rect(
+                (row.0 + 9.0, row.1 + 9.0, 8.0, 8.0),
+                Rgba::hex(t.accent, 1.0),
+            );
+        }
+        let label = p.fit(12.0, label, w - 40.0);
+        let col = if on || hover { t.text } else { t.dim };
+        p.text(
+            row.0 + 26.0,
+            row.1 + 13.0,
+            12.0,
+            &label,
+            Rgba::hex(col, 1.0),
+        );
+        hits.push((row, Hit::Pick(d, i)));
+    }
+    hits.push((r, Hit::Card(c)));
     hits
 }
 
