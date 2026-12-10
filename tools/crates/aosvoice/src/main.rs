@@ -351,13 +351,16 @@ impl D {
                     }
                     self.player = Some(Player { child: c, talking: false, stdin, pcm: Vec::new(), sent: 0, start: Instant::now() });
                 }
-                let Some(p) = self.player.as_mut().filter(|p| p.talking) else { return };
-                if !p.talking {
+                let Some(p) = &mut self.player else { return };
+                let first = !p.talking;
+                if first {
                     (p.talking, p.sent, p.start) = (true, 0, Instant::now());
                     p.pcm.clear();
-                    self.set(Some(Phase::Speak));
                 }
                 p.pcm.extend(pcm);
+                if first {
+                    self.set(Some(Phase::Speak));
+                }
             }
         }
     }
