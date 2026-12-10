@@ -320,7 +320,7 @@ hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle
 -- Aspect ratio: each press floats the window at the next ratio, as large as the
 -- monitor's free area allows and centred, whatever the monitor's own shape; after
 -- the last ratio it tiles again. Read from the live monitor, nothing hardcoded.
-local ratios, ratioOf = { 16 / 9, 4 / 3, 21 / 9 }, {}
+local ratios, ratioOf = { 16 / 9, 4 / 3, 21 / 9, 32 / 9 }, {}
 hl.bind(mainMod .. " + W", function()
     local w = hl.get_active_window()
     if not w then return end
@@ -338,7 +338,7 @@ hl.bind(mainMod .. " + W", function()
     local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
     hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
     hl.dispatch(hl.dsp.window.center())
-end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / tiled" })
+end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / 32:9 / tiled" })
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
