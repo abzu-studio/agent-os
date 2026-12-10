@@ -4,7 +4,7 @@ The Agent OS companion app: a web app the machine serves on the LAN for any
 phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
 is a module you switch on or off, one for each desktop module: Mixer, Task,
-Bluetooth, Voice, Desktop and Music.
+Bluetooth, Voice, Desktop, Music and Clipboard.
 
 ## Use it
 
@@ -64,6 +64,11 @@ account's playlists), Likes and Up next. Tap a song to play it with its radio;
 an album or playlist opens, and its songs play on through it, as liked songs
 play on through your likes. Sign in from Library: Google's sign-in page opens
 on the desktop.
+
+**Clipboard tab** ([aosclip](../aosclip/README.md)): the desktop's clipboard
+history, newest first, live. Tap an entry to copy it on the desktop again,
+× to forget it. Write or paste text to send it to the desktop clipboard,
+capture the desktop's focused screen, or hold to clear the history.
 
 ## Modules
 

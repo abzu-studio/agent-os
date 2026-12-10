@@ -41,6 +41,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "aosclip"
+version = "0.1.0"
+
+[[package]]
 name = "aosglass"
 version = "0.1.0"
 dependencies = [
@@ -84,6 +88,7 @@ name = "aospad"
 version = "0.1.0"
 dependencies = [
  "aosblue",
+ "aosclip",
  "aosmix",
  "rustix",
 ]
