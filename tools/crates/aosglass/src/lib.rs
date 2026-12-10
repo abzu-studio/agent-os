@@ -210,6 +210,13 @@ pub fn pressed(
     }
 }
 
+/// The Slider's thumb, minimal: none at rest, where the fill's end is the value.
+/// A press grows a clear `held` lens (design units) out of that point and a release
+/// shrinks it back into the track; `None` while there is nothing to draw.
+pub fn thumb(press: f32, held: (f32, f32)) -> Option<Lens> {
+    (press > 0.01).then(|| pressed(press, (0.0, 0.0), held, 0.0, &SLIDER))
+}
+
 /// The kit's GlassButton, square: a clear slab over `(x, y, w, h)` (design units)
 /// that swells a little under the pointer and more when pressed. `tint` colours it
 /// (an active button); the label goes on top afterwards.

@@ -260,6 +260,14 @@ impl P<'_, '_> {
         let (w, h) = (self.c.w, self.c.h);
         aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
     }
+    /// A Slider's held lens at `(x, y)`, `u` logical pixels per design unit.
+    fn thumb(&mut self, press: f32, x: f32, y: f32, u: f32) {
+        if let Some(mut l) = aosglass::thumb(press, (245.0, 120.0)) {
+            (l.x, l.y) = (x / u, y / u);
+            let (w, h) = (self.c.w, self.c.h);
+            aosglass::lens(self.c.buf, w, h, u * self.v.scale, &l, self.v.t.bg);
+        }
+    }
     /// A square button; `on` fills it with `col`.
     fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
@@ -614,31 +622,14 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
             &txt,
             Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
         );
-        // A small liquid-glass Slider: 32-unit track, frosted 132 x 68 thumb.
-        let u = 4.0 / 32.0;
+        // A minimal Slider: track and fill; a clear lens only while held.
         p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
         let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
         let at = bx + bw * (val - lo) / (hi - lo);
         p.grad((z.min(at), ry + 8.0, (at - z).abs(), 4.0), false);
-        let held = if v.kpress.0 == Some((c, k)) {
-            v.kpress.1
-        } else {
-            0.0
-        };
-        let press = held.max(if active { 0.15 } else { 0.0 });
-        let mut l = aosglass::pressed(
-            press,
-            (132.0, 68.0),
-            (245.0, 120.0),
-            aosglass::REST_FROST,
-            &aosglass::SLIDER,
-        );
-        // The thumb stays on the track: its middle runs half a thumb in from each end.
-        let hw = 66.0 * u;
-        let f = (val - lo) / (hi - lo);
-        (l.x, l.y) = ((bx + hw + (bw - 2.0 * hw) * f) / u, (ry + 10.0) / u);
-        let (pw, ph) = (p.c.w, p.c.h);
-        aosglass::lens(p.c.buf, pw, ph, u * s, &l, t.bg);
+        if v.kpress.0 == Some((c, k)) {
+            p.thumb(v.kpress.1, at, ry + 10.0, 4.0 / 32.0);
+        }
         hits.push(((x + 6.0, ry, cw - 12.0, 20.0), Hit::Knob(c, k)));
     }
 
@@ -650,9 +641,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let g = sh.get(c, GAIN);
     let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
     let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
-    let active = v.drag == Some(Drag::Fader(c)) || hover(Hit::Fader(c));
-    // The liquid-glass kit's Slider, upright and square: a 32-unit track, a frosted
-    // 132 x 68 thumb that swells into a clear 245 x 120 lens while held.
+    // A minimal Slider, upright: track and fill; a clear lens only while held.
     let u = 34.0 / 132.0;
     let tw = 32.0 * u;
     p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
@@ -665,17 +654,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     // One mark: 0 dB.
     let zy = fb - (0.0 - FLOOR) / (TOP - FLOOR) * (fb - ft);
     p.rect((tx - 18.0, zy - 0.5, 8.0, 1.0), Rgba::hex(t.text, 0.4));
-    let press = v.press[c].max(if active { 0.15 } else { 0.0 });
-    let mut l = aosglass::pressed(
-        press,
-        (132.0, 68.0),
-        (245.0, 120.0),
-        aosglass::REST_FROST,
-        &aosglass::SLIDER,
-    );
-    (l.x, l.y) = (tx / u, ky / u);
-    let (pw, ph) = (p.c.w, p.c.h);
-    aosglass::lens(p.c.buf, pw, ph, u * s, &l, t.bg);
+    p.thumb(v.press[c], tx, ky, u);
     hits.push((
         (x + 6.0, ft - 10.0, cw - 34.0, fb - ft + 20.0),
         Hit::Fader(c),

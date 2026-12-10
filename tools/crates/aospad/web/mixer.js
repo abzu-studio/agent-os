@@ -41,7 +41,7 @@ const CSS = `
 .col .m+.m{right:12px}
 .col .db{position:absolute;top:12px;left:10px;font-size:20px;font-weight:300;letter-spacing:-.02em;color:var(--bright_foreground)}
 .col .db small{font-size:11px;font-weight:500;color:var(--dark_foreground);margin-left:2px}
-.st.mute .fill,.st.mute .cap{opacity:.25}.st.mute .db{color:var(--red)}
+.st.mute .fill{opacity:.25}.st.mute .db{color:var(--red)}
 .st.solo .col{background:color-mix(in srgb,var(--yellow) 10%,var(--dark_background))}
 .tg{display:grid;grid-template-columns:1fr 1fr;gap:2px}
 .tg button,.sh .tgs button{height:36px;background:var(--dark_background);color:var(--foreground)}
@@ -196,7 +196,7 @@ export default (root, post) => {
     for (const [val, fill, cap, k, lo, hi] of sliders) {
       const v = st[c * P + k], x = (v - lo) / (hi - lo), o = lo < 0 ? .5 : 0
       fill.style.cssText = `left:${Math.min(x, o) * 100}%;width:${Math.abs(x - o) * 100}%`
-      cap.style.left = `calc(${x} * (100% - 54px) + 27px)` // the thumb stays on the track
+      cap.style.left = x * 100 + '%'
       val.textContent = fmt(k, v)
     }
   }
