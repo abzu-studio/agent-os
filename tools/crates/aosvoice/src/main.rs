@@ -48,7 +48,7 @@ fn main() -> ExitCode {
         // Checks without the mic or speakers: raw f32 mono files.
         Some("--tts") => (|| -> Res<()> {
             let (f, t) = (args.next().ok_or("--tts FILE TEXT")?, args.collect::<Vec<_>>().join(" "));
-            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?.say(&t).map_err(|e| e.to_string())?;
+            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?.say(say::mood(&t).1, say::mood(&t).0).map_err(|e| e.to_string())?;
             Ok(std::fs::write(f, pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?)
         })(),
         Some("--stt") => (|| -> Res<()> {
@@ -129,7 +129,8 @@ fn font() -> Res<ab_glyph::FontVec> {
 enum Job {
     Warm(bool),
     Hear(Vec<f32>, bool),
-    Say(String),
+    /// A sentence and its pace.
+    Say(String, f32),
 }
 
 enum Done {
@@ -159,11 +160,11 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
                     .and_then(|()| ear.as_mut().unwrap().text(&pcm))
                     .map_err(|e| e.to_string()),
             ),
-            Job::Say(text) => {
+            Job::Say(text, speed) => {
                 if voice.is_none() {
                     voice = say::Voice::load(&data()).map_err(|e| eprintln!("aosvoice: voice: {e}")).ok();
                 }
-                let pcm = voice.as_mut().map(|v| v.say(&text).map_err(|e| eprintln!("aosvoice: say: {e}")));
+                let pcm = voice.as_mut().map(|v| v.say(&text, speed).map_err(|e| eprintln!("aosvoice: say: {e}")));
                 Done::Said(pcm.and_then(Result::ok).unwrap_or_default())
             }
         };
@@ -380,11 +381,12 @@ impl D {
                     self.since = Instant::now(); // a new flash per action
                 }
                 brain::Event::Say(t) => {
-                    self.caption = t.clone();
+                    let (speed, t) = say::mood(&t);
+                    self.caption = t.to_string();
                     self.chip.clear();
-                    for s in say::sentences(&t) {
+                    for s in say::sentences(t) {
                         self.saying += 1;
-                        let _ = self.jobs.send(Job::Say(s));
+                        let _ = self.jobs.send(Job::Say(s, speed));
                     }
                     if self.saying == 0 {
                         self.set(None);

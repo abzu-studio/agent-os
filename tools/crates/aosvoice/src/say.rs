@@ -28,7 +28,7 @@ impl Voice {
     }
 
     /// One sentence (or a few short ones) to samples.
-    pub fn say(&mut self, text: &str) -> Res<Vec<f32>> {
+    pub fn say(&mut self, text: &str, speed: f32) -> Res<Vec<f32>> {
         let es = spanish(text);
         let ipa = Command::new("espeak-ng")
             .args(["-q", "--ipa", "-v", if es { "es-419" } else { "en-us" }, text])
@@ -48,7 +48,7 @@ impl Voice {
         let out = self.model.run(ort::inputs![
             "input_ids" => Tensor::from_array(([1usize, n], std::mem::take(&mut ids)))?,
             "style" => Tensor::from_array(([1usize, 256], style))?,
-            "speed" => Tensor::from_array(([1usize], vec![1.05f32]))?,
+            "speed" => Tensor::from_array(([1usize], vec![speed]))?,
         ])?;
         Ok(out["waveform"].try_extract_tensor::<f32>()?.1.to_vec())
     }
@@ -81,7 +81,23 @@ impl Voice {
     }
 }
 
-const VOICE: &str = "af_heart:0.6 af_nova:0.4";
+/// J's pick (2026-12-10, "E"): low, soft, breathy.
+const VOICE: &str = "af_kore:0.6 af_nicole:0.25 am_fenrir:0.15";
+
+/// The reply's leading [mood] tag as a pace, and the text without it.
+/// Kokoro has no emotion input; pace and the reply's punctuation carry it.
+pub fn mood(t: &str) -> (f32, &str) {
+    let t = t.trim_start();
+    let Some((tag, rest)) = t.strip_prefix('[').and_then(|r| r.split_once(']')) else { return (1.0, t) };
+    let speed = match tag.trim() {
+        "calm" => 0.92,
+        "warm" => 0.97,
+        "upbeat" => 1.08,
+        "serious" => 0.95,
+        _ => 1.0,
+    };
+    (speed, rest.trim_start())
+}
 
 /// Spanish if it has Spanish letters or enough common Spanish words.
 fn spanish(t: &str) -> bool {

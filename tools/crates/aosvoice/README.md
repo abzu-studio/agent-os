@@ -15,7 +15,8 @@ again. Claude does it and answers aloud.
 - **Speaking:** Kokoro 82M (ONNX Runtime, CPU), phonemes from espeak-ng
   (English, or Latin American Spanish by the reply). One voice of its own in
   both languages: a blend of Kokoro voices, overridable in
-  `~/.config/aosvoice/voice` (`af_heart:0.6 af_nova:0.4`).
+  `~/.config/aosvoice/voice` (default `af_kore:0.6 af_nicole:0.25 am_fenrir:0.15`).
+  Claude tags each reply's mood (calm, warm, upbeat, serious), which sets the pace.
 - **Look:** no window. Light runs along the screen's edges: it breathes with
   your voice while listening, gathers to the bottom while transcribing, two
   comets circle while Claude thinks, a fast flash and a glass chip naming

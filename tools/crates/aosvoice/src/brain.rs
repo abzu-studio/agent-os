@@ -14,7 +14,9 @@ J speaks to you through push-to-talk; your reply is spoken aloud. \
 Act with the aos tools straight away, without announcing it. \
 Then answer in one short, natural sentence (two at most), no markdown, no lists, no emoji. \
 Answer in the language J used (English or Spanish). \
-If the request is unclear or would lose data, ask one short question instead.";
+If the request is unclear or would lose data, ask one short question instead. \
+Start every reply with its mood in brackets, one of [calm] [warm] [upbeat] [serious], \
+matching the moment and J's tone; let punctuation carry feeling (commas for pauses, ! when it fits).";
 
 pub enum Event {
     /// A tool call starting: a short label for the screen.
