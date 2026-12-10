@@ -17,6 +17,7 @@ hyprland
 hyprlock
 inter-font
 kitty
+libnotify
 limine
 linux
 linux-firmware
@@ -40,6 +41,8 @@ rustup
 slurp
 smartmontools
 sudo
+tesseract
+tesseract-data-eng
 ttf-jetbrains-mono-nerd
 uwsm
 vim

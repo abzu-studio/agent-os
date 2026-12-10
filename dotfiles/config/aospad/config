@@ -10,3 +10,5 @@ voice = on
 desktop = on
 # YouTube Music; needs the "music" module (aosmusic)
 music = on
+# Clipboard history and screenshots (aosclip)
+clipboard = on

@@ -1,0 +1,15 @@
+[package]
+name = "aosclip"
+description = "Agent OS clipboard and screenshots: clipboard history, region capture, OCR and send to Claude"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No dependencies. The history is a folder of files (the library, shared with
+# aospad); capture, OCR and the clipboard itself are the system's grim, slurp,
+# tesseract and wl-clipboard, run only while a command runs.
+[dependencies]
+
+[lints]
+workspace = true

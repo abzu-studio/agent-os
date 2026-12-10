@@ -13,6 +13,8 @@ publish.workspace = true
 aosmix = { path = "../aosmix" }
 # The Bluetooth module: aosblue's D-Bus client and BlueZ model (its library only).
 aosblue = { path = "../aosblue" }
+# The clipboard module: aosclip's history (its library only).
+aosclip = { path = "../aosclip" }
 # poll(2); the task module's kill(2).
 rustix = { version = "1", features = ["event", "process"] }
 

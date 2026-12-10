@@ -70,6 +70,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosmix --restore")
     -- Idle: lock, then screens off (dotfiles/hypr/hypridle.conf); ~4 MB, asleep until idle
     hl.exec_cmd("hypridle")
+    -- Clipboard history: wl-paste sleeps on Wayland and runs aosclip once per copy
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosclip watch")
 end)
 
 
@@ -420,6 +422,14 @@ hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }), { descr
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true, description = "Drag window" })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Resize window" })
+
+-- Clipboard and screenshots (aosclip): saved to Pictures/Screenshots and copied
+local clip = os.getenv("HOME") .. "/.local/bin/aosclip "
+hl.bind(mainMod .. " + CTRL + V", hl.dsp.exec_cmd(clip .. "pick"),        { description = "Clipboard history" })
+hl.bind("Print",                  hl.dsp.exec_cmd(clip .. "shot"),        { description = "Screenshot a region" })
+hl.bind("SHIFT + Print",          hl.dsp.exec_cmd(clip .. "shot screen"), { description = "Screenshot the screen" })
+hl.bind("CTRL + Print",           hl.dsp.exec_cmd(clip .. "ocr"),         { description = "Copy the text in a region" })
+hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask Claude about a region" })
 
 -- Laptop multimedia keys for volume and LCD brightness
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true , description = "Volume up" })

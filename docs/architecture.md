@@ -73,6 +73,7 @@ aosglass ── liquid-glass controls (lens, springs), no dependencies
   ├─ aoslive    now-playing cards ── MPRIS over D-Bus
   └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
 keywall         keybind wallpaper ── hyprctl binds
+aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aospad          companion app     ── one web app; a tab per desktop module
 ```
