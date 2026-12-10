@@ -264,6 +264,7 @@ fn run() -> Res<()> {
         };
         if th && watch.fired() {
             mx.theme = theme::Theme::load();
+            mx.bg.clear(); // the cached empty glass is in the old colours
             mx.dirty = true;
         }
         if wl {
