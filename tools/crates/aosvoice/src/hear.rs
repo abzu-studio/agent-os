@@ -1,59 +1,12 @@
-//! Speech to text, 16 kHz mono f32. Whisper large-v3-turbo on the GPU
-//! (whisper.cpp, Vulkan) normally; Parakeet TDT v3 on the CPU (ONNX Runtime)
-//! while a game runs, so the game keeps the GPU.
+//! Speech to text, 16 kHz mono f32: NVIDIA Parakeet TDT 0.6B v3 on the CPU
+//! (ONNX Runtime, int8). One model for every language it knows (English and
+//! Spanish among 25), fast enough on the CPU that the GPU stays free.
 
 use ort::session::Session;
 use ort::value::Tensor;
 use std::path::Path;
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 pub type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-
-pub enum Ear {
-    Whisper(WhisperContext),
-    Parakeet(Parakeet),
-}
-
-impl Ear {
-    pub fn load(dir: &Path, gpu: bool) -> Res<Ear> {
-        Ok(if gpu {
-            whisper_rs::install_logging_hooks(); // whisper.cpp's log goes nowhere
-            let mut p = WhisperContextParameters::default();
-            p.use_gpu(true).flash_attn(true);
-            let f = dir.join("whisper/ggml-large-v3-turbo-q5_0.bin");
-            Ear::Whisper(WhisperContext::new_with_params(f.to_str().unwrap_or_default(), p)?)
-        } else {
-            Ear::Parakeet(Parakeet::load(&dir.join("parakeet"))?)
-        })
-    }
-
-    pub fn gpu(&self) -> bool {
-        matches!(self, Ear::Whisper(_))
-    }
-
-    pub fn text(&mut self, pcm: &[f32]) -> Res<String> {
-        match self {
-            Ear::Whisper(ctx) => {
-                let mut st = ctx.create_state()?;
-                let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-                p.set_language(Some("auto"));
-                p.set_no_context(true);
-                p.set_single_segment(true);
-                p.set_print_progress(false);
-                p.set_print_realtime(false);
-                p.set_print_timestamps(false);
-                p.set_suppress_blank(true);
-                st.full(p, pcm)?;
-                // Only English or Spanish is speech to act on; anything else is room noise.
-                if !matches!(whisper_rs::get_lang_str(st.full_lang_id_from_state()), Some("en" | "es")) {
-                    return Ok(String::new());
-                }
-                Ok(st.as_iter().map(|s| s.to_string()).collect::<String>().trim().to_string())
-            }
-            Ear::Parakeet(p) => p.text(pcm),
-        }
-    }
-}
 
 /// NVIDIA Parakeet TDT 0.6B v3 (istupakov's ONNX export): log-mel features
 /// (nemo128.onnx), the encoder, then greedy token-and-duration decoding.
@@ -84,7 +37,8 @@ pub fn cores() -> usize {
 }
 
 impl Parakeet {
-    fn load(d: &Path) -> Res<Parakeet> {
+    pub fn load(dir: &Path) -> Res<Parakeet> {
+        let d = &dir.join("parakeet");
         let mut vocab = Vec::new();
         for l in std::fs::read_to_string(d.join("vocab.txt"))?.lines() {
             let (tok, id) = l.rsplit_once(' ').ok_or("bad vocab.txt")?;
@@ -102,7 +56,7 @@ impl Parakeet {
         })
     }
 
-    fn text(&mut self, pcm: &[f32]) -> Res<String> {
+    pub fn text(&mut self, pcm: &[f32]) -> Res<String> {
         let n = pcm.len();
         let out = self.mel.run(ort::inputs![
             "waveforms" => Tensor::from_array(([1usize, n], pcm.to_vec()))?,
