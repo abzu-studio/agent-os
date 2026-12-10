@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 struct Palette {
     /// When to send a fresh list, after a run.
     again: Option<Instant>,
+    /// The list last sent: only its items run (their ids carry commands).
+    list: Vec<u8>,
 }
 
 fn bin() -> String {
@@ -26,7 +28,10 @@ fn bin() -> String {
 }
 
 pub fn open() -> io::Result<Box<dyn crate::Module>> {
-    Ok(Box::new(Palette { again: None }))
+    Ok(Box::new(Palette {
+        again: None,
+        list: Vec::new(),
+    }))
 }
 
 impl crate::Module for Palette {
@@ -40,6 +45,7 @@ impl crate::Module for Palette {
         let mut j = b"[".to_vec();
         j.extend(items.join(&b','));
         j.push(b']');
+        self.list.clone_from(&j);
         vec![j]
     }
 
@@ -47,6 +53,20 @@ impl crate::Module for Palette {
         let Ok(id) = std::str::from_utf8(m) else {
             return;
         };
+        // An id runs a command line or Hyprland Lua, so only ids from the list
+        // sent run; free text only as a question for Claude.
+        let quoted = format!(
+            "\"id\":\"{}\"",
+            id.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+        if !id.starts_with("c:")
+            && !self
+                .list
+                .windows(quoted.len())
+                .any(|w| w == quoted.as_bytes())
+        {
+            return;
+        }
         let cmd = format!("{} --run '{}'", bin(), id.replace('\'', r"'\''"));
         // A Lua long string: nothing inside needs escaping.
         let mut eq = String::new();

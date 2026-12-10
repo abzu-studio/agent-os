@@ -423,11 +423,16 @@ fn ws(c: &mut Client, mut md: Option<&mut Box<dyn Module>>) -> bool {
 
 fn frame(head: u8, p: &[u8]) -> Vec<u8> {
     let mut f = vec![head];
-    if p.len() < 126 {
-        f.push(p.len() as u8);
-    } else {
-        f.push(126);
-        f.extend((p.len() as u16).to_be_bytes());
+    match p.len() {
+        n @ ..126 => f.push(n as u8),
+        n @ ..65536 => {
+            f.push(126);
+            f.extend((n as u16).to_be_bytes());
+        }
+        n => {
+            f.push(127);
+            f.extend((n as u64).to_be_bytes());
+        }
     }
     f.extend_from_slice(p);
     f
