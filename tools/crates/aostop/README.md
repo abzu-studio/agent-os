@@ -13,9 +13,11 @@ that resource. A retro htop/btop look in liquid glass, monospace.
   load), memory as a waffle of 100 squares (one per percent), GPU as a smooth
   area (temperature, watts, VRAM), power as thin bars. NVIDIA through NVML,
   AMD through amdgpu's sysfs; other GPUs leave the GPU graph out.
-- **Power** is the CPU package (RAPL) plus the graphics card: the bulk of the
-  draw, not the wall (board, drives and fans have no sensor). The kernel keeps
-  RAPL root-only, so without access the CPU part reads n/a.
+- **Power** is one total of every sensor: RAPL (platform, else CPU packages and
+  DRAM) plus the graphics card; board, drives and fans have none. The kernel
+  keeps RAPL root-only (Platypus side channel), so `70-rapl.rules` gives it to
+  group `power` and install.sh makes aostop setgid `power` (the `group` file);
+  aostop opens the counters at start and drops the group at once.
 - **Click a graph** (not power) for its processes: CPU share, resident memory
   or VRAM, each with a ten-cell meter. Click the graph again, or Esc, to go back.
 - **Select** a row (click, Up/Down, Page Up/Down) and **kill** it with its

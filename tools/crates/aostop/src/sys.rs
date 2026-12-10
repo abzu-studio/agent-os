@@ -40,16 +40,18 @@ impl Hist {
     }
 }
 
-/// A RAPL energy counter: its file, the last reading (µJ) and when.
+/// A RAPL energy counter: its open file, the last reading (µJ) and when.
 pub struct Zone {
-    file: String,
+    file: std::fs::File,
     last: u64,
     at: std::time::Instant,
 }
 
 impl Zone {
     fn watts(&mut self) -> Option<f32> {
-        let uj: u64 = read_to_string(&self.file).ok()?.trim().parse().ok()?;
+        let mut b = [0; 24];
+        let n = std::os::unix::fs::FileExt::read_at(&self.file, &mut b, 0).ok()?;
+        let uj: u64 = std::str::from_utf8(&b[..n]).ok()?.trim().parse().ok()?;
         let dt = self.at.elapsed().as_secs_f32();
         // A counter that wrapped or was just opened skips one sample.
         let w = (uj >= self.last && self.last > 0).then(|| (uj - self.last) as f32 / 1e6 / dt);
@@ -223,23 +225,24 @@ fn name(pid: i32, head: &str) -> String {
     }
 }
 
-/// Every RAPL energy counter that adds to the total, when readable (the kernel
-/// keeps them root-only unless the distro allows it, see 70-rapl.rules):
-/// the platform (psys, which already holds the packages) where there is one,
-/// else each package plus its DRAM.
+/// Every RAPL energy counter that adds to the total: the platform (psys, which
+/// already holds the packages) where there is one, else each package plus its
+/// DRAM. The kernel keeps them from users (Platypus side channel); 70-rapl.rules
+/// gives them to group power, which aostop holds setgid only to open them here.
 fn rapl() -> Vec<Zone> {
-    let zones: Vec<(String, String)> = std::fs::read_dir("/sys/class/powercap")
+    let zones: Vec<(String, std::fs::File)> = std::fs::read_dir("/sys/class/powercap")
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let p = e.path();
             let name = read_to_string(p.join("name")).ok()?.trim().to_owned();
-            let f = p.join("energy_uj").to_string_lossy().into_owned();
-            read_to_string(&f).ok()?;
-            Some((name, f))
+            Some((name, std::fs::File::open(p.join("energy_uj")).ok()?))
         })
         .collect();
+    // Opened: give group power back for good, before any other code runs.
+    let g = rustix::process::getgid();
+    rustix::thread::set_thread_res_gid(g, g, g).ok();
     let psys = zones.iter().any(|z| z.0 == "psys");
     zones
         .into_iter()
