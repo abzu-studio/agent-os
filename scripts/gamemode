@@ -22,9 +22,11 @@ undo() {
     rm -f "$state"
 }
 trap undo EXIT
-trap 'exit 0' INT TERM
+trap 'kill %1 2>/dev/null; exit 0' INT TERM
 echo "${2:-$(cat "/proc/$pid/comm")}" > "$state"
 [[ -n $was ]] && echo performance 2>/dev/null >"$pp"
 dunstctl set-paused true 2>/dev/null
 systemctl --user freeze background.slice 2>/dev/null
-waitpid "$pid" 2>/dev/null || while [[ -d /proc/$pid ]]; do sleep 5; done
+# In the background, so a stop signal runs the trap at once instead of after the game.
+{ waitpid "$pid" 2>/dev/null || while [[ -d /proc/$pid ]]; do sleep 5; done; } &
+wait $!
