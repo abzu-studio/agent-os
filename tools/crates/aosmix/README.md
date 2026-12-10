@@ -35,7 +35,7 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   at 256 frames (5.3 ms at 48 kHz) instead of choosing up to 1024 (21 ms),
   for games, calls and monitoring. A little more CPU while sound plays,
   nothing when quiet. Kept across restarts; the companion app has the same
-  switch.
+  switch, and `aosmix --latency low|normal` sets it from a script or keybind.
 - **Realtime priority:** the sound server's threads run realtime
   (SCHED_FIFO), so audio never crackles under a full CPU. The base installs
   `realtime-privileges` and adds you to its `realtime` group (next login); no

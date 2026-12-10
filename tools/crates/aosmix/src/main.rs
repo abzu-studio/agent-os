@@ -52,10 +52,11 @@ use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
 const HELP: &str = "\
-usage: aosmix [--restore | --preview FILE.ppm | --version]
+usage: aosmix [--restore | --latency low|normal | --preview FILE.ppm | --version]
 
 Agent OS mixer. Run without arguments to open it; Esc closes it.
   --restore        make sure no aosmix node is the default device (run at login)
+  --latency MODE   low: 5 ms audio for every app (the header's \"5 ms\"); normal
   --preview FILE   render the mixer to a PPM image (no Wayland needed)
 ";
 
@@ -64,6 +65,12 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some("--restore") => pa::restore(),
+        Some("--latency") => match args.next().as_deref() {
+            Some(m @ ("low" | "normal")) => mix::Shared::open()
+                .map(|s| s.set_low_latency(m == "low"))
+                .map_err(Into::into),
+            _ => Err("--latency low|normal".into()),
+        },
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosmix.ppm".into())),
         Some("-V" | "--version") => {
             println!("aosmix {}", env!("CARGO_PKG_VERSION"));
