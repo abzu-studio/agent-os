@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A fake MPRIS player for testing aoslive: `fake-player.py [seconds]`.
-Set FAKE_ART to a file:// or https:// URL to send album art.
+Set FAKE_ART to a file:// or https:// URL to send album art, FAKE_NAME to
+own another bus name (aosmusic: org.mpris.MediaPlayer2.mpv.YouTube_Music.instance-1).
 
 Owns org.mpris.MediaPlayer2.aostest, starts Playing, logs every control
 call, and flips play/pause or changes track like a real player. Needs only
@@ -60,7 +61,7 @@ class P(dbus.service.Object):
 
 
 bus = dbus.SessionBus()
-name = dbus.service.BusName("org.mpris.MediaPlayer2.aostest", bus)
+name = dbus.service.BusName(os.environ.get("FAKE_NAME", "org.mpris.MediaPlayer2.aostest"), bus)
 p = P(bus)
 glib = ctypes.CDLL("libglib-2.0.so.0")
 end = time.time() + float(sys.argv[1] if len(sys.argv) > 1 else 30)
