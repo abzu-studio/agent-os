@@ -4,6 +4,8 @@
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub accent: u32,
+    /// Where active fills start; they rise to `accent` (`accent_deep`).
+    pub deep: u32,
     pub green: u32,
     pub yellow: u32,
     pub red: u32,
@@ -18,7 +20,8 @@ pub struct Theme {
 impl Theme {
     pub fn load() -> Self {
         let mut t = Theme {
-            accent: 0x33ccff,
+            accent: 0x8a93ff,
+            deep: 0,
             green: 0x00ff99,
             yellow: 0xffcc66,
             red: 0xff5f7a,
@@ -42,6 +45,7 @@ impl Theme {
             };
             *match k.trim() {
                 "accent" => &mut t.accent,
+                "accent_deep" => &mut t.deep,
                 "green" => &mut t.green,
                 "yellow" => &mut t.yellow,
                 "red" => &mut t.red,
@@ -53,6 +57,9 @@ impl Theme {
                 "bright_foreground" => &mut t.text,
                 _ => continue,
             } = v;
+        }
+        if t.deep == 0 {
+            t.deep = aosglass::deep(t.accent);
         }
         t
     }

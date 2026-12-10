@@ -52,6 +52,35 @@ pub const REST_FROST: f32 = 0.75;
 /// The press spring of every control (speed 16, bounce 0.4).
 pub const PRESS: (f32, f32) = (16.0, 0.6);
 
+// The Agent OS design language, shared by every surface (panels, bar, cards,
+// and mirrored in hyprland.lua and the wofi, dunst and aospad styles):
+// minimal and seamless, square, no borders, content first, glass motion.
+
+/// Something that glides to a new place (a selection, a marker): quick, a hint of bounce.
+/// Same feel as the `glass` spring in hyprland.lua.
+pub const MOVE: (f32, f32) = (20.0, 0.8);
+/// A tint fading in or out (hover, focus): critically damped, no overshoot.
+pub const FADE: (f32, f32) = (26.0, 1.0);
+/// Spacing step in logical pixels: every gap and padding is a multiple of it.
+pub const STEP: f32 = 4.0;
+/// Hover and selection tints: foreground at this alpha over the glass.
+pub const HOVER: f32 = 0.07;
+pub const SELECTED: f32 = 0.13;
+
+/// `a` to `b` by `t` (0..1), per channel of 0xRRGGBB.
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    (0..3).fold(0, |o, i| {
+        let (x, y) = ((a >> (16 - 8 * i)) & 255, (b >> (16 - 8 * i)) & 255);
+        o | ((lerp(x as f32, y as f32, t) + 0.5) as u32) << (16 - 8 * i)
+    })
+}
+
+/// The deep end of the accent gradient for a theme without `accent_deep`: the accent
+/// sunk halfway to black, so active fills still rise from pigment to light.
+pub fn deep(accent: u32) -> u32 {
+    mix(accent, 0, 0.55)
+}
+
 /// The glass's optics, in design units of a 120-unit-tall lens.
 #[derive(Clone, Copy)]
 pub struct Optics {
@@ -131,6 +160,9 @@ pub struct Lens {
     pub frost_edge: u32,
     /// A colour laid through the glass (tinted buttons) and how much (0 = clear).
     pub tint: (u32, f32),
+    /// The tint's colour at the right edge: the tint runs from `tint.0` on the left
+    /// to this (the accent gradient); equal to `tint.0` for a flat tint.
+    pub tint_to: u32,
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -174,6 +206,7 @@ pub fn pressed(
         frost_edge: 0xe9ebef,
         // A breath of white so the clear lens still reads as glass on a dark panel.
         tint: (0xffffff, 0.1 * pc),
+        tint_to: 0xffffff,
     }
 }
 
@@ -195,6 +228,7 @@ pub fn button(
     (l.blur_center, l.blur_edge) = (0.0, 0.0);
     l.shadow_opacity *= 0.6 + 0.4 * hover;
     l.tint = tint;
+    l.tint_to = tint.0;
     // No rim line and lighter edge shading: a pane, not an outlined box.
     l.rim = 0.0;
     l.inner *= 0.4;
@@ -404,7 +438,7 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
             }
         })
         .collect();
-    let tc = rgb(l.tint.0);
+    let (tc, tc2) = (rgb(l.tint.0), rgb(l.tint_to));
     for py in y0..y1 {
         for px in x0..x1 {
             let p = ((px as f32 + 0.5) / unit, (py as f32 + 0.5) / unit);
@@ -476,8 +510,9 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
                 for c in 0..3 {
                     g[c] = lerp(g[c], lerp(fc[c], fe[c], f), l.frost);
                 }
+                let tx = (local.0 / l.hx * 0.5 + 0.5).clamp(0.0, 1.0);
                 for c in 0..3 {
-                    g[c] = lerp(g[c], tc[c], l.tint.1);
+                    g[c] = lerp(g[c], lerp(tc[c], tc2[c], tx), l.tint.1);
                 }
                 // Inner shading.
                 let (up, left, right, down) = (

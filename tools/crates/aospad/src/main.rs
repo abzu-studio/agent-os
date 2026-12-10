@@ -279,7 +279,7 @@ fn icon() -> Vec<u8> {
     let (bg, edge, lit) = (
         rgb("dark_background", 0x13141c),
         rgb("bright_foreground", 0xc0caf5),
-        rgb("accent", 0x7aa2f7),
+        rgb("accent", 0x8a93ff),
     );
     let inside = |x: usize, y: usize, (x0, y0, x1, y1): (usize, usize, usize, usize)| {
         (x0..x1).contains(&x) && (y0..y1).contains(&y)

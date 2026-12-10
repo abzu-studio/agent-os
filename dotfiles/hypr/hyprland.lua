@@ -110,28 +110,15 @@ end
 ---- LOOK AND FEEL ----
 -----------------------
 
--- Active theme (agent-os/themes, switched with scripts/theme): read
--- `key = "#rrggbb"` pairs from colors.toml; missing keys use the defaults.
-local theme = {}
-local tf = io and io.open(os.getenv("HOME") .. "/.config/agent-os/theme/colors.toml")
-if tf then
-    for k, v in tf:read("a"):gmatch('([%w_]+)%s*=%s*"#(%x+)"') do theme[k] = v end
-    tf:close()
-end
-local function rgba(key, alpha, default) return "rgba(" .. (theme[key] or default) .. alpha .. ")" end
-
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
-        gaps_in  = 5,
-        gaps_out = 20,
+        -- Minimal and seamless: tight gaps, no borders (J's rule: no outlines).
+        -- The focused window is told apart by its soft shadow (decoration.shadow).
+        gaps_in  = 4,
+        gaps_out = 8,
 
-        border_size = 2,
-
-        col = {
-            active_border   = { colors = { rgba("accent", "ee", "33ccff"), rgba("green", "ee", "00ff99") }, angle = 45 },
-            inactive_border = "rgba(595959aa)",
-        },
+        border_size = 0,
 
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
         resize_on_border = false,
@@ -149,11 +136,13 @@ hl.config({
         active_opacity   = 1.0,
         inactive_opacity = 1.0,
 
+        -- The focus cue: a wide soft shadow under the focused window only.
         shadow = {
-            enabled      = true,
-            range        = 4,
-            render_power = 3,
-            color        = 0xee1a1a1a,
+            enabled        = true,
+            range          = 24,
+            render_power   = 3,
+            color          = 0x66000000,
+            color_inactive = 0x00000000,
         },
 
         blur = {
@@ -178,23 +167,25 @@ hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1} 
 
 -- Default springs
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
+-- Liquid glass: a quick spring with a little bounce (damping ratio ~0.8), the
+-- feel of the aosglass controls (aosglass::MOVE), for everything that opens or moves.
+hl.curve("glass",          { type = "spring", mass = 1, stiffness = 420,      damping = 33 })
 
+-- Open and close swell like glass (popin + spring), moves glide, nothing lingers.
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
-hl.animation({ leaf = "border",        enabled = true,  speed = 5.39, bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",       enabled = true,  speed = 4.79, spring = "easy" })
-hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 4.1,  spring = "easy",         style = "popin 87%" })
-hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 1.49, bezier = "linear",       style = "popin 87%" })
-hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 1.73, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.46, bezier = "almostLinear" })
+hl.animation({ leaf = "border",        enabled = false })
+hl.animation({ leaf = "windows",       enabled = true,  speed = 5,    spring = "glass" })
+hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 5,    spring = "glass",        style = "popin 92%" })
+hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 96%" })
+hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
+hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.8,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "fade",          enabled = true,  speed = 3.03, bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true,  speed = 3.81, bezier = "easeOutQuint" })
-hl.animation({ leaf = "layersIn",      enabled = true,  speed = 4,    bezier = "easeOutQuint", style = "fade" })
-hl.animation({ leaf = "layersOut",     enabled = true,  speed = 1.5,  bezier = "linear",       style = "fade" })
-hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 1.79, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 1.39, bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 1.21, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "layers",        enabled = true,  speed = 5,    spring = "glass" })
+hl.animation({ leaf = "layersIn",      enabled = true,  speed = 5,    spring = "glass",        style = "popin 94%" })
+hl.animation({ leaf = "layersOut",     enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 97%" })
+hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 1.8,  bezier = "easeOutQuint" })
+hl.animation({ leaf = "workspaces",    enabled = true,  speed = 5,    spring = "glass",        style = "slidefade 6%" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "quick" })
 
 -- Ref https://wiki.hypr.land/configuring/core/rules/workspace-rules/
@@ -338,6 +329,8 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "O
 
 -- Audio mixer (aosmix): opens, or closes when open
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("pkill -x aosmix || " .. os.getenv("HOME") .. "/.local/bin/aosmix"), { description = "Audio mixer" })
+-- Bluetooth panel (aosblue): opens, or closes when open (as the bar's Bluetooth icon)
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("pkill -x aosblue || " .. os.getenv("HOME") .. "/.local/bin/aosblue"), { description = "Bluetooth" })
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })
@@ -443,6 +436,14 @@ hl.layer_rule({
     match = { namespace = "^aoslive$" },
     blur = true,
     ignore_alpha = 0.5,
+})
+
+-- The launcher (wofi) and notifications (dunst) are glass too
+hl.layer_rule({
+    name  = "menu-blur",
+    match = { namespace = "^(wofi|notifications)$" },
+    blur = true,
+    ignore_alpha = 0.3,
 })
 
 -- Layer rules also return a handle.

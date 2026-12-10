@@ -124,9 +124,18 @@ struct Bar {
     configured: bool,
     dirty: bool,
     hover: Option<Action>,
+    /// Glass motion: the workspace marker's x and width, and the hover tint's
+    /// strength for `tinted`. They step only while moving; at rest nothing wakes.
+    glide: [aosglass::Spring; 3],
+    tinted: Option<Action>,
+    moving: bool,
+    tick: Instant,
     hits: Vec<ui::Hit>,
     exit: bool,
 }
+
+/// Frame interval while something glides (~165 Hz).
+const FRAME: std::time::Duration = std::time::Duration::from_millis(6);
 
 fn run() -> Res<()> {
     let cfg = Config::load();
@@ -188,12 +197,17 @@ fn run() -> Res<()> {
         configured: false,
         dirty: true,
         hover: None,
+        glide: Default::default(),
+        tinted: None,
+        moving: false,
+        tick: Instant::now(),
         hits: Vec::new(),
         exit: false,
     };
 
     while !bar.exit {
         queue.dispatch_pending(&mut bar)?;
+        bar.animate();
         if bar.dirty {
             bar.draw();
         }
@@ -213,6 +227,10 @@ fn run() -> Res<()> {
         if let Some(due) = bar.preview.as_ref().and_then(|p| p.due) {
             timeout_ms =
                 timeout_ms.min(due.saturating_duration_since(Instant::now()).as_millis() as u64);
+        }
+        if bar.moving {
+            // The next frame of a glide.
+            timeout_ms = FRAME.saturating_sub(bar.tick.elapsed()).as_millis() as u64;
         }
         let ts = Timespec {
             tv_sec: (timeout_ms / 1000) as _,
@@ -345,7 +363,8 @@ impl Bar {
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             ipad: self.ipad,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
-            hover: self.hover,
+            hover: self.tinted.map(|a| (a, self.glide[2].x)),
+            marker: (self.glide[0].x, self.glide[1].x),
             font: self.font.as_ref(),
             font_size: self.cfg.font_size,
             theme: self.theme,
@@ -357,6 +376,62 @@ impl Bar {
         if buffer.attach_to(surface).is_ok() {
             self.layer.commit();
         }
+    }
+
+    /// Step the marker toward the active workspace and the hover tint toward
+    /// the pointer; mark the bar dirty while either moves.
+    fn animate(&mut self) {
+        let target = self
+            .font
+            .as_ref()
+            .filter(|_| self.cfg.workspaces)
+            .and_then(|f| {
+                let s = self.scale.max(1) as f32;
+                ui::slots(
+                    f,
+                    self.cfg.font_size,
+                    s,
+                    self.height as f32,
+                    &self.hs.workspaces,
+                )
+                .into_iter()
+                .find(|t| t.0 == self.hs.active)
+            });
+        let (tx, tw) = target.map_or((0.0, 0.0), |t| (t.1, t.2));
+        if self.glide[1].x == 0.0 || tw == 0.0 {
+            // First sight (or no workspaces): appear in place, no glide.
+            self.glide[0] = aosglass::Spring { x: tx, v: 0.0 };
+            self.glide[1] = aosglass::Spring { x: tw, v: 0.0 };
+        }
+        if self.hover.is_some() {
+            self.tinted = self.hover;
+        }
+        let now = Instant::now();
+        if self.moving && now - self.tick < FRAME {
+            return; // a Wayland event between frames: wait for the frame
+        }
+        let dt = if self.moving {
+            (now - self.tick).as_secs_f32().min(0.05)
+        } else {
+            0.006
+        };
+        self.tick = now;
+        let (mo, mz) = aosglass::MOVE;
+        let (fo, fz) = aosglass::FADE;
+        // Settled once within a fraction of a pixel (or 1% of the tint): stop
+        // drawing frames nobody can tell apart.
+        let mut go = |i: usize, t: f32, (o, z): (f32, f32), eps: f32| {
+            let sp = &mut self.glide[i];
+            sp.step(t, o, z, dt) && ((sp.x - t).abs() > eps || sp.v.abs() > eps * 20.0) || {
+                *sp = aosglass::Spring { x: t, v: 0.0 };
+                false
+            }
+        };
+        let a = go(0, tx, (mo, mz), 0.2);
+        let b = go(1, tw, (mo, mz), 0.2);
+        let c = go(2, self.hover.is_some() as u8 as f32, (fo, fz), 0.01);
+        self.moving = a | b | c;
+        self.dirty |= self.moving;
     }
 
     fn activate(&mut self, action: Action) {
@@ -481,7 +556,11 @@ fn preview(out: &str) -> ExitCode {
             clock: Some(&clock),
             ipad: true,
             bluetooth: Some((true, 1)),
-            hover: Some(Action::Workspace(3)),
+            hover: Some((Action::Workspace(3), 1.0)),
+            marker: font.as_ref().map_or((0.0, 0.0), |f| {
+                let t = ui::slots(f, cfg.font_size, s as f32, h as f32, &ws)[1];
+                (t.1, t.2)
+            }),
             font: font.as_ref(),
             font_size: cfg.font_size,
             theme: ui::Theme::load(),

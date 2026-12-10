@@ -6,22 +6,22 @@ const CSS = `
 .t b{position:absolute;top:10px;left:16px;font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--muted)}
 .t span{font-size:15px;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t.used b{color:var(--foreground)}
-.t.on{background:var(--selection);box-shadow:inset 0 -3px var(--accent)}
+.t.on{background:var(--selection)}
 .t.on b{color:var(--bright_foreground)}
-.moving .t{box-shadow:inset 0 0 0 1px var(--accent)}
+.moving .t{background:color-mix(in srgb,var(--accent) 8%,var(--dark_background))}
 .moving .t.on{opacity:.4}
 .win{width:340px;display:flex;flex-direction:column;gap:3px}
 .win p{color:var(--dark_foreground);margin-bottom:6px}
 .win h2{font-size:24px;font-weight:600;line-height:1.15;color:var(--bright_foreground);max-height:3.45em;overflow:hidden}
 .win .app{color:var(--accent)}
 .win button{height:56px;padding:0 18px;text-align:left;font-size:16px;background:var(--dark_background);color:var(--foreground)}
-.win button.on{background:var(--accent);color:var(--background)}
+.win button.on{background:var(--grad);color:#fff}
 .card{padding:14px 16px 16px;margin:0 -16px 22px;touch-action:none}
 .card .app{margin:6px 0 0}
 .card small{display:block;margin-top:12px;color:var(--dark_foreground)}
-.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);max-width:300px;padding:10px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;background:var(--dark_background);color:var(--bright_foreground);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
+.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);max-width:300px;padding:10px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;background:var(--dark_background);color:var(--bright_foreground);box-shadow:0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
 .win.none small{visibility:hidden}
-.t.drop{box-shadow:inset 0 0 0 2px var(--accent)}
+.t.drop{background:color-mix(in srgb,var(--accent) 22%,var(--dark_background))}
 .win .close{margin-top:auto;color:var(--red)}
 .win .close.armed{background:var(--red);color:var(--background)}
 .win.none button{opacity:.3;pointer-events:none}

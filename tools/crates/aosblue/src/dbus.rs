@@ -118,7 +118,10 @@ impl AsFd for Bus {
 
 impl Bus {
     pub fn system() -> io::Result<Bus> {
-        Bus::open("DBUS_SYSTEM_BUS_ADDRESS", "/run/dbus/system_bus_socket".into())
+        Bus::open(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            "/run/dbus/system_bus_socket".into(),
+        )
     }
 
     /// The user's session bus (MPRIS players live there).

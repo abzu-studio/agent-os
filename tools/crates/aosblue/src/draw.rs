@@ -95,21 +95,33 @@ impl Canvas<'_> {
         }
     }
 
-    /// A line segment with square caps (thickness = 2 * r).
-    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), r: f32, c: Rgba) {
-        let bb = (
-            a.0.min(b.0) - r - 1.0,
-            a.1.min(b.1) - r - 1.0,
-            a.0.max(b.0) + r + 1.0,
-            a.1.max(b.1) + r + 1.0,
-        );
-        self.shape(bb, c, |x, y| sd_line(x, y, a, b, r));
-    }
-
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
         self.shape((x - 1.0, y - 1.0, x + w + 1.0, y + h + 1.0), c, |px, py| {
             sd_box(px, py, x, y, w, h)
         });
+    }
+
+    /// A rect whose colour runs from `ab.0` to `ab.1`: left to right, or bottom to
+    /// top when `up` (the accent gradient of active fills).
+    pub fn grad(&mut self, x: f32, y: f32, w: f32, h: f32, ab: (Rgba, Rgba), up: bool) {
+        let (a, b) = ab;
+        let x0 = (x - 1.0).floor().max(0.0) as usize;
+        let y0 = (y - 1.0).floor().max(0.0) as usize;
+        let x1 = ((x + w + 1.0).ceil().max(0.0) as usize).min(self.w);
+        let y1 = ((y + h + 1.0).ceil().max(0.0) as usize).min(self.h);
+        for py in y0..y1 {
+            let cy = py as f32 + 0.5;
+            for px in x0..x1 {
+                let cx = px as f32 + 0.5;
+                let cov = (0.5 - sd_box(cx, cy, x, y, w, h)).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    let k = if up { (y + h - cy) / h } else { (cx - x) / w }.clamp(0.0, 1.0);
+                    let m = |p: f32, q: f32| p + (q - p) * k;
+                    let c = Rgba(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2), m(a.3, b.3));
+                    self.blend(px, py, c, cov);
+                }
+            }
+        }
     }
 
     /// Soft glow or shadow around a rect, fading out over `blur` pixels.
@@ -174,17 +186,5 @@ fn premul(c: Rgba, cov: f32) -> [u8; 4] {
 fn sd_box(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32) -> f32 {
     let qx = (px - x - w / 2.0).abs() - w / 2.0;
     let qy = (py - y - h / 2.0).abs() - h / 2.0;
-    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
-}
-
-/// Segment a-b as a box `r` thick on each side, extended by `r` past each end.
-#[inline]
-fn sd_line(x: f32, y: f32, a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len = dx.hypot(dy).max(1e-6);
-    let (ux, uy) = (dx / len, dy / len);
-    let (px, py) = (x - (a.0 + b.0) / 2.0, y - (a.1 + b.1) / 2.0);
-    let qx = (px * ux + py * uy).abs() - len / 2.0 - r;
-    let qy = (py * ux - px * uy).abs() - r;
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
 }

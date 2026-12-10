@@ -39,8 +39,18 @@ impl Canvas<'_> {
         for py in y..y1 {
             let (j, v) = (py - y, (py - y) as f32 / h as f32);
             let a = tint.3 + 0.12 * (v - 0.5);
+            // Away from the left and right edges a row is one colour: work it out once.
+            let edge = (band.ceil() as usize).min(w / 2);
+            let mut inner: Option<[u8; 4]> = None;
             for px in x..x1 {
                 let i = px - x;
+                if i >= edge
+                    && i + edge < w
+                    && let Some(p) = inner
+                {
+                    self.buf[(py * self.w + px) * 4..][..4].copy_from_slice(&p);
+                    continue;
+                }
                 let d = i.min(j).min(w - 1 - i).min(h - 1 - j) as f32;
                 let s = (1.0 - d / band).max(0.0);
                 // No rim line: a soft sheen along the edges, no border.
@@ -50,7 +60,11 @@ impl Canvas<'_> {
                 let (ta, keep) = (a * (1.0 - lit), (1.0 - lit) * (1.0 - dark));
                 let ch = |c: f32| ((c * a * keep + lit * (1.0 - dark)) * 255.0 + 0.5) as u8;
                 let al = (lit + ta) * (1.0 - dark) + dark;
-                k.copy_from_slice(&[ch(tint.2), ch(tint.1), ch(tint.0), (al * 255.0 + 0.5) as u8]);
+                let p = [ch(tint.2), ch(tint.1), ch(tint.0), (al * 255.0 + 0.5) as u8];
+                k.copy_from_slice(&p);
+                if i >= edge && i + edge < w {
+                    inner = Some(p);
+                }
             }
         }
     }

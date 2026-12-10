@@ -8,8 +8,7 @@ there, so any Omarchy theme folder drops in as is.
 
 | What | How it follows the theme |
 |------|--------------------------|
-| Window borders | hyprland.lua reads `accent` and `green` on reload |
-| Wallpaper | keywall redraws on reload |
+| Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; keywall redraws on reload |
 | Terminal (kitty) | `templates/kitty.conf`, kitty reloads on SIGUSR1 |
 | Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
 | Notifications (dunst) | `templates/dunst.conf` -> `~/.config/dunst/dunstrc`, `dunstctl reload` |

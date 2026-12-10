@@ -14,13 +14,13 @@ const CSS = `
 .bar .chip,.ghost{width:auto;height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--dark_background);color:var(--bright_foreground)}
 .chip small,.ghost small{font-size:11px;color:var(--accent)}
 .bar .chip.paused{opacity:.45}.chip.paused small{color:var(--dark_foreground)}
-.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
+.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);box-shadow:0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
 .st.drop .col{background:color-mix(in srgb,var(--accent) 18%,var(--dark_background))}
 .sub{height:14px;margin-top:-2px;text-align:left;font-size:11px;font-weight:400;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub.pick{color:var(--foreground)}
 .bar button{width:44px;height:32px;background:var(--dark_background);color:var(--dark_foreground);font-size:15px}
 .bar button.on{color:var(--bright_foreground);background-color:color-mix(in srgb,var(--accent) 30%,transparent)}
-.bar button.flash{background:var(--accent);color:var(--background)}
+.bar button.flash{background:var(--grad);color:#fff}
 .mx{flex:1;min-height:0;display:flex;gap:3px;padding:4px 20px 20px;overflow-x:auto}
 .mx *{touch-action:pan-x}.mx .col,.sh .sl{touch-action:none}
 .st{flex:1 0 80px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -29,12 +29,12 @@ const CSS = `
 .st.sel .nm{color:var(--accent)}
 .rt{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .rt button,.rec{height:24px;font-size:11px;background:var(--dark_background);color:var(--dark_foreground)}
-.rt button.on{background:var(--accent);color:var(--background)}
+.rt button.on{background:var(--grad);color:#fff}
 .rt .rec{grid-column:1/4;height:50px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px}
 .rec::before{content:"";width:8px;height:8px;background:var(--red)}
 .rec.on{background:var(--red);color:var(--background)}.rec.on::before{background:var(--background)}
 .col{position:relative;flex:1;background:var(--dark_background);overflow:hidden;--v:0}
-.col .fill{position:absolute;inset:auto 0 0;height:calc(var(--v)*100%);background:linear-gradient(to top,color-mix(in srgb,var(--accent) 6%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
+.col .fill{position:absolute;inset:auto 0 0;height:calc(var(--v)*100%);background:linear-gradient(to top,color-mix(in srgb,var(--deep) 14%,transparent),color-mix(in srgb,var(--accent) 38%,transparent))}
 .col{overflow:visible}.col .cap{left:14%;right:14%;bottom:calc(var(--v)*100% - 14px);height:28px;--grow:1.35}
 .col .zero{position:absolute;inset:auto 0;bottom:${-FLOOR / (TOP - FLOOR) * 100}%;height:1px;background:var(--muted)}
 .col .m{position:absolute;bottom:0;right:7px;width:3px;height:100%;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(to top,var(--green) 66%,var(--yellow) 86%,var(--red))}
@@ -52,12 +52,12 @@ const CSS = `
 .sh header{display:flex;align-items:center;gap:2px;margin-bottom:20px}
 .sh h2{font-size:26px;font-weight:600;color:var(--bright_foreground);margin-right:auto}
 .sh .tgs{display:flex;gap:2px}.sh .tgs button{width:72px}
-.sh .done{height:36px;padding:0 18px;margin-left:16px;background:var(--accent);color:var(--background);font-weight:600}
+.sh .done{height:36px;padding:0 18px;margin-left:16px;background:var(--grad);color:#fff;font-weight:600}
 .sh .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px}
 .sl label{display:flex;justify-content:space-between;margin-bottom:8px;color:var(--dark_foreground)}
 .sl label b{font-weight:500;color:var(--bright_foreground)}
 .sl .tr{position:relative;height:44px;background:var(--background)}
-.sl .tr i{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.sl .tr i{position:absolute;top:0;bottom:0;background:var(--grad)}
 .sl .tr u{top:8px;bottom:8px;width:54px;margin-left:-27px}
 @media (prefers-reduced-motion:reduce){.veil,.sh{transition:none}}
 `
@@ -142,7 +142,7 @@ export default (root, post) => {
     u.db = h('div', 'db', u.col)
     drag(u.col, GAIN, FLOOR, TOP, true, c)
     const tg = h('div', 'tg', s)
-    for (const [bit, label, col] of c < IN ? [[MUTE, 'Mute', 'var(--red)'], [SOLO, 'Solo', 'var(--yellow)']] : [[MUTE, 'Mute', 'var(--red)'], [MONO, 'Mono', 'var(--accent)']]) {
+    for (const [bit, label, col] of c < IN ? [[MUTE, 'Mute', 'var(--red)'], [SOLO, 'Solo', 'var(--yellow)']] : [[MUTE, 'Mute', 'var(--red)'], [MONO, 'Mono', 'var(--grad)']]) {
       const e = h('button', '', tg, label)
       e.style.setProperty('--c', col)
       tap(e, () => toggle(c, bit))
@@ -154,7 +154,7 @@ export default (root, post) => {
   // The sound sheet: gate, compressor, pan and EQ for one strip.
   const veil = h('div', 'veil', root), sh = h('div', 'sh', root), head = h('header', '', sh)
   const title = h('h2', '', head), tgs = h('div', 'tgs', head)
-  const shFlags = [[MONO, 'Mono', 'var(--accent)'], [NR, 'Denoise', 'var(--green)']].map(([bit, label, col]) => {
+  const shFlags = [[MONO, 'Mono', 'var(--grad)'], [NR, 'Denoise', 'var(--green)']].map(([bit, label, col]) => {
     const e = h('button', '', tgs, label)
     e.style.setProperty('--c', col)
     tap(e, () => toggle(sel, bit))

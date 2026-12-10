@@ -13,13 +13,13 @@ const CSS = `
 .np .by{margin-top:-8px;font-size:16px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sk{position:relative;height:28px;touch-action:none}
 .sk::before{content:"";position:absolute;inset:13px 0;background:var(--muted)}
-.sk i{position:absolute;left:0;top:12px;height:4px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.sk i{position:absolute;left:0;top:12px;height:4px;background:var(--grad)}
 .sk u{top:5px;width:34px;height:18px;margin-left:-17px}
 .tm{display:flex;justify-content:space-between;margin-top:-10px;color:var(--dark_foreground)}
 .tp{display:grid;grid-template-columns:1fr 1.4fr 1fr 1fr;gap:3px}
 .tp button{height:64px;display:flex;align-items:center;justify-content:center;background:var(--dark_background);color:var(--bright_foreground)}
 .tp button svg{width:26px;height:26px;fill:currentColor}
-.tp .pp{background:var(--accent);color:var(--background)}
+.tp .pp{background:var(--grad);color:#fff}
 .tp .lk.on{color:var(--red)}
 .vo{display:flex;align-items:center;gap:12px;color:var(--dark_foreground)}
 .vo .sk{flex:1}
@@ -29,7 +29,7 @@ const CSS = `
 .tabs input{flex:1;min-width:0;padding:0 16px;font-size:18px;background:var(--dark_background);color:var(--bright_foreground);user-select:text;-webkit-user-select:text;touch-action:auto}
 .tabs input::placeholder{color:var(--dark_foreground)}
 .tabs button{padding:0 18px;font-size:15px;background:var(--dark_background);color:var(--dark_foreground)}
-.tabs button.on{color:var(--bright_foreground);box-shadow:inset 0 -2px var(--accent)}
+.tabs button.on{color:var(--bright_foreground);background:var(--selection)}
 .ls{flex:1;min-height:0;overflow-y:auto;margin-top:8px}
 .ls,.ls *{touch-action:pan-y}
 .ls button{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:14px;width:100%;height:64px;padding-right:16px;text-align:left}

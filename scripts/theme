@@ -2,8 +2,8 @@
 # Switch the Agent OS theme: `theme [name]`, or pick one in wofi.
 # Links ~/.config/agent-os/theme, renders themes/templates into
 # ~/.config/agent-os/current (kitty, wofi, dunst, Qt), sets GTK dark/light,
-# and reloads what is running. `hyprctl reload` recolours the borders
-# (hyprland.lua) and the wallpaper (keywall). --no-reload skips that step.
+# and reloads what is running. `hyprctl reload` recolours the wallpaper
+# (keywall). --no-reload skips that step.
 set -euo pipefail
 dir="$(cd "$(dirname "$(readlink -f "$0")")/../themes" && pwd)"
 reload=1; [[ ${1:-} == --no-reload ]] && { reload=0; shift; }
