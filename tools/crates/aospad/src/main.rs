@@ -210,11 +210,16 @@ fn http(
     };
     let req = String::from_utf8_lossy(&c.buf[..end]).into_owned();
     let path = req.split(' ').nth(1).unwrap_or_default();
-    // The token, forgiving case (typed on a keyboard that capitalises).
+    // The token, forgiving case (typed on a keyboard that capitalises), compared in
+    // constant time so the reply's timing tells a guesser nothing.
     let p = path.strip_prefix('/').unwrap_or_default();
     let after = p
         .get(..token.len())
-        .filter(|t| t.eq_ignore_ascii_case(token))
+        .filter(|t| {
+            t.bytes().zip(token.bytes()).fold(0, |d, (a, b)| {
+                d | (a.to_ascii_lowercase() ^ b.to_ascii_lowercase())
+            }) == 0
+        })
         .map(|_| &p[token.len()..]);
     if after == Some("") {
         c.s.write_all(format!("HTTP/1.1 301 Moved Permanently\r\nLocation: /{token}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())?;
