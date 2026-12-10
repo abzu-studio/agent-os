@@ -98,6 +98,9 @@ struct State {
     sys: sys::Sys,
     gpu: Option<(gpu::Src, gpu::Gpu)>,
     gpu_hist: sys::Hist,
+    /// Total watts over the last minute, scaled by the highest seen.
+    power_hist: sys::Hist,
+    power_max: f32,
     order: Vec<usize>,
     /// The opened resource, or the overview of graphs.
     open: Option<Kind>,
@@ -115,6 +118,8 @@ impl State {
             sys: sys::Sys::new(),
             gpu: gpu::Src::detect(),
             gpu_hist: Default::default(),
+            power_hist: Default::default(),
+            power_max: 100.0,
             order: Vec::new(),
             open: None,
             scroll: 0,
@@ -138,6 +143,12 @@ impl State {
                     p.gpu = b;
                 }
             }
+        }
+        let gw = self.gpu.as_ref().and_then(|g| g.1.watts);
+        if self.sys.watts.is_some() || gw.is_some() {
+            let w = self.sys.watts.unwrap_or(0.0) + gw.unwrap_or(0.0);
+            self.power_max = self.power_max.max(w);
+            self.power_hist.push(w / self.power_max);
         }
         let alive = |pid: Option<i32>| pid.filter(|&p| self.sys.procs.iter().any(|q| q.pid == p));
         (self.sel, self.ending) = (alive(self.sel), alive(self.ending));
@@ -184,6 +195,7 @@ impl State {
         ui::View {
             sys: &self.sys,
             gpu: self.gpu.as_ref().map(|g| (&g.1, &self.gpu_hist)),
+            power: &self.power_hist,
             t: &self.theme,
             font: &self.font,
             scale,
@@ -425,7 +437,7 @@ impl App {
     }
 
     fn zoom(&self) -> f32 {
-        (self.size.0 as f32 / 1500.0).clamp(1.0, 1.5)
+        (self.size.0 as f32 / 1200.0).clamp(1.25, 1.6)
     }
 
     fn clamp_scroll(&mut self) -> usize {
@@ -522,6 +534,8 @@ fn preview(out: &str) -> Res<()> {
         if s.gpu.is_none() {
             let k = s.gpu_hist.iter().count() as f32;
             s.gpu_hist.push(0.55 + 0.3 * (k / 5.0).sin());
+            s.power_hist
+                .push(0.5 + 0.25 * (k / 3.0).sin() + 0.1 * (k * 1.7).sin());
         }
     }
     let g = gpu::Gpu {

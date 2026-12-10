@@ -59,6 +59,8 @@ pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
 pub struct View<'a> {
     pub sys: &'a Sys,
     pub gpu: Option<(&'a Gpu, &'a Hist)>,
+    /// Total power over the last minute, as a share of the highest seen.
+    pub power: &'a Hist,
     pub t: &'a Theme,
     pub font: &'a FontVec,
     pub scale: f32,
@@ -175,9 +177,44 @@ impl P<'_, '_> {
             )
         };
         if a.2 > 40.0 && a.3 > 12.0 {
-            // Cells grow with the graph, so a big tile reads as well as a small one.
-            let cell = (a.3 / 18.0).clamp(3.0, 12.0).floor();
-            self.cells(a, &vals, cell);
+            let (t, s) = (self.v.t, self.v.scale);
+            let ab = (Rgba::hex(t.deep, 0.95), Rgba::hex(t.accent, 1.0));
+            let px = (a.0 * s, a.1 * s, a.2 * s, a.3 * s);
+            match g.style {
+                // LED columns, btop's: cells grow with the graph.
+                Style::Cells => self.cells(a, &vals, (a.3 / 18.0).clamp(3.0, 12.0).floor()),
+                // A waffle of 100 squares, one per percent, filled in reading order.
+                Style::Waffle => {
+                    let (cols, rows) = (20.0, 5.0);
+                    let gap = 3.0;
+                    // Across the whole width; square until the height runs out.
+                    let cw = (a.2 + gap) / cols - gap;
+                    let c = cw.min((a.3 + gap) / rows - gap);
+                    let lit = (g.now * 100.0).round() as usize;
+                    for i in 0..100 {
+                        let (cx, cy) = ((i % 20) as f32, (i / 20) as f32);
+                        let (x, y) = (
+                            a.0 + cx * (cw + gap),
+                            a.1 + a.3 - (rows - cy) * (c + gap) + gap,
+                        );
+                        let k = i as f32 / 99.0;
+                        let m = |p: f32, q: f32| p + (q - p) * k;
+                        let col = if i < lit {
+                            Rgba(m(ab.0.0, ab.1.0), m(ab.0.1, ab.1.1), m(ab.0.2, ab.1.2), 1.0)
+                        } else {
+                            Rgba::hex(t.text, 0.05)
+                        };
+                        self.c.fill(x * s, y * s, (x + cw) * s, (y + c) * s, col);
+                    }
+                }
+                // A smooth area under a bright line.
+                Style::Area => {
+                    let ab = (Rgba::hex(t.deep, 0.05), Rgba::hex(t.accent, 0.5));
+                    self.c.area(px, &vals, ab, Rgba::hex(t.accent, 0.95));
+                }
+                // Thin bars, close together: a spectrum of the last minute.
+                Style::Bars => self.c.bars(px, &vals, (2.0 * s).round(), ab),
+            }
         }
         // CPU: one LED column per thread, top right.
         if let Some(cores) = g.cores {
@@ -189,9 +226,22 @@ impl P<'_, '_> {
     }
 }
 
+/// Each resource draws its own kind of graph.
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    Cells,
+    Waffle,
+    Area,
+    Bars,
+}
+
 /// What a resource's graph shows.
 struct Graph<'a> {
-    res: Kind,
+    /// The process list it opens, if any (power has none: no per-process meter).
+    res: Option<Kind>,
+    style: Style,
+    /// The value now (0..1), for graphs that show only the present.
+    now: f32,
     name: &'static str,
     big: String,
     lines: [String; 2],
@@ -206,7 +256,9 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
     let (used, total) = sys.mem;
     let mut out = vec![
         Graph {
-            res: Kind::Cpu,
+            res: Some(Kind::Cpu),
+            style: Style::Cells,
+            now: sys.cpu,
             name: "cpu",
             big: pct(sys.cpu),
             lines: [
@@ -217,7 +269,9 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             cores: Some(&sys.cores),
         },
         Graph {
-            res: Kind::Mem,
+            res: Some(Kind::Mem),
+            style: Style::Waffle,
+            now: used as f32 / total.max(1) as f32,
             name: "mem",
             big: pct(used as f32 / total.max(1) as f32),
             lines: [
@@ -238,7 +292,9 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             l1 += &format!(" · {w:.0} W");
         }
         out.push(Graph {
-            res: Kind::Gpu,
+            res: Some(Kind::Gpu),
+            style: Style::Area,
+            now: g.util,
             name: "gpu",
             big: pct(g.util),
             lines: [
@@ -246,6 +302,30 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
                 format!("vram {} of {}", bytes(g.vram.0), bytes(g.vram.1)),
             ],
             hist,
+            cores: None,
+        });
+    }
+    // Power: CPU package (RAPL) plus graphics card. The rest of the machine
+    // (board, drives, fans) has no sensor, so this is the bulk, not the wall.
+    let gw = v.gpu.and_then(|g| g.0.watts);
+    if sys.watts.is_some() || gw.is_some() {
+        let part =
+            |n: &str, w: Option<f32>| w.map_or(format!("{n} n/a"), |w| format!("{n} {w:.0} W"));
+        out.push(Graph {
+            res: None,
+            style: Style::Bars,
+            now: 0.0,
+            name: "power",
+            big: format!("{:.0} W", sys.watts.unwrap_or(0.0) + gw.unwrap_or(0.0)),
+            lines: [
+                format!("{} · {}", part("cpu", sys.watts), part("gpu", gw)),
+                if sys.watts.is_some() {
+                    "cpu package + graphics card".into()
+                } else {
+                    "cpu power: RAPL is root-only".into()
+                },
+            ],
+            hist: v.power,
             cores: None,
         });
     }
@@ -268,7 +348,16 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         // a column when tall), filling it.
         let (w, h) = (right - x0, v.h - 2.0 * PAD);
         let n = gs.len();
-        let cols = ((w / h * 1.1).round() as usize).clamp(1, n);
+        // The column count whose graphs come closest to a 16:9 card, full
+        // rows preferred.
+        let fit = |c: usize| {
+            let r = n.div_ceil(c) as f32;
+            ((w / c as f32) / (h / r) / 1.8).ln().abs()
+                + if n.is_multiple_of(c) { 0.0 } else { 0.35 }
+        };
+        let cols = (1..=n)
+            .min_by(|&a, &b| fit(a).total_cmp(&fit(b)))
+            .unwrap_or(1);
         let rows = n.div_ceil(cols);
         let ch = (h - GAP * (rows - 1) as f32) / rows as f32;
         for (i, g) in gs.iter().enumerate() {
@@ -286,8 +375,11 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
                 cw,
                 ch,
             );
-            p.graph(r, g, v.hover == Some(Hit::Open(g.res)), false);
-            hits.push((r, Hit::Open(g.res)));
+            let hit = g.res.map(Hit::Open);
+            p.graph(r, g, hit.is_some() && v.hover == hit, false);
+            if let Some(h) = hit {
+                hits.push((r, h));
+            }
         }
         return Layout {
             hits,
@@ -298,7 +390,7 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
 
     // Opened: its graph across the top (click it or Esc to go back), then the
     // processes, most first.
-    let g = gs.iter().find(|g| g.res == open).unwrap_or(&gs[0]);
+    let g = gs.iter().find(|g| g.res == Some(open)).unwrap_or(&gs[0]);
     let r = (x0, PAD, right - x0, STRIP);
     p.graph(r, g, v.hover == Some(Hit::Back), true);
     hits.push((r, Hit::Back));

@@ -49,6 +49,8 @@ pub struct Sys {
     pub mem: (u64, u64),
     pub swap: (u64, u64),
     pub uptime: u64,
+    /// CPU package power, watts, from RAPL where it is readable.
+    pub watts: Option<f32>,
     /// Load average over the last minute.
     pub load: f32,
     pub cpu_hist: Hist,
@@ -59,6 +61,8 @@ pub struct Sys {
     /// pid -> (cpu jiffies, name) at the last sample.
     seen: HashMap<i32, (u64, String)>,
     sensor: Option<String>,
+    /// RAPL package counter: its file, the last reading (µJ) and when.
+    rapl: Option<(String, u64, std::time::Instant)>,
     page: u64,
 }
 
@@ -66,6 +70,7 @@ impl Sys {
     pub fn new() -> Self {
         Sys {
             sensor: cpu_sensor(),
+            rapl: rapl(),
             page: rustix::param::page_size() as u64,
             ..Default::default()
         }
@@ -132,6 +137,13 @@ impl Sys {
             .ok()
             .and_then(|l| l.split(' ').next()?.parse().ok())
             .unwrap_or(0.0);
+        self.watts = self.rapl.as_mut().and_then(|(f, last, at)| {
+            let uj: u64 = read_to_string(&*f).ok()?.trim().parse().ok()?;
+            let dt = at.elapsed().as_secs_f32();
+            let w = (uj >= *last && *last > 0).then(|| (uj - *last) as f32 / 1e6 / dt);
+            (*last, *at) = (uj, std::time::Instant::now());
+            w
+        });
         self.temp = self
             .sensor
             .as_ref()
@@ -197,6 +209,14 @@ fn name(pid: i32, head: &str) -> String {
     } else {
         base.into()
     }
+}
+
+/// The CPU package's energy counter (Intel and AMD both use intel-rapl), when
+/// it can be read: the kernel keeps it root-only unless the distro allows it.
+fn rapl() -> Option<(String, u64, std::time::Instant)> {
+    let f = "/sys/class/powercap/intel-rapl:0/energy_uj".to_owned();
+    read_to_string(&f).ok()?;
+    Some((f, 0, std::time::Instant::now()))
 }
 
 /// The CPU package sensor (coretemp, k10temp, zenpower), found once.
