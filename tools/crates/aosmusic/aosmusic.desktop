@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube Music
+GenericName=aosmusic
+Comment=Search and play
+Exec=aosmusic pick
+TryExec=aosmusic
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Player;
