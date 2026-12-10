@@ -317,6 +317,29 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher"
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
+-- Aspect ratio: each press floats the window at the next ratio, as large as the
+-- monitor's free area allows and centred, whatever the monitor's own shape; after
+-- the last ratio it tiles again. Read from the live monitor, nothing hardcoded.
+local ratios, ratioOf = { 16 / 9, 4 / 3, 21 / 9 }, {}
+hl.bind(mainMod .. " + W", function()
+    local w = hl.get_active_window()
+    if not w then return end
+    local i = w.floating and ratioOf[w.address] or 0
+    i = i % (#ratios + 1) + 1
+    if i > #ratios then
+        ratioOf[w.address] = nil
+        return hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+    end
+    ratioOf[w.address] = i
+    if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
+    local m, g, r = w.monitor, hl.get_config("general.gaps_out"), ratios[i]
+    local aw = m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right
+    local ah = m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom
+    local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
+    hl.dispatch(hl.dsp.window.center())
+end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / tiled" })
+
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
 
