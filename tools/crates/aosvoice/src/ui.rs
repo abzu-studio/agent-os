@@ -337,7 +337,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
             }
         }
     }
-    // Caption: centred, balanced lines on a square, nearly opaque ink glass
+    // Caption: centred, balanced lines on a square, ink glass
     // card (Hyprland blurs behind it: layer rule aosvoice-blur), text in the
     // accent blue lifted just enough to read on the ink, an accent hairline
     // at the foot like the chip. Your words show in white, Claude's in blue.
@@ -345,13 +345,13 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
     if !lines.is_empty() {
         let a = l.vis;
         let (x, y) = (cx - cw / 2.0, bottom - ch);
-        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.92 * a), 10.0 * s);
+        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 10.0 * s);
         c.rect(x, y + ch - 2.0 * s, cw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, 0.9 * a));
         let lum = 0.2126 * accent.0 + 0.7152 * accent.1 + 0.0722 * accent.2;
-        let lift = |v: f32| v + (1.0 - v) * if lum < 0.45 { 0.6 } else { 0.35 };
+        let lift = |v: f32| v + (1.0 - v) * if lum < 0.45 { 0.55 } else { 0.15 };
         let col = if l.phase == Phase::Speak { Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a) } else { Rgba(text.0, text.1, text.2, a) };
         for (i, line) in lines.iter().enumerate() {
-            c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5), line, col);
+            c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5) - 3.0 * s, line, col);
         }
         top = y;
     }
@@ -362,7 +362,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
         let (pw, ph) = (tw + 32.0 * s, 34.0 * s);
         let (x, y) = (cx - pw / 2.0, (top - ph - 8.0 * s).max(0.0));
         let a = l.vis * (l.t * 6.0).min(1.0);
-        c.glass(x.max(0.0) as usize, y as usize, pw as usize, ph as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.92 * a), 6.0 * s);
+        c.glass(x.max(0.0) as usize, y as usize, pw as usize, ph as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 6.0 * s);
         c.rect(x, y + ph - 2.0 * s, pw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, a));
         c.text(font, size, x + 16.0 * s, y + ph / 2.0 - 1.0 * s, l.chip, Rgba(text.0, text.1, text.2, a));
     }
