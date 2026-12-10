@@ -469,6 +469,14 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
+-- Voice overlay (aosvoice): blur behind its caption card and chip only
+hl.layer_rule({
+    name  = "aosvoice-blur",
+    match = { namespace = "^aosvoice$" },
+    blur = true,
+    ignore_alpha = 0.55,
+})
+
 -- The launcher (wofi) and notifications (dunst) are glass too
 hl.layer_rule({
     name  = "menu-blur",

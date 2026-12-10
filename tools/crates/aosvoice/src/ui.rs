@@ -329,27 +329,37 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
             }
         }
     }
-    // Caption: up to two lines, centred.
+    // Caption: up to two lines in the accent blue (lifted towards white so
+    // it reads on the deep tint in either theme), centred on a square glass
+    // card that Hyprland blurs behind (layer rule aosvoice-blur), so it stays
+    // legible over any window. The chip sits on the card's top edge.
+    let mut top = h - 186.0 * s + 32.0 * s;
     if !l.caption.is_empty() {
         let size = 21.0 * s;
-        let max = (w * 0.5).min(1100.0 * s);
-        let lines = wrap(font, size, l.caption, max);
-        let n = lines.len().min(2);
-        let col = if l.phase == Phase::Speak || l.phase == Phase::Error { text } else { Rgba(text.0, text.1, text.2, 0.6 * l.vis) };
-        for (i, line) in lines.iter().take(2).enumerate() {
-            let y = h - 118.0 * s - (n - 1 - i) as f32 * size * 1.35;
-            let tw = text_width(font, size, line);
-            c.text(font, size, cx - tw / 2.0, y, line, col);
+        let lines = wrap(font, size, l.caption, (w * 0.5).min(1100.0 * s));
+        let lines = &lines[..lines.len().min(2)];
+        let lh = size * 1.35;
+        let (px, py) = (26.0 * s, 14.0 * s);
+        let tw = lines.iter().map(|t| text_width(font, size, t)).fold(0.0, f32::max);
+        let (cw, ch) = (tw + 2.0 * px, lines.len() as f32 * lh + 2.0 * py);
+        let (x, y) = (cx - cw / 2.0, h - 96.0 * s - ch);
+        let a = l.vis * if l.phase == Phase::Speak || l.phase == Phase::Error { 1.0 } else { 0.75 };
+        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0, deep.1, deep.2, 0.62 * l.vis), 8.0 * s);
+        let lift = |v: f32| v + (1.0 - v) * 0.4;
+        let col = if l.phase == Phase::Error { Rgba(text.0, text.1, text.2, a) } else { Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a) };
+        for (i, line) in lines.iter().enumerate() {
+            c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5), line, col);
         }
+        top = y;
     }
     // Chip: square glass with the action, above the caption.
     if !l.chip.is_empty() {
         let size = 16.0 * s;
         let tw = text_width(font, size, l.chip);
         let (pw, ph) = (tw + 28.0 * s, 32.0 * s);
-        let (x, y) = (cx - pw / 2.0, h - 186.0 * s);
+        let (x, y) = (cx - pw / 2.0, (top - ph - 6.0 * s).max(0.0));
         let a = l.vis * (l.t * 6.0).min(1.0);
-        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, pw as usize, ph as usize, Rgba(deep.0, deep.1, deep.2, 0.55 * a), 6.0 * s);
+        c.glass(x.max(0.0) as usize, y as usize, pw as usize, ph as usize, Rgba(deep.0, deep.1, deep.2, 0.62 * a), 6.0 * s);
         c.rect(x, y + ph - 2.0 * s, pw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, a));
         c.text(font, size, x + 14.0 * s, y + ph / 2.0 - 1.0 * s, l.chip, Rgba(text.0, text.1, text.2, a));
     }
