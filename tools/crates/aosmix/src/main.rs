@@ -142,7 +142,6 @@ struct Mixer {
     /// Displayed meter levels, which fall back smoothly between readings.
     level: [[f32; 2]; N],
     tick: Instant,
-    drawn: Instant,
     /// Each fader cap's glass press spring, and when they last stepped.
     press: [aosglass::Spring; N],
     kpress: (Option<(usize, usize)>, aosglass::Spring),
@@ -209,7 +208,6 @@ fn run() -> Res<()> {
         pos: (0.0, 0.0),
         level: [[0.0; 2]; N],
         tick: Instant::now(),
-        drawn: Instant::now(),
         press: Default::default(),
         kpress: Default::default(),
         stepped: Instant::now(),
@@ -229,7 +227,9 @@ fn run() -> Res<()> {
         // Glass caps: swell while held, settle after; a frame each while they move.
         let moving = mx.step_press();
         // Meters: read the engine's peaks once a frame, fall smoothly between.
-        let wait = METER_FRAME.saturating_sub(mx.drawn.elapsed());
+        // Timed from the last read, not the last draw: quiet meters draw nothing,
+        // and a draw-based wait would stay 0 and spin.
+        let wait = METER_FRAME.saturating_sub(mx.tick.elapsed());
         if wait.is_zero() {
             mx.meter();
         }
@@ -500,7 +500,6 @@ impl Mixer {
             smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
         );
         self.frame_pending = true;
-        self.drawn = Instant::now();
         if buffer.attach_to(&surface).is_ok() {
             surface.commit();
         }
