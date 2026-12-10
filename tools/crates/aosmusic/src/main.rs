@@ -328,7 +328,10 @@ enum Job {
     Open(usize),
     /// The account's liked songs, for a client if one asked.
     Likes(Option<usize>),
-    Home,
+    /// The home feed, page n (more shelves follow on later pages).
+    Home(usize),
+    /// An artist's page, for its songs' playlist, for a client.
+    Artist(usize),
     Library(usize),
     Login,
     /// Nothing to read: album art, a like sent to the account.
@@ -371,8 +374,8 @@ fn ytdlp(job: Job, args: &[&str], auth: bool) -> io::Result<Proc> {
 }
 
 /// An InnerTube call (yt.rs) through curl.
-fn api(job: Job, endpoint: &str, body: &str) -> io::Result<Proc> {
-    let a = yt::call(endpoint, body, &jar());
+fn api(job: Job, endpoint: &str, body: &str, visitor: &str) -> io::Result<Proc> {
+    let a = yt::call(endpoint, body, &jar(), visitor);
     spawn(job, "curl", &a.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
@@ -493,7 +496,10 @@ struct Daemon {
     /// Signed in: `jar()` holds the account's cookies.
     account: bool,
     /// The home feed's shelves (JSON), when fetched, and who waits for it.
-    home: String,
+    home: Vec<String>,
+    /// Shelves of a feed still coming in, and its visitorData.
+    home_new: Vec<String>,
+    visitor: String,
     home_at: Option<Instant>,
     home_wait: Vec<usize>,
     paused: bool,
@@ -706,17 +712,23 @@ impl Daemon {
             }
             ("home", _) => {
                 self.home_wait.push(who);
-                if !self.procs.iter().any(|p| matches!(p.job, Job::Home)) {
-                    let p = api(Job::Home, "browse", r#""browseId":"FEmusic_home""#);
+                if !self.procs.iter().any(|p| matches!(p.job, Job::Home(_))) {
+                    let p = api(Job::Home(0), "browse", r#""browseId":"FEmusic_home""#, "");
                     self.run(p);
                 }
             }
             ("library", _) if self.account => {
-                let p = api(Job::Library(who), "browse", r#""browseId":"FEmusic_liked_playlists""#);
+                let p = api(Job::Library(who), "browse", r#""browseId":"FEmusic_liked_playlists""#, "");
                 self.run(p);
             }
             ("library", _) => self.err("sign in to see your library", Some(who)),
-            ("open", _) if !arg.is_empty() && arg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {
+            ("open", _) if !arg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {}
+            // An artist: their Songs playlist, found on their page.
+            ("open", _) if arg.starts_with("UC") => {
+                let p = api(Job::Artist(who), "browse", &format!("\"browseId\":{}", q(arg)), "");
+                self.run(p);
+            }
+            ("open", _) if !arg.is_empty() => {
                 let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(arg)], true);
                 self.run(p);
             }
@@ -812,7 +824,7 @@ impl Daemon {
                 }
                 if self.account {
                     let ep = if self.likes.iter().any(|l| l.id == id) { "like/like" } else { "like/removelike" };
-                    let p = api(Job::Quiet, ep, &format!("\"target\":{{\"videoId\":{}}}", q(&id)));
+                    let p = api(Job::Quiet, ep, &format!("\"target\":{{\"videoId\":{}}}", q(&id)), "");
                     self.run(p);
                 } else {
                     self.save_likes();
@@ -833,7 +845,7 @@ impl Daemon {
         self.run(p);
     }
     fn home_msg(&self) -> String {
-        format!("{{\"list\":\"home\",\"shelves\":{}}}", if self.home.is_empty() { "[]" } else { &self.home })
+        format!("{{\"list\":\"home\",\"shelves\":[{}]}}", self.home.join(","))
     }
     /// Signed in or out (again): likes, feed and library follow the account.
     fn account(&mut self) {
@@ -985,6 +997,7 @@ impl Daemon {
                 }
                 self.publish();
             }
+            Job::Open(who) if !ok => self.err("couldn't open that", Some(who)),
             Job::Open(who) => {
                 self.open = tracks(&out);
                 let title = J::parse(&out).unwrap_or_default().get("title").str().to_owned();
@@ -998,14 +1011,42 @@ impl Daemon {
                 }
                 self.send_likes(who);
             }
-            Job::Home => {
-                let j = J::parse(&out).unwrap_or_default();
-                if ok && !matches!(j.get("contents"), J::Null) {
-                    self.home = yt::shelves(&j);
-                    self.home_at = Some(Instant::now());
-                    if self.account && !yt::signed_in(&out) {
-                        self.err("YouTube signed this machine out: sign in again", None);
+            Job::Artist(who) => {
+                let (j, mut s) = (J::parse(&out).unwrap_or_default(), Vec::new());
+                yt::all(&j, "musicShelfRenderer", &mut s);
+                let mut b = Vec::new();
+                s.iter().for_each(|s| yt::all(s, "browseId", &mut b));
+                match b.iter().map(|b| b.str()).find(|b| b.starts_with("VL")) {
+                    Some(l) => {
+                        let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(l)], true);
+                        self.run(p);
                     }
+                    None => self.err("no songs for that artist", Some(who)),
+                }
+            }
+            Job::Home(n) => {
+                let j = J::parse(&out).unwrap_or_default();
+                if n == 0 {
+                    self.home_new.clear();
+                }
+                if ok {
+                    self.home_new.extend(yt::shelves(&j));
+                    if n == 0 {
+                        self.visitor = j.get("responseContext").get("visitorData").str().into();
+                        if self.account && !yt::signed_in(&out) {
+                            self.err("YouTube signed this machine out: sign in again", None);
+                        }
+                    }
+                }
+                // Signed out the first page has two or three shelves: take two more pages.
+                if let Some(t) = yt::more(&j).filter(|_| ok && n < 2) {
+                    let ep = format!("browse?ctoken={0}&continuation={0}&type=next", enc(t));
+                    let p = api(Job::Home(n + 1), &ep, "", &self.visitor.clone());
+                    return self.run(p);
+                }
+                if !self.home_new.is_empty() {
+                    self.home = std::mem::take(&mut self.home_new);
+                    self.home_at = Some(Instant::now());
                 }
                 let h = self.home_msg();
                 for who in std::mem::take(&mut self.home_wait) {
@@ -1085,7 +1126,9 @@ fn serve() -> io::Result<()> {
         likes: Vec::new(),
         open: Vec::new(),
         account: false,
-        home: String::new(),
+        home: Vec::new(),
+        home_new: Vec::new(),
+        visitor: String::new(),
         home_at: None,
         home_wait: Vec::new(),
         paused: true,

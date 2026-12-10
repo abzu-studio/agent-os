@@ -6,11 +6,11 @@ use crate::json::{J, q};
 use std::path::Path;
 
 pub const ORIGIN: &str = "https://music.youtube.com";
-const CLIENT: &str =
-    r#"{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20251201.01.00","hl":"en"}}"#;
+const CLIENT: &str = r#""clientName":"WEB_REMIX","clientVersion":"1.20251201.01.00","hl":"en""#;
 
-/// curl's arguments for one InnerTube call; `body` is the JSON after the context.
-pub fn call(endpoint: &str, body: &str, jar: &Path) -> Vec<String> {
+/// curl's arguments for one InnerTube call; `body` is the JSON after the
+/// context. `visitor`: the visitorData of the page this one continues.
+pub fn call(endpoint: &str, body: &str, jar: &Path, visitor: &str) -> Vec<String> {
     let mut a: Vec<String> = [
         "-sfm",
         "20",
@@ -34,10 +34,16 @@ pub fn call(endpoint: &str, body: &str, jar: &Path) -> Vec<String> {
             "X-Goog-AuthUser: 0".into(),
         ]);
     }
+    let mut client = CLIENT.to_owned();
+    if !visitor.is_empty() {
+        a.extend(["-H".into(), format!("X-Goog-Visitor-Id: {visitor}")]);
+        client += &format!(",\"visitorData\":{}", q(visitor));
+    }
+    let sep = if endpoint.contains('?') { '&' } else { '?' };
     a.extend([
         "--data".into(),
-        format!("{{\"context\":{CLIENT},{body}}}"),
-        format!("{ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false"),
+        format!("{{\"context\":{{\"client\":{{{client}}}}}{}{body}}}", if body.is_empty() { "" } else { "," }),
+        format!("{ORIGIN}/youtubei/v1/{endpoint}{sep}prettyPrint=false"),
     ]);
     a
 }
@@ -116,7 +122,7 @@ pub fn all<'a>(j: &'a J, key: &str, out: &mut Vec<&'a J>) {
         _ => {}
     }
 }
-fn first<'a>(j: &'a J, key: &str) -> &'a J {
+pub fn first<'a>(j: &'a J, key: &str) -> &'a J {
     let mut v = Vec::new();
     all(j, key, &mut v);
     v.first().copied().unwrap_or(&J::Null)
@@ -181,12 +187,11 @@ pub fn item(j: &J) -> Option<String> {
     ))
 }
 
-/// The home feed as shelves: `[{"title":..,"items":[..]}, ..]`.
-pub fn shelves(j: &J) -> String {
+/// The home feed's shelves: `{"title":..,"items":[..]}` each.
+pub fn shelves(j: &J) -> Vec<String> {
     let mut s = Vec::new();
     all(j, "musicCarouselShelfRenderer", &mut s);
-    let s: Vec<String> = s
-        .iter()
+    s.iter()
         .filter_map(|s| {
             let items: Vec<String> = s.get("contents").arr().iter().filter_map(item).collect();
             let title = text(first(s.get("header"), "title"));
@@ -198,8 +203,13 @@ pub fn shelves(j: &J) -> String {
                 )
             })
         })
-        .collect();
-    format!("[{}]", s.join(","))
+        .collect()
+}
+
+/// The token for a page's next page, if it has one.
+pub fn more(j: &J) -> Option<&str> {
+    let t = first(j, "nextContinuationData").get("continuation").str();
+    Some(t).filter(|t| !t.is_empty())
 }
 
 /// Signed in, by InnerTube's own account: its tracking params say so.

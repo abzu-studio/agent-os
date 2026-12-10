@@ -56,8 +56,9 @@ aosmusic <cmd> ────┘                                              └�
   changed, ask again)
   and `{"err":".."}`.
 - **Home and library.** YouTube Music's web API (InnerTube, `src/yt.rs`) through
-  curl: `FEmusic_home` (cached ten minutes) and `FEmusic_liked_playlists`. An
-  album, playlist or artist opens through yt-dlp's listing.
+  curl: `FEmusic_home` and its next two pages (cached ten minutes) and
+  `FEmusic_liked_playlists`. An artist opens to their Songs playlist; an
+  album or playlist opens through yt-dlp's listing.
 - **Sign-in.** `aosmusic login` (or Sign in on the iPad) opens Google's own
   sign-in page in a Brave window with a throwaway profile in
   `$XDG_RUNTIME_DIR`. You type your password there, never anywhere else. Once
