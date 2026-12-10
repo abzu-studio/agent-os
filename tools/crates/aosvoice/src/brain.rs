@@ -40,23 +40,54 @@ fn last() -> PathBuf {
 impl Brain {
     pub fn start(model: &str) -> std::io::Result<Brain> {
         let me = std::env::current_exe()?;
-        let mcp = json!({ "mcpServers": { "aos": { "command": me, "args": ["mcp"] } } }).to_string();
+        let mcp =
+            json!({ "mcpServers": { "aos": { "command": me, "args": ["mcp"] } } }).to_string();
         let mut c = Command::new("claude");
-        c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
-            .args(["--model", model, "--mcp-config", &mcp, "--strict-mcp-config"])
-            // Built-in tools limited to the web: the desktop is reached only through aos, never a shell.
-            .args(["--tools", "WebSearch,WebFetch", "--allowedTools", "mcp__aos,WebSearch,WebFetch", "--append-system-prompt", PROMPT]);
+        c.args([
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+        ])
+        .args([
+            "--model",
+            model,
+            "--mcp-config",
+            &mcp,
+            "--strict-mcp-config",
+        ])
+        // Built-in tools limited to the web: the desktop is reached only through aos, never a shell.
+        .args([
+            "--tools",
+            "WebSearch,WebFetch",
+            "--allowedTools",
+            "mcp__aos,WebSearch,WebFetch",
+            "--append-system-prompt",
+            PROMPT,
+        ]);
         let f = last();
-        let fresh = f.metadata().and_then(|m| m.modified()).ok()
+        let fresh = f
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
             .and_then(|t| SystemTime::now().duration_since(t).ok())
             .is_some_and(|d| d < Duration::from_secs(600));
         if let Some(id) = fresh.then(|| std::fs::read_to_string(&f).ok()).flatten() {
             c.args(["--resume", id.trim()]);
         }
-        let mut child = c.env("ENABLE_TOOL_SEARCH", "false").current_dir(std::env::var_os("HOME").unwrap_or_default())
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        let mut child = c
+            .env("ENABLE_TOOL_SEARCH", "false")
+            .current_dir(std::env::var_os("HOME").unwrap_or_default())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()?;
-        let (stdin, out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
+        let (stdin, out) = (
+            child.stdin.take().unwrap(),
+            BufReader::new(child.stdout.take().unwrap()),
+        );
         Ok(Brain { child, stdin, out })
     }
 
@@ -86,12 +117,21 @@ impl Brain {
             let _ = std::fs::write(last(), id);
         }
         Some(match v["type"].as_str() {
-            Some("assistant") => v["message"]["content"].as_array().into_iter().flatten()
+            Some("assistant") => v["message"]["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
                 .filter(|c| c["type"] == "tool_use")
                 .map(|c| Event::Act(label(c["name"].as_str().unwrap_or(""), &c["input"])))
                 .collect(),
-            Some("result") if v["is_error"] == true || v["subtype"] != "success" =>
-                vec![Event::Fail(v["result"].as_str().unwrap_or("something went wrong").into())],
+            Some("result") if v["is_error"] == true || v["subtype"] != "success" => {
+                vec![Event::Fail(
+                    v["result"]
+                        .as_str()
+                        .unwrap_or("something went wrong")
+                        .into(),
+                )]
+            }
             Some("result") => vec![Event::Say(v["result"].as_str().unwrap_or("").into())],
             _ => Vec::new(),
         })
@@ -108,7 +148,10 @@ impl Drop for Brain {
 /// "mcp__aos__volume" {"device":"output","level":40} -> "volume · output 40"
 fn label(name: &str, input: &Value) -> String {
     let n = name.rsplit("__").next().unwrap_or(name).replace('_', " ");
-    let args: Vec<String> = input.as_object().into_iter().flatten()
+    let args: Vec<String> = input
+        .as_object()
+        .into_iter()
+        .flatten()
         .filter_map(|(_, v)| match v {
             Value::String(s) => Some(s.chars().take(40).collect()),
             Value::Number(x) => Some(x.to_string()),
@@ -116,5 +159,9 @@ fn label(name: &str, input: &Value) -> String {
             _ => None,
         })
         .collect();
-    if args.is_empty() { n } else { format!("{n} · {}", args.join(" ")) }
+    if args.is_empty() {
+        n
+    } else {
+        format!("{n} · {}", args.join(" "))
+    }
 }

@@ -33,14 +33,21 @@ pub fn file() -> PathBuf {
 }
 
 pub fn run_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into())).join("aosvoice")
+    PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into()))
+        .join("aosvoice")
 }
 
 impl Conf {
     pub fn load() -> Conf {
-        let mut c = Conf { voice: VOICES[0].1.into(), model: "sonnet".into(), speak: true };
+        let mut c = Conf {
+            voice: VOICES[0].1.into(),
+            model: "sonnet".into(),
+            speak: true,
+        };
         for l in std::fs::read_to_string(file()).unwrap_or_default().lines() {
-            let Some((k, v)) = l.split_once('=') else { continue };
+            let Some((k, v)) = l.split_once('=') else {
+                continue;
+            };
             let v = v.trim().to_string();
             match k.trim() {
                 "voice" => c.voice = v,
@@ -54,8 +61,15 @@ impl Conf {
 
     pub fn save(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(file().parent().unwrap())?;
-        std::fs::write(file(), format!("voice = {}\nmodel = {}\nspeak = {}\n",
-            self.voice, self.model, if self.speak { "on" } else { "off" }))
+        std::fs::write(
+            file(),
+            format!(
+                "voice = {}\nmodel = {}\nspeak = {}\n",
+                self.voice,
+                self.model,
+                if self.speak { "on" } else { "off" }
+            ),
+        )
     }
 }
 
@@ -63,7 +77,11 @@ impl Conf {
 pub fn log(kind: &str, text: &str) {
     let d = run_dir();
     let _ = std::fs::create_dir_all(&d);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(d.join("log")) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(d.join("log"))
+    {
         let _ = writeln!(f, "{kind}\t{}", text.replace(['\n', '\t'], " "));
     }
 }

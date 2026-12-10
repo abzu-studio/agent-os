@@ -17,7 +17,10 @@ use smithay_client_toolkit::{
     registry_handlers,
     shell::{
         WaylandSurface,
-        wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure},
+        wlr_layer::{
+            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerSurfaceConfigure,
+        },
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
@@ -87,8 +90,17 @@ pub struct Ui {
 }
 
 impl Ui {
-    pub fn new(conn: &Connection) -> Result<(Ui, smithay_client_toolkit::reexports::client::EventQueue<Ui>), Box<dyn std::error::Error>> {
-        let (globals, queue) = smithay_client_toolkit::reexports::client::globals::registry_queue_init(conn)?;
+    pub fn new(
+        conn: &Connection,
+    ) -> Result<
+        (
+            Ui,
+            smithay_client_toolkit::reexports::client::EventQueue<Ui>,
+        ),
+        Box<dyn std::error::Error>,
+    > {
+        let (globals, queue) =
+            smithay_client_toolkit::reexports::client::globals::registry_queue_init(conn)?;
         let qh = queue.handle();
         let ui = Ui {
             registry: RegistryState::new(&globals),
@@ -116,10 +128,24 @@ impl Ui {
         }
         for side in [Side::Top, Side::Right, Side::Bottom, Side::Left] {
             let s = self.compositor.create_surface(qh);
-            let l = self.shell.create_layer_surface(qh, s, Layer::Overlay, Some(if side == Side::Bottom { "aosvoice-panel" } else { "aosvoice" }), None);
+            let l = self.shell.create_layer_surface(
+                qh,
+                s,
+                Layer::Overlay,
+                Some(if side == Side::Bottom {
+                    "aosvoice-panel"
+                } else {
+                    "aosvoice"
+                }),
+                None,
+            );
             let (a, w, h) = match side {
                 Side::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, 0, EDGE as u32),
-                Side::Bottom => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, PANEL as u32),
+                Side::Bottom => (
+                    Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                    0,
+                    PANEL as u32,
+                ),
                 Side::Left => (Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM, EDGE as u32, 0),
                 Side::Right => (Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM, EDGE as u32, 0),
             };
@@ -132,7 +158,11 @@ impl Ui {
                 l.wl_surface().set_input_region(Some(r.wl_region()));
             }
             l.commit();
-            self.edges.push(Edge { side, layer: l, size: (0, 0) });
+            self.edges.push(Edge {
+                side,
+                layer: l,
+                size: (0, 0),
+            });
         }
     }
 
@@ -142,19 +172,35 @@ impl Ui {
     }
 
     fn screen(&self) -> (f32, f32) {
-        let w = self.edges.iter().find(|e| e.side == Side::Bottom).map_or(0, |e| e.size.0);
-        let h = self.edges.iter().find(|e| e.side == Side::Left).map_or(0, |e| e.size.1);
+        let w = self
+            .edges
+            .iter()
+            .find(|e| e.side == Side::Bottom)
+            .map_or(0, |e| e.size.0);
+        let h = self
+            .edges
+            .iter()
+            .find(|e| e.side == Side::Left)
+            .map_or(0, |e| e.size.1);
         (w as f32, h as f32)
     }
 
-    pub fn draw(&mut self, qh: &QueueHandle<Ui>, look: &Look) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn draw(
+        &mut self,
+        qh: &QueueHandle<Ui>,
+        look: &Look,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let (sw, sh) = self.screen();
         if sw == 0.0 || sh == 0.0 {
             return Ok(());
         }
         self.frame = false;
         let s = self.scale.max(1);
-        let total: usize = self.edges.iter().map(|e| (e.size.0 * e.size.1) as usize * 4 * (s * s) as usize).sum();
+        let total: usize = self
+            .edges
+            .iter()
+            .map(|e| (e.size.0 * e.size.1) as usize * 4 * (s * s) as usize)
+            .sum();
         let pool = match &mut self.pool {
             Some(p) => p,
             p => p.insert(SlotPool::new(total * 2, &self.shm)?),
@@ -163,7 +209,11 @@ impl Ui {
         for e in &self.edges {
             let (pw, ph) = (e.size.0 as i32 * s, e.size.1 as i32 * s);
             let (buffer, buf) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)?;
-            let mut c = Canvas { buf, w: pw as usize, h: ph as usize };
+            let mut c = Canvas {
+                buf,
+                w: pw as usize,
+                h: ph as usize,
+            };
             c.buf.fill(0);
             light.edge(&mut c, e.side, s as f32);
             if e.side == Side::Bottom {
@@ -173,7 +223,10 @@ impl Ui {
             surf.set_buffer_scale(s);
             surf.damage_buffer(0, 0, pw, ph);
             if e.side == Side::Bottom {
-                surf.frame(qh, smithay_client_toolkit::compositor::FrameCallbackData(surf.clone()));
+                surf.frame(
+                    qh,
+                    smithay_client_toolkit::compositor::FrameCallbackData(surf.clone()),
+                );
             }
             buffer.attach_to(surf)?;
             e.layer.commit();
@@ -202,7 +255,17 @@ fn gauss(d: f32, s: f32) -> f32 {
 impl Light {
     fn new(l: &Look, w: f32, h: f32, (deep, accent, red): (Rgba, Rgba, Rgba)) -> Light {
         let accent = if l.phase == Phase::Error { red } else { accent };
-        Light { phase: l.phase, t: l.t, level: l.level, vis: l.vis, w, h, deep, accent, hot: Rgba(1.0, 1.0, 1.0, 1.0) }
+        Light {
+            phase: l.phase,
+            t: l.t,
+            level: l.level,
+            vis: l.vis,
+            w,
+            h,
+            deep,
+            accent,
+            hot: Rgba(1.0, 1.0, 1.0, 1.0),
+        }
     }
 
     /// Brightness 0..1 at perimeter position `p` (clockwise from top-left).
@@ -231,9 +294,17 @@ impl Light {
                 let comet = |a: f32| {
                     let d = (a - p).rem_euclid(per);
                     let ahead = per - d;
-                    if ahead < d { gauss(ahead, per * 0.01) } else { gauss(d, per * 0.07) }
+                    if ahead < d {
+                        gauss(ahead, per * 0.01)
+                    } else {
+                        gauss(d, per * 0.07)
+                    }
                 };
-                let flash = if self.phase == Phase::Act { 0.5 * (-t * 3.0).exp() } else { 0.0 };
+                let flash = if self.phase == Phase::Act {
+                    0.5 * (-t * 3.0).exp()
+                } else {
+                    0.0
+                };
                 0.18 + 0.82 * comet(head).max(comet(head + per / 2.0)) + flash
             }
             Phase::Speak => 0.2 + 0.75 * self.level * gauss(circ(bc), per * 0.12),
@@ -244,7 +315,11 @@ impl Light {
 
     fn color(&self, i: f32) -> Rgba {
         let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
-        let (a, b, k) = if i < 0.7 { (self.deep, self.accent, i / 0.7) } else { (self.accent, self.hot, (i - 0.7) / 0.3 * 0.6) };
+        let (a, b, k) = if i < 0.7 {
+            (self.deep, self.accent, i / 0.7)
+        } else {
+            (self.accent, self.hot, (i - 0.7) / 0.3 * 0.6)
+        };
         Rgba(mix(a.0, b.0, k), mix(a.1, b.1, k), mix(a.2, b.2, k), 1.0)
     }
 
@@ -252,7 +327,10 @@ impl Light {
     /// per row (or column) into the screen the falloff once.
     fn edge(&self, c: &mut Canvas, side: Side, s: f32) {
         let depth = EDGE * s;
-        let n = match side { Side::Top | Side::Bottom => c.w, _ => c.h };
+        let n = match side {
+            Side::Top | Side::Bottom => c.w,
+            _ => c.h,
+        };
         let along: Vec<[u8; 4]> = (0..n)
             .map(|i| {
                 let u = (i as f32 + 0.5) / s;
@@ -265,7 +343,12 @@ impl Light {
                 let i = self.at(p);
                 let col = self.color(i);
                 let a = i * self.vis;
-                [(col.2 * a * 255.0) as u8, (col.1 * a * 255.0) as u8, (col.0 * a * 255.0) as u8, (a * 255.0) as u8]
+                [
+                    (col.2 * a * 255.0) as u8,
+                    (col.1 * a * 255.0) as u8,
+                    (col.0 * a * 255.0) as u8,
+                    (a * 255.0) as u8,
+                ]
             })
             .collect();
         let fall = |d: f32| {
@@ -287,7 +370,11 @@ impl Light {
             _ => {
                 for (y, p) in along.iter().enumerate() {
                     for col in 0..c.w {
-                        let x = if side == Side::Left { col } else { c.w - 1 - col };
+                        let x = if side == Side::Left {
+                            col
+                        } else {
+                            c.w - 1 - col
+                        };
                         c.buf[(y * c.w + x) * 4..][..4].copy_from_slice(&px(*p, fall(col as f32)));
                     }
                 }
@@ -305,19 +392,38 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
     let size = 26.0 * s;
     let lh = size * 1.42;
     let (px, py) = (34.0 * s, 18.0 * s);
-    let lines = if l.caption.is_empty() { Vec::new() } else { wrap(font, size, l.caption, (w * 0.4).clamp(900.0 * s, 1300.0 * s)) };
-    let tw = lines.iter().map(|t| text_width(font, size, t)).fold(0.0, f32::max);
+    let lines = if l.caption.is_empty() {
+        Vec::new()
+    } else {
+        wrap(
+            font,
+            size,
+            l.caption,
+            (w * 0.4).clamp(900.0 * s, 1300.0 * s),
+        )
+    };
+    let tw = lines
+        .iter()
+        .map(|t| text_width(font, size, t))
+        .fold(0.0, f32::max);
     let (cw, ch) = (tw + 2.0 * px, lines.len() as f32 * lh + 2.0 * py);
     let bottom = h - 74.0 * s;
     // Waves: the voice envelope, newest at the centre spreading outwards, as
     // wide as the caption; they fade out with the voice instead of lying flat.
     let peak = l.wave.iter().fold(0.0f32, |m, &v| m.max(v));
     if l.phase == Phase::Speak && peak > 0.02 {
-        let half = if lines.is_empty() { 300.0 * s } else { cw / 2.0 };
+        let half = if lines.is_empty() {
+            300.0 * s
+        } else {
+            cw / 2.0
+        };
         let base = h - 46.0 * s;
         let amp = 16.0 * s;
         let fade = (peak * 5.0).min(1.0) * l.vis;
-        for (k, (alpha, freq, sp, r)) in [(0.95, 0.021, 5.0, 1.5), (0.35, 0.034, -7.0, 1.0)].into_iter().enumerate() {
+        for (k, (alpha, freq, sp, r)) in [(0.95, 0.021, 5.0, 1.5), (0.35, 0.034, -7.0, 1.0)]
+            .into_iter()
+            .enumerate()
+        {
             let col = Rgba(accent.0, accent.1, accent.2, alpha * fade);
             let steps = (half / s) as usize; // a segment every 2 px
             let mut prev = None;
@@ -344,13 +450,37 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
     if !lines.is_empty() {
         let a = l.vis;
         let (x, y) = (cx - cw / 2.0, bottom - ch);
-        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 10.0 * s);
-        c.rect(x, y + ch - 2.0 * s, cw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, 0.9 * a));
+        c.glass(
+            x.max(0.0) as usize,
+            y.max(0.0) as usize,
+            cw as usize,
+            ch as usize,
+            Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a),
+            10.0 * s,
+        );
+        c.rect(
+            x,
+            y + ch - 2.0 * s,
+            cw,
+            2.0 * s,
+            Rgba(accent.0, accent.1, accent.2, 0.9 * a),
+        );
         let lum = 0.2126 * accent.0 + 0.7152 * accent.1 + 0.0722 * accent.2;
         let lift = |v: f32| v + (1.0 - v) * if lum < 0.45 { 0.55 } else { 0.15 };
-        let col = if l.phase == Phase::Speak { Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a) } else { Rgba(text.0, text.1, text.2, a) };
+        let col = if l.phase == Phase::Speak {
+            Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a)
+        } else {
+            Rgba(text.0, text.1, text.2, a)
+        };
         for (i, line) in lines.iter().enumerate() {
-            c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5) - 3.0 * s, line, col);
+            c.text(
+                font,
+                size,
+                cx - text_width(font, size, line) / 2.0,
+                y + py + lh * (i as f32 + 0.5) - 3.0 * s,
+                line,
+                col,
+            );
         }
         top = y;
     }
@@ -361,9 +491,29 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
         let (pw, ph) = (tw + 32.0 * s, 34.0 * s);
         let (x, y) = (cx - pw / 2.0, (top - ph - 8.0 * s).max(0.0));
         let a = l.vis * (l.t * 6.0).min(1.0);
-        c.glass(x.max(0.0) as usize, y as usize, pw as usize, ph as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 6.0 * s);
-        c.rect(x, y + ph - 2.0 * s, pw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, a));
-        c.text(font, size, x + 16.0 * s, y + ph / 2.0 - 1.0 * s, l.chip, Rgba(text.0, text.1, text.2, a));
+        c.glass(
+            x.max(0.0) as usize,
+            y as usize,
+            pw as usize,
+            ph as usize,
+            Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a),
+            6.0 * s,
+        );
+        c.rect(
+            x,
+            y + ph - 2.0 * s,
+            pw,
+            2.0 * s,
+            Rgba(accent.0, accent.1, accent.2, a),
+        );
+        c.text(
+            font,
+            size,
+            x + 16.0 * s,
+            y + ph / 2.0 - 1.0 * s,
+            l.chip,
+            Rgba(text.0, text.1, text.2, a),
+        );
     }
 }
 
@@ -394,7 +544,11 @@ fn wrap(font: &FontVec, size: f32, t: &str, max: f32) -> Vec<String> {
         let (mut lo, mut hi) = (max / 2.0, max);
         for _ in 0..8 {
             let mid = (lo + hi) / 2.0;
-            if fill(mid).len() <= 2 { hi = mid } else { lo = mid }
+            if fill(mid).len() <= 2 {
+                hi = mid
+            } else {
+                lo = mid
+            }
         }
         out = fill(hi);
     }
@@ -402,15 +556,42 @@ fn wrap(font: &FontVec, size: f32, t: &str, max: f32) -> Vec<String> {
 }
 
 impl CompositorHandler for Ui {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, f: i32) {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        f: i32,
+    ) {
         self.scale = f;
     }
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
         self.frame = true;
     }
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for Ui {
@@ -426,7 +607,14 @@ impl LayerShellHandler for Ui {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface) {
         self.edges.retain(|e| &e.layer != l);
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface, cfg: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        l: &LayerSurface,
+        cfg: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         if let Some(e) = self.edges.iter_mut().find(|e| &e.layer == l) {
             e.size = (cfg.new_size.0.max(1), cfg.new_size.1.max(1));
             self.frame = true;
@@ -451,18 +639,37 @@ delegate_registry!(Ui);
 smithay_client_toolkit::delegate_dispatch2!(Ui);
 
 /// The whole screen with the overlay on a dark desktop, for `--preview`.
-pub fn preview(look: &Look, w: usize, h: usize, accent: (Rgba, Rgba, Rgba), font: &FontVec) -> Vec<u8> {
+pub fn preview(
+    look: &Look,
+    w: usize,
+    h: usize,
+    accent: (Rgba, Rgba, Rgba),
+    font: &FontVec,
+) -> Vec<u8> {
     let light = Light::new(look, w as f32, h as f32, accent);
     let mut out = vec![0u8; w * h * 4];
     for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         // Light on the left half, dark on the right: the caption must read on both.
-        let v = if i % w < w / 2 { 236.0 } else { 18.0 + 10.0 * (i / w) as f32 / h as f32 };
+        let v = if i % w < w / 2 {
+            236.0
+        } else {
+            18.0 + 10.0 * (i / w) as f32 / h as f32
+        };
         p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);
     }
     let (e, pn) = (EDGE as usize, PANEL as usize);
-    for (side, x, y, sw, sh) in [(Side::Top, 0, 0, w, e), (Side::Right, w - e, 0, e, h), (Side::Bottom, 0, h - pn, w, pn), (Side::Left, 0, 0, e, h)] {
+    for (side, x, y, sw, sh) in [
+        (Side::Top, 0, 0, w, e),
+        (Side::Right, w - e, 0, e, h),
+        (Side::Bottom, 0, h - pn, w, pn),
+        (Side::Left, 0, 0, e, h),
+    ] {
         let mut buf = vec![0u8; sw * sh * 4];
-        let mut c = Canvas { buf: &mut buf, w: sw, h: sh };
+        let mut c = Canvas {
+            buf: &mut buf,
+            w: sw,
+            h: sh,
+        };
         light.edge(&mut c, side, 1.0);
         if side == Side::Bottom {
             panel(&mut c, font, look, 1.0, accent);

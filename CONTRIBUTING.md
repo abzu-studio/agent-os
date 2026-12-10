@@ -35,13 +35,13 @@ detection to `hardware()` in `scripts/lib.sh` instead of assuming), a
 ```sh
 git clone https://github.com/abzu-studio/agent-os && cd agent-os
 ./install.sh links tools                         # apply configs, build and install the tools
-cd tools && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+cd tools && cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 shellcheck -x -S warning install.sh scripts/*   # shell scripts
 scripts/check                                    # prints only problems: drift, services, Hyprland config
 scripts/check --clean                            # plus a clean install in an Arch container (slow)
 ```
 
-CI runs clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
+CI runs rustfmt, clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
 config and a manifest check on every pull request.
 
 ## Commits and pull requests

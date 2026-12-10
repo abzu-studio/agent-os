@@ -321,7 +321,10 @@ fn run() -> Res<()> {
         };
         let th = {
             let fd = guard.connection_fd();
-            let mut fds = [PollFd::new(&fd, PollFlags::IN), PollFd::new(&watch, PollFlags::IN)];
+            let mut fds = [
+                PollFd::new(&fd, PollFlags::IN),
+                PollFd::new(&watch, PollFlags::IN),
+            ];
             // On screen and idle: wake for the next sample. Waiting for a frame
             // (animating, or hidden): only the compositor wakes us.
             let wait = (app.shown && !app.dirty).then(|| {
@@ -578,7 +581,16 @@ fn feed() -> Res<()> {
         }
         let procs: Vec<String> = (0..p.len())
             .filter(|&i| keep[i])
-            .map(|i| format!("[{},{},{:.4},{},{}]", p[i].pid, js(&p[i].name), p[i].cpu, p[i].mem, p[i].gpu))
+            .map(|i| {
+                format!(
+                    "[{},{},{:.4},{},{}]",
+                    p[i].pid,
+                    js(&p[i].name),
+                    p[i].cpu,
+                    p[i].mem,
+                    p[i].gpu
+                )
+            })
             .collect();
         let cores: Vec<String> = sys.cores.iter().map(|c| format!("{c:.3}")).collect();
         writeln!(

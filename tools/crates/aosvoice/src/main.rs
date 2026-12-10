@@ -6,12 +6,12 @@
 //! No service: the key press starts the daemon (`aosvoice down`), which exits
 //! a minute after the last exchange, taking the models and Claude with it.
 
-#[allow(dead_code)]
-#[path = "../../aosbar/src/draw.rs"]
-mod draw;
 mod brain;
 #[allow(dead_code)]
 mod conf;
+#[allow(dead_code)]
+#[path = "../../aosbar/src/draw.rs"]
+mod draw;
 mod hear;
 mod hypr;
 mod mcp;
@@ -51,13 +51,27 @@ fn main() -> ExitCode {
         Some("speak") => send(&format!("say {}", args.collect::<Vec<_>>().join(" "))),
         // Checks without the mic or speakers: raw f32 mono files.
         Some("--tts") => (|| -> Res<()> {
-            let (f, t) = (args.next().ok_or("--tts FILE TEXT")?, args.collect::<Vec<_>>().join(" "));
-            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?.say(say::mood(&t).1, say::mood(&t).0, &conf::Conf::load().voice).map_err(|e| e.to_string())?;
-            Ok(std::fs::write(f, pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?)
+            let (f, t) = (
+                args.next().ok_or("--tts FILE TEXT")?,
+                args.collect::<Vec<_>>().join(" "),
+            );
+            let pcm = say::Voice::load(&data())
+                .map_err(|e| e.to_string())?
+                .say(say::mood(&t).1, say::mood(&t).0, &conf::Conf::load().voice)
+                .map_err(|e| e.to_string())?;
+            Ok(std::fs::write(
+                f,
+                pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>(),
+            )?)
         })(),
         Some("--stt") => (|| -> Res<()> {
             let raw = std::fs::read(args.next().ok_or("--stt FILE")?)?;
-            let pcm: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let pcm: Vec<f32> = raw
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
             let t = Instant::now();
             let mut ear = hear::Parakeet::load(&data()).map_err(|e| e.to_string())?;
             let l = t.elapsed();
@@ -65,15 +79,26 @@ fn main() -> ExitCode {
             println!("{text}\n(load {l:?}, transcribe {:?})", t.elapsed() - l);
             Ok(())
         })(),
-        Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosvoice.ppm".into()), &args.next().unwrap_or_default()),
+        Some("--preview") => preview(
+            &args.next().unwrap_or_else(|| "aosvoice.ppm".into()),
+            &args.next().unwrap_or_default(),
+        ),
         _ => {
-            print!("usage: aosvoice down|up|cancel | speak TEXT | mcp | --preview FILE.ppm [listen|hear|think|act|speak]\n\
+            print!(
+                "usage: aosvoice down|up|cancel | speak TEXT | mcp | --preview FILE.ppm [listen|hear|think|act|speak]\n\
                     \x20      aosvoice --tts FILE.f32 TEXT (24 kHz) | --stt FILE.f32 (16 kHz)\n\n\
-                    Push-to-talk voice control: `down` on key press, `up` on release.\n");
+                    Push-to-talk voice control: `down` on key press, `up` on release.\n"
+            );
             Ok(())
         }
     };
-    r.map_or_else(|e| { eprintln!("aosvoice: {e}"); ExitCode::FAILURE }, |()| ExitCode::SUCCESS)
+    r.map_or_else(
+        |e| {
+            eprintln!("aosvoice: {e}");
+            ExitCode::FAILURE
+        },
+        |()| ExitCode::SUCCESS,
+    )
 }
 
 fn sock() -> PathBuf {
@@ -83,7 +108,9 @@ fn sock() -> PathBuf {
 
 fn data() -> PathBuf {
     let home = std::env::var_os("HOME").unwrap_or_default();
-    std::env::var_os("XDG_DATA_HOME").map_or_else(|| PathBuf::from(home).join(".local/share"), PathBuf::from).join("aosvoice")
+    std::env::var_os("XDG_DATA_HOME")
+        .map_or_else(|| PathBuf::from(home).join(".local/share"), PathBuf::from)
+        .join("aosvoice")
 }
 
 /// Hand a key event to the daemon, starting it if needed. It inherits
@@ -98,8 +125,12 @@ fn send(cmd: &str) -> Res<()> {
             Err(e) if Instant::now() > end => return Err(e.into()),
             Err(_) => {
                 if !started {
-                    Command::new(std::env::current_exe()?).arg("daemon").process_group(0)
-                        .stdin(Stdio::null()).stdout(Stdio::null()).spawn()?;
+                    Command::new(std::env::current_exe()?)
+                        .arg("daemon")
+                        .process_group(0)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .spawn()?;
                     started = true;
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -111,21 +142,37 @@ fn send(cmd: &str) -> Res<()> {
 /// Accent colours from the theme: (deep, accent, red).
 fn theme() -> (draw::Rgba, draw::Rgba, draw::Rgba) {
     let home = std::env::var_os("HOME").unwrap_or_default();
-    let f = std::fs::read_to_string(std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml")).unwrap_or_default();
-    let get = |k: &str| f.lines().find_map(|l| {
-        let (a, b) = l.split_once('=')?;
-        (a.trim() == k).then(|| u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok())?
-    });
+    let f = std::fs::read_to_string(
+        std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml"),
+    )
+    .unwrap_or_default();
+    let get = |k: &str| {
+        f.lines().find_map(|l| {
+            let (a, b) = l.split_once('=')?;
+            (a.trim() == k).then(|| {
+                u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok()
+            })?
+        })
+    };
     let accent = get("accent").unwrap_or(0x7d87f5);
     let c = |v| draw::Rgba::hex(v, 1.0);
-    (c(get("accent_deep").unwrap_or_else(|| aosglass::deep(accent))), c(accent), c(get("red").unwrap_or(0xff5f7a)))
+    (
+        c(get("accent_deep").unwrap_or_else(|| aosglass::deep(accent))),
+        c(accent),
+        c(get("red").unwrap_or(0xff5f7a)),
+    )
 }
 
 fn font() -> Res<ab_glyph::FontVec> {
-    let fc = Command::new("fc-match").args(["-f", "%{file}\n%{index}", "sans-serif:medium"]).output()?;
+    let fc = Command::new("fc-match")
+        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
+        .output()?;
     let fc = String::from_utf8_lossy(&fc.stdout);
     let (f, i) = fc.split_once('\n').unwrap_or_default();
-    Ok(ab_glyph::FontVec::try_from_vec_and_index(std::fs::read(f)?, i.parse().unwrap_or(0))?)
+    Ok(ab_glyph::FontVec::try_from_vec_and_index(
+        std::fs::read(f)?,
+        i.parse().unwrap_or(0),
+    )?)
 }
 
 // ---- The worker: model loading and inference off the drawing thread. ----
@@ -165,9 +212,14 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
             ),
             Job::Say(text, speed, spec) => {
                 if voice.is_none() {
-                    voice = say::Voice::load(&data()).map_err(|e| eprintln!("aosvoice: voice: {e}")).ok();
+                    voice = say::Voice::load(&data())
+                        .map_err(|e| eprintln!("aosvoice: voice: {e}"))
+                        .ok();
                 }
-                let pcm = voice.as_mut().map(|v| v.say(&text, speed, &spec).map_err(|e| eprintln!("aosvoice: say: {e}")));
+                let pcm = voice.as_mut().map(|v| {
+                    v.say(&text, speed, &spec)
+                        .map_err(|e| eprintln!("aosvoice: say: {e}"))
+                });
                 Done::Said(pcm.and_then(Result::ok).unwrap_or_default())
             }
         };
@@ -187,22 +239,43 @@ struct Mic {
 
 fn spawn_pw(cmd: &str, rate: u32) -> std::io::Result<Child> {
     let mut c = Command::new(cmd);
-    c.args(["--raw", "--rate", &rate.to_string(), "--channels", "1", "--format", "f32"]);
+    c.args([
+        "--raw",
+        "--rate",
+        &rate.to_string(),
+        "--channels",
+        "1",
+        "--format",
+        "f32",
+    ]);
     if cmd == "pw-play" {
         // Its own named stream, so the mixer lists it and can move it to any
         // strip; WirePlumber remembers that choice. Until there is one, the
         // mixer's Chat strip (falling back to the default output without aosmix).
-        c.args(["-P", "{ application.name = \"Agent OS voice\" node.description = \"Agent OS voice\" }"]);
+        c.args([
+            "-P",
+            "{ application.name = \"Agent OS voice\" node.description = \"Agent OS voice\" }",
+        ]);
         let home = std::env::var_os("HOME").unwrap_or_default();
-        let saved = std::fs::read_to_string(std::path::Path::new(&home).join(".local/state/wireplumber/restore-stream"))
-            .is_ok_and(|s| s.contains("Agent OS voice"));
+        let saved = std::fs::read_to_string(
+            std::path::Path::new(&home).join(".local/state/wireplumber/restore-stream"),
+        )
+        .is_ok_and(|s| s.contains("Agent OS voice"));
         if !saved {
             c.args(["--target", "aos.chat"]);
         }
     }
     c.arg("-")
-        .stdin(if cmd == "pw-play" { Stdio::piped() } else { Stdio::null() })
-        .stdout(if cmd == "pw-record" { Stdio::piped() } else { Stdio::null() })
+        .stdin(if cmd == "pw-play" {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if cmd == "pw-record" {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stderr(Stdio::null())
         .spawn()
 }
@@ -277,10 +350,18 @@ impl D {
         self.mic = spawn_pw("pw-record", MIC).ok().and_then(|mut c| {
             let out = c.stdout.take()?;
             rustix::io::ioctl_fionbio(&out, true).ok()?;
-            Some(Mic { child: c, out, rest: Vec::new() })
+            Some(Mic {
+                child: c,
+                out,
+                rest: Vec::new(),
+            })
         });
         (self.chip, self.caption) = (String::new(), String::new());
-        self.set(Some(if self.mic.is_some() { Phase::Listen } else { Phase::Error }));
+        self.set(Some(if self.mic.is_some() {
+            Phase::Listen
+        } else {
+            Phase::Error
+        }));
         if self.mic.is_none() {
             self.caption = "No microphone (pw-record failed)".into();
         }
@@ -306,7 +387,8 @@ impl D {
             let _ = m.child.wait();
         }
         let pcm = std::mem::take(&mut self.pcm);
-        let loud = pcm.chunks(MIC as usize / 20)
+        let loud = pcm
+            .chunks(MIC as usize / 20)
             .any(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt() > 0.01);
         if pcm.len() < MIC as usize * 3 / 10 || !loud {
             self.set(None);
@@ -322,8 +404,15 @@ impl D {
             m.rest.extend_from_slice(&buf[..n]);
         }
         let whole = m.rest.len() / 4 * 4;
-        let new: Vec<f32> = m.rest.drain(..whole).collect::<Vec<_>>().as_chunks::<4>().0.iter()
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let new: Vec<f32> = m
+            .rest
+            .drain(..whole)
+            .collect::<Vec<_>>()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
         if !new.is_empty() {
             let rms = (new.iter().map(|x| x * x).sum::<f32>() / new.len() as f32).sqrt();
             let target = (rms * 9.0).sqrt().min(1.0);
@@ -358,12 +447,21 @@ impl D {
                     return;
                 }
                 if self.player.is_none() {
-                    let Ok(mut c) = spawn_pw("pw-play", say::RATE) else { return };
+                    let Ok(mut c) = spawn_pw("pw-play", say::RATE) else {
+                        return;
+                    };
                     let stdin = c.stdin.take();
                     if let Some(s) = &stdin {
                         let _ = rustix::io::ioctl_fionbio(s, true);
                     }
-                    self.player = Some(Player { child: c, talking: false, stdin, pcm: Vec::new(), sent: 0, start: Instant::now() });
+                    self.player = Some(Player {
+                        child: c,
+                        talking: false,
+                        stdin,
+                        pcm: Vec::new(),
+                        sent: 0,
+                        start: Instant::now(),
+                    });
                 }
                 let Some(p) = &mut self.player else { return };
                 let first = !p.talking;
@@ -420,16 +518,26 @@ impl D {
 
     /// Feed pw-play, follow the voice's envelope, end the reply when it's over.
     fn play(&mut self) {
-        let Some(p) = self.player.as_mut().filter(|p| p.talking) else { return };
+        let Some(p) = self.player.as_mut().filter(|p| p.talking) else {
+            return;
+        };
         if let Some(s) = &mut p.stdin {
-            let bytes: Vec<u8> = p.pcm[p.sent..].iter().take(8192).flat_map(|x| x.to_le_bytes()).collect();
+            let bytes: Vec<u8> = p.pcm[p.sent..]
+                .iter()
+                .take(8192)
+                .flat_map(|x| x.to_le_bytes())
+                .collect();
             if let Ok(n) = s.write(&bytes) {
                 p.sent += n / 4;
             }
         }
         let pos = (p.start.elapsed().as_secs_f32() * say::RATE as f32) as usize;
         let win = &p.pcm[pos.min(p.pcm.len())..(pos + 960).min(p.pcm.len())];
-        let rms = if win.is_empty() { 0.0 } else { (win.iter().map(|x| x * x).sum::<f32>() / win.len() as f32).sqrt() };
+        let rms = if win.is_empty() {
+            0.0
+        } else {
+            (win.iter().map(|x| x * x).sum::<f32>() / win.len() as f32).sqrt()
+        };
         let target = (rms * 5.0).sqrt().min(1.0);
         self.level += (target - self.level) * 0.5;
         if pos > p.pcm.len() + say::RATE as usize / 4 && self.saying == 0 {
@@ -499,9 +607,23 @@ fn serve(lis: &UnixListener) -> Res<()> {
     let qh = queue.handle();
     let now = Instant::now();
     let mut d = D {
-        phase: None, since: now, pressed: now, toggle: false, mic: None, pcm: Vec::new(),
-        level: 0.0, wave: VecDeque::from(vec![0.0; 48]), chip: String::new(), caption: String::new(),
-        brain: None, saying: 0, player: None, jobs, conf: conf::Conf::load(), vis: aosglass::Spring::default(), last: now,
+        phase: None,
+        since: now,
+        pressed: now,
+        toggle: false,
+        mic: None,
+        pcm: Vec::new(),
+        level: 0.0,
+        wave: VecDeque::from(vec![0.0; 48]),
+        chip: String::new(),
+        caption: String::new(),
+        brain: None,
+        saying: 0,
+        player: None,
+        jobs,
+        conf: conf::Conf::load(),
+        vis: aosglass::Spring::default(),
+        last: now,
     };
     let mut tick = Instant::now();
     loop {
@@ -511,11 +633,16 @@ fn serve(lis: &UnixListener) -> Res<()> {
         tick = Instant::now();
         let read = Duration::from_millis(2500 + 60 * d.caption.len() as u64);
         if (d.phase == Some(Phase::Error) && d.since.elapsed() > Duration::from_secs(3))
-            || (d.phase == Some(Phase::Speak) && !d.talking() && d.saying == 0 && d.since.elapsed() > read)
+            || (d.phase == Some(Phase::Speak)
+                && !d.talking()
+                && d.saying == 0
+                && d.since.elapsed() > read)
         {
             d.set(None);
         }
-        let moving = d.vis.step(if d.phase.is_some() { 1.0 } else { 0.0 }, 9.0, 1.0, dt);
+        let moving = d
+            .vis
+            .step(if d.phase.is_some() { 1.0 } else { 0.0 }, 9.0, 1.0, dt);
         if d.phase.is_some() {
             ui.show(&qh);
         } else if !moving && ui.shown() {
@@ -532,7 +659,11 @@ fn serve(lis: &UnixListener) -> Res<()> {
                 t: d.since.elapsed().as_secs_f32(),
                 level: d.level,
                 wave: d.wave.make_contiguous(),
-                chip: if d.phase == Some(Phase::Act) || d.phase == Some(Phase::Think) { &d.chip } else { "" },
+                chip: if d.phase == Some(Phase::Act) || d.phase == Some(Phase::Think) {
+                    &d.chip
+                } else {
+                    ""
+                },
                 caption: &d.caption,
                 vis: d.vis.x.clamp(0.0, 1.0),
             };
@@ -547,9 +678,14 @@ fn serve(lis: &UnixListener) -> Res<()> {
             return Ok(());
         }
 
-        let Some(guard) = queue.prepare_read() else { continue };
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
         let busy = d.mic.is_some() || d.talking();
-        let timeout = Timespec { tv_sec: 0, tv_nsec: if busy { 15_000_000 } else { 250_000_000 } };
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: if busy { 15_000_000 } else { 250_000_000 },
+        };
         let (wl, li, wk, br) = {
             let wfd = guard.connection_fd();
             let mut fds = vec![
@@ -559,14 +695,23 @@ fn serve(lis: &UnixListener) -> Res<()> {
             ];
             let mfd = d.mic.as_ref().map(|m| m.out.as_fd());
             let bfd = d.brain.as_ref().map(|b| b.fd());
-            if let Some(f) = &mfd { fds.push(PollFd::new(f, PollFlags::IN)); }
-            if let Some(f) = &bfd { fds.push(PollFd::new(f, PollFlags::IN)); }
+            if let Some(f) = &mfd {
+                fds.push(PollFd::new(f, PollFlags::IN));
+            }
+            if let Some(f) = &bfd {
+                fds.push(PollFd::new(f, PollFlags::IN));
+            }
             match poll(&mut fds, Some(&timeout)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            (r(0), r(1), r(2), bfd.is_some() && r(if mfd.is_some() { 4 } else { 3 }))
+            (
+                r(0),
+                r(1),
+                r(2),
+                bfd.is_some() && r(if mfd.is_some() { 4 } else { 3 }),
+            )
         };
         if wl {
             match guard.read() {
@@ -592,7 +737,8 @@ fn serve(lis: &UnixListener) -> Res<()> {
                         d.conf = conf::Conf::load();
                         d.brain_events(vec![brain::Event::Say(c[4..].into())]);
                     }
-                    _ => { // cancel: stop everything
+                    _ => {
+                        // cancel: stop everything
                         d.mic = None;
                         d.player = None;
                         d.saying = 0;
@@ -646,13 +792,19 @@ fn preview(out: &str, phase: &str) -> Res<()> {
         _ => Phase::Speak,
     };
     let (w, h) = (3440usize, 1440usize);
-    let wave: Vec<f32> = (0..48).map(|i| 0.55 + 0.4 * (i as f32 * 0.7).sin().abs()).collect();
+    let wave: Vec<f32> = (0..48)
+        .map(|i| 0.55 + 0.4 * (i as f32 * 0.7).sin().abs())
+        .collect();
     let look = Look {
         phase,
         t: 0.9,
         level: 0.7,
         wave: &wave,
-        chip: if phase == Phase::Act { "volume · output 40" } else { "" },
+        chip: if phase == Phase::Act {
+            "volume · output 40"
+        } else {
+            ""
+        },
         caption: match phase {
             Phase::Speak => "Volume's at forty percent and Spotify is on workspace three.",
             Phase::Think | Phase::Act => "turn the volume down to forty and move spotify to three",
@@ -662,6 +814,11 @@ fn preview(out: &str, phase: &str) -> Res<()> {
     };
     let img = ui::preview(&look, w, h, theme(), &font()?);
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
-    ppm.extend(img.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
+    ppm.extend(
+        img.as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[2], p[1], p[0]]),
+    );
     Ok(std::fs::write(out, ppm)?)
 }

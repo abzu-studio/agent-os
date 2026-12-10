@@ -14,9 +14,9 @@
 use std::io;
 use std::time::{Duration, Instant};
 
+use crate::js;
 use aosmix::mix::{self, BUS, DENOISE, FLAGS, MONO, MUTE, N, REMOTE, SOLO, Shared};
 use aosmix::pa::{self, Conn, Model, Set};
-use crate::js;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 /// Flags a client may toggle: strip buttons and the six bus routes.
@@ -141,7 +141,8 @@ impl crate::Module for Mixer {
             Some(5 | 6) => {
                 if let Some((conn, model)) = &mut self.pa {
                     let set = if m[0] == 5 {
-                        pa::dev_slot(c).and_then(|d| Some(Set::Device(d, model.choices(d).get(k)?.0.clone())))
+                        pa::dev_slot(c)
+                            .and_then(|d| Some(Set::Device(d, model.choices(d).get(k)?.0.clone())))
                     } else {
                         Some(Set::App(v, (3..6).contains(&c).then_some(c)))
                     };
