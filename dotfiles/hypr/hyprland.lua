@@ -353,6 +353,12 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 -- Theme picker (agent-os/scripts/theme)
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 
+-- Voice (agent-os/tools/crates/aosvoice): hold and speak, or tap to start and tap to stop.
+-- The press starts it; it exits a minute after the last exchange.
+local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
+
 -- Claude Code: focus the open window, or start one; Shift always starts a new one.
 hl.bind(mainMod .. " + A", function()
     hl.dispatch(hl.get_windows({ class = "aosclaude" })[1] and hl.dsp.focus({ window = "class:aosclaude" })

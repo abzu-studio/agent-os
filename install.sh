@@ -99,6 +99,14 @@ tools() {
             (cd "$REPO/tools" && cargo build -q --release --locked --lib -p "$n")
             install -Dm755 "$REPO/tools/target/release/lib$n.so" ~/.local/lib/ladspa/"$n".so
         fi
+        # A "fetch" file lists models the crate needs: "<file> <url>", into ~/.local/share/<crate>/.
+        if [[ -f $c/fetch ]]; then
+            while read -r d u; do
+                [[ -z $d || $d == \#* || -s ~/.local/share/$n/$d ]] && continue
+                curl -fL --create-dirs -o ~/.local/share/"$n/$d.part" "$u" &&
+                    mv ~/.local/share/"$n/$d"{.part,} || warn "$n: could not fetch $d"
+            done < "$c/fetch"
+        fi
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
