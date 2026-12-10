@@ -3,7 +3,7 @@
 
 # Command the centre Claude button runs. Set this to whatever your
 # Super+A keybind launches so both open Claude the same way.
-claude = aosclaude
+claude = claude-desktop
 
 # Bar height in logical pixels.
 height = 34
