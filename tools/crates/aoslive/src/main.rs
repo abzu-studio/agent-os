@@ -415,6 +415,9 @@ impl App {
         );
         let margin = load_pos();
         layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
+        // Margins from the output's edges, not from below the bar's exclusive
+        // zone, so a drag maps the cursor 1:1 and clamps to the real screen.
+        layer.set_exclusive_zone(-1);
         layer.set_margin(margin.0, margin.1, 0, 0);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(ui::W as u32, ui::H as u32);
