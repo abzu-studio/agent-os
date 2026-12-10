@@ -32,7 +32,7 @@ const CSS = `
 .tabs button.on{color:var(--bright_foreground);box-shadow:inset 0 -2px var(--accent)}
 .ls{flex:1;min-height:0;overflow-y:auto;margin-top:8px}
 .ls,.ls *{touch-action:pan-y}
-.ls button{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:14px;width:100%;height:64px;padding-right:16px;text-align:left;box-shadow:inset 0 -1px var(--dark_background)}
+.ls button{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:14px;width:100%;height:64px;padding-right:16px;text-align:left}
 .ls img{width:52px;height:52px;object-fit:cover;background:var(--dark_background)}
 .ls span{min-width:0;display:flex;flex-direction:column;gap:3px}
 .ls b,.ls small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

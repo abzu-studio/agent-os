@@ -114,6 +114,11 @@ struct Mixer {
     seen: Vec<u8>,
     /// The panel without meters, and what is on screen.
     base: Vec<u8>,
+    /// The bare panel (cached) and a scratch canvas for repainting one strip.
+    bg: Vec<u8>,
+    work: Vec<u8>,
+    /// Strips to repaint alone (a fader or knob moved), one bit each.
+    strips: u16,
     img: Vec<u8>,
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
@@ -177,6 +182,9 @@ fn run() -> Res<()> {
         exit: false,
         seen: Vec::new(),
         base: Vec::new(),
+        bg: Vec::new(),
+        work: Vec::new(),
+        strips: 0,
         img: Vec::new(),
         hits: Vec::new(),
         hover: None,
@@ -207,7 +215,8 @@ fn run() -> Res<()> {
         if wait.is_zero() {
             mx.meter();
         }
-        if !mx.frame_pending && (mx.dirty || (mx.meters_dirty && wait.is_zero())) {
+        if !mx.frame_pending && (mx.dirty || mx.strips != 0 || (mx.meters_dirty && wait.is_zero()))
+        {
             mx.draw(&qh);
         }
         queue.flush()?;
@@ -270,14 +279,19 @@ impl Mixer {
         let (o, z) = aosglass::PRESS;
         let mut moving = false;
         for (c, p) in self.press.iter_mut().enumerate() {
-            moving |= p.step((self.drag == Some(Drag::Fader(c))) as u8 as f32, o, z, dt);
+            if p.step((self.drag == Some(Drag::Fader(c))) as u8 as f32, o, z, dt) {
+                self.strips |= 1 << c;
+                moving = true;
+            }
         }
         if let Some(Drag::Knob(c, k)) = self.drag {
             self.kpress.0 = Some((c, k));
         }
         let held = matches!(self.drag, Some(Drag::Knob(..)));
-        moving |= self.kpress.1.step(held as u8 as f32, o, z, dt);
-        self.dirty |= moving;
+        if self.kpress.1.step(held as u8 as f32, o, z, dt) {
+            self.strips |= self.kpress.0.map_or(0, |(c, _)| 1 << c);
+            moving = true;
+        }
         moving
     }
 
@@ -326,18 +340,64 @@ impl Mixer {
         if self.dirty || self.base.len() != len {
             let mut base = std::mem::take(&mut self.base);
             base.resize(len, 0);
+            let (uw, uh) = (w as usize, h as usize);
+            let mut bg = std::mem::take(&mut self.bg);
+            if bg.len() != len {
+                bg.resize(len, 0);
+                ui::background(
+                    &mut draw::Canvas {
+                        buf: &mut bg,
+                        w: uw,
+                        h: uh,
+                    },
+                    &self.view(),
+                );
+            }
             self.hits = ui::paint(
                 &mut draw::Canvas {
                     buf: &mut base,
-                    w: w as usize,
-                    h: h as usize,
+                    w: uw,
+                    h: uh,
                 },
                 &self.view(),
+                Some(&bg),
             );
+            self.bg = bg;
             self.base = base;
             self.img.clone_from(&self.base);
             damage.push((0, 0, w, h));
         } else {
+            // A moving fader or knob: repaint its strip over the bare panel in the
+            // scratch canvas, then copy just the strip's area into the panel.
+            let mut work = std::mem::take(&mut self.work);
+            work.resize(len, 0);
+            for c in (0..N).filter(|c| self.strips >> c & 1 != 0) {
+                let r = ui::strip_rect(c);
+                let (x0, y0) = ((r.0 * s as f32) as usize, (r.1 * s as f32) as usize);
+                let (x1, y1) = (
+                    (((r.0 + r.2) * s as f32) as usize).min(w as usize),
+                    (((r.1 + r.3) * s as f32) as usize).min(h as usize),
+                );
+                let rows = |y: usize| (y * w as usize + x0) * 4..(y * w as usize + x1) * 4;
+                for y in y0..y1 {
+                    work[rows(y)].copy_from_slice(&self.bg[rows(y)]);
+                }
+                ui::strip_only(
+                    &mut draw::Canvas {
+                        buf: &mut work,
+                        w: w as usize,
+                        h: h as usize,
+                    },
+                    &self.view(),
+                    c,
+                );
+                for y in y0..y1 {
+                    self.base[rows(y)].copy_from_slice(&work[rows(y)]);
+                    self.img[rows(y)].copy_from_slice(&work[rows(y)]);
+                }
+                damage.push((x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32));
+            }
+            self.work = work;
             // Restore the meter areas from the clean panel, then draw over them.
             for i in 0..N {
                 let r = ui::meter_rect(i);
@@ -372,6 +432,7 @@ impl Mixer {
         };
         buf[..len].copy_from_slice(&self.img);
         self.dirty = false;
+        self.strips = 0;
         self.meters_dirty = false;
         surface.set_buffer_scale(s);
         for d in damage {
@@ -396,7 +457,9 @@ impl Mixer {
 
     fn param(&mut self, c: usize, k: usize, v: f32) {
         self.mix.param(c, k, v);
-        self.dirty = true;
+        // Only this strip changes; the engine's bytes are seen so they ask no repaint.
+        self.strips |= 1 << c;
+        self.seen = self.mix.bytes();
         self.save = true;
     }
 
@@ -609,7 +672,7 @@ fn preview(out: &str) -> Res<()> {
         press: std::array::from_fn(|i| (i == 3) as u8 as f32),
         kpress: (Some((4, mix::LOW)), 1.0),
     };
-    ui::paint(&mut c, &v);
+    ui::paint(&mut c, &v, None);
     let lv = [0.5, 0.0, 0.0, 0.9, 0.3, 0.0, 0.7, 0.2, 0.0, 0.45, 0.0, 0.0];
     ui::meters(&mut c, &t, s, &lv.map(|v| [v, v * 0.85]));
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();

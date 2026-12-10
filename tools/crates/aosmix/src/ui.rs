@@ -130,10 +130,6 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
-    fn ring(&mut self, (x, y, w, h): Rect, col: Rgba) {
-        let s = self.v.scale;
-        self.c.ring(x * s, y * s, w * s, h * s, s, col);
-    }
     fn glow(&mut self, (x, y, w, h): Rect, blur: f32, col: Rgba) {
         let s = self.v.scale;
         self.c.glow(x * s, y * s, w * s, h * s, blur * s, col);
@@ -183,21 +179,22 @@ impl P<'_, '_> {
         } else {
             t.fg
         };
+        // The label fits inside with room each side, shrinking if it must.
+        let size = 10.0 * ((r.2 - 6.0) / self.width(10.0, label)).min(1.0);
         self.centre(
             r.0 + r.2 / 2.0,
             r.1 + r.3 / 2.0,
-            10.0,
+            size,
             label,
             Rgba::hex(fg, 1.0),
         );
     }
 }
 
-pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
-    let (t, m, sh) = (v.t, v.m, v.s);
-    let mut hits = Vec::new();
-    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
+/// The panel itself, shadow and glass, with nothing on it: cached, since it never changes.
+pub fn background(c: &mut Canvas, v: &View) {
     let (pw, ph) = (W - 2.0 * MARGIN, H - 2.0 * MARGIN);
+    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
     let mut p = P { c, v };
     p.glow(
         (MARGIN, MARGIN + 6.0, pw, ph),
@@ -205,7 +202,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         Rgba::hex(0x000000, 0.45),
     );
     // Glass over the compositor's blur (aoslive's look; the rim replaces the hairline).
-    let sc = v.scale;
+    let (t, sc) = (v.t, v.scale);
     let px = |q: f32| (q * sc).round() as usize;
     p.c.glass(
         px(MARGIN),
@@ -215,6 +212,19 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         Rgba::hex(t.bg, 0.7),
         10.0 * sc,
     );
+}
+
+/// Everything on the panel, over `bg` (the panel from `background`), or over a
+/// fresh background when there is none yet.
+pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
+    let (t, m, sh) = (v.t, v.m, v.s);
+    let mut hits = Vec::new();
+    let pw = W - 2.0 * MARGIN;
+    match bg {
+        Some(b) if b.len() == c.buf.len() => c.buf.copy_from_slice(b),
+        _ => background(c, v),
+    }
+    let mut p = P { c, v };
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
 
     // Header: title, engine state, presets, close.
@@ -285,189 +295,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     };
     let solo = (0..IN).any(|c| sh.flags(c) & SOLO != 0);
     for c in 0..N {
-        let (x, y, f) = (card_x(c), TOP_Y, sh.flags(c));
-        let card = (x, y, CW, CH);
-        p.rect(card, Rgba::hex(t.light, if c >= IN { 0.7 } else { 1.0 }));
-        if drop == Some(c) {
-            p.glow(card, 14.0, Rgba::hex(t.accent, 0.35));
-            p.ring(card, Rgba::hex(t.accent, 1.0));
-        }
-        p.text(x + 12.0, y + 22.0, 14.0, NAMES[c], Rgba::hex(t.text, 1.0));
-        // Device picker (hardware strips and buses).
-        let dev = dev_slot(c).is_some();
-        let sub_col = if dev && hover(Hit::Device(c)) {
-            t.accent
-        } else {
-            t.dim
-        };
-        let sub = p.fit(10.5, &m.sub[c], CW - 24.0 - if dev { 9.0 } else { 0.0 });
-        p.text(x + 12.0, y + 40.0, 10.5, &sub, Rgba::hex(sub_col, 1.0));
-        if dev {
-            let ax = x + 16.0 + p.width(10.5, &sub);
-            for (a, b) in [((0.0, -1.5), (3.0, 1.5)), ((3.0, 1.5), (6.0, -1.5))] {
-                p.c.line(
-                    ((ax + a.0) * s, (y + 40.0 + a.1) * s),
-                    ((ax + b.0) * s, (y + 40.0 + b.1) * s),
-                    0.7 * s,
-                    Rgba::hex(sub_col, 1.0),
-                );
-            }
-            hits.push(((x + 6.0, y + 30.0, CW - 12.0, 20.0), Hit::Device(c)));
-        }
-        if c == 0 {
-            let r = (x + CW - 34.0, y + 13.0, 24.0, 18.0);
-            p.button(
-                r,
-                "NR",
-                f & DENOISE != 0,
-                hover(Hit::Flag(0, DENOISE)),
-                t.accent,
-            );
-            hits.push((r, Hit::Flag(0, DENOISE)));
-        }
-
-        // Knob rows: a bar filled from its zero point, value on hover.
-        for (n, &(k, label)) in KNOBS.iter().enumerate() {
-            if k == GATE && c >= IN {
-                continue;
-            }
-            let ry = y + ROW + n as f32 * 20.0;
-            let val = sh.get(c, k);
-            let (lo, hi) = range(k);
-            let (bx, bw) = (x + 44.0, CW - 54.0);
-            let active = v.drag == Some(Drag::Knob(c, k)) || hover(Hit::Knob(c, k));
-            let txt = if active {
-                knob_text(k, val)
-            } else {
-                label.into()
-            };
-            let set = val != 0.0;
-            p.text(
-                x + 12.0,
-                ry + 10.0,
-                9.5,
-                &txt,
-                Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
-            );
-            // A small liquid-glass Slider: 32-unit track, frosted 132 x 68 thumb.
-            let u = 4.0 / 32.0;
-            p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
-            let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
-            let at = bx + bw * (val - lo) / (hi - lo);
-            p.rect(
-                (z.min(at), ry + 8.0, (at - z).abs(), 4.0),
-                Rgba::hex(t.accent, 1.0),
-            );
-            let held = if v.kpress.0 == Some((c, k)) {
-                v.kpress.1
-            } else {
-                0.0
-            };
-            let press = held.max(if active { 0.15 } else { 0.0 });
-            let mut l =
-                aosglass::pressed(press, (132.0, 68.0), (245.0, 120.0), 1.0, &aosglass::SLIDER);
-            // The thumb stays on the track: its middle runs half a thumb in from each end.
-            let hw = 66.0 * u;
-            let f = (val - lo) / (hi - lo);
-            (l.x, l.y) = ((bx + hw + (bw - 2.0 * hw) * f) / u, (ry + 10.0) / u);
-            let (cw, ch) = (p.c.w, p.c.h);
-            aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
-            hits.push(((x + 6.0, ry, CW - 12.0, 20.0), Hit::Knob(c, k)));
-        }
-
-        // Fader: track, fill up to the cap, cap; 0 dB tick stands out.
-        let (ft, fb) = (y + FT, y + FB);
-        let tx = x + 36.0;
-        let g = sh.get(c, GAIN);
-        let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
-        let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
-        let active = v.drag == Some(Drag::Fader(c)) || hover(Hit::Fader(c));
-        // The liquid-glass kit's Slider, upright and square: a 32-unit track, a frosted
-        // 132 x 68 thumb that swells into a clear 245 x 120 lens while held.
-        let u = 34.0 / 132.0;
-        let tw = 32.0 * u;
-        p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
-        p.rect(
-            (tx - tw / 2.0, ky, tw, fb - ky),
-            Rgba::hex(
-                if muted { t.dim } else { t.accent },
-                if muted { 0.5 } else { 1.0 },
-            ),
-        );
-        for db in [12.0, 0.0, -12.0, -24.0, -36.0, -48.0, -60.0] {
-            let ty = fb - (db - FLOOR) / (TOP - FLOOR) * (fb - ft);
-            let (w, a) = if db == 0.0 { (10.0, 0.5) } else { (6.0, 0.18) };
-            p.rect(
-                (tx - 14.0 - w + 6.0, ty - 0.5, w, 1.0),
-                Rgba::hex(t.text, a),
-            );
-        }
-        let press = v.press[c].max(if active { 0.15 } else { 0.0 });
-        let mut l = aosglass::pressed(press, (132.0, 68.0), (245.0, 120.0), 1.0, &aosglass::SLIDER);
-        (l.x, l.y) = (tx / u, ky / u);
-        let (cw, ch) = (p.c.w, p.c.h);
-        aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
-        hits.push((
-            (x + 6.0, ft - 10.0, CW - 34.0, fb - ft + 20.0),
-            Hit::Fader(c),
-        ));
-        let db = if f & MUTE != 0 {
-            "MUTED".to_owned()
-        } else if g <= FLOOR {
-            "-inf dB".to_owned()
-        } else {
-            format!("{g:+.1} dB")
-        };
-        p.centre(
-            x + CW / 2.0,
-            y + 414.0,
-            12.0,
-            &db,
-            Rgba::hex(if f & MUTE != 0 { t.red } else { t.text }, 1.0),
-        );
-
-        // Inputs: the bus matrix. Buses: the recorder.
-        let bw = (CW - 24.0 - 8.0) / 3.0;
-        if c < IN {
-            for b in 0..BUS {
-                let r = (
-                    x + 12.0 + (b % 3) as f32 * (bw + 4.0),
-                    y + 430.0 + (b / 3) as f32 * 24.0,
-                    bw,
-                    20.0,
-                );
-                let col = if b < 3 { t.accent } else { t.green };
-                p.button(
-                    r,
-                    NAMES[IN + b],
-                    f & route(b) != 0,
-                    hover(Hit::Route(c, b)),
-                    col,
-                );
-                hits.push((r, Hit::Route(c, b)));
-            }
-        } else {
-            let r = (x + 12.0, y + 430.0, CW - 24.0, 20.0);
-            let on = v.rec[c - IN];
-            p.button(r, "REC", on, hover(Hit::Rec(c - IN)), t.red);
-            hits.push((r, Hit::Rec(c - IN)));
-        }
-        let flags: &[(u32, &str, u32)] = if c < IN {
-            &[
-                (MONO, "MONO", t.accent),
-                (SOLO, "SOLO", t.yellow),
-                (MUTE, "MUTE", t.red),
-            ]
-        } else {
-            &[(MONO, "MONO", t.accent), (MUTE, "MUTE", t.red)]
-        };
-        let w = (CW - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
-        for (n, &(fl, label, col)) in flags.iter().enumerate() {
-            let r = (x + 12.0 + n as f32 * (w + 4.0), y + 480.0, w, 20.0);
-            p.button(r, label, f & fl != 0, hover(Hit::Flag(c, fl)), col);
-            hits.push((r, Hit::Flag(c, fl)));
-        }
-        hits.push((card, Hit::Card(c)));
+        strip(&mut p, &mut hits, c, drop, solo);
     }
 
     // Now playing tray: one chip per app, drag onto a virtual input to route it.
@@ -584,4 +412,216 @@ pub fn meters(c: &mut Canvas, t: &Theme, s: f32, peaks: &[[f32; 2]; N]) {
             }
         }
     }
+}
+
+/// Repaint strip `c` alone over `bg` (the panel with no strips), for a fader or
+/// knob that moves: one card instead of the whole mixer.
+pub fn strip_only(c: &mut Canvas, v: &View, idx: usize) {
+    let solo = (0..IN).any(|c| v.s.flags(c) & SOLO != 0);
+    strip(&mut P { c, v }, &mut Vec::new(), idx, None, solo);
+}
+
+/// The area strip `c` owns: its card and half the gap each side.
+pub fn strip_rect(c: usize) -> Rect {
+    (card_x(c) - GAP / 2.0, TOP_Y - 4.0, CW + GAP, CH + 8.0)
+}
+
+fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, solo: bool) {
+    let v = p.v;
+    let (t, m, sh, s) = (v.t, v.m, v.s, v.scale);
+    let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
+    let (x, y, f) = (card_x(c), TOP_Y, sh.flags(c));
+    let card = (x, y, CW, CH);
+    p.rect(card, Rgba::hex(t.light, if c >= IN { 0.7 } else { 1.0 }));
+    if drop == Some(c) {
+        p.glow(card, 14.0, Rgba::hex(t.accent, 0.45));
+        p.rect(card, Rgba::hex(t.accent, 0.12));
+    }
+    p.text(x + 12.0, y + 22.0, 14.0, NAMES[c], Rgba::hex(t.text, 1.0));
+    // Device picker (hardware strips and buses).
+    let dev = dev_slot(c).is_some();
+    let sub_col = if dev && hover(Hit::Device(c)) {
+        t.accent
+    } else {
+        t.dim
+    };
+    let sub = p.fit(10.5, &m.sub[c], CW - 24.0 - if dev { 9.0 } else { 0.0 });
+    p.text(x + 12.0, y + 40.0, 10.5, &sub, Rgba::hex(sub_col, 1.0));
+    if dev {
+        let ax = x + 16.0 + p.width(10.5, &sub);
+        for (a, b) in [((0.0, -1.5), (3.0, 1.5)), ((3.0, 1.5), (6.0, -1.5))] {
+            p.c.line(
+                ((ax + a.0) * s, (y + 40.0 + a.1) * s),
+                ((ax + b.0) * s, (y + 40.0 + b.1) * s),
+                0.7 * s,
+                Rgba::hex(sub_col, 1.0),
+            );
+        }
+        hits.push(((x + 6.0, y + 30.0, CW - 12.0, 20.0), Hit::Device(c)));
+    }
+    if c == 0 {
+        let r = (x + CW - 34.0, y + 13.0, 24.0, 18.0);
+        p.button(
+            r,
+            "NR",
+            f & DENOISE != 0,
+            hover(Hit::Flag(0, DENOISE)),
+            t.accent,
+        );
+        hits.push((r, Hit::Flag(0, DENOISE)));
+    }
+
+    // Knob rows: a bar filled from its zero point, value on hover.
+    for (n, &(k, label)) in KNOBS.iter().enumerate() {
+        if k == GATE && c >= IN {
+            continue;
+        }
+        let ry = y + ROW + n as f32 * 20.0;
+        let val = sh.get(c, k);
+        let (lo, hi) = range(k);
+        let (bx, bw) = (x + 44.0, CW - 54.0);
+        let active = v.drag == Some(Drag::Knob(c, k)) || hover(Hit::Knob(c, k));
+        let txt = if active {
+            knob_text(k, val)
+        } else {
+            label.into()
+        };
+        let set = val != 0.0;
+        p.text(
+            x + 12.0,
+            ry + 10.0,
+            9.5,
+            &txt,
+            Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
+        );
+        // A small liquid-glass Slider: 32-unit track, frosted 132 x 68 thumb.
+        let u = 4.0 / 32.0;
+        p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
+        let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
+        let at = bx + bw * (val - lo) / (hi - lo);
+        p.rect(
+            (z.min(at), ry + 8.0, (at - z).abs(), 4.0),
+            Rgba::hex(t.accent, 1.0),
+        );
+        let held = if v.kpress.0 == Some((c, k)) {
+            v.kpress.1
+        } else {
+            0.0
+        };
+        let press = held.max(if active { 0.15 } else { 0.0 });
+        let mut l = aosglass::pressed(
+            press,
+            (132.0, 68.0),
+            (245.0, 120.0),
+            aosglass::REST_FROST,
+            &aosglass::SLIDER,
+        );
+        // The thumb stays on the track: its middle runs half a thumb in from each end.
+        let hw = 66.0 * u;
+        let f = (val - lo) / (hi - lo);
+        (l.x, l.y) = ((bx + hw + (bw - 2.0 * hw) * f) / u, (ry + 10.0) / u);
+        let (cw, ch) = (p.c.w, p.c.h);
+        aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
+        hits.push(((x + 6.0, ry, CW - 12.0, 20.0), Hit::Knob(c, k)));
+    }
+
+    // Fader: track, fill up to the cap, cap; 0 dB tick stands out.
+    let (ft, fb) = (y + FT, y + FB);
+    let tx = x + 36.0;
+    let g = sh.get(c, GAIN);
+    let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
+    let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
+    let active = v.drag == Some(Drag::Fader(c)) || hover(Hit::Fader(c));
+    // The liquid-glass kit's Slider, upright and square: a 32-unit track, a frosted
+    // 132 x 68 thumb that swells into a clear 245 x 120 lens while held.
+    let u = 34.0 / 132.0;
+    let tw = 32.0 * u;
+    p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
+    p.rect(
+        (tx - tw / 2.0, ky, tw, fb - ky),
+        Rgba::hex(
+            if muted { t.dim } else { t.accent },
+            if muted { 0.5 } else { 1.0 },
+        ),
+    );
+    for db in [12.0, 0.0, -12.0, -24.0, -36.0, -48.0, -60.0] {
+        let ty = fb - (db - FLOOR) / (TOP - FLOOR) * (fb - ft);
+        let (w, a) = if db == 0.0 { (10.0, 0.5) } else { (6.0, 0.18) };
+        p.rect(
+            (tx - 14.0 - w + 6.0, ty - 0.5, w, 1.0),
+            Rgba::hex(t.text, a),
+        );
+    }
+    let press = v.press[c].max(if active { 0.15 } else { 0.0 });
+    let mut l = aosglass::pressed(
+        press,
+        (132.0, 68.0),
+        (245.0, 120.0),
+        aosglass::REST_FROST,
+        &aosglass::SLIDER,
+    );
+    (l.x, l.y) = (tx / u, ky / u);
+    let (cw, ch) = (p.c.w, p.c.h);
+    aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
+    hits.push((
+        (x + 6.0, ft - 10.0, CW - 34.0, fb - ft + 20.0),
+        Hit::Fader(c),
+    ));
+    let db = if f & MUTE != 0 {
+        "MUTED".to_owned()
+    } else if g <= FLOOR {
+        "-inf dB".to_owned()
+    } else {
+        format!("{g:+.1} dB")
+    };
+    p.centre(
+        x + CW / 2.0,
+        y + 414.0,
+        12.0,
+        &db,
+        Rgba::hex(if f & MUTE != 0 { t.red } else { t.text }, 1.0),
+    );
+
+    // Inputs: the bus matrix. Buses: the recorder.
+    let bw = (CW - 24.0 - 8.0) / 3.0;
+    if c < IN {
+        for b in 0..BUS {
+            let r = (
+                x + 12.0 + (b % 3) as f32 * (bw + 4.0),
+                y + 430.0 + (b / 3) as f32 * 24.0,
+                bw,
+                20.0,
+            );
+            let col = if b < 3 { t.accent } else { t.green };
+            p.button(
+                r,
+                NAMES[IN + b],
+                f & route(b) != 0,
+                hover(Hit::Route(c, b)),
+                col,
+            );
+            hits.push((r, Hit::Route(c, b)));
+        }
+    } else {
+        let r = (x + 12.0, y + 430.0, CW - 24.0, 20.0);
+        let on = v.rec[c - IN];
+        p.button(r, "REC", on, hover(Hit::Rec(c - IN)), t.red);
+        hits.push((r, Hit::Rec(c - IN)));
+    }
+    let flags: &[(u32, &str, u32)] = if c < IN {
+        &[
+            (MONO, "MONO", t.accent),
+            (SOLO, "SOLO", t.yellow),
+            (MUTE, "MUTE", t.red),
+        ]
+    } else {
+        &[(MONO, "MONO", t.accent), (MUTE, "MUTE", t.red)]
+    };
+    let w = (CW - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
+    for (n, &(fl, label, col)) in flags.iter().enumerate() {
+        let r = (x + 12.0 + n as f32 * (w + 4.0), y + 480.0, w, 20.0);
+        p.button(r, label, f & fl != 0, hover(Hit::Flag(c, fl)), col);
+        hits.push((r, Hit::Flag(c, fl)));
+    }
+    hits.push((card, Hit::Card(c)));
 }

@@ -10,23 +10,23 @@ const CSS = `
 .bar{display:flex;align-items:center;gap:2px;height:44px;flex:none;padding:0 20px}
 .bar span{margin-right:10px;color:var(--dark_foreground)}
 .tray{display:flex;align-items:center;gap:3px;margin-left:auto;min-width:0;height:100%;padding-left:12px;overflow:hidden}
-.tray.drop{box-shadow:inset 0 -2px var(--accent)}
+.tray.drop{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .bar .chip,.ghost{width:auto;height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--dark_background);color:var(--bright_foreground)}
 .chip small,.ghost small{font-size:11px;color:var(--accent)}
 .bar .chip.paused{opacity:.45}.chip.paused small{color:var(--dark_foreground)}
 .ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-130%);box-shadow:0 0 0 1px var(--accent),0 14px 36px color-mix(in srgb,var(--darker_background) 80%,transparent)}
-.st.drop .col{box-shadow:inset 0 0 0 2px var(--accent)}
+.st.drop .col{background:color-mix(in srgb,var(--accent) 18%,var(--dark_background))}
 .sub{height:14px;margin-top:-2px;text-align:left;font-size:11px;font-weight:400;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub.pick{color:var(--foreground)}
 .bar button{width:44px;height:32px;background:var(--dark_background);color:var(--dark_foreground);font-size:15px}
-.bar button.on{color:var(--bright_foreground);box-shadow:inset 0 -2px var(--accent)}
+.bar button.on{color:var(--bright_foreground);background-color:color-mix(in srgb,var(--accent) 30%,transparent)}
 .bar button.flash{background:var(--accent);color:var(--background)}
 .mx{flex:1;min-height:0;display:flex;gap:3px;padding:4px 20px 20px;overflow-x:auto}
 .mx *{touch-action:pan-x}.mx .col,.sh .sl{touch-action:none}
 .st{flex:1 0 80px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .st.out0{margin-left:17px}
-.nm{height:30px;text-align:left;font-size:16px;font-weight:600;color:var(--bright_foreground);box-shadow:inset 0 -1px var(--muted)}
-.st.sel .nm{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.nm{height:30px;text-align:left;font-size:16px;font-weight:600;color:var(--bright_foreground)}
+.st.sel .nm{color:var(--accent)}
 .rt{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .rt button,.rec{height:24px;font-size:11px;background:var(--dark_background);color:var(--dark_foreground)}
 .rt button.on{background:var(--accent);color:var(--background)}
@@ -42,12 +42,12 @@ const CSS = `
 .col .db{position:absolute;top:12px;left:10px;font-size:20px;font-weight:300;letter-spacing:-.02em;color:var(--bright_foreground)}
 .col .db small{font-size:11px;font-weight:500;color:var(--dark_foreground);margin-left:2px}
 .st.mute .fill,.st.mute .cap{opacity:.25}.st.mute .db{color:var(--red)}
-.st.solo .col{box-shadow:inset 0 0 0 1px var(--yellow)}
+.st.solo .col{background:color-mix(in srgb,var(--yellow) 10%,var(--dark_background))}
 .tg{display:grid;grid-template-columns:1fr 1fr;gap:2px}
 .tg button,.sh .tgs button{height:36px;background:var(--dark_background);color:var(--foreground)}
 .tg .on,.sh .tgs .on{background:var(--c);color:var(--background)}
 .veil{position:fixed;inset:0;background:color-mix(in srgb,var(--darker_background) 55%,transparent);opacity:0;pointer-events:none;transition:opacity .18s}
-.sh{position:fixed;left:0;right:0;bottom:0;padding:22px 24px calc(24px + env(safe-area-inset-bottom));background:var(--dark_background);box-shadow:inset 0 2px var(--accent);transform:translateY(100%);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.sh{position:fixed;left:0;right:0;bottom:0;padding:22px 24px calc(24px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--dark_background) 82%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 -12px 40px rgb(0 0 0/.35);transform:translateY(100%);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .open .veil{opacity:1;pointer-events:auto}.open .sh{transform:none}
 .sh header{display:flex;align-items:center;gap:2px;margin-bottom:20px}
 .sh h2{font-size:26px;font-weight:600;color:var(--bright_foreground);margin-right:auto}
