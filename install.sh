@@ -48,7 +48,7 @@ packages() {
     fi
     # Realtime audio: PipeWire raises its threads itself once the user may (realtime-privileges'
     # limits). Takes effect at the next login. Undo: sudo gpasswd -d "$USER" realtime.
-    id -nG "$USER" | grep -qw realtime || sudo usermod -aG realtime "$USER"
+    grep -qw realtime <<<"$(id -nG "$USER")" || sudo usermod -aG realtime "$USER"
     sudo timedatectl set-ntp true
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"
