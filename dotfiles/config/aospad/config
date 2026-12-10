@@ -14,3 +14,4 @@ music = on
 clipboard = on
 # The command palette's apps, windows, settings, keybinds and files (aospal)
 palette = on
+settings = on

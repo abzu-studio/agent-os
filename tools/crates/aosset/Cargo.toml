@@ -1,0 +1,22 @@
+[package]
+name = "aosset"
+description = "Agent OS settings: display, sound, network, theme and modules, as a module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The panel reuses the other modules' stack, so the workspace builds nothing new.
+# The library is what the panel and the companion app's settings tab share.
+[dependencies]
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event"] }
+aosglass = { path = "../aosglass" }
+# Sound: the mixer's own device picks (its output and microphone).
+aosmix = { path = "../aosmix" }
+# Hyprland's monitor list is JSON; already in the workspace (aosvoice).
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -1,0 +1,136 @@
+// The settings tab: Agent OS Settings (aosset) in the companion app. Wire format:
+// src/settings.rs (JSON in, text commands out). Sections on the left as on the
+// desktop; the open one on the right. Joining a new secured network asks for its
+// password on the desktop, never here.
+const CSS = `
+.st{flex:1;min-height:0;display:flex;gap:28px;padding:4px 20px 20px}
+.st .rl{display:flex;flex-direction:column;gap:3px;width:190px;flex:none}
+.st .rl button{height:56px;padding:0 18px;text-align:left;font-size:17px;color:var(--dark_foreground)}
+.st .rl button.on{background:color-mix(in srgb,var(--bright_foreground) 9%,transparent);color:var(--bright_foreground)}
+.st .pg{flex:1;min-height:0;overflow-y:auto;padding-bottom:20px}
+.st .pg,.st .pg *{touch-action:pan-y}
+.st h2{font-size:24px;font-weight:600;color:var(--bright_foreground);margin:12px 0 8px}
+.st h3{margin:22px 0 8px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
+.st .err{min-height:20px;margin:6px 0;color:var(--yellow)}
+.st .ch{display:flex;flex-wrap:wrap;gap:3px}
+.st .ch button{height:48px;padding:0 20px;font-size:16px;color:var(--foreground)}
+.st .on,.st .ch button.on{background:var(--grad);color:#fff}
+.st .ls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:3px}
+.st .r{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:68px;padding:10px 18px;text-align:left}
+.st .r b{font-size:17px;font-weight:500;color:var(--bright_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .r small{font-size:14px;color:var(--dark_foreground)}
+.st .r.on b,.st .r.on small{color:#fff}
+.st .sw{position:relative;min-height:76px;padding:14px 18px;text-align:left;font-size:17px;background:var(--bg)}
+.st .sw b{font-weight:500;color:var(--fg)}
+.st .sw i{position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--ac)}
+.st .sw.cur::after{content:'';position:absolute;top:16px;right:16px;width:10px;height:10px;background:var(--ac)}
+.st .go{margin-top:12px;height:52px;padding:0 22px;font-size:16px}
+.st .none{color:var(--dark_foreground);padding:16px 0}
+`
+const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Modules']
+
+export default (root, post) => {
+  const h = (tag, cls, parent, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text != null) e.textContent = text
+    parent?.append(e)
+    return e
+  }
+  const send = t => post(new TextEncoder().encode(t))
+  root.replaceChildren(h('style', '', null, CSS))
+  const st = h('div', 'st', root), nav = h('div', 'rl', st), pg = h('div', 'pg', st)
+  let sec = SECS.includes(localStorage.settings) ? localStorage.settings : SECS[0], s
+  const tabs = SECS.map(n => {
+    const b = h('button', '', nav, n)
+    b.onclick = () => (sec = localStorage.settings = n, n == 'Network' && send('rescan'), paint())
+    return b
+  })
+  // A row of choices; the one in use filled.
+  const chips = (parent, label, items, on, cmd) => {
+    h('h3', '', parent, label)
+    const row = h('div', 'ch', parent)
+    items.forEach((t, i) => (h('button', 'gl' + (i == on ? ' on' : ''), row, t).onclick = () => send(cmd(i))))
+  }
+  const item = (ls, title, sub, on, cmd) => {
+    const b = h('button', 'r gl' + (on ? ' on' : ''), ls)
+    h('b', '', b, title)
+    if (sub) h('small', '', b, sub)
+    b.onclick = () => send(cmd)
+  }
+  const page = {
+    Display(p) {
+      if (!s.mons.length) h('p', 'none', p, 'Hyprland reports no monitors.')
+      s.mons.forEach((m, k) => {
+        h('h2', '', p, `${m.name}  ${m.about}`)
+        const ri = m.modes.findIndex(x => x[0] == m.res)
+        chips(p, 'Resolution', m.modes.slice(0, 8).map(x => x[0].replace('x', ' × ')), ri, i => `res ${k} ${i}`)
+        const rates = m.modes[ri]?.[1] || []
+        chips(p, 'Refresh rate', rates.map(r => r + ' Hz'), rates.findIndex(r => Math.abs(r - m.hz) < .5), i => `rate ${k} ${i}`)
+        chips(p, 'Scale', s.scales.map(x => x + 'x'), s.scales.findIndex(x => Math.abs(x - m.scale) < .01), i => `scale ${k} ${i}`)
+      })
+    },
+    Sound(p) {
+      if (!s.sound) return h('p', 'none', p, 'The sound server is not running.')
+      ;[['Output', 3], ['Microphone', 0]].forEach(([label, slot], k) => {
+        h('h3', '', p, label)
+        const ls = h('div', 'ls', p), [names, on] = s.sound[k]
+        names.forEach((n, i) => item(ls, n, '', i == on, `dev ${slot} ${i}`))
+      })
+      h('button', 'go gl', p, 'Open the mixer on the desktop').onclick = () => send('mixer')
+    },
+    Network(p) {
+      const n = s.net
+      if (n.wifi == null) return h('p', 'none', p, 'NetworkManager is not running.')
+      if (n.wired) (h('h3', '', p, 'Wired'), item(h('div', 'ls', p), n.wired, 'Connected', true, 'rescan'))
+      chips(p, 'Wi-Fi', ['On', 'Off'], n.wifi ? 0 : 1, i => `wifi ${i ? 0 : 1}`)
+      if (!n.wifi) return
+      h('h3', '', p, 'Networks')
+      const ls = h('div', 'ls', p)
+      if (!n.nets.length) h('p', 'none', ls, s.busy ? 'Searching…' : 'No networks nearby.')
+      n.nets.slice(0, 16).forEach(([ssid, signal, secure, active, known], i) => {
+        const how = active ? 'Connected · tap to disconnect' : known ? 'Saved · tap to connect' : secure ? 'Secured · join on the desktop' : 'Open · tap to connect'
+        item(ls, ssid, `${how} · ${signal}%`, active, `net ${i}`)
+      })
+    },
+    Theme(p) {
+      const light = s.themes.some(t => t[0] == s.current && t[2])
+      chips(p, 'Mode', ['Light', 'Dark'], light ? 0 : 1, i => `mode ${i ? 0 : 1}`)
+      chips(p, 'Light by day, dark by night', ['On', 'Off'], s.auto ? 0 : 1, i => `auto ${i ? 0 : 1}`)
+      h('h3', '', p, 'Themes')
+      const ls = h('div', 'ls', p)
+      s.themes.forEach(([name, title, , bg, fg, ac], i) => {
+        const b = h('button', 'sw' + (name == s.current ? ' cur' : ''), ls)
+        b.style.cssText = `--bg:${bg};--fg:${fg};--ac:${ac}`
+        h('b', '', b, title)
+        h('i', '', b)
+        b.onclick = () => send(`theme ${i}`)
+      })
+    },
+    Session(p) {
+      const [on, n] = s.session
+      chips(p, 'Reopen apps at login', ['On', 'Off'], on ? 0 : 1, i => `session ${i ? 0 : 1}`)
+      h('p', 'none', p, !on ? 'Each login starts with an empty desktop.' : n ? `${n} app${n > 1 ? 's come' : ' comes'} back on ${n > 1 ? 'their workspaces' : 'its workspace'} at the next login.` : 'Apps open when you log out come back on their workspaces.')
+    },
+    Modules(p) {
+      const ls = h('div', 'ls', p)
+      s.mods.forEach(([name, about, on], i) => item(ls, name, about, on, `module ${i}`))
+      if (s.pending) {
+        h('p', 'err', p, 'Changes take effect when the installer runs.')
+        h('button', 'go gl on', p, 'Install now on the desktop').onclick = () => send('install')
+      }
+    },
+  }
+  const paint = () => {
+    tabs.forEach(b => b.classList.toggle('on', b.textContent == sec))
+    if (!s) return
+    const top = pg.scrollTop
+    pg.replaceChildren()
+    h('h2', '', pg, sec)
+    h('p', 'err', pg, s.err)
+    page[sec](pg)
+    pg.scrollTop = top
+  }
+  paint()
+  return data => (s = JSON.parse(new TextDecoder().decode(data)), paint())
+}

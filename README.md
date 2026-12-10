@@ -103,6 +103,9 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | `music` | YouTube Music without a browser (`aosmusic`, Super+Y, companion tab) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
+Settings (Super+I) turns modules on and off and saves monitor modes to the
+host for you, and makes a host for this machine if there is none yet.
+
 A host can also override monitors in `hosts/<name>/hypr.lua`; see
 [`hosts/workstation`](hosts/workstation) for an example. With no host, you get
 the distro defaults.

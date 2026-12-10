@@ -1,0 +1,570 @@
+//! Layout, painting and hit testing, in layout units (times `scale` when
+//! drawn). A rail of sections on the left; the open section fills the rest
+//! and scrolls when it is taller than the window.
+
+use ab_glyph::FontVec;
+use aosset::{Act, display::Monitor, host::Module, net, themes};
+
+use crate::draw::{Canvas, Rgba, text_width};
+use crate::theme::Theme;
+
+const PAD: f32 = 18.0;
+const RAIL: f32 = 150.0;
+/// The narrowest layout.
+pub const W: f32 = 620.0;
+const ROW: f32 = 44.0;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sec {
+    Display,
+    Sound,
+    Network,
+    Theme,
+    Session,
+    Modules,
+}
+
+pub const SECS: [Sec; 6] = [
+    Sec::Display,
+    Sec::Sound,
+    Sec::Network,
+    Sec::Theme,
+    Sec::Session,
+    Sec::Modules,
+];
+
+impl Sec {
+    fn name(self) -> &'static str {
+        match self {
+            Sec::Display => "Display",
+            Sec::Sound => "Sound",
+            Sec::Network => "Network",
+            Sec::Theme => "Theme",
+            Sec::Session => "Session",
+            Sec::Modules => "Modules",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hit {
+    Tab(Sec),
+    Do(Act),
+}
+
+pub type Rect = (f32, f32, f32, f32);
+
+pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
+    hits.iter()
+        .find(|(r, _)| x >= r.0 && y >= r.1 && x < r.0 + r.2 && y < r.1 + r.3)
+        .map(|h| h.1)
+}
+
+/// Everything a frame shows.
+pub struct View<'a> {
+    pub t: &'a Theme,
+    pub font: &'a FontVec,
+    pub scale: f32,
+    /// Layout size (width at least `W`).
+    pub w: f32,
+    pub h: f32,
+    pub hover: Option<Hit>,
+    pub sec: Sec,
+    pub scroll: f32,
+    pub mons: &'a [Monitor],
+    /// Output and microphone: choices and the one in use; None without sound.
+    pub sound: Option<[(Vec<String>, usize); 2]>,
+    pub net: &'a net::State,
+    pub busy: bool,
+    pub themes: &'a [themes::Theme],
+    pub current: &'a str,
+    pub auto: bool,
+    pub catalog: &'a [Module],
+    pub on: &'a [String],
+    pub applied: &'a [String],
+    pub session: (bool, usize),
+    pub status: &'a str,
+}
+
+struct P<'a, 'b> {
+    c: &'a mut Canvas<'b>,
+    v: &'a View<'a>,
+    hits: Vec<(Rect, Hit)>,
+    /// Left and right edges of the section column.
+    x0: f32,
+    x1: f32,
+}
+
+impl P<'_, '_> {
+    fn rect(&mut self, (x, y, w, h): Rect, col: Rgba) {
+        let s = self.v.scale;
+        self.c.rect(x * s, y * s, w * s, h * s, col);
+    }
+    fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32) {
+        let k = self.v.scale;
+        self.c
+            .text(self.v.font, size * k, x * k, cy * k, s, Rgba::hex(col, 1.0));
+    }
+    fn width(&self, size: f32, s: &str) -> f32 {
+        text_width(self.v.font, size, s)
+    }
+    /// Shorten `s` with an ellipsis to fit `max`.
+    fn fit(&self, size: f32, s: &str, max: f32) -> String {
+        if self.width(size, s) <= max {
+            return s.into();
+        }
+        let mut out: String = s.into();
+        while out.pop().is_some() {
+            let o = out.trim_end().to_owned() + "…";
+            if self.width(size, &o) <= max {
+                return o;
+            }
+        }
+        out
+    }
+    /// The liquid-glass kit's Button surface, square; the accent rises deep to bright.
+    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let t = self.v.t;
+        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        if tint.0 == t.accent {
+            (l.tint.0, l.tint_to) = (t.deep, t.accent);
+        }
+        let (w, h) = (self.c.w, self.c.h);
+        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, t.bg);
+    }
+    fn hovered(&self, h: Hit) -> bool {
+        self.v.hover == Some(h)
+    }
+    /// A glass chip at (x, cy) wide enough for `label`; returns its width.
+    fn chip(&mut self, x: f32, cy: f32, label: &str, on: bool, h: Hit) -> f32 {
+        let t = self.v.t;
+        let w = self.width(12.0, label) + 22.0;
+        let r = (x, cy - 14.0, w, 28.0);
+        let hov = self.hovered(h);
+        if on {
+            self.glass(r, hov, (t.accent, 0.85));
+        } else if hov {
+            self.glass(r, true, (t.text, aosglass::SELECTED));
+        }
+        let fg = if on {
+            0xffffff
+        } else if hov {
+            t.text
+        } else {
+            t.fg
+        };
+        self.text(x + 11.0, cy, 12.0, label, fg);
+        self.hits.push((r, h));
+        w
+    }
+    /// A label, then chips that wrap to the column's width.
+    fn chips(
+        &mut self,
+        y: &mut f32,
+        label: &str,
+        items: &[String],
+        on: usize,
+        mk: impl Fn(usize) -> Hit,
+    ) {
+        self.label(y, label);
+        let mut x = self.x0;
+        for (i, s) in items.iter().enumerate() {
+            let w = self.width(12.0, s) + 22.0;
+            if x + w > self.x1 && x > self.x0 {
+                x = self.x0;
+                *y += 32.0;
+            }
+            x += self.chip(x, *y + 14.0, s, i == on, mk(i)) + 4.0;
+        }
+        *y += 28.0 + 14.0;
+    }
+    fn label(&mut self, y: &mut f32, s: &str) {
+        let t = self.v.t;
+        self.text(self.x0, *y + 8.0, 11.0, s, t.dim);
+        *y += 22.0;
+    }
+    fn note(&mut self, y: &mut f32, s: &str, col: u32) {
+        let s = self.fit(12.0, s, self.x1 - self.x0);
+        self.text(self.x0, *y + 10.0, 12.0, &s, col);
+        *y += 26.0;
+    }
+    /// A full-width row: a title and a line under it, a mark when chosen, and
+    /// an action on the right that shows while the row is hovered or `always`.
+    #[allow(clippy::too_many_arguments)]
+    fn row(
+        &mut self,
+        y: &mut f32,
+        title: &str,
+        sub: &str,
+        chosen: bool,
+        h: Hit,
+        act: &str,
+        always: bool,
+    ) {
+        let (v, t) = (self.v, self.v.t);
+        let r = (self.x0 - 10.0, *y, self.x1 - self.x0 + 20.0, ROW);
+        let hov = self.hovered(h);
+        if hov {
+            self.rect(r, Rgba::hex(t.text, aosglass::HOVER * 0.6));
+        }
+        if chosen {
+            self.c.grad(
+                r.0 * v.scale,
+                r.1 * v.scale,
+                3.0 * v.scale,
+                ROW * v.scale,
+                (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0)),
+                true,
+            );
+        }
+        let cy = *y + ROW / 2.0;
+        let mut right = self.x1;
+        if !act.is_empty() && (hov || always) {
+            let w = self.width(11.0, act);
+            self.text(
+                right - w,
+                cy,
+                11.0,
+                act,
+                if hov { t.text } else { t.accent },
+            );
+            right -= w + 12.0;
+        }
+        let max = right - self.x0;
+        let title = self.fit(13.0, title, max);
+        let one = sub.is_empty();
+        self.text(
+            self.x0,
+            if one { cy } else { cy - 8.0 },
+            13.0,
+            &title,
+            if chosen { t.text } else { t.fg },
+        );
+        if !one {
+            let sub = self.fit(11.0, sub, max);
+            self.text(
+                self.x0,
+                cy + 9.0,
+                11.0,
+                &sub,
+                if chosen { t.accent } else { t.dim },
+            );
+        }
+        self.hits.push((r, h));
+        *y += ROW;
+    }
+
+    fn display(&mut self, y: &mut f32) {
+        let v = self.v;
+        if v.mons.is_empty() {
+            self.note(y, "Hyprland reports no monitors.", v.t.dim);
+        }
+        for (m, mon) in v.mons.iter().enumerate() {
+            let head = format!("{}  {}", mon.name, mon.about);
+            let head = self.fit(13.0, &head, self.x1 - self.x0);
+            self.text(self.x0, *y + 10.0, 13.0, &head, v.t.text);
+            *y += 30.0;
+            let res: Vec<String> = mon
+                .modes
+                .iter()
+                .take(8)
+                .map(|(r, _)| r.replace('x', " × "))
+                .collect();
+            let ri = mon
+                .modes
+                .iter()
+                .position(|(r, _)| *r == mon.res)
+                .unwrap_or(usize::MAX);
+            self.chips(y, "Resolution", &res, ri, |i| Hit::Do(Act::Res(m, i)));
+            if let Some((_, rates)) = mon.modes.get(ri) {
+                let hz: Vec<String> = rates
+                    .iter()
+                    .map(|r| format!("{} Hz", aosset::display::hz(*r)))
+                    .collect();
+                let on = rates
+                    .iter()
+                    .position(|r| (r - mon.hz).abs() < 0.5)
+                    .unwrap_or(usize::MAX);
+                self.chips(y, "Refresh rate", &hz, on, |i| Hit::Do(Act::Rate(m, i)));
+            }
+            let sc: Vec<String> = aosset::display::SCALES
+                .iter()
+                .map(|s| aosset::display::scale(*s))
+                .collect();
+            let on = aosset::display::SCALES
+                .iter()
+                .position(|s| (s - mon.scale).abs() < 0.01)
+                .unwrap_or(usize::MAX);
+            self.chips(y, "Scale", &sc, on, |i| Hit::Do(Act::Scale(m, i)));
+            *y += 6.0;
+        }
+    }
+
+    fn sound(&mut self, y: &mut f32) {
+        let v = self.v;
+        let Some(s) = &v.sound else {
+            self.note(y, "The sound server is not running.", v.t.dim);
+            return;
+        };
+        for (k, (label, slot)) in [
+            ("Output", aosset::sound::OUT),
+            ("Microphone", aosset::sound::MIC),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.label(y, label);
+            let (list, on) = &s[k];
+            for (i, d) in list.iter().enumerate() {
+                self.row(y, d, "", i == *on, Hit::Do(Act::Dev(slot, i)), "Use", false);
+            }
+            *y += 12.0;
+        }
+        let r = (self.x0 - 10.0, *y, self.x1 - self.x0 + 20.0, 34.0);
+        if self.hovered(Hit::Do(Act::Mixer)) {
+            self.glass(r, true, (v.t.text, aosglass::HOVER));
+        }
+        self.text(
+            self.x0,
+            *y + 17.0,
+            12.0,
+            "Open the mixer for levels, apps and more devices",
+            v.t.accent,
+        );
+        self.hits.push((r, Hit::Do(Act::Mixer)));
+        *y += 34.0;
+    }
+
+    fn network(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let Some(on) = v.net.wifi else {
+            self.note(y, "NetworkManager is not running.", t.dim);
+            return;
+        };
+        if let Some(w) = &v.net.wired {
+            self.row(
+                y,
+                "Wired",
+                &format!("Connected · {w}"),
+                true,
+                Hit::Tab(Sec::Network),
+                "",
+                false,
+            );
+            *y += 8.0;
+        }
+        self.chips(
+            y,
+            "Wi-Fi",
+            &["On".into(), "Off".into()],
+            !on as usize,
+            |i| Hit::Do(Act::Wifi(i == 0)),
+        );
+        if !on {
+            return;
+        }
+        if v.net.nets.is_empty() {
+            self.note(
+                y,
+                if v.busy {
+                    "Searching…"
+                } else {
+                    "No networks nearby."
+                },
+                t.dim,
+            );
+        }
+        for (i, n) in v.net.nets.iter().take(12).enumerate() {
+            let mut sub = String::new();
+            if n.active {
+                sub += "Connected · ";
+            } else if n.known {
+                sub += "Saved · ";
+            }
+            sub += if n.secure { "Secured" } else { "Open" };
+            sub += &format!(" · {}%", n.signal);
+            let act = if n.active {
+                "Disconnect"
+            } else if n.known || !n.secure {
+                "Connect"
+            } else {
+                "Join…"
+            };
+            self.row(
+                y,
+                &n.ssid,
+                &sub,
+                n.active,
+                Hit::Do(Act::Net(i)),
+                act,
+                n.active,
+            );
+        }
+    }
+
+    fn theme(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let light = v.themes.iter().any(|x| x.name == v.current && x.light);
+        self.chips(
+            y,
+            "Mode",
+            &["Light".into(), "Dark".into()],
+            !light as usize,
+            |i| Hit::Do(Act::Mode(i == 0)),
+        );
+        self.chips(
+            y,
+            "Light by day, dark by night",
+            &["On".into(), "Off".into()],
+            !v.auto as usize,
+            |i| Hit::Do(Act::Auto(i == 0)),
+        );
+        self.label(y, "Themes");
+        // Two columns of swatches, each the theme's own background and accent.
+        let cw = ((self.x1 - self.x0) - 8.0) / 2.0;
+        for (i, th) in v.themes.iter().enumerate() {
+            let (x, ry) = (
+                self.x0 + (i % 2) as f32 * (cw + 8.0),
+                *y + (i / 2) as f32 * 52.0,
+            );
+            let r = (x, ry, cw, 44.0);
+            let h = Hit::Do(Act::Theme(i));
+            self.rect(r, Rgba::hex(th.bg, 1.0));
+            let s = v.scale;
+            self.c.grad(
+                x * s,
+                (ry + 40.0) * s,
+                cw * s,
+                4.0 * s,
+                (
+                    Rgba::hex(aosglass::deep(th.accent), 1.0),
+                    Rgba::hex(th.accent, 1.0),
+                ),
+                false,
+            );
+            let name = self.fit(12.0, &themes::title(&th.name), cw - 24.0);
+            self.text(x + 12.0, ry + 20.0, 12.0, &name, th.fg);
+            if th.name == v.current {
+                self.text(x + cw - 20.0, ry + 20.0, 12.0, "●", th.accent);
+            }
+            if self.hovered(h) {
+                self.rect(r, Rgba::hex(t.text, aosglass::HOVER));
+            }
+            self.hits.push((r, h));
+        }
+        *y += v.themes.len().div_ceil(2) as f32 * 52.0;
+    }
+
+    fn session(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let (on, n) = v.session;
+        self.chips(
+            y,
+            "Reopen apps at login",
+            &["On".into(), "Off".into()],
+            !on as usize,
+            |i| Hit::Do(Act::Session(i == 0)),
+        );
+        let line = match (on, n) {
+            (false, _) => "Each login starts with an empty desktop.".into(),
+            (true, 0) => "Apps open when you log out come back on their workspaces.".into(),
+            (true, 1) => "1 app comes back on its workspace at the next login.".into(),
+            (true, n) => format!("{n} apps come back on their workspaces at the next login."),
+        };
+        self.note(y, &line, t.dim);
+    }
+
+    fn modules(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        for (i, m) in v.catalog.iter().enumerate() {
+            let on = v.on.contains(&m.name);
+            self.row(
+                y,
+                &m.name,
+                &m.about,
+                on,
+                Hit::Do(Act::Module(i)),
+                if on { "Turn off" } else { "Turn on" },
+                false,
+            );
+        }
+        let mut want = v.on.to_vec();
+        want.retain(|m| v.catalog.iter().any(|c| c.name == *m));
+        let pending = v
+            .catalog
+            .iter()
+            .any(|c| want.contains(&c.name) != v.applied.contains(&c.name));
+        *y += 12.0;
+        if pending {
+            self.note(y, "Changes take effect when the installer runs.", t.yellow);
+            self.chip(
+                self.x0,
+                *y + 14.0,
+                "Install now",
+                true,
+                Hit::Do(Act::Install),
+            );
+            *y += 34.0;
+        }
+    }
+}
+
+/// Paint the panel into `c` (physical pixels); returns the hit regions and
+/// the height the open section needs, in layout units.
+pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
+    let t = v.t;
+    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
+    let (w, h) = (c.w, c.h);
+    c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.86), 10.0 * v.scale);
+    let mut p = P {
+        c,
+        v,
+        hits: Vec::new(),
+        x0: RAIL + PAD,
+        x1: v.w - PAD - 4.0,
+    };
+    // The open section, scrolled.
+    let top = PAD - v.scroll;
+    let mut y = top;
+    p.text(p.x0, y + 14.0, 15.0, v.sec.name(), t.text);
+    y += 40.0;
+    if !v.status.is_empty() {
+        p.note(&mut y, v.status, t.yellow);
+    }
+    match v.sec {
+        Sec::Display => p.display(&mut y),
+        Sec::Sound => p.sound(&mut y),
+        Sec::Network => p.network(&mut y),
+        Sec::Theme => p.theme(&mut y),
+        Sec::Session => p.session(&mut y),
+        Sec::Modules => p.modules(&mut y),
+    }
+    let need = y - top + PAD;
+    // The rail: section names; the open one in glass, rising deep to bright.
+    let mut ry = PAD;
+    for s in SECS {
+        let r = (8.0, ry, RAIL - 16.0, 36.0);
+        let h = Hit::Tab(s);
+        let open = s == v.sec;
+        if open {
+            p.glass(r, p.hovered(h), (t.text, aosglass::SELECTED));
+        } else if p.hovered(h) {
+            p.glass(r, true, (t.text, aosglass::HOVER));
+        }
+        p.text(
+            22.0,
+            ry + 18.0,
+            13.0,
+            s.name(),
+            if open { t.text } else { t.dim },
+        );
+        p.hits.push((r, h));
+        ry += 40.0;
+    }
+    // A scroll hint: a thin bar at the right edge while there is more.
+    if need > v.h {
+        let (bh, by) = (v.h * v.h / need, v.scroll * v.h / need);
+        p.rect((v.w - 4.0, by, 2.0, bh), Rgba::hex(t.text, 0.25));
+    }
+    (p.hits, need)
+}

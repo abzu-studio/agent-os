@@ -27,6 +27,7 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |
 | [`aospal`](crates/aospal) | Command palette (Super+K): apps, windows, settings, keybinds, files and ask Claude in one box. Runs only while open. |
 | [`aospad`](crates/aospad) | Companion app: a touch web app for any phone, tablet or browser, served on the LAN with a tab per desktop module; socket-activated. |
+| [`aosset`](crates/aosset) | Settings: display, sound, network, theme and modules, saved to the host's files (Super+I). Its library is the companion app's settings tab. |
 | [`aostop`](crates/aostop) | Task manager: CPU, memory, GPU and power graphs that open into their processes. |
 | [`aosvoice`](crates/aosvoice) | Voice control: push-to-talk speech recognition on your GPU, Claude Code with an Agent OS MCP server, spoken replies. |
 | [`keywall`](crates/keywall) | Wallpaper listing the live Hyprland keybinds; redraws only when they change. |

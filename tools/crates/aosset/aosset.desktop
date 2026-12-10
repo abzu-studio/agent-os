@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=aosset
+Comment=Display, sound, network, theme and modules
+Exec=sh -c "pkill -x aosset || exec aosset"
+TryExec=aosset
+Icon=preferences-system
+Terminal=false
+Categories=Settings;

@@ -1,0 +1,288 @@
+//! Agent OS settings: what the Settings module (`aosset`) and the companion
+//! app's settings tab show and change. Nothing here runs on its own: each
+//! read is a call made while a front end is open.
+//!
+//! Choices that belong to the machine (monitor modes, modules) are written
+//! to the host's files in the repo, `hosts/<name>/`, so a rebuild keeps them.
+//! The rest already has an owner: sound devices are the mixer's picks,
+//! networks are NetworkManager's, the theme is `scripts/theme`'s, session
+//! restore is Hyprland's own config (see `session`).
+
+pub mod display;
+pub mod host;
+pub mod net;
+pub mod session;
+pub mod sound;
+pub mod themes;
+
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+
+pub fn home() -> PathBuf {
+    std::env::var_os("HOME").unwrap_or_default().into()
+}
+
+/// Per-user Agent OS state: theme, host, layers, the repo link.
+pub fn aos() -> PathBuf {
+    home().join(".config/agent-os")
+}
+
+/// The repo this machine was installed from.
+pub fn repo() -> PathBuf {
+    aos().join("repo")
+}
+
+/// One request on Hyprland's IPC socket, and its answer.
+pub fn hypr(cmd: &str) -> io::Result<String> {
+    let rt = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?)
+        .join("hypr");
+    let dir = match std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") {
+        Some(s) => rt.join(s),
+        None => std::fs::read_dir(&rt)?
+            .flatten()
+            .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
+            .ok_or(io::ErrorKind::NotFound)?
+            .path(),
+    };
+    let mut o = String::new();
+    let mut s = UnixStream::connect(dir.join(".socket.sock"))?;
+    s.write_all(cmd.as_bytes())?;
+    s.read_to_string(&mut o)?;
+    Ok(o)
+}
+
+/// Run a shell command through Hyprland, so it outlives the front end that
+/// asked (a theme switch restarts the companion app; a terminal stays open).
+pub fn exec(cmd: &str) -> io::Result<()> {
+    hypr(&format!("dispatch hl.dsp.exec_cmd({})", lua(cmd))).map(drop)
+}
+
+/// A Lua string literal.
+fn lua(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// A shell word.
+pub fn sh(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// A JSON string literal.
+pub fn js(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// Commands in flight (nmcli can take seconds), so the front end never blocks.
+#[derive(Default)]
+pub struct Jobs(Vec<Child>);
+
+impl Jobs {
+    pub fn run(&mut self, cmd: &mut Command) -> Result<(), String> {
+        let c = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        self.0.push(c);
+        Ok(())
+    }
+
+    pub fn busy(&self) -> bool {
+        !self.0.is_empty()
+    }
+
+    /// Reap what finished: whether any did, and the error of one that failed.
+    pub fn reap(&mut self) -> (bool, Option<String>) {
+        let (mut done, mut err) = (false, None);
+        self.0.retain_mut(|c| {
+            let Ok(Some(st)) = c.try_wait() else {
+                return true;
+            };
+            done = true;
+            if !st.success() {
+                let mut e = String::new();
+                c.stderr.take().map(|mut s| s.read_to_string(&mut e));
+                let e = e.trim().trim_start_matches("Error: ");
+                err = Some(e.lines().next().unwrap_or("failed").to_owned());
+            }
+            false
+        });
+        (done, err)
+    }
+}
+
+/// Something a front end asks for. Indexes are into the lists of [`State`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Act {
+    /// Monitor, resolution (its fastest rate).
+    Res(usize, usize),
+    /// Monitor, rate of its current resolution.
+    Rate(usize, usize),
+    /// Monitor, index into [`display::SCALES`].
+    Scale(usize, usize),
+    /// Mixer slot ([`sound::OUT`] or [`sound::MIC`]), choice.
+    Dev(usize, usize),
+    Mixer,
+    Wifi(bool),
+    /// Join a network, or leave the one in use.
+    Net(usize),
+    Theme(usize),
+    /// Light (true) or dark.
+    Mode(bool),
+    Auto(bool),
+    /// Turn a module of the catalog on or off.
+    Module(usize),
+    Install,
+    Rescan,
+    /// Reopen apps at login, or not.
+    Session(bool),
+}
+
+/// What the sections show. Each front end reads parts of it again when
+/// its own event sources say they changed.
+pub struct State {
+    pub mons: Vec<display::Monitor>,
+    pub sound: Option<sound::Sound>,
+    pub net: net::State,
+    pub themes: Vec<themes::Theme>,
+    pub current: String,
+    pub auto: bool,
+    pub catalog: Vec<host::Module>,
+    pub on: Vec<String>,
+    pub applied: Vec<String>,
+    /// Session restore on, and how many apps it would reopen.
+    pub session: (bool, usize),
+    pub jobs: Jobs,
+}
+
+impl State {
+    /// `name`: the sound-server client name.
+    pub fn load(name: &str) -> Self {
+        let mut s = State {
+            mons: display::monitors(),
+            sound: sound::Sound::open(name),
+            net: net::state(),
+            themes: themes::list(),
+            current: String::new(),
+            auto: true,
+            catalog: host::catalog(),
+            on: Vec::new(),
+            applied: Vec::new(),
+            session: (true, 0),
+            jobs: Jobs::default(),
+        };
+        s.agent_os();
+        s
+    }
+
+    /// What lives in ~/.config/agent-os: the theme, its schedule, the host's modules.
+    pub fn agent_os(&mut self) {
+        self.current = themes::current();
+        self.auto = themes::auto();
+        self.on = host::modules();
+        self.applied = host::applied();
+        self.session = (session::on(), session::apps());
+    }
+
+    pub fn light(&self) -> bool {
+        self.themes
+            .iter()
+            .any(|t| t.name == self.current && t.light)
+    }
+
+    /// The catalog's modules that changed since the last full install.
+    pub fn pending(&self) -> bool {
+        self.catalog
+            .iter()
+            .any(|c| self.on.contains(&c.name) != self.applied.contains(&c.name))
+    }
+
+    pub fn act(&mut self, a: Act) -> Result<(), String> {
+        let e = |e: io::Error| e.to_string();
+        let mon = |m: usize| self.mons.get(m);
+        let r = match a {
+            Act::Res(m, i) => match mon(m).and_then(|x| Some((x, x.modes.get(i)?))) {
+                Some((x, (res, rates))) => display::set(&x.name, res, rates[0], x.scale).map_err(e),
+                None => Ok(()),
+            },
+            Act::Rate(m, i) => match mon(m).and_then(|x| {
+                let (res, rates) = x.modes.iter().find(|(r, _)| *r == x.res)?;
+                Some((x, res, *rates.get(i)?))
+            }) {
+                Some((x, res, hz)) => display::set(&x.name, res, hz, x.scale).map_err(e),
+                None => Ok(()),
+            },
+            Act::Scale(m, i) => match (mon(m), display::SCALES.get(i)) {
+                (Some(x), Some(&s)) => display::set(&x.name, &x.res, x.hz, s).map_err(e),
+                _ => Ok(()),
+            },
+            Act::Dev(slot, i) => self.sound.as_mut().map_or(Ok(()), |s| s.pick(slot, i)),
+            // The mixer lives on the modules workspace, which starts it.
+            Act::Mixer => hypr(r#"dispatch hl.dsp.focus({ workspace = "name:modules" })"#)
+                .map(drop)
+                .map_err(e),
+            Act::Wifi(on) if self.net.wifi != Some(on) => net::radio(&mut self.jobs, on),
+            Act::Net(i) => match self.net.nets.get(i) {
+                Some(n) if n.active => net::disconnect(&mut self.jobs, n),
+                Some(n) => net::connect(&mut self.jobs, n),
+                None => Ok(()),
+            },
+            Act::Theme(i) => self
+                .themes
+                .get(i)
+                .map_or(Ok(()), |t| themes::set(&t.name).map_err(e)),
+            Act::Mode(light) if light != self.light() => themes::toggle().map_err(e),
+            Act::Auto(on) if on != self.auto => themes::set_auto(on).map_err(e),
+            Act::Module(i) => match self.catalog.get(i) {
+                Some(m) => host::set(&m.name, !self.on.contains(&m.name)).map_err(e),
+                None => Ok(()),
+            },
+            Act::Install => host::apply().map_err(e),
+            Act::Rescan => {
+                net::rescan(&mut self.jobs);
+                Ok(())
+            }
+            Act::Session(on) => session::set(on).map_err(e),
+            Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) => Ok(()),
+        };
+        match a {
+            Act::Res(..) | Act::Rate(..) | Act::Scale(..) => self.mons = display::monitors(),
+            Act::Module(_) | Act::Auto(_) | Act::Session(_) => self.agent_os(),
+            _ => {}
+        }
+        r
+    }
+
+    /// Reap finished commands; true if any did (read the networks again).
+    pub fn reap(&mut self) -> (bool, Option<String>) {
+        let r = self.jobs.reap();
+        if r.0 {
+            self.net = net::state();
+        }
+        r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn quoting() {
+        assert_eq!(super::sh("it's"), r"'it'\''s'");
+        assert_eq!(super::lua(r#"a "b" \c"#), r#""a \"b\" \\c""#);
+        assert_eq!(super::js("a\"\n"), r#""a\"\u000a""#);
+    }
+}

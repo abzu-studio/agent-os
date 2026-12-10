@@ -355,6 +355,9 @@ local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
 
+-- Settings (agent-os/tools/crates/aosset): display, sound, network, theme, modules
+hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("HOME") .. "/.local/bin/aosset"), { description = "Settings" })
+
 -- Lock screen (themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
 local lock = "pidof hyprlock || hyprlock"
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock), { description = "Lock screen" })
@@ -398,6 +401,55 @@ hl.on("workspace.active", function(ws)
     for _, m in ipairs(modules) do
         hl.exec_cmd("pgrep -x " .. m[1] .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. m[1])
     end
+end)
+
+-- Session restore: apps come back after a logout or reboot, each on its workspace,
+-- floating ones at their place and size. The list (~/.config/agent-os/session: workspace,
+-- floating, position, size, command line) is written here in Lua, no extra process: when
+-- a window opens or changes workspace, and at shutdown. Games and modules are left out
+-- (modules return with their workspace). Settings > Session turns it off (session-off).
+local aos = os.getenv("HOME") .. "/.config/agent-os/"
+local function exists(p) local f = io.open(p) if f then f:close() end return f ~= nil end
+local function saveSession(atExit)
+    if exists(aos .. "session-off") then return end
+    local out, seen = {}, {}
+    for _, w in ipairs(hl.get_windows()) do
+        local ws, c = w.workspace, w.class or ""
+        if ws and ws.name ~= "modules" and not seen[w.pid] and not rank[c]
+            and not c:match("%.exe$") and not c:match("^steam_app_") then
+            seen[w.pid] = true
+            local f, args = io.open("/proc/" .. w.pid .. "/cmdline", "rb"), {}
+            -- Links it was opened with are left out: a browser restores its own tabs.
+            for a in (f and f:read("a") or ""):gmatch("([^%z]*)%z") do
+                if not a:match("^%a[%w+.-]*://") then args[#args + 1] = "'" .. a:gsub("'", "'\\''") .. "'" end
+            end
+            if f then f:close() end
+            if #args > 0 then
+                out[#out + 1] = table.concat({ ws.name, w.floating and 1 or 0, w.at.x .. " " .. w.at.y,
+                    w.size.x .. " " .. w.size.y, table.concat(args, " ") }, "\t")
+            end
+        end
+    end
+    -- A shutdown that closed every window first (hyprshutdown) keeps the last list.
+    if atExit and #out == 0 then return end
+    local f = io.open(aos .. "session", "w")
+    if f then f:write(table.concat(out, "\n"), "\n") f:close() end
+end
+hl.on("window.open", function() saveSession(false) end)
+hl.on("window.move_to_workspace", function() saveSession(false) end)
+hl.on("hyprland.shutdown", function() saveSession(true) end)
+hl.on("hyprland.start", function()
+    local f = not exists(aos .. "session-off") and io.open(aos .. "session")
+    if not f then return end
+    for l in f:lines() do
+        local ws, fl, at, size, cmd = l:match("^([^\t]+)\t(%d)\t([^\t]+)\t([^\t]+)\t(.+)$")
+        if cmd then
+            local rule = { workspace = ws .. " silent" }
+            if fl == "1" then rule.float, rule.move, rule.size = true, at, size end
+            hl.exec_cmd(cmd, rule)
+        end
+    end
+    f:close()
 end)
 
 -- Move focus with mainMod + arrow keys
