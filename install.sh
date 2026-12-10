@@ -89,10 +89,7 @@ links() {
     done < <(manifest off)
     # Hyprland's binds reach the scripts through this link, wherever the repo is cloned.
     ln -sfn -- "$REPO" "$AOS/repo"
-    # Hyprland loads these after its own config: each active layer's Lua, then the host's.
-    for s in $(printf "$DOTFILES/hypr/%s.lua " $LAYERS) "$REPO/hosts/$HOST/hypr.lua"; do
-        [[ ! -f $s ]] || echo "$s"
-    done > "$AOS/hypr-layers"
+    hyprlayers > "$AOS/hypr-layers"
     # Active theme is user state (scripts/theme switches it): only set the default once.
     # The default is the schedule's dark theme (themes/daynight.conf).
     [[ -L $AOS/theme ]] || "$REPO/scripts/theme" --no-reload "$(sed -n 's/^DARK_THEME=//p' "$REPO/themes/daynight.conf")"

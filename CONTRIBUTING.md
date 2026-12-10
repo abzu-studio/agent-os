@@ -42,7 +42,9 @@ scripts/check --clean                            # plus a clean install in an Ar
 ```
 
 CI runs rustfmt, clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
-config and a manifest check on every pull request.
+config, and repo rules on every pull request: manifest sources exist, layer tags are
+known layers, `units.txt` lines are valid, no `/home/<user>` paths, and every package in
+the official lists exists.
 
 ## Commits and pull requests
 

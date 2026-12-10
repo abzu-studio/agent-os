@@ -92,7 +92,8 @@ The repo is public and every change ships to strangers. Follow
   Monday 13:00 UTC with notes from merged PRs, sorted by label
   (`.github/release.yml`); skips weeks with no new commits.
 - `.github/workflows/ci.yml` runs `cargo fmt --check`, clippy (`-D warnings`), tests, shellcheck,
-  a Lua syntax check and a manifest check on every PR. Keep it green.
+  a Lua syntax check and repo rules (manifest sources, known layer tags, valid
+  `units.txt`, no home paths, listed packages exist) on every PR. Keep it green.
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
   failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
   clean install of `origin/main` in an Arch container (run twice, then drift).

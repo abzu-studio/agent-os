@@ -18,6 +18,22 @@ while read -r kind src dst; do ! ours "$kind" "$src" "$dst" || echo "! $dst (lay
 done
 cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr/local/bin/agent-os-ly-theme"
 [[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"
+[[ $(<"$AOS/hypr-layers") == "$(hyprlayers)" ]] 2>/dev/null || echo "! $AOS/hypr-layers"
+[[ ! -s $PACKAGES/cachyos.txt ]] || grep -q '^\[cachyos' /etc/pacman.conf || echo "! /etc/pacman.conf: no [cachyos] repo"
+[[ -x ~/.local/bin/claude ]] || echo "! Claude Code not installed"
+# Tools: each enabled crate installed (setgid where it asks), its models fetched and its
+# .desktop in the launcher (wofi rescans every open); no dead launcher links.
+while read -r c; do
+    n=${c##*/}
+    [[ ! -f $c/src/main.rs || -x ~/.local/bin/$n ]] || echo "! ~/.local/bin/$n not installed"
+    [[ ! -f $c/group ]] || [[ $(stat -c %U:%G:%a ~/.local/bin/"$n" 2>/dev/null) == "root:$(<"$c/group"):2755" ]] || echo "! ~/.local/bin/$n not root:$(<"$c/group") setgid"
+    [[ ! -f $c/fetch ]] || while read -r d _; do
+        [[ -z $d || $d == \#* || -s ~/.local/share/$n/$d ]] || echo "! ~/.local/share/$n/$d not fetched"
+    done < "$c/fetch"
+    for d in "$c"/*.desktop; do
+        [[ ! -e $d ]] || [[ $(readlink -- ~/.local/share/applications/"${d##*/}") == "$d" ]] || echo "! ~/.local/share/applications/${d##*/}"
+    done
+done < <(crates)
 esp_ok || echo "! /etc/fstab: /boot not mounted on demand"
 grep -qw realtime <<<"$(id -nG "$USER")" || echo "! $USER not in group realtime (realtime audio)"
 [[ $(timedatectl show -p NTP --value) == yes ]] || echo "! NTP off"
@@ -34,9 +50,4 @@ while read -r scope state unit; do
     fi
     echo "~ $scope $unit should be $state"
 done < <(unitlist)
-# Launcher (wofi rescans every open): each enabled crate's .desktop linked, no dead links.
-for d in "$REPO"/tools/crates/*/*.desktop; do
-    c=${d%/*}; [[ ! -f $c/layer ]] || on "$(<"$c/layer")" || continue
-    l=~/.local/share/applications/${d##*/}; [[ $(readlink -- "$l") == "$d" ]] || echo "! $l"
-done
 find ~/.local/share/applications -xtype l -printf '! dead link %p\n' 2>/dev/null

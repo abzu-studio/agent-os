@@ -50,6 +50,11 @@ manifest() {
     done < "$DOTFILES/manifest.txt"
 }
 
+# Lua files Hyprland loads after its own config: each active layer's, then the host's.
+hyprlayers() { local s; for s in $(printf "$DOTFILES/hypr/%s.lua " $LAYERS) "$REPO/hosts/$HOST/hypr.lua"; do [[ ! -f $s ]] || echo "$s"; done; }
+# Crates install.sh builds: those without a "layer" file, or whose layer is on.
+crates() { local c; for c in "$REPO"/tools/crates/*/; do [[ ! -f $c/layer ]] || on "$(<"$c/layer")" && echo "${c%/}"; done; }
+
 # Is an off layer's target still the one the repo put there? (a link to it, or an
 # unchanged copy; a file the user changed is theirs and stays)
 ours() { if [[ $1 == link ]]; then [[ $(readlink -- "$3") == "$2" ]]; else cmp -s -- "$2" "$3"; fi; }
