@@ -161,7 +161,7 @@ export default (root, post) => {
     b.onclick = () => t.open ? open(t) : send(`play ${t.id}`)
   }
   const signIn = () => {
-    h('p', '', ls, 'Sign in to bring your own feed, library and likes. Google\'s sign-in page opens on the desktop; sign in there and it closes by itself.')
+    h('p', '', ls, 'Sign in to bring your own feed, library and likes. Google\'s sign-in page opens on the desktop: sign in there, then close that window.')
     const b = h('button', 'act', ls, 'Sign in')
     b.onclick = () => (send('login'), b.textContent = 'Waiting for you to sign in on the desktop…')
   }

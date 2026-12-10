@@ -184,77 +184,77 @@ fn ozone() -> &'static str {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" }
 }
 
-/// Sign in on Google's own page, in a Brave window with a throwaway profile.
-/// Once YouTube has signed it in, its youtube.com cookies (only those) go to
-/// `jar()`, readable by you alone, and the window and profile are removed.
-/// Read over the DevTools pipe (fds 3 and 4), not from Brave's cookie store.
+/// Sign in on Google's own page, in a plain Brave window with a throwaway
+/// profile (Google refuses sign-in in a browser driven over DevTools). Once
+/// you close it, the profile is opened again headless, read over the
+/// DevTools pipe (fds 3 and 4) for its youtube.com cookies (only those),
+/// which go to `jar()`, readable by you alone; then the profile is removed.
 fn login() -> io::Result<()> {
     let dir = runtime().join("aosmusic-login");
     let _ = std::fs::remove_dir_all(&dir);
+    let brave = std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| "brave-origin".into());
+    // A fixed cookie key, the same for both runs: the profile never leaves $XDG_RUNTIME_DIR.
+    let common = [format!("--user-data-dir={}", dir.display()), "--password-store=basic".into(), "--no-first-run".into()];
+    Command::new(&brave)
+        .args(&common)
+        .args(["--no-default-browser-check", ozone(), &format!("--app={LOGIN}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
     let mut kid = Command::new("sh")
         .arg("-c")
         .arg(r#"exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null 2>&1"#)
-        .arg(std::env::var("AOSMUSIC_BROWSER").as_deref().unwrap_or("brave-origin"))
-        .arg(format!("--user-data-dir={}", dir.display()))
-        .args(["--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", ozone()])
-        .arg(format!("--app={LOGIN}"))
+        .arg(&brave)
+        .args(&common)
+        .args(["--headless=new", "--remote-debugging-pipe", "about:blank"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
     let (Some(mut tx), Some(mut rx)) = (kid.stdin.take(), kid.stdout.take()) else {
         return Err(io::Error::other("no DevTools pipe"));
     };
-    let (mut buf, mut b, t0) = (Vec::new(), [0; 65536], Instant::now());
-    let signed = 'w: loop {
-        // Ten minutes to sign in; closing the window gives up sooner.
-        if t0.elapsed() > IDLE || tx.write_all(b"{\"id\":1,\"method\":\"Storage.getCookies\"}\0").is_err() {
-            break false;
+    let _ = tx.write_all(b"{\"id\":1,\"method\":\"Storage.getCookies\"}\0");
+    let (mut buf, mut b) = (Vec::new(), [0; 65536]);
+    let reply = loop {
+        if let Some(i) = buf.iter().position(|&c| c == 0) {
+            let m: Vec<u8> = buf.drain(..=i).collect();
+            if m.starts_with(b"{\"id\":1,") {
+                break J::parse(&String::from_utf8_lossy(&m[..i])).unwrap_or_default();
+            }
+            continue;
         }
-        let reply = loop {
-            if let Some(i) = buf.iter().position(|&c| c == 0) {
-                let m: Vec<u8> = buf.drain(..=i).collect();
-                if m.starts_with(b"{\"id\":1,") {
-                    break J::parse(&String::from_utf8_lossy(&m[..i])).unwrap_or_default();
-                }
-                continue;
-            }
-            match rx.read(&mut b) {
-                Ok(n @ 1..) => buf.extend_from_slice(&b[..n]),
-                _ => break 'w false,
-            }
-        };
-        let cookies = reply.get("result").get("cookies").arr();
-        let yt: Vec<&J> = cookies.iter().filter(|c| c.get("domain").str().ends_with("youtube.com")).collect();
-        if yt.iter().any(|c| c.get("name").str() == "SAPISID") {
-            let tf = |b: bool| if b { "TRUE" } else { "FALSE" };
-            let mut f = "# Netscape HTTP Cookie File\n".to_owned();
-            for c in yt {
-                let d = c.get("domain").str();
-                f += &format!(
-                    "{d}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-                    tf(d.starts_with('.')),
-                    c.get("path").str(),
-                    tf(c.get("secure").truthy()),
-                    c.get("expires").num().unwrap_or(0.0).max(0.0) as u64,
-                    c.get("name").str(),
-                    c.get("value").str()
-                );
-            }
-            use std::os::unix::fs::OpenOptionsExt;
-            std::fs::create_dir_all(data())?;
-            let _ = std::fs::remove_file(jar());
-            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(jar())?.write_all(f.as_bytes())?;
-            break true;
+        match rx.read(&mut b) {
+            Ok(n @ 1..) => buf.extend_from_slice(&b[..n]),
+            _ => break J::Null,
         }
-        std::thread::sleep(Duration::from_secs(1));
     };
     let _ = tx.write_all(b"{\"id\":2,\"method\":\"Browser.close\"}\0");
     drop(tx);
     let _ = kid.wait();
     let _ = std::fs::remove_dir_all(&dir);
-    if !signed {
+    let cookies = reply.get("result").get("cookies").arr();
+    let yt: Vec<&J> = cookies.iter().filter(|c| c.get("domain").str().ends_with("youtube.com")).collect();
+    if !yt.iter().any(|c| c.get("name").str() == "SAPISID") {
         return Err(io::Error::other("not signed in"));
     }
+    let tf = |b: bool| if b { "TRUE" } else { "FALSE" };
+    let mut f = "# Netscape HTTP Cookie File\n".to_owned();
+    for c in yt {
+        let d = c.get("domain").str();
+        f += &format!(
+            "{d}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            tf(d.starts_with('.')),
+            c.get("path").str(),
+            tf(c.get("secure").truthy()),
+            c.get("expires").num().unwrap_or(0.0).max(0.0) as u64,
+            c.get("name").str(),
+            c.get("value").str()
+        );
+    }
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::create_dir_all(data())?;
+    let _ = std::fs::remove_file(jar());
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(jar())?.write_all(f.as_bytes())?;
     println!("Signed in to YouTube Music.");
     // The daemon picks the account up now.
     cli("account").map(drop)

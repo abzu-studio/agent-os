@@ -60,11 +60,13 @@ aosmusic <cmd> ────┘                                              └�
   `FEmusic_liked_playlists`. An artist opens to their Songs playlist; an
   album or playlist opens through yt-dlp's listing.
 - **Sign-in.** `aosmusic login` (or Sign in on the iPad) opens Google's own
-  sign-in page in a Brave window with a throwaway profile in
-  `$XDG_RUNTIME_DIR`. You type your password there, never anywhere else. Once
-  YouTube has signed that window in, aosmusic reads its youtube.com cookies
-  (only those) over the DevTools pipe into `~/.local/share/aosmusic/cookies`
-  (mode 600), closes the window and deletes the profile. Since no browser keeps
+  sign-in page in a plain Brave window with a throwaway profile in
+  `$XDG_RUNTIME_DIR`. You type your password there, never anywhere else, and
+  close the window once YouTube Music shows. (Google refuses to sign in a
+  browser driven over DevTools, so nothing watches that window.) aosmusic then
+  opens the profile headless, reads its youtube.com cookies (only those) over
+  the DevTools pipe into `~/.local/share/aosmusic/cookies` (mode 600), and
+  deletes the profile. Since no browser keeps
   that session, YouTube doesn't rotate the cookies away. Requests carry them
   with the `SAPISIDHASH` header the web player sends. `logout` deletes them.
 - **Likes**, signed out, live in `~/.local/share/aosmusic/likes`, one song per
