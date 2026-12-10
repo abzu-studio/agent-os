@@ -569,7 +569,7 @@ fn preview(out: &str) -> ExitCode {
         },
     );
     let mut ppm = format!("P6 {} {} 255\n", w as i32 * s, h as i32 * s).into_bytes();
-    for px in buf.chunks_exact(4) {
+    for px in buf.as_chunks::<4>().0.iter() {
         // Composite the premultiplied pixel over a dark wallpaper grey.
         let a = px[3] as u16;
         let under = 0x30u16;

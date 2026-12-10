@@ -86,7 +86,7 @@ fn main() -> ExitCode {
             let log = "you\tturn the volume down to forty and move brave to three\nact\tvolume · output 40\nact\twindow · move brave 3\nsay\tDone, volume's at forty and Brave is on workspace three.\nyou\twhat's using my CPU\nact\tsystem\nsay\tMostly Fortnite, around forty percent, the rest is quiet.";
             paint(&mut Canvas { buf: &mut buf, w, h }, &theme(), &font, &Conf::load(), "listening\tWhisper · GPU", log, None, 1.5);
             let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
-            ppm.extend(buf.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+            ppm.extend(buf.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
             std::fs::write(std::env::args().nth(2).unwrap_or("aostalk.ppm".into()), ppm).map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
         }
         Some(_) => {

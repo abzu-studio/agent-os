@@ -41,7 +41,7 @@ for pass in 1 2; do
     run "AOS_HOST=$host ./install.sh" >>$log 2>&1 || { echo "install.sh run $pass failed:"; tail -15 $log; exit 1; }
 done
 # Second run must change nothing: no backups, one [cachyos] block.
-run 'ls -a ~ ~/.config ~/.ssh 2>/dev/null | grep -c "\.bak\." || true' | grep -qx 0 || { echo "second run backed up files"; fail=1; }
+[[ $(run 'ls -a ~ ~/.config ~/.ssh 2>/dev/null | grep -c "\.bak\." || true') == 0* ]] || { echo "second run backed up files"; fail=1; }
 [[ $(run 'grep -cx "\[cachyos\]" /etc/pacman.conf') == 1* ]] || { echo "[cachyos] added twice"; fail=1; }
 d=$(run ./scripts/drift 2>&1) || true
 # Container-only differences: no NTP in a container.

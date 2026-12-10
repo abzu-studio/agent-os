@@ -456,7 +456,7 @@ pub fn preview(look: &Look, w: usize, h: usize, t: (u32, u32, u32), font: &FontV
     let accent = (Rgba::hex(t.0, 1.0), Rgba::hex(t.1, 1.0), Rgba::hex(t.2, 1.0));
     let light = Light::new(look, w as f32, h as f32, accent);
     let mut out = vec![0u8; w * h * 4];
-    for (i, p) in out.chunks_exact_mut(4).enumerate() {
+    for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         // Light on the left half, dark on the right: the caption must read on both.
         let v = if i % w < w / 2 { 236.0 } else { 18.0 + 10.0 * (i / w) as f32 / h as f32 };
         p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);

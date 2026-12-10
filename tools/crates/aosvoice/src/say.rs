@@ -67,7 +67,7 @@ impl Voice {
             let w: f32 = w.parse().unwrap_or(1.0);
             let v = std::fs::read(self.dir.join(format!("{name}.bin")))?;
             let row = tokens.min(v.len() / 1024 - 1);
-            for (s, b) in style.iter_mut().zip(v[row * 1024..][..1024].chunks_exact(4)) {
+            for (s, b) in style.iter_mut().zip(v[row * 1024..][..1024].as_chunks::<4>().0.iter()) {
                 *s += w * f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             }
             total += w;

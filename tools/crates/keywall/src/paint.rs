@@ -36,7 +36,7 @@ fn background(c: &mut Canvas, th: &Theme) {
             top.2 + (bot.2 - top.2) * t,
         ];
         let row = &mut c.buf[y * c.w * 4..(y + 1) * c.w * 4];
-        for (x, px) in row.chunks_exact_mut(4).enumerate() {
+        for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let fx = x as f32 + 0.5;
             let mut rgb = base;
             for &(gx, gy0, r, col, a) in &glows {

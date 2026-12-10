@@ -57,7 +57,7 @@ fn main() -> ExitCode {
         })(),
         Some("--stt") => (|| -> Res<()> {
             let raw = std::fs::read(args.next().ok_or("--stt FILE [cpu|gpu]")?)?;
-            let pcm: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let pcm: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             let gpu = args.next().as_deref() != Some("cpu");
             let t = Instant::now();
             let mut ear = hear::Ear::load(&data(), gpu).map_err(|e| e.to_string())?;
@@ -329,7 +329,7 @@ impl D {
             m.rest.extend_from_slice(&buf[..n]);
         }
         let whole = m.rest.len() / 4 * 4;
-        let new: Vec<f32> = m.rest.drain(..whole).collect::<Vec<_>>().chunks_exact(4)
+        let new: Vec<f32> = m.rest.drain(..whole).collect::<Vec<_>>().as_chunks::<4>().0.iter()
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         if !new.is_empty() {
             let rms = (new.iter().map(|x| x * x).sum::<f32>() / new.len() as f32).sqrt();
@@ -653,6 +653,6 @@ fn preview(out: &str, phase: &str) -> Res<()> {
     };
     let img = ui::preview(&look, w, h, theme(), &font()?);
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
-    ppm.extend(img.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+    ppm.extend(img.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
     Ok(std::fs::write(out, ppm)?)
 }
