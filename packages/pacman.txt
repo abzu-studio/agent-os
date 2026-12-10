@@ -37,6 +37,7 @@ pipewire-pulse
 polkit-kde-agent
 qt5-wayland
 qt6-wayland
+realtime-privileges   # realtime priority for audio (group realtime): no daemon, unlike rtkit
 rustup
 slurp
 smartmontools

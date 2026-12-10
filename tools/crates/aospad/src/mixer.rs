@@ -1,15 +1,15 @@
 //! The mixer tab: aosmix's shared state (`aosmix::mix`) over the WebSocket.
 //!
 //! To the page: `[0, 24 meter bytes]` (L/R per channel, -60..0 dB as 0..255)
-//! when they move, and `[1, rec bits, preset bits, 0, params]` (the 384-byte
+//! when they move, and `[1, rec bits, preset bits, low, params]` (the 384-byte
 //! param block) when anything changes, from here or from the desktop window.
 //! From the page: `[0, c, k, 0, f32]` set a param, `[1, c, 0, 0, u32]` toggle
 //! flag bits, `[2, b]` record bus b, `[3, i]` load preset i, `[4, i]` save it,
 //! `[5, c, i]` send strip c to its device choice i, `[6, s, 0, 0, u32 app]`
 //! move an app into strip s (3-5; anything else sends it back to the default
-//! device). Apps and devices, from the sound server, go out as `[2, JSON]`
-//! when they change: `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],
-//! "sub":[12 card subtitles],"dev":[[picked, "choice",..] for Mic, In 2, In 3, A1-A3]}`.
+//! device), `[7]` toggle low latency. Apps and devices, from the sound
+//! server, go out as `[2, JSON]` when they change:
+//! `{"apps":[[id,"name",strip, or -1 direct, -2 paused],..],"sub":[12 card subtitles],"dev":[[picked, "choice",..] for Mic, In 2, In 3, A1-A3]}`.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -102,7 +102,12 @@ impl Mixer {
     }
 
     fn state(&self) -> Vec<u8> {
-        let mut v = vec![1, bits(&self.rec), bits(&mix::presets()), 0];
+        let mut v = vec![
+            1,
+            bits(&self.rec),
+            bits(&mix::presets()),
+            self.s.low_latency() as u8,
+        ];
         v.extend(&self.seen);
         v
     }
@@ -110,7 +115,7 @@ impl Mixer {
 
 impl crate::Module for Mixer {
     fn hello(&mut self) -> Vec<Vec<u8>> {
-        self.seen = self.s.bytes();
+        self.seen = self.s.snapshot();
         [Some(self.state()), self.apps()]
             .into_iter()
             .flatten()
@@ -154,6 +159,11 @@ impl crate::Module for Mixer {
                 }
                 return;
             }
+            Some(7) => {
+                self.s.set_low_latency(!self.s.low_latency());
+                self.seen.clear();
+                return;
+            }
             Some(4) if c < 4 => {
                 self.s.save(&(c + 1).to_string());
                 self.seen.clear();
@@ -192,7 +202,7 @@ impl crate::Module for Mixer {
                 out.push(a);
             }
         }
-        let b = self.s.bytes();
+        let b = self.s.snapshot();
         if b != self.seen {
             self.seen = b;
             out.push(self.state());

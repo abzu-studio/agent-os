@@ -477,5 +477,9 @@ pub fn restore() -> Res<()> {
     for d in 0..DEV.len() {
         target(&m, d, &m.pick[d])?;
     }
+    // The sound server forgets the forced period when it restarts.
+    if crate::mix::Shared::open()?.low_latency() {
+        crate::mix::apply_latency(true)?;
+    }
     defaults(&mut c, &m)
 }
