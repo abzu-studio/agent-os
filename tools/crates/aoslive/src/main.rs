@@ -10,6 +10,7 @@
 //! timer. The cards (and the Hyprland socket) exist only while there is an
 //! activity, and the surface only while no window is fullscreen.
 
+mod art;
 mod draw;
 mod hypr;
 mod media;
@@ -54,13 +55,15 @@ use smithay_client_toolkit::{
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aoslive [play-pause | next | previous | --status | --preview FILE.ppm | --version]
+usage: aoslive [play-pause | next | previous | --status | --preview FILE.ppm [ART] | --version]
 
 Agent OS live activities: what is playing, as cards you can drag anywhere.
   play-pause, next, previous
                    control the player that last started (media keys)
   --status         list the players it sees, then exit
-  --preview FILE   render sample cards to a PPM image (no Wayland needed)
+  --preview FILE [ART]
+                   render sample cards to a PPM image (no Wayland needed),
+                   the first with ART (a PNG or JPEG) as its cover
 ";
 
 fn main() -> ExitCode {
@@ -68,7 +71,10 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some(c @ ("--status" | "play-pause" | "next" | "previous")) => status(c),
-        Some("--preview") => preview(&args.next().unwrap_or_else(|| "aoslive.ppm".into())),
+        Some("--preview") => {
+            let out = args.next().unwrap_or_else(|| "aoslive.ppm".into());
+            preview(&out, args.next())
+        }
         Some("-V" | "--version") => {
             println!("aoslive {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -125,6 +131,7 @@ fn run() -> Res<()> {
     let mut full = false;
     let mut ui: Option<(EventQueue<App>, App)> = None;
     let mut font_path: Option<String> = None;
+    let mut arts = art::Arts::new()?;
 
     loop {
         let now = Instant::now();
@@ -154,7 +161,8 @@ fn run() -> Res<()> {
                     media.command(session.as_mut(), system.as_mut(), p, c);
                 }
             }
-            app.draw(&shown, now);
+            arts.want(shown.iter().map(|p| p.art.as_str()));
+            app.draw(&shown, now, &arts);
             q.flush()?;
         }
         let wait = if ui.is_some() {
@@ -171,10 +179,11 @@ fn run() -> Res<()> {
             },
             None => None,
         };
-        let (rs, ry, rh, rw) = {
+        let (rs, ry, rh, rw, ra) = {
             let wl_fd = guard.as_ref().map(|g| g.connection_fd());
-            let mut fds = Vec::with_capacity(4);
+            let mut fds = Vec::with_capacity(5);
             let mut idx = [usize::MAX; 4];
+            fds.push(PollFd::new(&arts.wake, PollFlags::IN));
             if let Some(b) = &session {
                 idx[0] = fds.len();
                 fds.push(PollFd::new(b, PollFlags::IN));
@@ -200,7 +209,7 @@ fn run() -> Res<()> {
                 Err(e) => return Err(e.into()),
             }
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]))
+            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0))
         };
         if let Some(g) = guard {
             if rw {
@@ -217,7 +226,7 @@ fn run() -> Res<()> {
                 drop(g);
             }
         }
-        let mut changed = false;
+        let mut changed = ra && arts.collect();
         for (ready, bus, src) in [(rs, &mut session, Src::Mpris), (ry, &mut system, Src::Bt)] {
             if !ready {
                 continue;
@@ -418,7 +427,7 @@ impl App {
         Ok((queue, app))
     }
 
-    fn draw(&mut self, shown: &[&Player], now: Instant) {
+    fn draw(&mut self, shown: &[&Player], now: Instant, arts: &art::Arts) {
         if !self.configured || !self.dirty {
             return;
         }
@@ -444,6 +453,7 @@ impl App {
             font: &self.font,
             scale: s as f32,
             pointer: self.pointer_at.filter(|_| self.grab.is_none()),
+            arts,
         };
         self.hits = ui::paint(
             &mut draw::Canvas {
@@ -499,7 +509,7 @@ impl App {
 }
 
 /// Render sample cards to a PPM file, for checking the look.
-fn preview(out: &str) -> Res<()> {
+fn preview(out: &str, art: Option<String>) -> Res<()> {
     let now = Instant::now();
     let p = |src, source: &str, title: &str, artist: &str, playing, pos: u64, len: u64| Player {
         src,
@@ -513,6 +523,7 @@ fn preview(out: &str) -> Res<()> {
         at: now,
         since: now,
         music: src == Src::Mpris,
+        art: String::new(),
     };
     let a = p(
         Src::Mpris,
@@ -532,6 +543,13 @@ fn preview(out: &str) -> Res<()> {
         61,
         184,
     );
+    let mut a = a;
+    let mut arts = art::Arts::new()?;
+    if let Some(f) = art {
+        a.art = f.clone();
+        let img = art::decode(&std::fs::read(&f)?).ok_or("could not decode the art")?;
+        arts.got.insert(f, Some(img));
+    }
     let shown = [&a, &b];
     let (t, s) = (theme::Theme::load(), 2.0);
     let font = load_font(&find_font())?;
@@ -544,6 +562,7 @@ fn preview(out: &str) -> Res<()> {
         font: &font,
         scale: s,
         pointer: Some((ui::W - 30.0, ui::H + ui::GAP + 30.0)),
+        arts: &arts,
     };
     ui::paint(
         &mut draw::Canvas {

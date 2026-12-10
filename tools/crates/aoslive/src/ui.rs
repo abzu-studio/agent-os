@@ -42,6 +42,7 @@ pub struct View<'a> {
     pub scale: f32,
     /// Pointer position, when it is over the cards.
     pub pointer: Option<(f32, f32)>,
+    pub arts: &'a crate::art::Arts,
 }
 
 pub fn height(n: usize) -> f32 {
@@ -104,6 +105,12 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         rect(c, PAD, PAD, ART, ART, col(t.dark, 1.0));
         let (cx, cy) = (PAD + ART / 2.0, y0 + PAD + ART / 2.0);
         match p.src {
+            _ if let Some(a) = v.arts.get(&p.art) => {
+                c.image(PAD * s, (y0 + PAD) * s, ART * s, a);
+                if !p.playing {
+                    rect(c, PAD, PAD, ART, ART, col(t.dark, 0.45));
+                }
+            }
             Src::Mpris => {
                 for (k, hgt) in [0.45f32, 1.0, 0.7, 0.85].iter().enumerate() {
                     let h = 24.0 * hgt;

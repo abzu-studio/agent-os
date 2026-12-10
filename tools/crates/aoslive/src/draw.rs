@@ -121,6 +121,30 @@ impl Canvas<'_> {
         });
     }
 
+    /// `art` scaled into the square at (x, y), `size` px wide.
+    pub fn image(&mut self, x: f32, y: f32, size: f32, art: &crate::art::Art) {
+        let (x0, y0, n) = (
+            x.round() as usize,
+            y.round() as usize,
+            size.round() as usize,
+        );
+        for dy in 0..n {
+            for dx in 0..n {
+                let (px, py) = (x0 + dx, y0 + dy);
+                if px >= self.w || py >= self.h {
+                    continue;
+                }
+                let s = art.px[(dy * art.n / n) * art.n + dx * art.n / n];
+                let i = (py * self.w + px) * 4;
+                let inv = 255 - s[3] as u32;
+                for k in 0..4 {
+                    let d = &mut self.buf[i + k];
+                    *d = (s[k] as u32 + *d as u32 * inv / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+
     /// Draw `text` with its left edge at `x` and vertically centred on `cy`.
     pub fn text(&mut self, font: &FontVec, size: f32, x: f32, cy: f32, text: &str, c: Rgba) {
         let sf = font.as_scaled(PxScale::from(size));
