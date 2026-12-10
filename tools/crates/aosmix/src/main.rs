@@ -129,6 +129,8 @@ struct Mixer {
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
     drag: Option<Drag>,
+    /// The strip whose device list is open.
+    menu: Option<usize>,
     pos: (f32, f32),
     /// Displayed meter levels, which fall back smoothly between readings.
     level: [[f32; 2]; N],
@@ -196,6 +198,7 @@ fn run() -> Res<()> {
         hits: Vec::new(),
         hover: None,
         drag: None,
+        menu: None,
         pos: (0.0, 0.0),
         level: [[0.0; 2]; N],
         tick: Instant::now(),
@@ -328,6 +331,7 @@ impl Mixer {
             scale: self.px,
             hover: self.hover,
             drag: self.drag,
+            menu: self.menu,
             rec: self.rec,
             presets: self.presets,
             press: self.press.map(|p| p.x),
@@ -423,17 +427,20 @@ impl Mixer {
                 damage.push((x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32));
             }
         }
-        ui::meters(
-            &mut draw::Canvas {
-                buf: &mut self.img,
-                w: w as usize,
-                h: h as usize,
-            },
-            &self.theme,
-            &self.geo,
-            px,
-            &self.level,
-        );
+        // An open device list lies over the meters: they wait until it closes.
+        if self.menu.is_none() {
+            ui::meters(
+                &mut draw::Canvas {
+                    buf: &mut self.img,
+                    w: w as usize,
+                    h: h as usize,
+                },
+                &self.theme,
+                &self.geo,
+                px,
+                &self.level,
+            );
+        }
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -499,7 +506,18 @@ impl Mixer {
     }
 
     fn press(&mut self, button: u32) {
-        let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
+        let h = ui::hit(&self.hits, self.pos.0, self.pos.1);
+        // An open device list takes the click: a device picks it, anything else closes it.
+        if self.menu.take().is_some() {
+            self.dirty = true;
+            if let (BTN_LEFT, Some(Hit::Pick(d, i))) = (button, h)
+                && let Some((pick, _)) = self.model.choices(d).into_iter().nth(i)
+            {
+                self.set(Set::Device(d, pick));
+            }
+            return;
+        }
+        let Some(h) = h else {
             return;
         };
         let (x, y) = self.pos;
@@ -517,9 +535,8 @@ impl Mixer {
                 self.param(c, k, self.geo.knob_value(c, k, x));
             }
             (BTN_LEFT, Hit::Device(c)) => {
-                if let Some(d) = pa::dev_slot(c) {
-                    self.set(Set::Device(d));
-                }
+                self.menu = Some(c);
+                self.dirty = true;
             }
             (BTN_LEFT, Hit::Route(c, b)) => self.flag(c, mix::route(b)),
             (BTN_LEFT, Hit::Flag(c, f)) => self.flag(c, f),
@@ -608,8 +625,24 @@ fn load_font() -> Option<FontVec> {
 fn preview(out: &str) -> Res<()> {
     let mut m = Model {
         virt: [Some(1), Some(2), Some(3)],
+        dev: [Some((0, 0)), None, None, Some((0, 10)), None, None],
         ..Default::default()
     };
+    for (i, d) in [
+        "HyperX QuadCast S",
+        "Bose QC Headphones",
+        "HDMI / DisplayPort",
+    ]
+    .iter()
+    .enumerate()
+    {
+        m.outs.push(pa::Dev {
+            idx: 10 + i as u32,
+            name: format!("out{i}"),
+            desc: (*d).into(),
+        });
+    }
+    m.pick[3] = pa::Pick::Dev("out0".into(), "HyperX QuadCast S".into());
     m.sub = [
         "HyperX QuadCast S",
         "No device",
@@ -680,8 +713,9 @@ fn preview(out: &str) -> Res<()> {
         t: &t,
         font: &font,
         scale: s,
-        hover: Some(Hit::Knob(0, mix::COMP)),
+        hover: Some(Hit::Pick(3, 3)),
         drag: None,
+        menu: Some(6),
         rec: [false, false, false, true, false, false],
         presets: [true, true, false, false],
         press: std::array::from_fn(|i| (i == 3) as u8 as f32),
@@ -825,7 +859,8 @@ impl SeatHandler for Mixer {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Raw keyboard without xkbcommon: the only key the mixer needs is Esc.
+/// Raw keyboard without xkbcommon: the only key the mixer needs is Esc,
+/// which closes an open device list, else the mixer.
 struct Esc;
 
 impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Esc {
@@ -844,7 +879,11 @@ impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Esc {
             ..
         } = ev
         {
-            mx.exit = true;
+            if mx.menu.take().is_some() {
+                mx.dirty = true;
+            } else {
+                mx.exit = true;
+            }
         }
     }
 }

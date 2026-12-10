@@ -11,6 +11,8 @@ BindsTo=pipewire.service
 [Service]
 Environment=LADSPA_PATH=%h/.local/lib/ladspa:/usr/lib/ladspa
 ExecStart=/usr/bin/pipewire -c aosmix.conf
+# Point the device streams at their saved devices once they are up (src/pa.rs).
+ExecStartPost=-%h/.local/bin/aosmix --restore
 Restart=on-failure
 Slice=session.slice
 

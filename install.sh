@@ -95,9 +95,21 @@ tools() {
             sudo chown root:"$d" ~/.local/bin/"$n" && sudo chmod 2755 ~/.local/bin/"$n"
         fi
         # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
+        # Its engine (the $n service) keeps the plugin and graph it started with:
+        # restart it when either is newer, unless a game is running.
         if grep -q cdylib "$c/Cargo.toml"; then
             (cd "$REPO/tools" && cargo build -q --release --locked --lib -p "$n")
-            install -Dm755 "$REPO/tools/target/release/lib$n.so" ~/.local/lib/ladspa/"$n".so
+            d=~/.local/lib/ladspa/$n.so
+            cmp -s "$REPO/tools/target/release/lib$n.so" "$d" ||
+                install -Dm755 "$REPO/tools/target/release/lib$n.so" "$d"
+            d=$(systemctl --user show -P ActiveEnterTimestamp "$n" 2>/dev/null)
+            if [[ -n $d ]] && (( $(stat -Lc %Y ~/.local/lib/ladspa/"$n".so ~/.config/pipewire/"$n".conf | sort -n | tail -1) > $(date -d "$d" +%s) )); then
+                if pgrep -f 'FortniteClient|\.exe$' >/dev/null; then
+                    warn "$n: a game is running; restart it later: systemctl --user restart $n"
+                else
+                    systemctl --user try-restart "$n" && ok "restarted $n"
+                fi
+            fi
         fi
         # A "fetch" file lists models the crate needs: "<file> <url>", into ~/.local/share/<crate>/.
         if [[ -f $c/fetch ]]; then

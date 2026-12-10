@@ -6,8 +6,7 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
 ![aosmix preview](preview.png)
 
 - **Hardware inputs:** Mic (your default mic, with RNNoise noise suppression
-  on the **NR** button), In 2 and In 3 (click the device line to pick any
-  input).
+  on the **NR** button), In 2 and In 3.
 - **Virtual inputs:** Game, Chat and Music. Apps play into them: drag an app
   from the **Now playing** tray onto one (or back onto the tray to send it
   straight to the device). WirePlumber remembers where each app goes.
@@ -17,6 +16,12 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   B1-B3.
 - **Hardware outputs A1-A3:** A1 follows your default output; pick a device
   for A2 and A3 (speakers, a second headset, HDMI).
+- **Devices:** click a hardware strip's or bus's device line for its list:
+  Default (Mic and A1), None, then every device. The pick is kept by device
+  name, so it comes back by itself after a restart, a reboot, a Bluetooth
+  reconnect or a replug; while the device is away the strip shows it as
+  *away* and is silent, never sent to another device. Esc or a click
+  elsewhere closes the list.
 - **Virtual outputs B1-B3:** microphones apps can record: **Agent OS Mic**,
   **Agent OS B2** and **Agent OS B3** (pick them in Discord or OBS).
 - **Every bus:** fader, meter, compressor, EQ, pan, MONO, MUTE and **REC**,
@@ -53,6 +58,15 @@ next quantum; no sockets, no messages, no locks, and the audio thread never
 makes a syscall. The mix is saved to `~/.local/state/aosmix/live` (presets
 `1`-`4` next to it) and the engine loads it when it starts.
 
+Each device stream (Mic, In 2, In 3, A1-A3) takes its device from its
+`target.object` in PipeWire's default metadata, by node name: the window
+sets it and `aosmix --restore` sets it again whenever the engine starts
+(`ExecStartPost` in `aosmix.service`), from `~/.local/state/aosmix/devices`.
+WirePlumber does all the linking: `node.linger` and `node.dont-fallback` keep
+a stream waiting for an absent device instead of destroying it or falling back
+to the default, and None is a link to a silent half-loopback (`aos.none`,
+`aos.none.src`), so WirePlumber also breaks every link it made.
+
 Strips and buses are loopbacks that meet the engine by channel position
 (`AUXn`, `stream.dont-remix`), so the engine is no device and apps never list
 it. The graph is `dotfiles/config/pipewire/aosmix.conf`, run by
@@ -79,8 +93,9 @@ written by hand; its FFI and the one mmap are the crate's only unsafe code.
 
 `install.sh` covers it: `noise-suppression-for-voice` is in
 `packages/pacman.txt`, `~/.config/pipewire` and the service are in the
-manifest, `tools` installs the plugin to `~/.local/lib/ladspa/aosmix.so` and
-enables `aosmix.service`, and `hypr/hyprland.lua` starts it on
+manifest, `tools` installs the plugin to `~/.local/lib/ladspa/aosmix.so`, restarts
+`aosmix.service` when the plugin or the graph changed (not during a game) and
+enables it, and `hypr/hyprland.lua` starts it on
 the modules workspace and runs `aosmix --restore` at login. On a running system,
 after `install.sh`: `systemctl --user start aosmix`.
 
