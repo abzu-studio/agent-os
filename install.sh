@@ -80,6 +80,13 @@ links() {
         fi
         ok "$dst"
     done < <(manifest)
+    # A module switched off: remove what it put in place, stopping its user units first.
+    while read -r kind src dst; do
+        ours "$kind" "$src" "$dst" || continue
+        [[ $dst != "$HOME"/.config/systemd/user/* ]] || systemctl --user disable --now -q -- "${dst##*/}" || true
+        s=sudo; [[ $dst == "$HOME"/* ]] && s=
+        $s rm -f -- "$dst" && ok "removed $dst"
+    done < <(manifest off)
     # Hyprland's binds reach the scripts through this link, wherever the repo is cloned.
     ln -sfn -- "$REPO" "$AOS/repo"
     # Hyprland loads these after its own config: each active layer's Lua, then the host's.
