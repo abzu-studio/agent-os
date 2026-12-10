@@ -1,35 +1,47 @@
 //! Layout, painting and hit testing, in logical pixels (times `scale` when
-//! drawn). The view fills its tile: three cards (CPU, memory, GPU) with their
-//! last minute as LED columns, then the processes, as many rows as fit.
+//! drawn). The view fills its tile. Overview: one graph per resource (CPU,
+//! memory, GPU), each its last minute as LED columns, laid out in a grid that
+//! follows the tile's shape. Click one and it opens: its graph on top, then the
+//! processes from most to least of that resource.
 
 use ab_glyph::FontVec;
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::gpu::Gpu;
-use crate::sys::{HIST, Hist, Sys};
+use crate::sys::{HIST, Hist, Proc, Sys};
 use crate::theme::Theme;
 
 const PAD: f32 = 24.0;
 const GAP: f32 = 12.0;
-const CARD: f32 = 232.0;
-const GRAPH: f32 = 72.0;
+/// The opened resource's graph, above its processes.
+const STRIP: f32 = 184.0;
 pub const ROW: f32 = 36.0;
-const HEAD: f32 = 34.0;
-/// Width of the column holding a row's End button.
+/// Width of the column holding a row's kill button.
 const END: f32 = 112.0;
 
-/// What the processes are sorted by.
+/// A resource: a graph in the overview, a process list when opened.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Col {
-    Name,
+pub enum Kind {
     Cpu,
     Mem,
     Gpu,
 }
 
+impl Kind {
+    /// This process's share of the resource (0..1).
+    pub fn share(self, p: &Proc, v: &View) -> f32 {
+        match self {
+            Kind::Cpu => p.cpu,
+            Kind::Mem => p.mem as f32 / v.sys.mem.1.max(1) as f32,
+            Kind::Gpu => p.gpu as f32 / v.gpu.map_or(1, |g| g.0.vram.1.max(1)) as f32,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hit {
-    Sort(Col),
+    Open(Kind),
+    Back,
     /// A process row, by pid.
     Row(i32),
     End(i32),
@@ -53,15 +65,14 @@ pub struct View<'a> {
     pub w: f32,
     pub h: f32,
     pub hover: Option<Hit>,
-    pub sort: Col,
-    /// Indices into `sys.procs`, sorted.
+    /// The opened resource, or the overview.
+    pub open: Option<Kind>,
+    /// Indices into `sys.procs`, most of `open` first.
     pub order: &'a [usize],
     pub scroll: usize,
     pub sel: Option<i32>,
-    /// Where the glass markers are now (their springs): the selection's row
-    /// (in rows from the first shown) and the sort marker's x and width.
+    /// Where the selection's glass is now (its spring), in rows from the first shown.
     pub sel_at: f32,
-    pub sort_at: (f32, f32),
     /// A process sent SIGTERM that has not exited yet: its button forces it.
     pub ending: Option<i32>,
     pub status: &'a str,
@@ -75,22 +86,12 @@ pub struct Cache {
     strip: Vec<u8>,
 }
 
-/// What `paint` laid out: the hit regions, how many rows fit, and where the
-/// markers want to be (the selection's row, the sort header's x and width).
+/// What `paint` laid out: the hit regions, how many rows fit, and the row the
+/// selection's glass wants to be on.
 pub struct Layout {
     pub hits: Vec<(Rect, Hit)>,
     pub rows: usize,
     pub sel: Option<f32>,
-    pub sort: (f32, f32),
-}
-
-pub fn bytes(b: u64) -> String {
-    let g = b as f64 / (1u64 << 30) as f64;
-    if g >= 1.0 {
-        format!("{g:.1} GB")
-    } else {
-        format!("{} MB", b >> 20)
-    }
 }
 
 struct P<'a, 'b> {
@@ -146,44 +147,165 @@ impl P<'_, '_> {
             off,
         );
     }
-    /// A card: a quiet pane, its title, a big value, two lines and its last
-    /// minute as LED columns along the bottom (btop's graphs, in glass).
-    fn card(&mut self, r: Rect, title: &str, big: &str, lines: [&str; 2], hist: &Hist) {
+    /// One resource's graph over `r`: a quiet pane, its name, a big value, two
+    /// lines, and its last minute as LED columns filling the rest. `side`
+    /// puts the graph beside the text (the opened strip) instead of below.
+    fn graph(&mut self, r: Rect, g: &Graph, hover: bool, side: bool) {
         let t = self.v.t;
-        self.rect(r, Rgba::hex(t.text, 0.035));
-        let (x, y) = (r.0 + 18.0, r.1);
-        self.text(x, y + 24.0, 13.0, title, t.accent);
-        self.text(x, y + 62.0, 34.0, big, t.text);
-        self.text(x, y + 98.0, 13.0, lines[0], t.fg);
-        self.text(x, y + 118.0, 13.0, lines[1], t.dim);
+        self.rect(r, Rgba::hex(t.text, if hover { 0.06 } else { 0.035 }));
+        let (x, y) = (r.0 + 20.0, r.1);
+        self.text(x, y + 26.0, 14.0, g.name, t.accent);
+        self.text(x, y + 66.0, 38.0, &g.big, t.text);
+        self.text(x, y + 104.0, 14.0, &g.lines[0], t.fg);
+        self.text(x, y + 126.0, 14.0, &g.lines[1], t.dim);
         // Newest on the right; the minute fills in from there.
         let mut vals = vec![0.0; HIST];
-        let h: Vec<f32> = hist.iter().collect();
+        let h: Vec<f32> = g.hist.iter().collect();
         vals[HIST - h.len()..].copy_from_slice(&h);
-        self.cells(
-            (r.0 + 18.0, r.1 + r.3 - GRAPH - 14.0, r.2 - 36.0, GRAPH),
-            &vals,
-            4.0,
-        );
+        let a = if side {
+            let x0 = r.0 + (r.2 * 0.35).max(300.0);
+            (x0, r.1 + 20.0, r.0 + r.2 - 20.0 - x0, r.3 - 40.0)
+        } else {
+            let top = r.1 + 148.0;
+            (
+                r.0 + 20.0,
+                top,
+                r.2 - 40.0,
+                (r.1 + r.3 - 20.0 - top).max(0.0),
+            )
+        };
+        if a.2 > 40.0 && a.3 > 12.0 {
+            // Cells grow with the graph, so a big tile reads as well as a small one.
+            let cell = (a.3 / 18.0).clamp(3.0, 12.0).floor();
+            self.cells(a, &vals, cell);
+        }
+        // CPU: one LED column per thread, top right.
+        if let Some(cores) = g.cores {
+            let n = cores.len().max(1) as f32;
+            let bw = ((r.2 * 0.3) / n).clamp(3.0, 12.0);
+            let right = if side { a.0 - 24.0 } else { r.0 + r.2 - 20.0 };
+            self.cells((right - n * bw, r.1 + 20.0, n * bw - 1.0, 64.0), cores, 3.0);
+        }
     }
+}
+
+/// What a resource's graph shows.
+struct Graph<'a> {
+    res: Kind,
+    name: &'static str,
+    big: String,
+    lines: [String; 2],
+    hist: &'a Hist,
+    cores: Option<&'a [f32]>,
+}
+
+fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
+    let sys = v.sys;
+    let temp = |c: Option<f32>| c.map_or(String::new(), |c| format!(" · {c:.0}°C"));
+    let pct = |x: f32| format!("{:.0}%", x * 100.0);
+    let (used, total) = sys.mem;
+    let mut out = vec![
+        Graph {
+            res: Kind::Cpu,
+            name: "cpu",
+            big: pct(sys.cpu),
+            lines: [
+                format!("{} threads{}", sys.cores.len(), temp(sys.temp)),
+                format!("load {:.2}", sys.load),
+            ],
+            hist: &sys.cpu_hist,
+            cores: Some(&sys.cores),
+        },
+        Graph {
+            res: Kind::Mem,
+            name: "mem",
+            big: pct(used as f32 / total.max(1) as f32),
+            lines: [
+                format!("{} of {}", bytes(used), bytes(total)),
+                if sys.swap.1 > 0 {
+                    format!("swap {} of {}", bytes(sys.swap.0), bytes(sys.swap.1))
+                } else {
+                    String::new()
+                },
+            ],
+            hist: &sys.mem_hist,
+            cores: None,
+        },
+    ];
+    if let Some((g, hist)) = v.gpu {
+        let mut l1 = g.name.clone() + &temp(g.temp);
+        if let Some(w) = g.watts {
+            l1 += &format!(" · {w:.0} W");
+        }
+        out.push(Graph {
+            res: Kind::Gpu,
+            name: "gpu",
+            big: pct(g.util),
+            lines: [
+                l1,
+                format!("vram {} of {}", bytes(g.vram.0), bytes(g.vram.1)),
+            ],
+            hist,
+            cores: None,
+        });
+    }
+    out
 }
 
 /// Paint the view into `c` (physical pixels).
 pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
     let (t, sys) = (v.t, v.sys);
     let mut p = P { c, v };
-    // Denser than the cards so small text stays clear of what is behind.
+    // Nearly opaque: the compositor's blur is light, and small text must not
+    // compete with what is behind.
     p.c.glass(Rgba::hex(t.bg, 0.97), 10.0 * v.scale);
     let mut hits = Vec::new();
     let (x0, right) = (PAD, v.w - PAD);
+    let gs = graphs(v);
 
-    // Header: the name, and how many processes and how long since boot.
-    let hy = PAD + 12.0;
-    p.text(x0, hy, 18.0, "performance", t.text);
-    let up = sys.uptime;
+    let Some(open) = v.open else {
+        // Overview: a grid of graphs shaped like the tile (a row when wide,
+        // a column when tall), filling it.
+        let (w, h) = (right - x0, v.h - 2.0 * PAD);
+        let n = gs.len();
+        let cols = ((w / h * 1.1).round() as usize).clamp(1, n);
+        let rows = n.div_ceil(cols);
+        let ch = (h - GAP * (rows - 1) as f32) / rows as f32;
+        for (i, g) in gs.iter().enumerate() {
+            let (row, col) = (i / cols, i % cols);
+            // The last row's graphs share its whole width.
+            let k = if row == rows - 1 {
+                n - row * cols
+            } else {
+                cols
+            };
+            let cw = (w - GAP * (k - 1) as f32) / k as f32;
+            let r = (
+                x0 + col as f32 * (cw + GAP),
+                PAD + row as f32 * (ch + GAP),
+                cw,
+                ch,
+            );
+            p.graph(r, g, v.hover == Some(Hit::Open(g.res)), false);
+            hits.push((r, Hit::Open(g.res)));
+        }
+        return Layout {
+            hits,
+            rows: 0,
+            sel: None,
+        };
+    };
+
+    // Opened: its graph across the top (click it or Esc to go back), then the
+    // processes, most first.
+    let g = gs.iter().find(|g| g.res == open).unwrap_or(&gs[0]);
+    let r = (x0, PAD, right - x0, STRIP);
+    p.graph(r, g, v.hover == Some(Hit::Back), true);
+    hits.push((r, Hit::Back));
     let info = if v.status.is_empty() {
+        let up = sys.uptime;
         format!(
-            "{} tasks · up {}h {:02}m",
+            "{} tasks · up {}h {:02}m · esc: back",
             sys.procs.len(),
             up / 3600,
             up / 60 % 60
@@ -192,110 +314,21 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         v.status.into()
     };
     let col = if v.status.is_empty() { t.dim } else { t.yellow };
-    p.rtext(right, hy, 13.0, &info, col);
-
-    // Cards.
-    let y = PAD + 40.0;
-    let n = 2.0 + v.gpu.is_some() as u8 as f32;
-    let cw = (right - x0 - GAP * (n - 1.0)) / n;
-    let card = |i: f32| (x0 + i * (cw + GAP), y, cw, CARD);
-    let temp = |c: Option<f32>| c.map_or(String::new(), |c| format!(" · {c:.0}°C"));
-    let r = card(0.0);
-    p.card(
-        r,
-        "cpu",
-        &format!("{:.0}%", sys.cpu * 100.0),
-        [
-            &format!("{} threads{}", sys.cores.len(), temp(sys.temp)),
-            &format!("load {:.2}", sys.load),
-        ],
-        &sys.cpu_hist,
-    );
-    // One LED column per thread, top right of the CPU card.
-    let n = sys.cores.len().max(1) as f32;
-    let bw = ((r.2 * 0.45) / n).clamp(3.0, 10.0);
-    p.cells(
-        (r.0 + r.2 - 18.0 - n * bw, r.1 + 18.0, n * bw - 1.0, 58.0),
-        &sys.cores,
-        3.0,
-    );
-    let (used, total) = sys.mem;
-    let swap = if sys.swap.1 > 0 {
-        format!("swap {} of {}", bytes(sys.swap.0), bytes(sys.swap.1))
-    } else {
-        String::new()
+    p.text(x0 + 20.0, PAD + 160.0, 13.0, &info, col);
+    let y = PAD + STRIP + GAP + 14.0;
+    let c_val = right - END;
+    let c_meter = c_val - 100.0 - 110.0;
+    let c_pid = c_meter - 40.0;
+    p.text(x0 + 12.0, y, 13.0, "name", t.dim);
+    p.rtext(c_pid, y, 13.0, "pid", t.dim);
+    let unit = match open {
+        Kind::Cpu => "cpu%",
+        Kind::Mem => "mem",
+        Kind::Gpu => "vram",
     };
-    p.card(
-        card(1.0),
-        "mem",
-        &format!("{:.0}%", used as f32 * 100.0 / total.max(1) as f32),
-        [&format!("{} of {}", bytes(used), bytes(total)), &swap],
-        &sys.mem_hist,
-    );
-    if let Some((g, hist)) = v.gpu {
-        let mut l1 = g.name.clone();
-        l1 += &temp(g.temp);
-        if let Some(w) = g.watts {
-            l1 += &format!(" · {w:.0} W");
-        }
-        let l2 = format!("vram {} of {}", bytes(g.vram.0), bytes(g.vram.1));
-        p.card(
-            card(2.0),
-            "gpu",
-            &format!("{:.0}%", g.util * 100.0),
-            [&l1, &l2],
-            hist,
-        );
-    }
+    p.rtext(c_val, y, 13.0, unit, t.accent);
 
-    // Processes: header, then rows. Columns right to left.
-    let gpu_col = v.gpu.is_some_and(|g| !g.0.procs.is_empty());
-    let c_end = right;
-    let c_gpu = c_end - END;
-    let c_mem = c_gpu - if gpu_col { 120.0 } else { 0.0 };
-    let c_cpu = c_mem - 116.0;
-    let c_pid = c_cpu - 150.0;
-    let y = y + CARD + 2.0 * GAP;
-    let heads = [
-        (Col::Name, "name", x0 + 12.0, false),
-        (Col::Cpu, "cpu%", c_cpu, true),
-        (Col::Mem, "mem", c_mem, true),
-        (Col::Gpu, "vram", c_gpu, true),
-    ];
-    let mut sort = (0.0, 0.0);
-    for &(col, label, at, rt) in &heads[..3 + gpu_col as usize] {
-        let w = text_width(v.font, 13.0, label) + 20.0;
-        let r = (
-            if rt { at - w + 10.0 } else { at - 10.0 },
-            y + 2.0,
-            w,
-            HEAD - 4.0,
-        );
-        if col == v.sort {
-            sort = (r.0, r.2);
-        }
-        hits.push((r, Hit::Sort(col)));
-    }
-    // The sort marker: a glass slab that glides between the headers.
-    let (sx, sw) = if v.sort_at.1 > 0.0 { v.sort_at } else { sort };
-    p.glass((sx, y + 2.0, sw, HEAD - 4.0), false, (t.accent, 0.5));
-    for &(col, label, at, rt) in &heads[..3 + gpu_col as usize] {
-        let fg = if col == v.sort {
-            0xffffff
-        } else if v.hover == Some(Hit::Sort(col)) {
-            t.text
-        } else {
-            t.dim
-        };
-        if rt {
-            p.rtext(at, y + HEAD / 2.0, 13.0, label, fg);
-        } else {
-            p.text(at, y + HEAD / 2.0, 13.0, label, fg);
-        }
-    }
-    p.rtext(c_pid, y + HEAD / 2.0, 13.0, "pid", t.dim);
-
-    let y = y + HEAD + 4.0;
+    let y = y + 22.0;
     let rows = (((v.h - PAD - y) / ROW).floor().max(0.0)) as usize;
     let shown = &v.order[v.scroll.min(v.order.len())..];
     let shown = &shown[..rows.min(shown.len())];
@@ -344,17 +377,21 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         let name = p.fit(15.0, &pr.name, c_pid - 60.0 - x0 - 12.0);
         p.text(x0 + 12.0, cy, 15.0, &name, t.text);
         p.rtext(c_pid, cy, 13.0, &pr.pid.to_string(), t.dim);
-        let cpu = pr.cpu * 100.0;
-        let ccol = if cpu >= 0.05 { t.text } else { t.dim };
-        p.rtext(c_cpu, cy, 14.0, &format!("{cpu:.1}%"), ccol);
-        // htop's meter: ten cells, one per 10% of the whole CPU.
-        let lit = (pr.cpu * 10.0).ceil().min(10.0) as usize;
+        // htop's meter: ten cells of this process's share, then the amount.
+        let share = open.share(pr, v);
+        let lit = if share > 0.0005 {
+            (share * 10.0).ceil().min(10.0) as usize
+        } else {
+            0
+        };
         let m: Vec<f32> = (0..10).map(|i| (i < lit) as u8 as f32).collect();
-        p.cells((c_cpu - 128.0, cy - 5.0, 60.0, 10.0), &m, 10.0);
-        p.rtext(c_mem, cy, 14.0, &bytes(pr.mem), t.fg);
-        if gpu_col && pr.gpu > 0 {
-            p.rtext(c_gpu, cy, 14.0, &bytes(pr.gpu), t.fg);
-        }
+        p.cells((c_meter, cy - 5.0, 100.0, 10.0), &m, 10.0);
+        let val = match open {
+            Kind::Cpu => format!("{:.1}%", pr.cpu * 100.0),
+            Kind::Mem => bytes(pr.mem),
+            Kind::Gpu => bytes(pr.gpu),
+        };
+        p.rtext(c_val, cy, 14.0, &val, if lit > 0 { t.text } else { t.dim });
         hits.push(((x0, ry, right - x0, ROW), Hit::Row(pr.pid)));
         // End: on the hovered or selected row only. A quiet red label that
         // swells into glass under the pointer.
@@ -366,7 +403,7 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
                 "kill"
             };
             let w = text_width(v.font, 13.0, label) + 20.0;
-            let r = (c_end - w - 4.0, ry + 4.0, w, ROW - 8.0);
+            let r = (right - w - 4.0, ry + 4.0, w, ROW - 8.0);
             let over = v.hover == Some(Hit::End(pr.pid));
             if over {
                 p.glass(r, true, (t.red, 0.85));
@@ -381,10 +418,14 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
             hits.push((r, Hit::End(pr.pid)));
         }
     }
-    Layout {
-        hits,
-        rows,
-        sel,
-        sort,
+    Layout { hits, rows, sel }
+}
+
+pub fn bytes(b: u64) -> String {
+    let g = b as f64 / (1u64 << 30) as f64;
+    if g >= 1.0 {
+        format!("{g:.1} GB")
+    } else {
+        format!("{} MB", b >> 20)
     }
 }

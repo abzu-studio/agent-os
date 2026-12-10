@@ -52,7 +52,7 @@ use smithay_client_toolkit::{
     },
 };
 
-use ui::{Col, Hit};
+use ui::{Hit, Kind};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -64,7 +64,8 @@ const HELP: &str = "\
 usage: aostop [--preview FILE.ppm | --version]
 
 Agent OS task manager: CPU, memory, GPU and processes.
-Click a header to sort, a row to select it, kill to stop it (again: kill -9).
+Click a graph to list processes by that resource (Esc goes back), a row to
+select it, kill to stop it (again: kill -9).
 Keys: Up/Down select, Delete ends the selected process, Esc closes.
   --preview FILE   render the view to a PPM image (no Wayland needed)
 ";
@@ -98,7 +99,8 @@ struct State {
     gpu: Option<(gpu::Src, gpu::Gpu)>,
     gpu_hist: sys::Hist,
     order: Vec<usize>,
-    sort: Col,
+    /// The opened resource, or the overview of graphs.
+    open: Option<Kind>,
     scroll: usize,
     sel: Option<i32>,
     ending: Option<i32>,
@@ -114,7 +116,7 @@ impl State {
             gpu: gpu::Src::detect(),
             gpu_hist: Default::default(),
             order: Vec::new(),
-            sort: Col::Cpu,
+            open: None,
             scroll: 0,
             sel: None,
             ending: None,
@@ -145,11 +147,11 @@ impl State {
     fn reorder(&mut self) {
         let p = &self.sys.procs;
         self.order = (0..p.len()).collect();
-        match self.sort {
-            Col::Name => self.order.sort_by_cached_key(|&i| p[i].name.to_lowercase()),
-            Col::Cpu => self.order.sort_by(|&a, &b| p[b].cpu.total_cmp(&p[a].cpu)),
-            Col::Mem => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].mem)),
-            Col::Gpu => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].gpu)),
+        match self.open {
+            None => self.order.clear(),
+            Some(Kind::Cpu) => self.order.sort_by(|&a, &b| p[b].cpu.total_cmp(&p[a].cpu)),
+            Some(Kind::Mem) => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].mem)),
+            Some(Kind::Gpu) => self.order.sort_by_key(|&i| std::cmp::Reverse(p[i].gpu)),
         }
     }
 
@@ -177,7 +179,7 @@ impl State {
         &'a self,
         (w, h): (f32, f32),
         scale: f32,
-        rows: (usize, Option<Hit>, f32, (f32, f32)),
+        rows: (usize, Option<Hit>, f32),
     ) -> ui::View<'a> {
         ui::View {
             sys: &self.sys,
@@ -188,12 +190,11 @@ impl State {
             w,
             h,
             hover: rows.1,
-            sort: self.sort,
+            open: self.open,
             order: &self.order,
             scroll: rows.0,
             sel: self.sel,
             sel_at: rows.2,
-            sort_at: rows.3,
             ending: self.ending,
             status: &self.status,
         }
@@ -229,10 +230,9 @@ struct App {
     pos: (f32, f32),
     rows: usize,
     /// Glass markers: the selection's row (NaN while there is none) and the
-    /// sort marker's x and width, with where the last layout wants them.
+    /// row it wants to be on.
     sel_at: Spring,
-    sort_at: (Spring, Spring),
-    want: (Option<f32>, (f32, f32)),
+    want: Option<f32>,
     tick: Instant,
 }
 
@@ -282,8 +282,7 @@ fn run() -> Res<()> {
             x: f32::NAN,
             v: 0.0,
         },
-        sort_at: Default::default(),
-        want: (None, (0.0, 0.0)),
+        want: None,
         tick: now,
     };
 
@@ -340,11 +339,9 @@ impl App {
         self.tick = now;
         let (o, z) = aosglass::MOVE;
         let mut moving = false;
-        if let Some(t) = self.want.0 {
+        if let Some(t) = self.want {
             moving |= self.sel_at.step(t, o, z, dt);
         }
-        let (x, w) = self.want.1;
-        moving |= self.sort_at.0.step(x, o, z, dt) | self.sort_at.1.step(w, o, z, dt);
         self.dirty |= moving;
     }
 
@@ -353,12 +350,7 @@ impl App {
         let (w, h) = (self.size.0 * s, self.size.1 * s);
         let stride = w * 4;
         let z = self.zoom();
-        let rows = (
-            self.clamp_scroll(),
-            self.hover,
-            self.sel_at.x,
-            (self.sort_at.0.x, self.sort_at.1.x),
-        );
+        let rows = (self.clamp_scroll(), self.hover, self.sel_at.x);
         // Two buffers at most, taken in turn: one the compositor holds, one to
         // paint. A wrong-sized one is replaced; with both held, wait for a frame.
         let fits = |b: &Option<Buffer>| {
@@ -406,26 +398,14 @@ impl App {
         );
         self.hits = l.hits;
         self.rows = l.rows;
-        // A marker that appears (or the first sort) lands without gliding.
+        // The glass lands without gliding where a selection appears.
         if l.sel.is_none() || self.sel_at.x.is_nan() {
             self.sel_at = Spring {
                 x: l.sel.unwrap_or(f32::NAN),
                 v: 0.0,
             };
         }
-        if self.sort_at.1.x == 0.0 {
-            self.sort_at = (
-                Spring {
-                    x: l.sort.0,
-                    v: 0.0,
-                },
-                Spring {
-                    x: l.sort.1,
-                    v: 0.0,
-                },
-            );
-        }
-        self.want = (l.sel, l.sort);
+        self.want = l.sel;
         self.dirty = false;
 
         let surface = self.window.wl_surface();
@@ -478,17 +458,20 @@ impl App {
         self.dirty = true;
     }
 
+    fn open(&mut self, r: Option<Kind>) {
+        (self.s.open, self.s.scroll, self.s.sel) = (r, 0, None);
+        self.s.reorder();
+        self.dirty = true;
+    }
+
     fn press(&mut self) {
         let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
             return;
         };
         self.s.status.clear();
         match h {
-            Hit::Sort(c) => {
-                self.s.sort = c;
-                self.s.scroll = 0;
-                self.s.reorder();
-            }
+            Hit::Open(r) => self.open(Some(r)),
+            Hit::Back => self.open(None),
             Hit::Row(p) => self.s.sel = Some(p),
             Hit::End(p) => self.s.end(p),
         }
@@ -501,7 +484,7 @@ impl App {
             self.hover = h;
             self.dirty = true;
             if let Some(p) = &self.pointer {
-                let icon = if matches!(h, Some(Hit::Sort(_) | Hit::End(_))) {
+                let icon = if matches!(h, Some(Hit::Open(_) | Hit::Back | Hit::End(_))) {
                     CursorIcon::Pointer
                 } else {
                     CursorIcon::Default
@@ -550,14 +533,26 @@ fn preview(out: &str) -> Res<()> {
         procs: Vec::new(),
     };
     let s2 = 2.0;
-    let (lw, lh) = (SIZE.0 as f32, SIZE.1 as f32);
+    // AOSTOP_SIZE=WxH: another tile shape; AOSTOP_OPEN=cpu|mem|gpu: a list.
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    let (lw, lh) = env("AOSTOP_SIZE")
+        .split_once('x')
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .unwrap_or((SIZE.0 as f32, SIZE.1 as f32));
+    s.open = match env("AOSTOP_OPEN").as_str() {
+        "cpu" => Some(Kind::Cpu),
+        "mem" => Some(Kind::Mem),
+        "gpu" => Some(Kind::Gpu),
+        _ => None,
+    };
+    s.reorder();
     let hist = if s.gpu.is_none() {
         std::mem::take(&mut s.gpu_hist)
     } else {
         Default::default()
     };
     s.sel = s.order.get(1).map(|&i| s.sys.procs[i].pid);
-    let mut v = s.view((lw, lh), s2, (0, s.sel.map(Hit::End), f32::NAN, (0.0, 0.0)));
+    let mut v = s.view((lw, lh), s2, (0, s.sel.map(Hit::End), f32::NAN));
     if v.gpu.is_none() {
         v.gpu = Some((&g, &hist));
     }
@@ -728,7 +723,8 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
         };
         let page = app.rows.max(1) as isize;
         match key {
-            1 => app.exit = true,     // Esc
+            1 if app.s.open.is_some() => app.open(None), // Esc: back
+            1 => app.exit = true,
             103 => app.select(-1),    // Up
             108 => app.select(1),     // Down
             104 => app.select(-page), // Page Up
