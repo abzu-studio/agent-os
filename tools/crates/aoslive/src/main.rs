@@ -134,6 +134,7 @@ fn run() -> Res<()> {
     let mut ui: Option<(EventQueue<App>, App)> = None;
     let mut font_path: Option<String> = None;
     let mut arts = art::Arts::new()?;
+    let watch = aosglass::ThemeWatch::new()?;
 
     loop {
         let now = Instant::now();
@@ -185,11 +186,12 @@ fn run() -> Res<()> {
             },
             None => None,
         };
-        let (rs, ry, rh, rw, ra) = {
+        let (rs, ry, rh, rw, ra, th) = {
             let wl_fd = guard.as_ref().map(|g| g.connection_fd());
-            let mut fds = Vec::with_capacity(5);
+            let mut fds = Vec::with_capacity(6);
             let mut idx = [usize::MAX; 4];
             fds.push(PollFd::new(&arts.wake, PollFlags::IN));
+            fds.push(PollFd::new(&watch, PollFlags::IN));
             if let Some(b) = &session {
                 idx[0] = fds.len();
                 fds.push(PollFd::new(b, PollFlags::IN));
@@ -215,8 +217,15 @@ fn run() -> Res<()> {
                 Err(e) => return Err(e.into()),
             }
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0))
+            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0), r(1))
         };
+        if th
+            && watch.fired()
+            && let Some((_, a)) = ui.as_mut()
+        {
+            a.theme = theme::Theme::load();
+            a.dirty = true;
+        }
         if let Some(g) = guard {
             if rw {
                 if let Err(e) = g.read() {

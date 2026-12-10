@@ -2,7 +2,7 @@
 Type=Application
 Name=YouTube Music
 GenericName=aosmusic
-Comment=Search and play
+Comment=Your feed, search and play
 Exec=aosmusic pick
 TryExec=aosmusic
 Icon=audio-x-generic

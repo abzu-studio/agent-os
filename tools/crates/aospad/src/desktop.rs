@@ -1,10 +1,11 @@
 //! The desktop tab: Hyprland's workspaces and focused window, over its IPC.
 //!
-//! To the page: `{"ws":[..],"on":{..},"win":{..}}`, hyprctl's own JSON for
-//! workspaces, the active workspace and the active window, whenever Hyprland
-//! reports a change on its event socket. From the page: `[0, n]` go to
-//! workspace n (0: the modules workspace), `[1, n]` move the window there,
-//! `[2]` fullscreen, `[3]` float, `[4]` close.
+//! To the page: `{"ws":[..],"on":{..},"win":{..},"light":bool}`, hyprctl's
+//! own JSON for workspaces, the active workspace and the active window, and
+//! whether the day theme is on, whenever Hyprland reports a change on its
+//! event socket. From the page: `[0, n]` go to workspace n (0: the modules
+//! workspace), `[1, n]` move the window there, `[2]` fullscreen, `[3]` float,
+//! `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does).
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -65,7 +66,13 @@ impl crate::Module for Desktop {
             self.json("activeworkspace"),
             self.json("activewindow"),
         );
-        vec![format!(r#"{{"ws":{ws},"on":{on},"win":{win}}}"#).into_bytes()]
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        let light = std::fs::read_to_string(home.join(".config/agent-os/theme/colors.toml")).is_ok_and(|t| {
+            t.lines()
+                .filter_map(|l| l.split_once('='))
+                .any(|(k, v)| k.trim() == "mode" && v.trim().trim_matches('"') == "light")
+        });
+        vec![format!(r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light}}}"#).into_bytes()]
     }
 
     fn msg(&mut self, m: &[u8]) {
@@ -81,6 +88,11 @@ impl crate::Module for Desktop {
             [2] => r#"hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })"#.into(),
             [3] => r#"hl.dsp.window.float({ action = "toggle" })"#.into(),
             [4] => "hl.dsp.window.close()".into(),
+            // Run by Hyprland: daynight restarts aospad, so it must not be our child.
+            [5] => {
+                let home = std::env::var_os("HOME").unwrap_or_default();
+                format!(r#"hl.dsp.exec_cmd("{}/.config/agent-os/repo/scripts/daynight toggle")"#, home.display())
+            }
             _ => return,
         };
         let _ = hypr(&format!("dispatch {lua}"));

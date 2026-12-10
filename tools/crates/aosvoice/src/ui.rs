@@ -90,7 +90,6 @@ impl Ui {
     pub fn new(conn: &Connection) -> Result<(Ui, smithay_client_toolkit::reexports::client::EventQueue<Ui>), Box<dyn std::error::Error>> {
         let (globals, queue) = smithay_client_toolkit::reexports::client::globals::registry_queue_init(conn)?;
         let qh = queue.handle();
-        let t = crate::theme();
         let ui = Ui {
             registry: RegistryState::new(&globals),
             output: OutputState::new(&globals, &qh),
@@ -102,7 +101,7 @@ impl Ui {
             scale: 1,
             frame: false,
             font: crate::font()?,
-            accent: (Rgba::hex(t.0, 1.0), Rgba::hex(t.1, 1.0), Rgba::hex(t.2, 1.0)),
+            accent: crate::theme(),
         };
         Ok((ui, queue))
     }
@@ -452,8 +451,7 @@ delegate_registry!(Ui);
 smithay_client_toolkit::delegate_dispatch2!(Ui);
 
 /// The whole screen with the overlay on a dark desktop, for `--preview`.
-pub fn preview(look: &Look, w: usize, h: usize, t: (u32, u32, u32), font: &FontVec) -> Vec<u8> {
-    let accent = (Rgba::hex(t.0, 1.0), Rgba::hex(t.1, 1.0), Rgba::hex(t.2, 1.0));
+pub fn preview(look: &Look, w: usize, h: usize, accent: (Rgba, Rgba, Rgba), font: &FontVec) -> Vec<u8> {
     let light = Light::new(look, w as f32, h as f32, accent);
     let mut out = vec![0u8; w * h * 4];
     for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {

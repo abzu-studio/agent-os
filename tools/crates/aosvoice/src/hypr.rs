@@ -37,7 +37,7 @@ pub fn lua(s: &str) -> String {
 }
 
 /// Is a game running? A fullscreen window in front, or a Wine/Proton program
-/// that isn't one of Windows' own or a launcher. Decides GPU or CPU speech.
+/// that isn't one of Windows' own or a launcher.
 pub fn gaming() -> bool {
     if json("activewindow")["fullscreen"].as_i64().unwrap_or(0) > 0 {
         return true;

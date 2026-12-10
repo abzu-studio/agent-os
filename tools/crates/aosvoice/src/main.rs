@@ -56,11 +56,10 @@ fn main() -> ExitCode {
             Ok(std::fs::write(f, pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?)
         })(),
         Some("--stt") => (|| -> Res<()> {
-            let raw = std::fs::read(args.next().ok_or("--stt FILE [cpu|gpu]")?)?;
+            let raw = std::fs::read(args.next().ok_or("--stt FILE")?)?;
             let pcm: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-            let gpu = args.next().as_deref() != Some("cpu");
             let t = Instant::now();
-            let mut ear = hear::Ear::load(&data(), gpu).map_err(|e| e.to_string())?;
+            let mut ear = hear::Parakeet::load(&data()).map_err(|e| e.to_string())?;
             let l = t.elapsed();
             let text = ear.text(&pcm).map_err(|e| e.to_string())?;
             println!("{text}\n(load {l:?}, transcribe {:?})", t.elapsed() - l);
@@ -69,7 +68,7 @@ fn main() -> ExitCode {
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosvoice.ppm".into()), &args.next().unwrap_or_default()),
         _ => {
             print!("usage: aosvoice down|up|cancel | speak TEXT | mcp | --preview FILE.ppm [listen|hear|think|act|speak]\n\
-                    \x20      aosvoice --tts FILE.f32 TEXT (24 kHz) | --stt FILE.f32 [cpu|gpu] (16 kHz)\n\n\
+                    \x20      aosvoice --tts FILE.f32 TEXT (24 kHz) | --stt FILE.f32 (16 kHz)\n\n\
                     Push-to-talk voice control: `down` on key press, `up` on release.\n");
             Ok(())
         }
@@ -110,7 +109,7 @@ fn send(cmd: &str) -> Res<()> {
 }
 
 /// Accent colours from the theme: (deep, accent, red).
-fn theme() -> (u32, u32, u32) {
+fn theme() -> (draw::Rgba, draw::Rgba, draw::Rgba) {
     let home = std::env::var_os("HOME").unwrap_or_default();
     let f = std::fs::read_to_string(std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml")).unwrap_or_default();
     let get = |k: &str| f.lines().find_map(|l| {
@@ -118,7 +117,8 @@ fn theme() -> (u32, u32, u32) {
         (a.trim() == k).then(|| u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok())?
     });
     let accent = get("accent").unwrap_or(0x7d87f5);
-    (get("accent_deep").unwrap_or_else(|| aosglass::deep(accent)), accent, get("red").unwrap_or(0xff5f7a))
+    let c = |v| draw::Rgba::hex(v, 1.0);
+    (c(get("accent_deep").unwrap_or_else(|| aosglass::deep(accent))), c(accent), c(get("red").unwrap_or(0xff5f7a)))
 }
 
 fn font() -> Res<ab_glyph::FontVec> {
@@ -131,8 +131,8 @@ fn font() -> Res<ab_glyph::FontVec> {
 // ---- The worker: model loading and inference off the drawing thread. ----
 
 enum Job {
-    Warm(bool),
-    Hear(Vec<f32>, bool),
+    Warm,
+    Hear(Vec<f32>),
     /// A sentence, its pace and the voice.
     Say(String, f32, String),
 }
@@ -144,23 +144,22 @@ enum Done {
 
 fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
     let dir = data();
-    let mut ear: Option<hear::Ear> = None;
+    let mut ear: Option<hear::Parakeet> = None;
     let mut voice: Option<say::Voice> = None;
-    let ear_for = |ear: &mut Option<hear::Ear>, gpu: bool| -> hear::Res<()> {
-        if ear.as_ref().is_none_or(|e| e.gpu() != gpu) {
-            *ear = None; // free the other model (and its VRAM) first
-            *ear = Some(hear::Ear::load(&dir, gpu)?);
+    let ear_for = |ear: &mut Option<hear::Parakeet>| -> hear::Res<()> {
+        if ear.is_none() {
+            *ear = Some(hear::Parakeet::load(&dir)?);
         }
         Ok(())
     };
     for job in jobs {
         let out = match job {
-            Job::Warm(gpu) => {
-                let _ = ear_for(&mut ear, gpu);
+            Job::Warm => {
+                let _ = ear_for(&mut ear);
                 continue;
             }
-            Job::Hear(pcm, gpu) => Done::Heard(
-                ear_for(&mut ear, gpu)
+            Job::Hear(pcm) => Done::Heard(
+                ear_for(&mut ear)
                     .and_then(|()| ear.as_mut().unwrap().text(&pcm))
                     .map_err(|e| e.to_string()),
             ),
@@ -226,7 +225,6 @@ struct D {
     since: Instant,
     pressed: Instant,
     toggle: bool,
-    gpu: bool,
     mic: Option<Mic>,
     pcm: Vec<f32>,
     level: f32,
@@ -256,7 +254,7 @@ impl D {
                 Phase::Speak => "speaking",
                 Phase::Error => "error",
             });
-            conf::state(name, if self.gpu { "Whisper · GPU" } else { "Parakeet · CPU" });
+            conf::state(name);
         }
         self.last = Instant::now();
     }
@@ -272,12 +270,7 @@ impl D {
         self.player = None;
         self.saying = 0;
         self.conf = conf::Conf::load();
-        self.gpu = match self.conf.hear.as_str() {
-            "gpu" => true,
-            "cpu" => false,
-            _ => !hypr::gaming(),
-        };
-        let _ = self.jobs.send(Job::Warm(self.gpu));
+        let _ = self.jobs.send(Job::Warm);
         self.pcm.clear();
         self.toggle = false;
         self.pressed = Instant::now();
@@ -319,7 +312,7 @@ impl D {
             self.set(None);
             return;
         }
-        let _ = self.jobs.send(Job::Hear(pcm, self.gpu));
+        let _ = self.jobs.send(Job::Hear(pcm));
         self.set(Some(Phase::Hear));
     }
 
@@ -474,6 +467,19 @@ fn listener() -> Res<UnixListener> {
 }
 
 fn daemon() -> Res<()> {
+    // Give big inference buffers back to the system when freed instead of glibc
+    // keeping them: peak RSS 1.5 GB to 1.2 GB, 1.0 GB between exchanges.
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        // SAFETY: plain glibc call with constant arguments, before any threads.
+        unsafe {
+            mallopt(-3, 256 << 10); // M_MMAP_THRESHOLD
+            mallopt(-1, 256 << 10); // M_TRIM_THRESHOLD
+        }
+    }
     let lis = listener()?;
     lis.set_nonblocking(true)?;
     let r = serve(&lis);
@@ -493,7 +499,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
     let qh = queue.handle();
     let now = Instant::now();
     let mut d = D {
-        phase: None, since: now, pressed: now, toggle: false, gpu: true, mic: None, pcm: Vec::new(),
+        phase: None, since: now, pressed: now, toggle: false, mic: None, pcm: Vec::new(),
         level: 0.0, wave: VecDeque::from(vec![0.0; 48]), chip: String::new(), caption: String::new(),
         brain: None, saying: 0, player: None, jobs, conf: conf::Conf::load(), vis: aosglass::Spring::default(), last: now,
     };
@@ -534,11 +540,10 @@ fn serve(lis: &UnixListener) -> Res<()> {
         }
         queue.flush()?;
         if d.phase.is_none() && !ui.shown() && d.last.elapsed() > LINGER {
-            // Close the job queue and wait for the worker to drop its models: the
-            // GPU driver's exit-time teardown must not race a live Vulkan context.
+            // Close the job queue and let the worker finish and drop its models.
             drop(d);
             let _ = work.join();
-            conf::state("", "");
+            conf::state("");
             return Ok(());
         }
 
@@ -577,7 +582,11 @@ fn serve(lis: &UnixListener) -> Res<()> {
                 let mut cmd = String::new();
                 let _ = s.read_to_string(&mut cmd);
                 match cmd.trim() {
-                    "down" => d.down(),
+                    // Colours as of this press: the theme may have switched while it lingered.
+                    "down" => {
+                        ui.accent = theme();
+                        d.down()
+                    }
                     "up" => d.up(),
                     c if c.starts_with("say ") => {
                         d.conf = conf::Conf::load();

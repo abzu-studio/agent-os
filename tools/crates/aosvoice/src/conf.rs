@@ -14,15 +14,12 @@ pub const VOICES: [(&str, &str); 6] = [
     ("Neutral", "af_nova:0.5 am_puck:0.5"),
     ("Male", "am_michael:0.6 am_fenrir:0.4"),
 ];
-pub const HEAR: [&str; 3] = ["auto", "gpu", "cpu"];
 pub const MODELS: [&str; 3] = ["haiku", "sonnet", "opus"];
 
 #[derive(Clone, PartialEq)]
 pub struct Conf {
     /// A preset's blend, or any "voice:weight ..." spec.
     pub voice: String,
-    /// auto (GPU unless a game runs), gpu or cpu.
-    pub hear: String,
     pub model: String,
     pub speak: bool,
 }
@@ -41,13 +38,12 @@ pub fn run_dir() -> PathBuf {
 
 impl Conf {
     pub fn load() -> Conf {
-        let mut c = Conf { voice: VOICES[0].1.into(), hear: "auto".into(), model: "sonnet".into(), speak: true };
+        let mut c = Conf { voice: VOICES[0].1.into(), model: "sonnet".into(), speak: true };
         for l in std::fs::read_to_string(file()).unwrap_or_default().lines() {
             let Some((k, v)) = l.split_once('=') else { continue };
             let v = v.trim().to_string();
             match k.trim() {
                 "voice" => c.voice = v,
-                "hear" => c.hear = v,
                 "model" => c.model = v,
                 "speak" => c.speak = v != "off",
                 _ => {}
@@ -58,8 +54,8 @@ impl Conf {
 
     pub fn save(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(file().parent().unwrap())?;
-        std::fs::write(file(), format!("voice = {}\nhear = {}\nmodel = {}\nspeak = {}\n",
-            self.voice, self.hear, self.model, if self.speak { "on" } else { "off" }))
+        std::fs::write(file(), format!("voice = {}\nmodel = {}\nspeak = {}\n",
+            self.voice, self.model, if self.speak { "on" } else { "off" }))
     }
 }
 
@@ -72,9 +68,9 @@ pub fn log(kind: &str, text: &str) {
     }
 }
 
-/// What the daemon is doing now ("" once it has exited) and how it hears.
-pub fn state(phase: &str, engine: &str) {
+/// What the daemon is doing now ("" once it has exited).
+pub fn state(phase: &str) {
     let d = run_dir();
     let _ = std::fs::create_dir_all(&d);
-    let _ = std::fs::write(d.join("state"), format!("{phase}\t{engine}"));
+    let _ = std::fs::write(d.join("state"), phase);
 }

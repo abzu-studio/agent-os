@@ -440,6 +440,7 @@ impl Bar {
             Action::Bluetooth => {
                 spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
+            Action::DayNight => spawn("~/.config/agent-os/repo/scripts/daynight toggle"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);

@@ -50,13 +50,17 @@ of Super+Space.
 one to go there (the modules workspace is the wide tile below), or tap
 **Move to workspace** first to send the focused window
 there instead. The focused window's fullscreen and float toggles, and hold to
-close it. Driven over Hyprland's IPC; the event socket is read only while the
+close it. The tile beside Modules flips light/dark, as the bar's sun/moon
+does. Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
 
 **Music tab** (module `music`, [aosmusic](../aosmusic/README.md)): YouTube
-Music's now playing with seek, transport, like and volume, and search, your
-likes and Up next on the right. Tap a song to play it; a liked song plays on
-through your likes.
+Music's now playing with seek, transport, like and volume. On the right:
+search, your home feed (shelves of songs, mixes and albums), Library (your
+account's playlists), Likes and Up next. Tap a song to play it with its radio;
+an album or playlist opens, and its songs play on through it, as liked songs
+play on through your likes. Sign in from Library: Google's sign-in page opens
+on the desktop.
 
 ## Modules
 

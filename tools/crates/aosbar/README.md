@@ -10,7 +10,8 @@ The Agent OS top bar for Hyprland.
   `$XDG_RUNTIME_DIR/aospad`, no polling).
 - **Left:** workspaces. Click one to switch to it; hover one for a live
   preview of its windows (refreshed 4 times a second, only while hovering).
-- **Right:** the Bluetooth rune (lit while a device is connected, dim
+- **Right:** light/dark (a sun by day, a moon by night; click to flip it until
+  the next scheduled switch, as Super+Shift+T does), the Bluetooth rune (lit while a device is connected, dim
   while the radio is off; click it for [aosblue](../aosblue)), a fullscreen
   toggle for the focused window, and the clock. The rune follows BlueZ's
   signals on the system bus, with aosblue's small D-Bus client: no polling.

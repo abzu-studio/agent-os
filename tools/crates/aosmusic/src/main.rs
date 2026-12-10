@@ -9,9 +9,15 @@
 //!
 //! On demand: systemd starts `aosmusic serve` on the first connection; mpv
 //! starts on the first song, quits after ten minutes without music or
-//! watchers, and the daemon exits soon after. Likes are kept locally.
+//! watchers, and the daemon exits soon after.
+//!
+//! Signed in (`aosmusic login`: Google's own sign-in page in a throwaway
+//! Brave window), the home feed, library, likes and radio are the account's,
+//! read from YouTube Music's web API (src/yt.rs). Signed out, the feed is
+//! YouTube Music's generic one and likes are kept on this machine.
 
 mod json;
+mod yt;
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -30,12 +36,18 @@ const IDLE: Duration = Duration::from_secs(600);
 const LINGER: Duration = Duration::from_secs(30);
 /// Stream URLs expire after ~6 h; re-resolve well before.
 const FRESH: Duration = Duration::from_secs(3 * 3600);
+/// The home feed is fetched again after this long.
+const STALE: Duration = Duration::from_secs(600);
+/// Google's sign-in page, which hands over to YouTube Music.
+const LOGIN: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F";
 
 const USAGE: &str = "usage: aosmusic <command>
   toggle | play | pause | next | prev | like          the player
   seek <seconds> | vol <0-100> | up <n>               position, volume, n-th song in Up next
-  play <video id> [LM]                                play a song (LM: through your likes)
-  search <words> | likes                              print results as JSON
+  play <video id> [LM|open]                           play a song (LM: through your likes, open: the opened list)
+  search <words> | likes | home | library             print results as JSON
+  open <album, playlist or artist id>                 its songs as JSON
+  login | logout                                      sign in to your YouTube Music account, or out
   state                                               print the player as JSON
   pick                                                search and play from a menu (wofi)
   quit                                                stop and close the player";
@@ -45,6 +57,7 @@ fn main() -> ExitCode {
     let r = match a.first().map(String::as_str) {
         Some("serve") => serve(),
         Some("pick") => pick(),
+        Some("login") => login(),
         None | Some("-h" | "--help" | "help") => {
             println!("{USAGE}");
             Ok(())
@@ -73,8 +86,15 @@ fn sock() -> PathBuf {
 fn scratch() -> PathBuf {
     runtime().join("aosmusic")
 }
+fn data() -> PathBuf {
+    env_path("HOME", PathBuf::new).join(".local/share/aosmusic")
+}
 fn likes_file() -> PathBuf {
-    env_path("HOME", PathBuf::new).join(".local/share/aosmusic/likes")
+    data().join("likes")
+}
+/// The account's YouTube cookies (Netscape format, for curl and yt-dlp).
+fn jar() -> PathBuf {
+    data().join("cookies")
 }
 fn now() -> f64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
@@ -88,7 +108,7 @@ fn cli(line: &str) -> io::Result<Option<String>> {
     s.write_all(format!("{line}\n").as_bytes())?;
     let want = match line.split(' ').next() {
         Some("state") => "{\"state\"",
-        Some("search" | "likes") => "{\"list\"",
+        Some("search" | "likes" | "home" | "library" | "open") => "{\"list\"",
         _ => return Ok(None),
     };
     s.set_read_timeout(Some(Duration::from_secs(30)))?;
@@ -121,23 +141,123 @@ fn wofi(prompt: &str, lines: &str) -> io::Result<Option<String>> {
     Ok((!o.is_empty()).then_some(o))
 }
 
-fn pick() -> io::Result<()> {
-    let Some(words) = wofi("YouTube Music", "")? else {
-        return Ok(());
-    };
-    let r = J::parse(&cli(&format!("search {words}"))?.unwrap_or_default()).unwrap_or_default();
-    let items = r.get("items").arr();
+/// A wofi menu of items: the command for the one chosen, or what was typed.
+fn choose(prompt: &str, items: &[&J]) -> io::Result<Option<Result<String, String>>> {
     let line = |t: &J| match t.get("by").str() {
         "" => t.get("title").str().to_owned(),
         by => format!("{}  ·  {by}", t.get("title").str()),
     };
     let menu: String = items.iter().map(|t| line(t) + "\n").collect();
-    if let Some(c) = wofi(&words, &menu)?
-        && let Some(t) = items.iter().find(|t| line(t) == c)
-    {
-        cli(&format!("play {}", t.get("id").str()))?;
+    Ok(wofi(prompt, &menu)?.map(|c| match items.iter().find(|t| line(t) == c) {
+        Some(t) if t.get("open").str().is_empty() => Ok(format!("play {}", t.get("id").str())),
+        Some(t) => Ok(format!("open {}", t.get("open").str())),
+        None => Err(c),
+    }))
+}
+
+/// Super+Y: your home feed; type to search instead. Albums and playlists open.
+fn pick() -> io::Result<()> {
+    let ask = |c: &str| J::parse(&cli(c).ok().flatten().unwrap_or_default()).unwrap_or_default();
+    let home = ask("home");
+    let feed: Vec<&J> = home.get("shelves").arr().iter().flat_map(|s| s.get("items").arr()).collect();
+    let mut pick = choose("YouTube Music", &feed)?;
+    if let Some(Err(words)) = &pick {
+        let r = ask(&format!("search {words}"));
+        pick = choose(words, &r.get("items").arr().iter().collect::<Vec<_>>())?;
+    }
+    match pick {
+        Some(Ok(c)) if c.starts_with("open ") => {
+            let r = ask(&c);
+            if let Some(Ok(p)) = choose(r.get("title").str(), &r.get("items").arr().iter().collect::<Vec<_>>())? {
+                cli(&format!("{p} open"))?;
+            }
+        }
+        Some(Ok(c)) => drop(cli(&c)?),
+        _ => {}
     }
     Ok(())
+}
+
+/// Wayland when there is one: a systemd unit lacks XDG_SESSION_TYPE, so
+/// Brave's own guess would be XWayland.
+fn ozone() -> &'static str {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" }
+}
+
+/// Sign in on Google's own page, in a plain Brave window with a throwaway
+/// profile (Google refuses sign-in in a browser driven over DevTools). Once
+/// you close it, the profile is opened again headless, read over the
+/// DevTools pipe (fds 3 and 4) for its youtube.com cookies (only those),
+/// which go to `jar()`, readable by you alone; then the profile is removed.
+fn login() -> io::Result<()> {
+    let dir = runtime().join("aosmusic-login");
+    let _ = std::fs::remove_dir_all(&dir);
+    let brave = std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| "brave-origin".into());
+    // A fixed cookie key, the same for both runs: the profile never leaves $XDG_RUNTIME_DIR.
+    let common = [format!("--user-data-dir={}", dir.display()), "--password-store=basic".into(), "--no-first-run".into()];
+    Command::new(&brave)
+        .args(&common)
+        .args(["--no-default-browser-check", ozone(), &format!("--app={LOGIN}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    let mut kid = Command::new("sh")
+        .arg("-c")
+        .arg(r#"exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null 2>&1"#)
+        .arg(&brave)
+        .args(&common)
+        .args(["--headless=new", "--remote-debugging-pipe", "about:blank"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let (Some(mut tx), Some(mut rx)) = (kid.stdin.take(), kid.stdout.take()) else {
+        return Err(io::Error::other("no DevTools pipe"));
+    };
+    let _ = tx.write_all(b"{\"id\":1,\"method\":\"Storage.getCookies\"}\0");
+    let (mut buf, mut b) = (Vec::new(), [0; 65536]);
+    let reply = loop {
+        if let Some(i) = buf.iter().position(|&c| c == 0) {
+            let m: Vec<u8> = buf.drain(..=i).collect();
+            if m.starts_with(b"{\"id\":1,") {
+                break J::parse(&String::from_utf8_lossy(&m[..i])).unwrap_or_default();
+            }
+            continue;
+        }
+        match rx.read(&mut b) {
+            Ok(n @ 1..) => buf.extend_from_slice(&b[..n]),
+            _ => break J::Null,
+        }
+    };
+    let _ = tx.write_all(b"{\"id\":2,\"method\":\"Browser.close\"}\0");
+    drop(tx);
+    let _ = kid.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+    let cookies = reply.get("result").get("cookies").arr();
+    let yt: Vec<&J> = cookies.iter().filter(|c| c.get("domain").str().ends_with("youtube.com")).collect();
+    if !yt.iter().any(|c| c.get("name").str() == "SAPISID") {
+        return Err(io::Error::other("not signed in"));
+    }
+    let tf = |b: bool| if b { "TRUE" } else { "FALSE" };
+    let mut f = "# Netscape HTTP Cookie File\n".to_owned();
+    for c in yt {
+        let d = c.get("domain").str();
+        f += &format!(
+            "{d}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            tf(d.starts_with('.')),
+            c.get("path").str(),
+            tf(c.get("secure").truthy()),
+            c.get("expires").num().unwrap_or(0.0).max(0.0) as u64,
+            c.get("name").str(),
+            c.get("value").str()
+        );
+    }
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::create_dir_all(data())?;
+    let _ = std::fs::remove_file(jar());
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(jar())?.write_all(f.as_bytes())?;
+    println!("Signed in to YouTube Music.");
+    // The daemon picks the account up now.
+    cli("account").map(drop)
 }
 
 // ---- the daemon -----------------------------------------------------------
@@ -198,13 +318,24 @@ struct Stream {
     got: Instant,
 }
 
-/// A yt-dlp (or curl) run whose output we're waiting for.
+/// A yt-dlp, curl or login run whose output we're waiting for.
 enum Job {
     Resolve(String),
     Search(usize),
     /// Radio after a song: YouTube Music's "Up next" mix for it.
     Radio,
-    Art,
+    /// The songs of an album, playlist or artist, for a client.
+    Open(usize),
+    /// The account's liked songs, for a client if one asked.
+    Likes(Option<usize>),
+    /// The home feed, page n (more shelves follow on later pages).
+    Home(usize),
+    /// An artist's page, for its songs' playlist, for a client.
+    Artist(usize),
+    Library(usize),
+    Login,
+    /// Nothing to read: album art, a like sent to the account.
+    Quiet,
 }
 
 struct Proc {
@@ -212,6 +343,8 @@ struct Proc {
     kid: Child,
     out: ChildStdout,
     buf: Vec<u8>,
+    /// yt-dlp's own copy of the cookie jar: it rewrites the jar it's given.
+    jar: Option<PathBuf>,
 }
 
 fn spawn(job: Job, cmd: &str, args: &[&str]) -> io::Result<Proc> {
@@ -222,13 +355,36 @@ fn spawn(job: Job, cmd: &str, args: &[&str]) -> io::Result<Proc> {
         .stderr(Stdio::null())
         .spawn()?;
     let out = kid.stdout.take().ok_or_else(|| io::Error::other("no stdout"))?;
-    Ok(Proc { job, kid, out, buf: Vec::new() })
+    Ok(Proc { job, kid, out, buf: Vec::new(), jar: None })
 }
 
-fn ytdlp(job: Job, args: &[&str]) -> io::Result<Proc> {
+/// yt-dlp; with `auth` and an account, as the account (lists only: songs'
+/// streams are fetched without it).
+fn ytdlp(job: Job, args: &[&str], auth: bool) -> io::Result<Proc> {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let mut a = vec!["--no-warnings", "--quiet", "--ignore-config"];
+    let copy = scratch().join(format!("jar{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let jar = (auth && std::fs::copy(jar(), &copy).is_ok()).then_some(copy);
+    let j = jar.as_ref().map(|j| j.display().to_string()).unwrap_or_default();
+    if jar.is_some() {
+        a.extend(["--cookies", &j]);
+    }
     a.extend_from_slice(args);
-    spawn(job, "yt-dlp", &a)
+    spawn(job, "yt-dlp", &a).map(|p| Proc { jar, ..p })
+}
+
+/// An InnerTube call (yt.rs) through curl.
+fn api(job: Job, endpoint: &str, body: &str, visitor: &str) -> io::Result<Proc> {
+    let a = yt::call(endpoint, body, &jar(), visitor);
+    spawn(job, "curl", &a.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// yt-dlp's page for an album, playlist or artist id.
+fn list_url(id: &str) -> String {
+    match id.strip_prefix("VL") {
+        Some(p) => format!("{MUSIC}playlist?list={p}"),
+        None => format!("{MUSIC}browse/{id}"),
+    }
 }
 
 fn enc(s: &str) -> String {
@@ -335,6 +491,17 @@ struct Daemon {
     radio_for: String,
     search: Vec<Track>,
     likes: Vec<Track>,
+    /// The album or playlist last opened.
+    open: Vec<Track>,
+    /// Signed in: `jar()` holds the account's cookies.
+    account: bool,
+    /// The home feed's shelves (JSON), when fetched, and who waits for it.
+    home: Vec<String>,
+    /// Shelves of a feed still coming in, and its visitorData.
+    home_new: Vec<String>,
+    visitor: String,
+    home_at: Option<Instant>,
+    home_wait: Vec<usize>,
     paused: bool,
     vol: f64,
     pos: f64,
@@ -370,13 +537,13 @@ impl Daemon {
     fn run(&mut self, p: io::Result<Proc>) {
         match p {
             Ok(p) => self.procs.push(p),
-            Err(e) => self.err(&format!("can't run yt-dlp: {e}"), None),
+            Err(e) => self.err(&format!("can't run yt-dlp or curl: {e}"), None),
         }
     }
 
     fn state(&self) -> String {
         let Some(t) = self.queue.get(self.at) else {
-            return "null".into();
+            return format!("{{\"account\":{}}}", self.account);
         };
         let s = self.streams.get(&t.id);
         let or = |a: Option<&String>, b: &str| a.filter(|a| !a.is_empty()).map_or(b, |a| a.as_str()).to_owned();
@@ -384,7 +551,7 @@ impl Daemon {
         let liked = self.likes.iter().any(|l| l.id == t.id);
         let on = self.ready && self.loaded.as_deref() == Some(&t.id);
         format!(
-            "{{\"id\":{},\"art\":{},\"title\":{},\"by\":{},\"pos\":{:.1},\"dur\":{:.1},\"playing\":{},\"loading\":{},\"vol\":{},\"liked\":{liked},\"ad\":false,\"next\":[{}]}}",
+            "{{\"id\":{},\"art\":{},\"title\":{},\"by\":{},\"pos\":{:.1},\"dur\":{:.1},\"playing\":{},\"loading\":{},\"vol\":{},\"liked\":{liked},\"account\":{},\"next\":[{}]}}",
             q(&t.id),
             q(&or(s.map(|s| &s.art), &format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", t.id))),
             q(&or(s.map(|s| &s.title), &t.title)),
@@ -394,6 +561,7 @@ impl Daemon {
             on && !self.paused,
             !on && self.loaded.is_some() || self.want.is_some(),
             self.vol.round(),
+            self.account,
             next.join(",")
         )
     }
@@ -430,6 +598,7 @@ impl Daemon {
                 "--print", "%(artists.0,artist,uploader)s", "--print", "%(album)s",
                 "--print", "%(thumbnails)j", &url,
             ],
+            false,
         );
         self.run(p);
     }
@@ -487,7 +656,7 @@ impl Daemon {
         {
             let url = format!("{MUSIC}watch?v={id}&list=RDAMVM{id}");
             self.radio_for = id;
-            let p = ytdlp(Job::Radio, &["--flat-playlist", "-J", "--playlist-end", "25", &url]);
+            let p = ytdlp(Job::Radio, &["--flat-playlist", "-J", "--playlist-end", "25", &url], true);
             self.run(p);
         }
     }
@@ -531,22 +700,64 @@ impl Daemon {
             }
             ("search", _) if !arg.is_empty() => {
                 let url = format!("{MUSIC}search?q={}#songs", enc(arg));
-                let p = ytdlp(Job::Search(who), &["--flat-playlist", "-J", "--playlist-end", "20", &url]);
+                let p = ytdlp(Job::Search(who), &["--flat-playlist", "-J", "--playlist-end", "20", &url], false);
                 self.run(p);
             }
-            ("likes", _) => {
-                let items: Vec<String> = self.likes.iter().rev().map(Track::json).collect();
-                self.shout(&format!("{{\"list\":\"likes\",\"items\":[{}]}}", items.join(",")), Some(who));
+            // Signed in, fresh from the account; else the ones kept here.
+            ("likes", _) if self.account => self.likes_job(Some(who)),
+            ("likes", _) => self.send_likes(Some(who)),
+            ("home", _) if self.home_at.is_some_and(|t| t.elapsed() < STALE) => {
+                let h = self.home_msg();
+                self.tell(who, &h);
             }
+            ("home", _) => {
+                self.home_wait.push(who);
+                if !self.procs.iter().any(|p| matches!(p.job, Job::Home(_))) {
+                    let p = api(Job::Home(0), "browse", r#""browseId":"FEmusic_home""#, "");
+                    self.run(p);
+                }
+            }
+            ("library", _) if self.account => {
+                let p = api(Job::Library(who), "browse", r#""browseId":"FEmusic_liked_playlists""#, "");
+                self.run(p);
+            }
+            ("library", _) => self.err("sign in to see your library", Some(who)),
+            ("open", _) if !arg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {}
+            // An artist: their Songs playlist, found on their page.
+            ("open", _) if arg.starts_with("UC") => {
+                let p = api(Job::Artist(who), "browse", &format!("\"browseId\":{}", q(arg)), "");
+                self.run(p);
+            }
+            ("open", _) if !arg.is_empty() => {
+                let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(arg)], true);
+                self.run(p);
+            }
+            // Google's sign-in page on the desktop; `login` reports back.
+            ("login", _) if !self.procs.iter().any(|p| matches!(p.job, Job::Login)) => {
+                let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or("aosmusic".into());
+                let p = spawn(Job::Login, &me, &["login"]);
+                self.run(p);
+            }
+            ("login", _) => {}
+            ("logout", _) => {
+                let _ = std::fs::remove_file(jar());
+                self.account();
+            }
+            ("account", _) => self.account(),
             ("play", _) if !arg.is_empty() => {
                 let (id, list) = arg.split_once(' ').unwrap_or((arg, ""));
                 if !video_id(id) {
                     return self.err("not a song id", Some(who));
                 }
-                if list == "LM" && self.likes.iter().any(|t| t.id == id) {
+                let from = match list {
                     // Through the likes, newest first, as the likes list shows them.
-                    self.queue = self.likes.iter().rev().cloned().collect();
-                    self.radio_for = "likes".into();
+                    "LM" => self.likes.iter().rev().cloned().collect(),
+                    "open" => self.open.clone(),
+                    _ => Vec::new(),
+                };
+                if from.iter().any(|t| t.id == id) {
+                    self.queue = from;
+                    self.radio_for = list.into();
                 } else {
                     let find = |l: &[Track]| l.iter().find(|t| t.id == id).cloned();
                     let t = find(&self.search)
@@ -597,6 +808,7 @@ impl Daemon {
             }
             ("like", _) => {
                 let Some(t) = self.queue.get(self.at).cloned() else { return };
+                let id = t.id.clone();
                 match self.likes.iter().position(|l| l.id == t.id) {
                     Some(i) => drop(self.likes.remove(i)),
                     None => {
@@ -610,12 +822,43 @@ impl Daemon {
                         });
                     }
                 }
-                self.save_likes();
+                if self.account {
+                    let ep = if self.likes.iter().any(|l| l.id == id) { "like/like" } else { "like/removelike" };
+                    let p = api(Job::Quiet, ep, &format!("\"target\":{{\"videoId\":{}}}", q(&id)), "");
+                    self.run(p);
+                } else {
+                    self.save_likes();
+                }
                 self.publish();
             }
             ("quit", _) => self.stop(),
             _ => self.err(&format!("unknown command: {line}"), Some(who)),
         }
+    }
+
+    fn send_likes(&mut self, who: Option<usize>) {
+        let items: Vec<String> = self.likes.iter().rev().map(Track::json).collect();
+        self.shout(&format!("{{\"list\":\"likes\",\"items\":[{}]}}", items.join(",")), who);
+    }
+    fn likes_job(&mut self, who: Option<usize>) {
+        let p = ytdlp(Job::Likes(who), &["--flat-playlist", "-J", &list_url("VLLM")], true);
+        self.run(p);
+    }
+    fn home_msg(&self) -> String {
+        format!("{{\"list\":\"home\",\"shelves\":[{}]}}", self.home.join(","))
+    }
+    /// Signed in or out (again): likes, feed and library follow the account.
+    fn account(&mut self) {
+        self.account = jar().exists();
+        self.home_at = None;
+        if self.account {
+            self.likes_job(None);
+        } else {
+            self.likes = load_likes();
+        }
+        // Watchers fetch the feed again, for the new account.
+        self.shout("{\"list\":\"home\",\"shelves\":null}", None);
+        self.publish();
     }
 
     fn stop(&mut self) {
@@ -678,6 +921,9 @@ impl Daemon {
     }
 
     fn finished(&mut self, p: Proc, ok: bool) {
+        if let Some(j) = &p.jar {
+            let _ = std::fs::remove_file(j);
+        }
         let out = String::from_utf8_lossy(&p.buf).into_owned();
         match p.job {
             Job::Resolve(id) => {
@@ -703,7 +949,7 @@ impl Daemon {
                     _ => format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"),
                 };
                 let file = scratch().join(format!("{id}.jpg")).display().to_string();
-                let curl = spawn(Job::Art, "curl", &["-fsSo", &file, &art]);
+                let curl = spawn(Job::Quiet, "curl", &["-fsSo", &file, &art]);
                 if let Ok(c) = curl {
                     self.procs.push(c);
                 }
@@ -741,16 +987,9 @@ impl Daemon {
                 self.shout(&format!("{{\"list\":\"search\",\"items\":[{}]}}", items.join(",")), Some(who));
             }
             Job::Radio => {
-                let j = J::parse(&out).unwrap_or_default();
-                for e in j.get("entries").arr() {
-                    let id = e.get("id").str();
-                    if video_id(id) && !self.queue.iter().any(|t| t.id == id) {
-                        self.queue.push(Track {
-                            id: id.into(),
-                            title: e.get("title").str().into(),
-                            by: e.get("channel").str().trim_end_matches(" - Topic").into(),
-                            dur: e.get("duration").num().map_or(String::new(), clock),
-                        });
+                for t in tracks(&out) {
+                    if !self.queue.iter().any(|q| q.id == t.id) {
+                        self.queue.push(t);
                     }
                 }
                 if let Some(n) = self.queue.get(self.at + 1).map(|t| t.id.clone()) {
@@ -758,7 +997,70 @@ impl Daemon {
                 }
                 self.publish();
             }
-            Job::Art => {}
+            Job::Open(who) if !ok => self.err("couldn't open that", Some(who)),
+            Job::Open(who) => {
+                self.open = tracks(&out);
+                let title = J::parse(&out).unwrap_or_default().get("title").str().to_owned();
+                let items: Vec<String> = self.open.iter().map(Track::json).collect();
+                self.tell(who, &format!("{{\"list\":\"open\",\"title\":{},\"items\":[{}]}}", q(&title), items.join(",")));
+            }
+            Job::Likes(who) => {
+                if ok {
+                    self.likes = tracks(&out).into_iter().rev().collect();
+                    self.publish();
+                }
+                self.send_likes(who);
+            }
+            Job::Artist(who) => {
+                let (j, mut s) = (J::parse(&out).unwrap_or_default(), Vec::new());
+                yt::all(&j, "musicShelfRenderer", &mut s);
+                let mut b = Vec::new();
+                s.iter().for_each(|s| yt::all(s, "browseId", &mut b));
+                match b.iter().map(|b| b.str()).find(|b| b.starts_with("VL")) {
+                    Some(l) => {
+                        let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(l)], true);
+                        self.run(p);
+                    }
+                    None => self.err("no songs for that artist", Some(who)),
+                }
+            }
+            Job::Home(n) => {
+                let j = J::parse(&out).unwrap_or_default();
+                if n == 0 {
+                    self.home_new.clear();
+                }
+                if ok {
+                    self.home_new.extend(yt::shelves(&j));
+                    if n == 0 {
+                        self.visitor = j.get("responseContext").get("visitorData").str().into();
+                        if self.account && !yt::signed_in(&out) {
+                            self.err("YouTube signed this machine out: sign in again", None);
+                        }
+                    }
+                }
+                // Signed out the first page has two or three shelves: take two more pages.
+                if let Some(t) = yt::more(&j).filter(|_| ok && n < 2) {
+                    let ep = format!("browse?ctoken={0}&continuation={0}&type=next", enc(t));
+                    let p = api(Job::Home(n + 1), &ep, "", &self.visitor.clone());
+                    return self.run(p);
+                }
+                if !self.home_new.is_empty() {
+                    self.home = std::mem::take(&mut self.home_new);
+                    self.home_at = Some(Instant::now());
+                }
+                let h = self.home_msg();
+                for who in std::mem::take(&mut self.home_wait) {
+                    self.tell(who, &h);
+                }
+            }
+            Job::Library(who) => {
+                let (j, mut g) = (J::parse(&out).unwrap_or_default(), Vec::new());
+                yt::all(&j, "gridRenderer", &mut g);
+                let items: Vec<String> = g.iter().flat_map(|g| g.get("items").arr()).filter_map(yt::item).collect();
+                self.tell(who, &format!("{{\"list\":\"library\",\"items\":[{}]}}", items.join(",")));
+            }
+            Job::Login if !ok => self.err("Sign-in didn't finish", None),
+            Job::Login | Job::Quiet => {}
         }
     }
 
@@ -773,6 +1075,22 @@ impl Daemon {
             self.publish();
         }
     }
+}
+
+/// Songs from a yt-dlp --flat-playlist -J listing.
+fn tracks(out: &str) -> Vec<Track> {
+    let j = J::parse(out).unwrap_or_default();
+    j.get("entries")
+        .arr()
+        .iter()
+        .filter(|e| video_id(e.get("id").str()))
+        .map(|e| Track {
+            id: e.get("id").str().into(),
+            title: e.get("title").str().into(),
+            by: e.get("channel").str().trim_end_matches(" - Topic").into(),
+            dur: e.get("duration").num().map_or(String::new(), clock),
+        })
+        .collect()
 }
 
 fn load_likes() -> Vec<Track> {
@@ -805,7 +1123,14 @@ fn serve() -> io::Result<()> {
         streams: HashMap::new(),
         radio_for: String::new(),
         search: Vec::new(),
-        likes: load_likes(),
+        likes: Vec::new(),
+        open: Vec::new(),
+        account: false,
+        home: Vec::new(),
+        home_new: Vec::new(),
+        visitor: String::new(),
+        home_at: None,
+        home_wait: Vec::new(),
         paused: true,
         vol: 100.0,
         pos: 0.0,
@@ -814,6 +1139,7 @@ fn serve() -> io::Result<()> {
         sent: String::new(),
         active: Instant::now(),
     };
+    d.account();
     loop {
         let (accept, ready, mpv, done) = {
             let live: Vec<usize> = (0..d.cl.len()).filter(|&i| d.cl[i].is_some()).collect();

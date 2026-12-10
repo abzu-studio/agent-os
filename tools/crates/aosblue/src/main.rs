@@ -187,6 +187,7 @@ fn run() -> Res<()> {
     app.knob.0 = aosglass::Spring { x: on, v: 0.0 };
     app.register();
 
+    let watch = aosglass::ThemeWatch::new()?;
     while !app.exit {
         queue.dispatch_pending(&mut app)?;
         let moving = app.step_knob();
@@ -197,11 +198,12 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let (wl, bus) = {
+        let (wl, bus, th) = {
             let wl_fd = guard.connection_fd();
             let mut fds = [
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(&app.bus, PollFlags::IN),
+                PollFd::new(&watch, PollFlags::IN),
             ];
             // While the knob moves, wake for its next frame; otherwise sleep.
             let frame = rustix::event::Timespec {
@@ -212,8 +214,13 @@ fn run() -> Res<()> {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            (!fds[0].revents().is_empty(), !fds[1].revents().is_empty())
+            let r = |i: usize| !fds[i].revents().is_empty();
+            (r(0), r(1), r(2))
         };
+        if th && watch.fired() {
+            app.theme = theme::Theme::load();
+            app.dirty = true;
+        }
         if wl {
             if let Err(e) = guard.read() {
                 use smithay_client_toolkit::reexports::client::backend::WaylandError;
