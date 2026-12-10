@@ -280,6 +280,14 @@ fn image(v: &Val) -> Option<Art> {
         stride.int()? as usize,
         ch.int()? as usize,
     );
+    // From any sender: sane sizes only, and every row inside the data.
+    let need = (h.checked_sub(1)?)
+        .checked_mul(stride)?
+        .checked_add(w.checked_mul(ch)?)?;
+    if w > 4096 || h > 4096 || !(1..=4).contains(&ch) || stride < w * ch || data.arr().len() < need
+    {
+        return None;
+    }
     let bytes: Vec<u8> = data
         .arr()
         .iter()

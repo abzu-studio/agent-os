@@ -66,16 +66,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(()); // no aoslive: Claude Code asks as usual
     }
     let id = r.arg(0).int().unwrap_or(0);
+    // Only aoslive itself settles it: the reply came from its unique bus name, and a
+    // signal from anyone else on the session bus is ignored.
+    let live = r.sender;
     loop {
         let mut fds = [PollFd::new(&bus, PollFlags::IN)];
         poll(&mut fds, None)?;
         for m in bus.read()? {
             // aoslive left, or the request was settled elsewhere: no answer.
-            if m.member == "NameOwnerChanged" || m.member == "Settled" && m.arg(0).int() == Some(id)
+            if m.member == "NameOwnerChanged" && m.sender == "org.freedesktop.DBus"
+                || m.sender == live && m.member == "Settled" && m.arg(0).int() == Some(id)
             {
                 return Ok(());
             }
-            if m.kind == SIGNAL && m.member == "Answered" && m.arg(0).int() == Some(id) {
+            if m.kind == SIGNAL
+                && m.sender == live
+                && m.member == "Answered"
+                && m.arg(0).int() == Some(id)
+            {
                 let allow = m.arg(1).bool() == Some(true);
                 let mut d = serde_json::json!({ "behavior": if allow { "allow" } else { "deny" } });
                 if !allow {
