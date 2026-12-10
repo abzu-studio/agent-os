@@ -2,10 +2,9 @@
 const CSS = `
 .dk{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
 .ws{flex:1;display:grid;grid-template:repeat(3,1fr) .55fr/repeat(3,1fr);gap:3px}
-.ws .mod{grid-column:1/3}
-.ws .mod,.ws .md{flex-direction:row;align-items:flex-end;gap:16px}
-.ws .mod b,.ws .md b{position:static;font-size:30px;margin-right:auto}
-.ws .md b{color:var(--foreground)}
+.ws .mod,.ws .md,.ws .lk{flex-direction:row;align-items:flex-end;gap:16px}
+.ws .mod b,.ws .md b,.ws .lk b{position:static;font-size:30px;margin-right:auto}
+.ws .md b,.ws .lk b{color:var(--foreground)}
 .t{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:16px 18px;text-align:left;background:var(--dark_background);color:var(--dark_foreground)}
 .t b{position:absolute;top:10px;left:16px;font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--muted)}
 .t span{font-size:15px;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -58,6 +57,10 @@ export default (root, post) => {
   const md = h('button', 't', grid), mdName = h('b', '', md), mdTo = h('span', '', md)
   md.classList.add('md')
   md.onclick = () => send(5)
+  // Lock, as Super+L: the password is only ever typed at the desktop.
+  const lk = h('button', 't', grid)
+  lk.classList.add('lk'), h('b', '', lk, 'Lock'), h('span', '', lk, 'Password at the desktop')
+  lk.onclick = () => send(6)
   h('p', '', side, 'Focused window')
   // Drag the focused window onto a workspace tile to move it there.
   const card = h('div', 'card', side), title = h('h2', '', card), app = h('div', 'app', card)

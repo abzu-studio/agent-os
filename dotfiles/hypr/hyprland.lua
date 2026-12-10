@@ -68,6 +68,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
     -- Mixer: re-apply faders, mutes and routes, then exit
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosmix --restore")
+    -- Idle: lock, then screens off (dotfiles/hypr/hypridle.conf); ~4 MB, asleep until idle
+    hl.exec_cmd("hypridle")
 end)
 
 
@@ -236,6 +238,9 @@ hl.config({
         -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,
+        -- If the lock screen ever crashes, the session stays locked and a fresh
+        -- hyprlock can take it over.
+        allow_session_lock_restore = true,
     },
     -- Scan fullscreen "game" windows straight out, skipping composition
     render = { direct_scanout = 2 },
@@ -345,6 +350,10 @@ local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
 
+-- Lock screen (themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
+local lock = "pidof hyprlock || hyprlock"
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock), { description = "Lock screen" })
+
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
@@ -444,6 +453,14 @@ local suppressMaximizeRule = hl.window_rule({
     suppress_event = "maximize",
 })
 -- suppressMaximizeRule:set_enabled(false)
+
+-- No lock or screen-off under a fullscreen window: games, videos, presentations
+hl.window_rule({
+    name  = "idle-fullscreen",
+    match = { class = ".*" },
+
+    idle_inhibit = "fullscreen",
+})
 
 hl.window_rule({
     -- Fix some dragging issues with XWayland

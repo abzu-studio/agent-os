@@ -12,7 +12,9 @@ github-cli
 gnome-keyring
 grim
 htop
+hypridle
 hyprland
+hyprlock
 inter-font
 kitty
 limine
@@ -23,6 +25,7 @@ mkinitcpio
 nano
 network-manager-applet
 networkmanager
+nftables
 noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
@@ -45,7 +48,7 @@ wireplumber
 wl-clipboard
 wofi
 wpa_supplicant
-xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
+xdg-desktop-portal-hyprland
 xdg-utils
 zram-generator

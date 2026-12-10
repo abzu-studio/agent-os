@@ -4,6 +4,7 @@
 #   copy  copied (sudo for targets outside ~); for files other programs rewrite in place
 # Boot files are not here: scripts/secureboot owns them.
 link  hypr/hyprland.lua                     ~/.config/hypr/hyprland.lua
+link  hypr/hypridle.conf                    ~/.config/hypr/hypridle.conf
 link  config/aosbar                         ~/.config/aosbar
 link  config/pipewire                       ~/.config/pipewire
 link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.service
@@ -20,6 +21,7 @@ link  ssh/config                            ~/.ssh/config                       
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
 link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list
+copy  etc/nftables.conf                     /etc/nftables.conf
 copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
 copy  etc/udev/rules.d/70-rapl.rules        /etc/udev/rules.d/70-rapl.rules

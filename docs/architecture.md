@@ -49,6 +49,10 @@ idle:
   layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
   only when something visible changes.
 - **Timers:** the day/night theme switch is a oneshot on a timer.
+- **Boot oneshots:** the firewall (`nftables.service`) loads its rules into the
+  kernel and exits.
+- **Idle:** `hypridle` (about 4 MB) sleeps until the session goes idle, then
+  starts the lock screen (`hyprlock`) and turns the screens off.
 
 `scripts/check` enforces this: it flags any unit enabled outside `units.txt`.
 
