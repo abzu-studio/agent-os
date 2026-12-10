@@ -2,21 +2,24 @@
 
 YouTube Music for Agent OS (module `music`), without a browser. yt-dlp finds a
 song's audio stream and mpv plays it, audio only. aosmusic is the small
-daemon in between: queue, radio, likes, and a socket the iPad tab, the
-Super+Y picker and the CLI talk to.
+daemon in between: queue, radio, home feed, library, likes, and a socket the
+iPad tab, the Super+Y picker and the CLI talk to.
 
 **Terms.** YouTube Music has no public API, and playing its streams outside
-YouTube's own player breaks YouTube's terms of service. No Google account is
-used, so your account isn't at stake; the risk is YouTube throttling or
-blocking these requests, or yt-dlp breaking until it is updated
-(`yay -Syu yt-dlp`). Likes are kept on this machine, not in your YouTube
-account, and there are no ads.
+YouTube's own player breaks YouTube's terms of service. The risk is YouTube
+throttling or blocking these requests, or yt-dlp breaking until it is updated
+(`yay -Syu yt-dlp`). Signed out, no Google account is used and likes are kept
+on this machine. Signed in, your account reads its feed, library, likes and
+radio and sends your likes, as YouTube Music's web page would; songs' streams
+are still fetched without it, so a block on those never touches the account
+(and plays don't reach your history). There are no ads.
 
 ```
-aosmusic pick          # search and play (Super+Y)
-aosmusic play <video id> [LM]                 # LM: play on through your likes
+aosmusic pick          # your feed; type to search (Super+Y)
+aosmusic play <video id> [LM|open]            # LM: on through your likes, open: the opened list
 aosmusic toggle | next | prev | like | seek 90 | vol 40 | up 2
-aosmusic search daft punk | likes | state    # JSON
+aosmusic search daft punk | likes | home | library | open <id> | state    # JSON
+aosmusic login | logout                       # your YouTube Music account
 aosmusic quit          # stop and close the player now
 ```
 
@@ -48,9 +51,26 @@ aosmusic <cmd> ────┘                                              └�
   "YouTube Music" too. mpv runs with `--no-config`, so your own mpv settings
   don't change it.
 - **Protocol.** One text command per line in; JSON lines out:
-  `{"state":{..}}` (sent to `watch`ers on every change), `{"list":"search"|"likes","items":[..]}`
+  `{"state":{..}}` (sent to `watch`ers on every change), `{"list":"search"|"likes"|"library"|"open","items":[..]}`,
+  `{"list":"home","shelves":[{"title":..,"items":[..]}]}` (`null`: the account
+  changed, ask again)
   and `{"err":".."}`.
-- **Likes** live in `~/.local/share/aosmusic/likes`, one song per line.
+- **Home and library.** YouTube Music's web API (InnerTube, `src/yt.rs`) through
+  curl: `FEmusic_home` and its next two pages (cached ten minutes) and
+  `FEmusic_liked_playlists`. An artist opens to their Songs playlist; an
+  album or playlist opens through yt-dlp's listing.
+- **Sign-in.** `aosmusic login` (or Sign in on the iPad) opens Google's own
+  sign-in page in a Brave window with a throwaway profile in
+  `$XDG_RUNTIME_DIR`. You type your password there, never anywhere else. Once
+  YouTube has signed that window in, aosmusic reads its youtube.com cookies
+  (only those) over the DevTools pipe into `~/.local/share/aosmusic/cookies`
+  (mode 600), closes the window and deletes the profile. Since no browser keeps
+  that session, YouTube doesn't rotate the cookies away. Requests carry them
+  with the `SAPISIDHASH` header the web player sends. `logout` deletes them.
+- **Likes**, signed out, live in `~/.local/share/aosmusic/likes`, one song per
+  line; signed in, they're your account's Liked music.
 
 Dependencies: `rustix` (`poll`), already in the workspace. JSON is read by
-hand (`src/json.rs`). Packages: `packages/music.txt` (mpv, mpv-mpris, yt-dlp).
+hand (`src/json.rs`), SHA-1 for the sign-in header too (`src/yt.rs`).
+Packages: `packages/music.txt` (mpv, mpv-mpris, yt-dlp); curl (pacman's own) and Brave are
+in the base.
