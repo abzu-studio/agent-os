@@ -17,6 +17,8 @@ spec 1.2; it replaces dunst). A notification shows as a card for 6 seconds
 newest first (the last 50, kept in memory), with **Clear all**; the mouse
 wheel scrolls it.
 
+- Cards sit below the bar on the right. Dragged elsewhere, a stack that
+  would run off the screen rises to fit, and returns when it shrinks.
 - **Click** a card to open it (the app's default action) and dismiss it;
   **×** dismisses it. The app's other actions show as buttons on hover.
 - **Icons:** the picture the app sends (`image-data`), an image path, or a
@@ -42,7 +44,8 @@ that hands the event to the running aoslive over D-Bus and exits.
 - **Permission requests** turn the card yellow with the tool and its full
   command, and **Allow** and **Deny** buttons. Answer there, in the
   companion app's Activity tab, or in Claude Code itself: whichever comes
-  first wins, and the card clears when the request is settled anywhere.
+  first wins (Claude Code's own prompt shows at the same time), and the
+  card clears when the request is settled anywhere.
   Without aoslive the hook answers nothing and Claude Code asks as usual.
 
 ## Now playing
@@ -100,7 +103,8 @@ the hook and the companion app: `Center()`, `List() -> s` (JSON of the
 notifications and sessions), `Dismiss(u id)` (0: all), `Invoke(u id, s action)`,
 `Agent(s session, s cwd, s event, s detail)`, `Ask(s session, s cwd, s tool,
 s detail) -> u`, `Answer(u id, b allow)`; signals `Changed()` and
-`Answered(u id, b allow)`. A second aoslive finds the name taken and exits.
+`Answered(u id, b allow)` and `Settled(u id)` (a request answered
+elsewhere: its waiting hook exits). A second aoslive finds the name taken and exits.
 The bar reads `$XDG_RUNTIME_DIR/aoslive` ("unread working asking"),
 rewritten only when one of those numbers changes.
 

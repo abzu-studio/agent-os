@@ -45,9 +45,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Watch for the answer before asking, so it can't slip past, and for
     // aoslive leaving (then Claude Code asks as usual).
-    bus.watch(&format!(
-        "type='signal',interface='{LIVE}',member='Answered'"
-    ))?;
+    bus.watch(&format!("type='signal',interface='{LIVE}'"))?;
     bus.watch(&format!(
         "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{LIVE}'"
     ))?;
@@ -72,7 +70,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let mut fds = [PollFd::new(&bus, PollFlags::IN)];
         poll(&mut fds, None)?;
         for m in bus.read()? {
-            if m.member == "NameOwnerChanged" {
+            // aoslive left, or the request was settled elsewhere: no answer.
+            if m.member == "NameOwnerChanged" || m.member == "Settled" && m.arg(0).int() == Some(id)
+            {
                 return Ok(());
             }
             if m.kind == SIGNAL && m.member == "Answered" && m.arg(0).int() == Some(id) {

@@ -84,7 +84,11 @@ fn main() -> ExitCode {
         None => run(),
         Some(c @ ("--status" | "play-pause" | "next" | "previous")) => status(c),
         Some("center") => center(),
-        Some("hook") => hook::run(),
+        // A hook never fails Claude Code: without a bus there is nothing to report.
+        Some("hook") => {
+            let _ = hook::run();
+            Ok(())
+        }
         Some("--preview") => {
             let out = args.next().unwrap_or_else(|| "aoslive.ppm".into());
             preview(&out, args.next())
@@ -118,6 +122,10 @@ fn pos_file() -> std::path::PathBuf {
         .join("aoslive/pos")
 }
 
+/// The default top margin: below the bar (34 px) and a gap, so cards never
+/// cover the bar's bell and clock until dragged there.
+const TOP: i32 = 46;
+
 fn load_pos() -> (i32, i32) {
     std::fs::read_to_string(pos_file())
         .ok()
@@ -125,7 +133,7 @@ fn load_pos() -> (i32, i32) {
             let mut n = s.split_whitespace().map(str::parse);
             Some((n.next()?.ok()?, n.next()?.ok()?))
         })
-        .unwrap_or((12, 12))
+        .unwrap_or((TOP, 12))
 }
 
 fn run() -> Res<()> {
@@ -614,8 +622,10 @@ struct App {
     pointer_at: Option<(f32, f32)>,
     hover: Option<ui::Hit>,
     grab: Option<Grab>,
-    /// Margins from the top and right edges.
+    /// Margins from the top and right edges: the saved spot.
     margin: (i32, i32),
+    /// The top margin in use, raised from the saved one to keep the stack on screen.
+    top: i32,
     /// Margins changed since the last commit.
     moved: bool,
     cmds: Vec<Hit>,
@@ -670,6 +680,7 @@ impl App {
             hover: None,
             grab: None,
             margin,
+            top: margin.0,
             moved: false,
             cmds: Vec::new(),
             closed: false,
@@ -684,6 +695,7 @@ impl App {
         if (cards.len(), center) != self.n {
             self.n = (cards.len(), center);
             self.layer.set_size(ui::W as u32, self.height() as u32);
+            self.place();
             self.layer.commit();
             self.configured = false;
             return;
@@ -730,8 +742,19 @@ impl App {
 
     /// How many cards the center shows below its header on this output.
     fn fit(&self) -> usize {
-        let room = self.output_size().1.min(4000.0) as f32 - self.margin.0 as f32 - ui::top(true);
+        let room = self.output_size().1.min(4000.0) as f32 - (TOP * 2) as f32 - ui::top(true);
         ((room + ui::GAP) / (ui::H + ui::GAP)).max(1.0) as usize
+    }
+
+    /// Keep the whole stack on screen: a stack that would run off the bottom
+    /// rises; it settles back at the saved spot when it shrinks.
+    fn place(&mut self) {
+        let room = self.output_size().1.min(f64::from(i32::MAX)) as i32 - self.height() as i32;
+        let top = self.margin.0.min(room).max(0);
+        if top != self.top {
+            self.top = top;
+            self.layer.set_margin(top, self.margin.1, 0, 0);
+        }
     }
 
     fn output_size(&self) -> (f64, f64) {
@@ -749,7 +772,7 @@ impl App {
         };
         let ow = self.output_size().0;
         let left = ow - f64::from(ui::W) - f64::from(self.margin.1);
-        let at = (left + x, f64::from(self.margin.0) + y);
+        let at = (left + x, f64::from(self.top) + y);
         self.grab = Some(Grab {
             rel,
             at,
@@ -785,7 +808,7 @@ impl App {
         let m = (top.round() as i32, (ow - w - left).round() as i32);
         if m != self.margin {
             g.moved = true;
-            self.margin = m;
+            (self.margin, self.top) = (m, m.0);
             self.layer.set_margin(m.0, m.1, 0, 0);
             self.moved = true;
         }
@@ -919,7 +942,10 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
         font: &font,
         scale: s,
         // Over the calendar card: its actions show.
-        pointer: Some((ui::W - 150.0, ui::top(true) + 3.0 * (ui::H + ui::GAP) + 30.0)),
+        pointer: Some((
+            ui::W - 150.0,
+            ui::top(true) + 3.0 * (ui::H + ui::GAP) + 30.0,
+        )),
         arts: &arts,
     };
     ui::paint(

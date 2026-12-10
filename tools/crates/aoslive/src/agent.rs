@@ -60,10 +60,13 @@ fn rule(hook: &str) -> String {
     format!("type='signal',sender='{DBUS}',member='NameOwnerChanged',arg0='{hook}'")
 }
 
-/// Settle a session's request, if any: stop watching its hook.
+/// Settle a session's request, if any: stop watching its hook and tell it
+/// to leave (answered in the terminal, it would otherwise wait for the rest
+/// of the session).
 fn settle(bus: &mut Bus, s: &mut Session) {
     if let Some(a) = s.ask.take() {
         let _ = bus.unwatch(&rule(&a.hook));
+        let _ = bus.signal(LPATH, LIVE, "Settled", &[Arg::U32(a.id)]);
     }
 }
 
@@ -137,11 +140,12 @@ impl Agents {
         else {
             return false;
         };
+        // The answer first: the hook acts on it before it hears Settled.
+        let _ = bus.signal(LPATH, LIVE, "Answered", &[Arg::U32(id), Arg::Bool(allow)]);
         settle(bus, s);
         s.state = State::Working;
         s.what = if allow { "Allowed" } else { "Denied" }.into();
         s.at = Instant::now();
-        let _ = bus.signal(LPATH, LIVE, "Answered", &[Arg::U32(id), Arg::Bool(allow)]);
         true
     }
 
