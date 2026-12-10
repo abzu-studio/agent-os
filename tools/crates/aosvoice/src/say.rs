@@ -31,10 +31,11 @@ impl Voice {
     pub fn say(&mut self, text: &str) -> Res<Vec<f32>> {
         let es = spanish(text);
         let ipa = Command::new("espeak-ng")
-            .args(["-q", "--ipa", "-v", if es { "es" } else { "en-us" }, text])
+            .args(["-q", "--ipa", "-v", if es { "es-419" } else { "en-us" }, text])
             .output()?
             .stdout;
-        let ipa = String::from_utf8_lossy(&ipa).split_whitespace().collect::<Vec<_>>().join(" ");
+        // espeak breaks lines at commas: keep the pause.
+        let ipa = String::from_utf8_lossy(&ipa).lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
         let mut ids: Vec<i64> = std::iter::once(0)
             .chain(ipa.chars().filter_map(|c| self.vocab.get(&c).copied()).take(510))
             .chain(std::iter::once(0))
@@ -42,11 +43,7 @@ impl Voice {
         if ids.len() < 3 {
             return Ok(Vec::new());
         }
-        // A voice file is 510 style rows of 256; the row is picked by token count.
-        let v = std::fs::read(self.dir.join(if es { "ef_dora.bin" } else { "af_heart.bin" }))?;
-        let row = (ids.len() - 2).min(v.len() / 1024 - 1);
-        let style: Vec<f32> = v[row * 1024..][..1024].chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let style = self.style(ids.len() - 2)?;
         let n = ids.len();
         let out = self.model.run(ort::inputs![
             "input_ids" => Tensor::from_array(([1usize, n], std::mem::take(&mut ids)))?,
@@ -56,6 +53,35 @@ impl Voice {
         Ok(out["waveform"].try_extract_tensor::<f32>()?.1.to_vec())
     }
 }
+
+impl Voice {
+    /// Agent OS's own voice: a blend of Kokoro voices, the same in every
+    /// language. `~/.config/aosvoice/voice` overrides it: "af_heart:0.6 af_nova:0.4".
+    /// A voice file is 510 style rows of 256 floats, picked by token count.
+    fn style(&self, tokens: usize) -> Res<Vec<f32>> {
+        let home = std::env::var_os("HOME").unwrap_or_default();
+        let spec = std::fs::read_to_string(Path::new(&home).join(".config/aosvoice/voice"))
+            .unwrap_or_else(|_| VOICE.into());
+        let mut style = vec![0f32; 256];
+        let mut total = 0.0;
+        for part in spec.split_whitespace() {
+            let (name, w) = part.split_once(':').unwrap_or((part, "1"));
+            let w: f32 = w.parse().unwrap_or(1.0);
+            let v = std::fs::read(self.dir.join(format!("{name}.bin")))?;
+            let row = tokens.min(v.len() / 1024 - 1);
+            for (s, b) in style.iter_mut().zip(v[row * 1024..][..1024].chunks_exact(4)) {
+                *s += w * f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            }
+            total += w;
+        }
+        if total <= 0.0 {
+            return Err("empty voice".into());
+        }
+        Ok(style.into_iter().map(|x| x / total).collect())
+    }
+}
+
+const VOICE: &str = "af_heart:0.6 af_nova:0.4";
 
 /// Spanish if it has Spanish letters or enough common Spanish words.
 fn spanish(t: &str) -> bool {

@@ -12,8 +12,10 @@ again. Claude does it and answers aloud.
   and mic, media, Bluetooth, theme and light/dark, system load. Plus web
   search. Nothing else: no shell, no file edits. A session within ten
   minutes of the last resumes the conversation.
-- **Speaking:** Kokoro 82M (ONNX Runtime, CPU), phonemes from espeak-ng;
-  an English or Spanish voice by the reply's language.
+- **Speaking:** Kokoro 82M (ONNX Runtime, CPU), phonemes from espeak-ng
+  (English, or Latin American Spanish by the reply). One voice of its own in
+  both languages: a blend of Kokoro voices, overridable in
+  `~/.config/aosvoice/voice` (`af_heart:0.6 af_nova:0.4`).
 - **Look:** no window. Light runs along the screen's edges: it breathes with
   your voice while listening, gathers to the bottom while transcribing, two
   comets circle while Claude thinks, a fast flash and a glass chip naming
@@ -36,4 +38,4 @@ the overlay redraws at the display's rate on the CPU.
 - `aosvoice mcp`: the MCP server (stdio).
 - `--preview FILE.ppm PHASE`, `--tts FILE TEXT`, `--stt FILE [cpu|gpu]`: checks.
 - Models (1.3 GB) come from the `fetch` list into `~/.local/share/aosvoice/` (install.sh).
-- Packages: onnxruntime-cpu, espeak-ng; to build, cmake, shaderc, vulkan-headers.
+- Packages: onnxruntime-cpu, espeak-ng; to build, clang (bindgen for the Vulkan API), cmake, shaderc, vulkan-headers.

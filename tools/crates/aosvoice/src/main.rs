@@ -182,7 +182,7 @@ struct Mic {
 
 fn spawn_pw(cmd: &str, rate: u32) -> std::io::Result<Child> {
     Command::new(cmd)
-        .args(["--rate", &rate.to_string(), "--channels", "1", "--format", "f32", "-"])
+        .args(["--rate", &rate.to_string(), "--channels", "1", "--format", "f32", "--container", "raw", "-"])
         .stdin(if cmd == "pw-play" { Stdio::piped() } else { Stdio::null() })
         .stdout(if cmd == "pw-record" { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::null())

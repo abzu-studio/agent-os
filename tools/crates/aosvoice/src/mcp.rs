@@ -112,7 +112,7 @@ fn windows() -> String {
         .filter(|w| w["mapped"].as_bool().unwrap_or(true))
         .map(|w| format!("{}{} | {} | {}",
             if w["address"].as_str() == Some(&focus) { "* " } else { "" },
-            w["class"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or(""),
+            w["class"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or("").trim(),
             w["workspace"]["name"].as_str().unwrap_or("")))
         .collect();
     if lines.is_empty() { "no windows".into() } else { lines.join("\n") }
@@ -247,7 +247,7 @@ fn system() -> String {
     let kb = |k: &str| mem.lines().find_map(|l| l.strip_prefix(k)?.split_whitespace().next()?.parse::<f64>().ok()).unwrap_or(0.0);
     let (total, avail) = (kb("MemTotal:"), kb("MemAvailable:"));
     let top = run("ps", &["-eo", "comm,%cpu,rss", "--sort=-%cpu", "--no-headers"]).unwrap_or_default();
-    let top: Vec<_> = top.lines().take(5).collect();
+    let top: Vec<_> = top.lines().take(5).map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
     format!("load {load}; memory {:.1} of {:.1} GB used; top: {}",
         (total - avail) / 1048576.0, total / 1048576.0, top.join(", "))
 }
