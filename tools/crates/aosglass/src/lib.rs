@@ -52,6 +52,21 @@ pub const REST_FROST: f32 = 0.75;
 /// The press spring of every control (speed 16, bounce 0.4).
 pub const PRESS: (f32, f32) = (16.0, 0.6);
 
+// The Agent OS design language, shared by every surface (panels, bar, cards,
+// and mirrored in hyprland.lua and the wofi, dunst and aospad styles):
+// minimal and seamless, square, no borders, content first, glass motion.
+
+/// Something that glides to a new place (a selection, a marker): quick, a hint of bounce.
+/// Same feel as the `glass` spring in hyprland.lua.
+pub const MOVE: (f32, f32) = (20.0, 0.8);
+/// A tint fading in or out (hover, focus): critically damped, no overshoot.
+pub const FADE: (f32, f32) = (26.0, 1.0);
+/// Spacing step in logical pixels: every gap and padding is a multiple of it.
+pub const STEP: f32 = 4.0;
+/// Hover and selection tints: foreground at this alpha over the glass.
+pub const HOVER: f32 = 0.07;
+pub const SELECTED: f32 = 0.13;
+
 /// The glass's optics, in design units of a 120-unit-tall lens.
 #[derive(Clone, Copy)]
 pub struct Optics {

@@ -24,6 +24,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "aosblue",
+ "aosglass",
  "rustix",
  "smithay-client-toolkit",
  "wayland-protocols-hyprland",

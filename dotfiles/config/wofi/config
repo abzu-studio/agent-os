@@ -1,0 +1,9 @@
+# wofi defaults for every Agent OS menu (launcher, theme picker, music search).
+# Minimal: a small centred list, small icons, no scrollbar. Colours: themes/templates/wofi.css.
+width=560
+height=420
+image_size=24
+insensitive=true
+hide_scroll=true
+no_actions=true
+prompt=Search

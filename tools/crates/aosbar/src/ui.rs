@@ -82,7 +82,11 @@ pub struct View<'a> {
     pub ipad: bool,
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
-    pub hover: Option<Action>,
+    /// What the pointer is over, and how far its tint has faded in (0..1).
+    pub hover: Option<(Action, f32)>,
+    /// The glass marker under the active workspace: x and width, logical
+    /// pixels. It glides between workspaces on a spring (main.rs).
+    pub marker: (f32, f32),
     pub font: Option<&'a FontVec>,
     pub font_size: f32,
     pub theme: Theme,
@@ -96,38 +100,35 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     let cy = h / 2.0 * s;
     let mut hits = Vec::with_capacity(v.workspaces.len() + 2);
     let t = v.theme;
-    let (fg, hover) = (Rgba::hex(t.fg, 1.0), Rgba::hex(t.fg, 0.08));
+    let fg = Rgba::hex(t.fg, 1.0);
 
-    // Glass over the compositor's blur (aoslive's look), a thinner sheen for a thin bar.
+    // Glass over the compositor's blur, a thin sheen. No edge line.
     let (bw, bh) = (c.w, c.h);
     c.glass(0, 0, bw, bh, Rgba::hex(t.bg, 0.7), 6.0 * s);
-    c.shape(
-        (0.0, h * s - s, w * s, h * s),
-        Rgba::hex(t.accent, 0.35),
-        |_, _| -1.0,
-    );
+    let tint = |a: f32| Rgba::hex(t.fg, a);
+    let hover_on = |act: Action| match v.hover {
+        Some((h, a)) if h == act => Some(tint(aosglass::HOVER * a)),
+        _ => None,
+    };
+    let chip = |c: &mut Canvas, x: f32, w: f32, fill: Rgba| {
+        c.rect(x * s, 5.0 * s, w * s, (h - 10.0) * s, fill)
+    };
 
-    // Left: workspaces.
+    // Left: workspace numbers; the active one sits on a gliding glass marker.
     if let Some(font) = v.font {
-        let pill_h = (h - 12.0).max(14.0);
-        let pill_w = pill_h + 6.0;
-        let mut x = 10.0;
-        for &ws in v.workspaces {
+        let (mx, mw) = v.marker;
+        if mw > 0.0 {
+            chip(c, mx, mw, tint(aosglass::SELECTED));
+        }
+        for (ws, x, pw) in slots(font, v.font_size, s, h, v.workspaces) {
+            let action = Action::Workspace(ws);
+            if ws != v.active
+                && let Some(f) = hover_on(action)
+            {
+                chip(c, x, pw, f);
+            }
             let label = ws.to_string();
             let tw = text_width(font, v.font_size * s, &label) / s;
-            let pw = pill_w.max(tw + 14.0);
-            let action = Action::Workspace(ws);
-            let fill = if ws == v.active {
-                Some(Rgba::hex(t.accent, 0.28))
-            } else if v.hover == Some(action) {
-                Some(hover)
-            } else {
-                None
-            };
-            if let Some(fill) = fill {
-                let y = (h - pill_h) / 2.0;
-                c.rect(x * s, y * s, pw * s, pill_h * s, fill);
-            }
             let color = if ws == v.active {
                 fg
             } else {
@@ -146,23 +147,15 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
                 x1: x + pw,
                 action,
             });
-            x += pw + 4.0;
         }
     }
 
-    // Centre: the Claude spark, a hairline, and the iPad companion: a thin
-    // tablet outline whose screen lights in the accent while it is connected.
+    // Centre: the Claude spark, and beside it the iPad companion, a small
+    // lit tablet, only while one is connected.
     let (r, tw, th) = (8.0, 12.0, 16.0);
-    let gx = w / 2.0 - (2.0 * r + 21.0 + tw) / 2.0;
-    let sx = gx + r;
-    if v.hover == Some(Action::Claude) {
-        c.rect(
-            (sx - h / 2.0 + 3.0) * s,
-            3.0 * s,
-            (h - 6.0) * s,
-            (h - 6.0) * s,
-            hover,
-        );
+    let sx = w / 2.0;
+    if let Some(f) = hover_on(Action::Claude) {
+        chip(c, sx - h / 2.0 + 5.0, h - 10.0, f);
     }
     spark(c, sx * s, cy, r * s, CLAUDE);
     hits.push(Hit {
@@ -170,25 +163,14 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         x1: sx + h / 2.0 - 3.0,
         action: Action::Claude,
     });
-    let dx = sx + r + 10.0;
-    c.rect(dx * s, cy - 7.0 * s, s, 14.0 * s, Rgba::hex(t.dim, 0.35));
-    let (tx, ty) = ((dx + 11.0) * s, cy - th / 2.0 * s);
-    let (tw, th) = (tw * s, th * s);
-    let edge = if v.ipad { fg } else { Rgba::hex(t.dim, 0.6) };
-    for (x, y, w, h) in [
-        (0.0, 0.0, tw, s),
-        (0.0, th - s, tw, s),
-        (0.0, 0.0, s, th),
-        (tw - s, 0.0, s, th),
-    ] {
-        c.rect(tx + x, ty + y, w, h, edge);
-    }
     if v.ipad {
+        let (tx, ty) = ((sx + r + 12.0) * s, cy - th / 2.0 * s);
+        c.rect(tx, ty, tw * s, th * s, Rgba::hex(t.fg, 0.85));
         c.rect(
-            tx + 2.0 * s,
-            ty + 2.0 * s,
-            tw - 4.0 * s,
-            th - 4.0 * s,
+            tx + s,
+            ty + s,
+            (tw - 2.0) * s,
+            (th - 2.0) * s - 2.0 * s,
             Rgba::hex(t.accent, 1.0),
         );
     }
@@ -203,8 +185,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     }
     let b = h - 8.0;
     let bx = right - b;
-    if v.hover == Some(Action::Fullscreen) {
-        c.rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, hover);
+    if let Some(f) = hover_on(Action::Fullscreen) {
+        chip(c, bx, b, f);
     }
     let icon = if v.fullscreen {
         Rgba::hex(t.accent, 1.0)
@@ -222,8 +204,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     // dim while the radio is off. Opens the Bluetooth panel (aosblue).
     if let Some((on, connected)) = v.bluetooth {
         let bx = bx - 4.0 - b;
-        if v.hover == Some(Action::Bluetooth) {
-            c.rect(bx * s, (h - b) / 2.0 * s, b * s, b * s, hover);
+        if let Some(f) = hover_on(Action::Bluetooth) {
+            chip(c, bx, b, f);
         }
         let col = match (on, connected) {
             (true, 0) => fg,
@@ -239,6 +221,19 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     }
 
     hits
+}
+
+/// The workspace buttons: (number, x, width) in logical pixels.
+pub fn slots(font: &FontVec, size: f32, s: f32, h: f32, ws: &[i32]) -> Vec<(i32, f32, f32)> {
+    let mut x = 6.0;
+    ws.iter()
+        .map(|&n| {
+            let tw = text_width(font, size * s, &n.to_string()) / s;
+            let w = (h - 6.0).max(tw + 16.0);
+            x += w;
+            (n, x - w, w)
+        })
+        .collect()
 }
 
 /// Claude's twelve-ray spark, after the Claude mark.
