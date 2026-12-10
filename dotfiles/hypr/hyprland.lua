@@ -366,6 +366,10 @@ hl.on("workspace.active", function(ws)
         hl.exec_cmd("pgrep -x " .. app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. app)
     end
 end)
+-- The shares add up to the screen: after a module (re)opens, show them all again
+hl.on("window.open", function(w)
+    if modules[w.class] then hl.dispatch(hl.dsp.layout("fit all")) end
+end)
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })

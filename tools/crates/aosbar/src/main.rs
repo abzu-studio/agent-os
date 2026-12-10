@@ -545,7 +545,7 @@ fn preview(out: &str) -> ExitCode {
         w: (w as i32 * s) as usize,
         h: (h as i32 * s) as usize,
     };
-    let ws = [1, 2, 3, 5, -1337];
+    let ws = [1, 2, 3, 5, hypr::MODULES];
     ui::paint(
         &mut canvas,
         &ui::View {
