@@ -437,12 +437,13 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
--- Live activity cards (aoslive): blur behind them
+-- Live activity cards (aoslive): blur behind them. Their tint goes down to 0.55
+-- over the lens module, so blur wherever anything is drawn (the gaps are clear).
 hl.layer_rule({
     name  = "aoslive-blur",
     match = { namespace = "^aoslive$" },
     blur = true,
-    ignore_alpha = 0.5,
+    ignore_alpha = 0.1,
 })
 
 -- Layer rules also return a handle.

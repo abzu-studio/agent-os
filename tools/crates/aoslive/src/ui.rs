@@ -14,8 +14,10 @@ const PAD: f32 = 14.0;
 const ART: f32 = 56.0;
 const TX: f32 = PAD + ART + 14.0;
 const BTN: f32 = 28.0;
-/// How much of the tint covers the blurred desktop (the rest shows through).
-const GLASS: f32 = 0.7;
+/// How much of the tint covers the blurred desktop (the rest shows through):
+/// over plain blur, and over Hyprland's glass lens (module `lens`).
+pub const GLASS: f32 = 0.7;
+pub const LENS: f32 = 0.55;
 
 pub type Rect = (f32, f32, f32, f32);
 
@@ -45,6 +47,8 @@ pub struct View<'a> {
     /// Pointer position, when it is over the cards.
     pub pointer: Option<(f32, f32)>,
     pub arts: &'a crate::art::Arts,
+    /// Tint alpha: `GLASS` or `LENS`.
+    pub tint: f32,
 }
 
 pub fn height(n: usize) -> f32 {
@@ -90,7 +94,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
         // Body: glass over the compositor's blur; a hairline only under the pointer.
         let px = |v: f32| (v * s).round() as usize;
-        c.glass(0, px(y0), px(W), px(H), col(t.bg, GLASS), 10.0 * s);
+        c.glass(0, px(y0), px(W), px(H), col(t.bg, v.tint), 10.0 * s);
         if hover {
             c.ring(0.0, y0 * s, W * s, H * s, s, col(t.fg, 0.35));
         }

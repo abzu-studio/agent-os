@@ -34,20 +34,27 @@ impl Hypr {
         })
     }
 
-    /// Fullscreen proper (mode bit 2), not maximized.
-    pub fn fullscreen(&self) -> bool {
-        let ask = || -> std::io::Result<String> {
-            let mut s = UnixStream::connect(self.dir.join(".socket.sock"))?;
-            s.write_all(b"activewindow")?;
-            let mut out = String::new();
-            s.read_to_string(&mut out)?;
-            Ok(out)
-        };
-        ask().is_ok_and(|o| is_full(&o))
+    fn ask(&self, cmd: &[u8]) -> String {
+        let mut out = String::new();
+        let _ = UnixStream::connect(self.dir.join(".socket.sock"))
+            .and_then(|mut s| s.write_all(cmd).and_then(|_| s.read_to_string(&mut out)));
+        out
     }
 
-    /// Drain events. Some(true) when focus or fullscreen state may have
-    /// changed, None when Hyprland hung up.
+    /// Fullscreen proper (mode bit 2), not maximized.
+    pub fn fullscreen(&self) -> bool {
+        is_full(&self.ask(b"activewindow"))
+    }
+
+    /// Is the blur Hyprland's glass lens (the `lens` module's variant "acrylic", 8)?
+    pub fn lens(&self) -> bool {
+        self.ask(b"getoption decoration:blur:variant")
+            .trim_start()
+            .starts_with("int: 8\n")
+    }
+
+    /// Drain events. Some(true) when focus, fullscreen or the config may
+    /// have changed, None when Hyprland hung up.
     pub fn read(&mut self) -> Option<bool> {
         let mut b = [0u8; 4096];
         loop {
@@ -71,6 +78,7 @@ impl Hypr {
                 b"workspacev2>>",
                 b"focusedmonv2>>",
                 b"closewindow>>",
+                b"configreloaded>>",
             ]
             .iter()
             .any(|p| l.starts_with(p))

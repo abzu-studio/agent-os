@@ -54,7 +54,9 @@ reboot
 Modules: `gaming` (low-latency Hyprland rules, NTSYNC, performance CPU EPP, Epic launcher;
 then `scripts/secureboot` for Secure Boot and the Fortnite EAC kernel, NVIDIA only for now),
 `1password` (app, CLI, SSH agent for ssh and git), `nopasswd` (sudo without a password,
-for unattended agents), `music` (YouTube Music through `aosmusic`: SUPER+Y search, iPad tab).
+for unattended agents), `music` (YouTube Music through `aosmusic`: SUPER+Y search, iPad tab),
+`lens` (Hyprland's glass lens behind the blurred bar, panels and cards: edges that bend
+and split the colours behind them; the cards thin their tint so it shows).
 
 A host file is a few lines, e.g. `hosts/jay-desktop/host.conf`:
 

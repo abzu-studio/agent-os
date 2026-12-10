@@ -128,7 +128,7 @@ fn run() -> Res<()> {
         return Err("no D-Bus session or system bus".into());
     }
     let mut hypr: Option<hypr::Hypr> = None;
-    let mut full = false;
+    let (mut full, mut lens) = (false, false);
     let mut ui: Option<(EventQueue<App>, App)> = None;
     let mut font_path: Option<String> = None;
     let mut arts = art::Arts::new()?;
@@ -142,6 +142,7 @@ fn run() -> Res<()> {
         if want && hypr.is_none() {
             hypr = hypr::Hypr::connect();
             full = hypr.as_ref().is_some_and(hypr::Hypr::fullscreen);
+            lens = hypr.as_ref().is_some_and(hypr::Hypr::lens);
         } else if !want {
             hypr = None;
         }
@@ -249,13 +250,17 @@ fn run() -> Res<()> {
         }
         if rh {
             match hypr.as_mut().map(hypr::Hypr::read) {
-                Some(Some(true)) => full = hypr.as_ref().is_some_and(hypr::Hypr::fullscreen),
+                Some(Some(true)) => {
+                    full = hypr.as_ref().is_some_and(hypr::Hypr::fullscreen);
+                    lens = hypr.as_ref().is_some_and(hypr::Hypr::lens);
+                }
                 Some(None) => (hypr, full) = (None, false),
                 _ => {}
             }
         }
         if let Some((_, app)) = ui.as_mut() {
-            // Redraw on news, and on the timer for the progress bar.
+            // Redraw on news, on a lens switch, and on the timer for the progress bar.
+            app.dirty |= std::mem::replace(&mut app.lens, lens) != lens;
             app.dirty |= changed || wait.is_some_and(|w| now.elapsed() >= w);
         }
     }
@@ -366,6 +371,8 @@ struct App {
     n: usize,
     configured: bool,
     dirty: bool,
+    /// Hyprland's glass lens is on: a thinner tint lets it show.
+    lens: bool,
     hits: Vec<(ui::Rect, ui::Hit)>,
     /// Pointer over the surface, surface-local.
     pointer_at: Option<(f32, f32)>,
@@ -416,6 +423,7 @@ impl App {
             n: 1,
             configured: false,
             dirty: true,
+            lens: false,
             hits: Vec::new(),
             pointer_at: None,
             hover: None,
@@ -454,6 +462,7 @@ impl App {
             scale: s as f32,
             pointer: self.pointer_at.filter(|_| self.grab.is_none()),
             arts,
+            tint: if self.lens { ui::LENS } else { ui::GLASS },
         };
         self.hits = ui::paint(
             &mut draw::Canvas {
@@ -563,6 +572,12 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
         scale: s,
         pointer: Some((ui::W - 30.0, ui::H + ui::GAP + 30.0)),
         arts: &arts,
+        // AOSLIVE_LENS=1: preview the thinner tint used over the lens.
+        tint: if std::env::var_os("AOSLIVE_LENS").is_some() {
+            ui::LENS
+        } else {
+            ui::GLASS
+        },
     };
     ui::paint(
         &mut draw::Canvas {
