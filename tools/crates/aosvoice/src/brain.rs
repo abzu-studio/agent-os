@@ -38,12 +38,12 @@ fn last() -> PathBuf {
 }
 
 impl Brain {
-    pub fn start() -> std::io::Result<Brain> {
+    pub fn start(model: &str) -> std::io::Result<Brain> {
         let me = std::env::current_exe()?;
         let mcp = json!({ "mcpServers": { "aos": { "command": me, "args": ["mcp"] } } }).to_string();
         let mut c = Command::new("claude");
         c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
-            .args(["--model", "sonnet", "--mcp-config", &mcp, "--strict-mcp-config"])
+            .args(["--model", model, "--mcp-config", &mcp, "--strict-mcp-config"])
             .args(["--allowedTools", "mcp__aos,WebSearch,WebFetch", "--append-system-prompt", PROMPT]);
         let f = last();
         let fresh = f.metadata().and_then(|m| m.modified()).ok()

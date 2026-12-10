@@ -364,9 +364,9 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "O
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, on a scrolling layout so each gets a fixed share of
--- the width (the mixer half, wide enough to read). Super+` goes there;
+-- the width (the mixer widest, each wide enough to read). Super+` goes there;
 -- arriving starts any module that isn't running.
-local modules = { aosmix = 0.5, aosblue = 0.25, aostop = 0.25 }
+local modules = { aosmix = 0.4, aosblue = 0.2, aostop = 0.2, aostalk = 0.2 }
 hl.bind(mainMod .. " + grave", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
 hl.workspace_rule({ workspace = "name:modules", layout = "scrolling" })
 for app, width in pairs(modules) do

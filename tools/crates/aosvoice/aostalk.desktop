@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Voice
+GenericName=aostalk
+Exec=sh -c "pkill -x aostalk || exec aostalk"
+TryExec=aostalk
+Icon=audio-input-microphone-symbolic
+Terminal=false
+Categories=Utility;

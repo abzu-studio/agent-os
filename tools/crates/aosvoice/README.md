@@ -33,10 +33,22 @@ ending Claude. The overlay's surfaces exist only while voice is active.
 While active: about 1 GB RAM (Parakeet) or about 1 GB VRAM (Whisper), and
 the overlay redraws at the display's rate on the CPU.
 
+## Module
+
+`aostalk` sits on the modules workspace (Super+`): the live state, the
+conversation so far, and settings for the voice, hearing (auto, GPU, CPU),
+the Claude model and spoken or text-only replies. Settings live in
+`~/.config/aosvoice/config` and apply at the next key press; the daemon
+writes state and log to `$XDG_RUNTIME_DIR/aosvoice/`, which aostalk watches
+with inotify, so it idles at zero CPU.
+
+![aostalk](aostalk.png)
+
 ## Pieces
 
 - `aosvoice down|up|cancel`: key events (Hyprland binds), starting the daemon if needed.
 - `aosvoice mcp`: the MCP server (stdio).
+- `aosvoice speak TEXT`: say a line in the configured voice.
 - `--preview FILE.ppm PHASE`, `--tts FILE TEXT`, `--stt FILE [cpu|gpu]`: checks.
 - Models (1.3 GB) come from the `fetch` list into `~/.local/share/aosvoice/` (install.sh).
 - Packages: onnxruntime-cpu, espeak-ng; to build, clang (bindgen for the Vulkan API), cmake, shaderc, vulkan-headers.

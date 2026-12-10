@@ -10,6 +10,8 @@
 #[path = "../../aosbar/src/draw.rs"]
 mod draw;
 mod brain;
+#[allow(dead_code)]
+mod conf;
 mod hear;
 mod hypr;
 mod mcp;
@@ -45,10 +47,20 @@ fn main() -> ExitCode {
         Some(c @ ("down" | "up" | "cancel")) => send(c),
         Some("daemon") => daemon(),
         Some("mcp") => mcp::serve().map_err(Into::into),
+        // Say something in the configured voice (the module's voice preview).
+        Some("speak") => (|| -> Res<()> {
+            let t = args.collect::<Vec<_>>().join(" ");
+            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?
+                .say(&t, 1.0, &conf::Conf::load().voice).map_err(|e| e.to_string())?;
+            let mut c = spawn_pw("pw-play", say::RATE)?;
+            c.stdin.take().ok_or("pw-play")?.write_all(&pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?;
+            c.wait()?;
+            Ok(())
+        })(),
         // Checks without the mic or speakers: raw f32 mono files.
         Some("--tts") => (|| -> Res<()> {
             let (f, t) = (args.next().ok_or("--tts FILE TEXT")?, args.collect::<Vec<_>>().join(" "));
-            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?.say(say::mood(&t).1, say::mood(&t).0).map_err(|e| e.to_string())?;
+            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?.say(say::mood(&t).1, say::mood(&t).0, &conf::Conf::load().voice).map_err(|e| e.to_string())?;
             Ok(std::fs::write(f, pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?)
         })(),
         Some("--stt") => (|| -> Res<()> {
@@ -64,7 +76,7 @@ fn main() -> ExitCode {
         })(),
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosvoice.ppm".into()), &args.next().unwrap_or_default()),
         _ => {
-            print!("usage: aosvoice down|up|cancel | mcp | --preview FILE.ppm [listen|hear|think|act|speak]\n\
+            print!("usage: aosvoice down|up|cancel | speak TEXT | mcp | --preview FILE.ppm [listen|hear|think|act|speak]\n\
                     \x20      aosvoice --tts FILE.f32 TEXT (24 kHz) | --stt FILE.f32 [cpu|gpu] (16 kHz)\n\n\
                     Push-to-talk voice control: `down` on key press, `up` on release.\n");
             Ok(())
@@ -129,8 +141,8 @@ fn font() -> Res<ab_glyph::FontVec> {
 enum Job {
     Warm(bool),
     Hear(Vec<f32>, bool),
-    /// A sentence and its pace.
-    Say(String, f32),
+    /// A sentence, its pace and the voice.
+    Say(String, f32, String),
 }
 
 enum Done {
@@ -160,11 +172,11 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
                     .and_then(|()| ear.as_mut().unwrap().text(&pcm))
                     .map_err(|e| e.to_string()),
             ),
-            Job::Say(text, speed) => {
+            Job::Say(text, speed, spec) => {
                 if voice.is_none() {
                     voice = say::Voice::load(&data()).map_err(|e| eprintln!("aosvoice: voice: {e}")).ok();
                 }
-                let pcm = voice.as_mut().map(|v| v.say(&text, speed).map_err(|e| eprintln!("aosvoice: say: {e}")));
+                let pcm = voice.as_mut().map(|v| v.say(&text, speed, &spec).map_err(|e| eprintln!("aosvoice: say: {e}")));
                 Done::Said(pcm.and_then(Result::ok).unwrap_or_default())
             }
         };
@@ -234,6 +246,7 @@ struct D {
     saying: usize,
     player: Option<Player>,
     jobs: Sender<Job>,
+    conf: conf::Conf,
     vis: aosglass::Spring,
     last: Instant,
 }
@@ -243,6 +256,15 @@ impl D {
         if self.phase != p {
             self.phase = p;
             self.since = Instant::now();
+            let name = p.map_or("idle", |p| match p {
+                Phase::Listen => "listening",
+                Phase::Hear => "transcribing",
+                Phase::Think => "thinking",
+                Phase::Act => "acting",
+                Phase::Speak => "speaking",
+                Phase::Error => "error",
+            });
+            conf::state(name, if self.gpu { "Whisper · GPU" } else { "Parakeet · CPU" });
         }
         self.last = Instant::now();
     }
@@ -257,7 +279,12 @@ impl D {
         // Talking over Claude cuts it off.
         self.player = None;
         self.saying = 0;
-        self.gpu = !hypr::gaming();
+        self.conf = conf::Conf::load();
+        self.gpu = match self.conf.hear.as_str() {
+            "gpu" => true,
+            "cpu" => false,
+            _ => !hypr::gaming(),
+        };
         let _ = self.jobs.send(Job::Warm(self.gpu));
         self.pcm.clear();
         self.toggle = false;
@@ -273,7 +300,7 @@ impl D {
             self.caption = "No microphone (pw-record failed)".into();
         }
         if self.brain.is_none() {
-            self.brain = brain::Brain::start().ok();
+            self.brain = brain::Brain::start(&self.conf.model).ok();
         }
     }
 
@@ -325,8 +352,9 @@ impl D {
             Done::Heard(Ok(t)) if !t.is_empty() => {
                 self.caption = t.clone();
                 self.set(Some(Phase::Think));
+                conf::log("you", &t);
                 if self.brain.is_none() {
-                    self.brain = brain::Brain::start().ok();
+                    self.brain = brain::Brain::start(&self.conf.model).ok();
                 }
                 match self.brain.as_mut().map(|b| b.ask(&t)) {
                     Some(Ok(())) => {}
@@ -367,6 +395,7 @@ impl D {
     }
 
     fn fail(&mut self, msg: &str) {
+        conf::log("err", msg);
         self.caption = msg.into();
         self.chip.clear();
         self.set(Some(Phase::Error));
@@ -376,17 +405,24 @@ impl D {
         for e in evs {
             match e {
                 brain::Event::Act(l) => {
+                    conf::log("act", &l);
                     self.chip = l;
                     self.set(Some(Phase::Act));
                     self.since = Instant::now(); // a new flash per action
                 }
                 brain::Event::Say(t) => {
                     let (speed, t) = say::mood(&t);
+                    conf::log("say", t);
                     self.caption = t.to_string();
                     self.chip.clear();
+                    if !self.conf.speak {
+                        // Caption only: held long enough to read.
+                        self.set(Some(Phase::Speak));
+                        continue;
+                    }
                     for s in say::sentences(t) {
                         self.saying += 1;
-                        let _ = self.jobs.send(Job::Say(s, speed));
+                        let _ = self.jobs.send(Job::Say(s, speed, self.conf.voice.clone()));
                     }
                     if self.saying == 0 {
                         self.set(None);
@@ -467,7 +503,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
     let mut d = D {
         phase: None, since: now, pressed: now, toggle: false, gpu: true, mic: None, pcm: Vec::new(),
         level: 0.0, wave: VecDeque::from(vec![0.0; 48]), chip: String::new(), caption: String::new(),
-        brain: None, saying: 0, player: None, jobs, vis: aosglass::Spring::default(), last: now,
+        brain: None, saying: 0, player: None, jobs, conf: conf::Conf::load(), vis: aosglass::Spring::default(), last: now,
     };
     let mut tick = Instant::now();
     loop {
@@ -475,7 +511,10 @@ fn serve(lis: &UnixListener) -> Res<()> {
         // Animation: the fade, the wave history, then a frame if one is due.
         let dt = tick.elapsed().as_secs_f32().min(0.1);
         tick = Instant::now();
-        if d.phase == Some(Phase::Error) && d.since.elapsed() > Duration::from_secs(3) {
+        let read = Duration::from_millis(2500 + 60 * d.caption.len() as u64);
+        if (d.phase == Some(Phase::Error) && d.since.elapsed() > Duration::from_secs(3))
+            || (d.phase == Some(Phase::Speak) && !d.talking() && d.saying == 0 && d.since.elapsed() > read)
+        {
             d.set(None);
         }
         let moving = d.vis.step(if d.phase.is_some() { 1.0 } else { 0.0 }, 9.0, 1.0, dt);
@@ -507,6 +546,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
             // GPU driver's exit-time teardown must not race a live Vulkan context.
             drop(d);
             let _ = work.join();
+            conf::state("", "");
             return Ok(());
         }
 

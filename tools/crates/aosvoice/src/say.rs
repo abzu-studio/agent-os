@@ -28,7 +28,7 @@ impl Voice {
     }
 
     /// One sentence (or a few short ones) to samples.
-    pub fn say(&mut self, text: &str, speed: f32) -> Res<Vec<f32>> {
+    pub fn say(&mut self, text: &str, speed: f32, voice: &str) -> Res<Vec<f32>> {
         let es = spanish(text);
         let ipa = Command::new("espeak-ng")
             .args(["-q", "--ipa", "-v", if es { "es-419" } else { "en-us" }, text])
@@ -43,7 +43,7 @@ impl Voice {
         if ids.len() < 3 {
             return Ok(Vec::new());
         }
-        let style = self.style(ids.len() - 2)?;
+        let style = self.style(ids.len() - 2, voice)?;
         let n = ids.len();
         let out = self.model.run(ort::inputs![
             "input_ids" => Tensor::from_array(([1usize, n], std::mem::take(&mut ids)))?,
@@ -55,13 +55,10 @@ impl Voice {
 }
 
 impl Voice {
-    /// Agent OS's own voice: a blend of Kokoro voices, the same in every
-    /// language. `~/.config/aosvoice/voice` overrides it: "af_heart:0.6 af_nova:0.4".
-    /// A voice file is 510 style rows of 256 floats, picked by token count.
-    fn style(&self, tokens: usize) -> Res<Vec<f32>> {
-        let home = std::env::var_os("HOME").unwrap_or_default();
-        let spec = std::fs::read_to_string(Path::new(&home).join(".config/aosvoice/voice"))
-            .unwrap_or_else(|_| VOICE.into());
+    /// The voice: a blend of Kokoro voices ("af_kore:0.6 af_nicole:0.25 ..."),
+    /// the same in every language. A voice file is 510 style rows of 256
+    /// floats, picked by token count.
+    fn style(&self, tokens: usize, spec: &str) -> Res<Vec<f32>> {
         let mut style = vec![0f32; 256];
         let mut total = 0.0;
         for part in spec.split_whitespace() {
@@ -80,9 +77,6 @@ impl Voice {
         Ok(style.into_iter().map(|x| x / total).collect())
     }
 }
-
-/// J's pick (2026-12-10, "E"): low, soft, breathy.
-const VOICE: &str = "af_kore:0.6 af_nicole:0.25 am_fenrir:0.15";
 
 /// The reply's leading [mood] tag as a pace, and the text without it.
 /// Kokoro has no emotion input; pace and the reply's punctuation carry it.

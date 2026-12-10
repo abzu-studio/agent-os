@@ -10,7 +10,7 @@ publish.workspace = true
 # Overlay: the same Wayland stack and renderer as aosbar and keywall.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
-rustix = { version = "1", features = ["event", "pipe", "process"] }
+rustix = { version = "1", features = ["event", "fs", "pipe", "process"] }
 aosglass = { path = "../aosglass" }
 # Bluetooth tool: aosblue's own D-Bus client and BlueZ model.
 aosblue = { path = "../aosblue" }
