@@ -894,6 +894,10 @@ fn serve() -> io::Result<()> {
         d.tick();
         if d.mpv.is_none() && d.procs.is_empty() && d.cl.iter().all(Option::is_none) && d.active.elapsed() >= LINGER {
             let _ = std::fs::remove_dir_all(scratch());
+            // Bound by hand (no systemd): leave no socket file behind.
+            if std::env::var_os("LISTEN_FDS").is_none() {
+                let _ = std::fs::remove_file(sock());
+            }
             return Ok(());
         }
     }
