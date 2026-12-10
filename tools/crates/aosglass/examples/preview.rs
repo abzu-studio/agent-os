@@ -28,6 +28,8 @@ fn rect(b: &mut [u8], w: usize, (x, y, rw, rh): (f32, f32, f32, f32), c: u32, a:
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let dpr: f32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(2.0);
+    // How frosted the resting knob is: 1 white (the kit), lower shows glass.
+    let frost: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(1.0);
     let (w, h) = ((560.0 * dpr) as usize, (300.0 * dpr) as usize);
     let mut b = vec![0u8; w * h * 4];
     rect(&mut b, w, (0.0, 0.0, w as f32, h as f32), SURFACE, 1.0);
@@ -52,7 +54,7 @@ fn main() {
             pos,
         );
         let pad = 4.5;
-        let mut l = pressed(press, knob, held, 1.0, &o);
+        let mut l = pressed(press, knob, held, frost, &o);
         l.x = tx + pad + knob.0 / 2.0 + pos * (137.0 - knob.0 - pad * 2.0);
         l.y = ty + 30.0;
         let t = std::time::Instant::now();
@@ -83,7 +85,7 @@ fn main() {
             ACCENT,
             1.0,
         );
-        let mut l = pressed(press, (132.0, 68.0), (245.0, 120.0), 1.0, &SLIDER);
+        let mut l = pressed(press, (132.0, 68.0), (245.0, 120.0), frost, &SLIDER);
         l.x = tx + len * f;
         l.y = ty;
         let t = std::time::Instant::now();

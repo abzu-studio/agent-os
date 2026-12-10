@@ -107,10 +107,6 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
-    fn ring(&mut self, (x, y, w, h): Rect, col: Rgba) {
-        let s = self.v.scale;
-        self.c.ring(x * s, y * s, w * s, h * s, s, col);
-    }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32, a: f32) {
         let k = self.v.scale;
         self.c
@@ -327,7 +323,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             refraction: 26.0,
             ..aosglass::SLIDER.scaled(knob.1 * 1.55 / 120.0)
         };
-        let mut l = aosglass::pressed(press, knob, (knob.0 * 1.55, knob.1 * 1.55), 1.0, &o);
+        let mut l = aosglass::pressed(
+            press,
+            knob,
+            (knob.0 * 1.55, knob.1 * 1.55),
+            aosglass::REST_FROST,
+            &o,
+        );
         l.x = sw.0 / u + 4.5 + knob.0 / 2.0 + pos * (137.0 - knob.0 - 9.0);
         l.y = sw.1 / u + 30.0;
         let dev = u * v.scale;
@@ -346,8 +348,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Some(a) => {
             if let Some((name, code)) = v.prompt {
                 let r = (x0, y, right - x0, 64.0);
-                p.rect(r, Rgba::hex(t.accent, 0.12));
-                p.ring(r, Rgba::hex(t.accent, 0.6));
+                p.glass(r, false, (t.accent, 0.18));
                 let ask = p.fit(13.0, &format!("Pair with {name}?"), 230.0);
                 p.text(x0 + 12.0, y + 22.0, 13.0, &ask, t.text, 1.0);
                 let line = match code {

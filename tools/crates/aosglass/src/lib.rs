@@ -45,6 +45,10 @@ impl Spring {
     }
 }
 
+/// How frosted a resting knob is: frosted glass that still shows the track through
+/// it, so rest and held are one material (the kit's knob is opaque white).
+pub const REST_FROST: f32 = 0.75;
+
 /// The press spring of every control (speed 16, bounce 0.4).
 pub const PRESS: (f32, f32) = (16.0, 0.6);
 
@@ -158,7 +162,8 @@ pub fn pressed(
         blur_center: lerp(o.blur_center, o.frost_blur, frost),
         blur_edge: lerp(o.blur_edge, o.frost_blur, frost),
         frost,
-        rim: o.rim * lerp(0.04, 1.0, clear),
+        // A soft rim: the glass reads by its body, not by an outline.
+        rim: o.rim * 0.45 * lerp(0.04, 1.0, clear),
         caustic: o.caustic * clear,
         inner: o.inner * clear,
         top: o.top_reflection * clear,
@@ -167,7 +172,8 @@ pub fn pressed(
         shadow_offset: o.shadow_offset * lerp(0.5, 1.0, pc),
         frost_center: 0xffffff,
         frost_edge: 0xe9ebef,
-        tint: (0, 0.0),
+        // A breath of white so the clear lens still reads as glass on a dark panel.
+        tint: (0xffffff, 0.1 * pc),
     }
 }
 
@@ -189,6 +195,9 @@ pub fn button(
     (l.blur_center, l.blur_edge) = (0.0, 0.0);
     l.shadow_opacity *= 0.6 + 0.4 * hover;
     l.tint = tint;
+    // No rim line and lighter edge shading: a pane, not an outlined box.
+    l.rim = 0.0;
+    l.inner *= 0.4;
     l
 }
 

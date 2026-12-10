@@ -92,7 +92,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let px = |v: f32| (v * s).round() as usize;
         c.glass(0, px(y0), px(W), px(H), col(t.bg, GLASS), 10.0 * s);
         if hover {
-            c.ring(0.0, y0 * s, W * s, H * s, s, col(t.fg, 0.35));
+            // Hovered: a lighter pane, no outline.
+            c.rect(0.0, y0 * s, W * s, H * s, col(t.fg, 0.06));
         }
         rect(c, 0.0, 0.0, 3.0, H, accent);
 
