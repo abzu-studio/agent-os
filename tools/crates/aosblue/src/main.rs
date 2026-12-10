@@ -1,7 +1,7 @@
 //! `aosblue`: the Agent OS Bluetooth panel.
 //!
-//! A module: a tiled window on its own workspace (Super+B or the bar's
-//! Bluetooth icon), the panel centred in its tile, closed with Esc or its
+//! A module: a tiled window on the modules workspace (Super+9 or the
+//! bar's Bluetooth icon), the panel centred in its tile, closed with Esc or its
 //! close button. Single-threaded: it blocks in
 //! poll(2) on the Wayland socket and the system bus. While open it is
 //! BlueZ's pairing agent, so phones and tablets can pair with this PC (it

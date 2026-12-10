@@ -1,6 +1,6 @@
 //! `aosmix`: the Agent OS mixer.
 //!
-//! A module: a tiled window on its own workspace (Super+Shift+M), the panel
+//! A module: a tiled window on the modules workspace (Super+9), the panel
 //! centred in its tile, closed with Esc. Single-threaded: it blocks in poll(2) on the
 //! Wayland socket and a PulseAudio connection (devices and apps). The mix
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).

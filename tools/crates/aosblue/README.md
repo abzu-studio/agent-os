@@ -6,9 +6,9 @@ it.
 
 ![aosblue preview](preview.png)
 
-- **Open it** with Super+Shift+M or the Bluetooth rune in [aosbar](../aosbar)
+- **Open it** with Super+9 or the Bluetooth rune in [aosbar](../aosbar)
   (top right): it is a module, tiled with the others on their shared
-  workspace (`name:modules`), the panel scaled to fit its tile. Esc closes it.
+  workspace (9), the panel scaled to fit its tile. Esc closes it.
 - **Power switch** in the header turns the radio on and off.
 - **My devices:** paired devices, connected first, with battery where the
   device reports it. Connect or Disconnect, Trust (a trusted device may

@@ -437,9 +437,7 @@ impl Bar {
     fn activate(&mut self, action: Action) {
         match action {
             Action::Claude => spawn(&self.cfg.claude),
-            Action::Bluetooth => {
-                spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
-            }
+            Action::Bluetooth => spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = 9 })'"#),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);

@@ -350,13 +350,12 @@ hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
--- Modules: one shared workspace (name:modules) where module apps tile side by
--- side like a dashboard. Super+Shift+M goes there; arriving at it empty starts them all.
+-- Modules: workspace 9 (Super+9) is theirs, where module apps tile side by
+-- side like a dashboard; arriving at it empty starts them all.
 local modules = { "aosmix", "aosblue" }
-hl.bind(mainMod .. " + SHIFT + M", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
-hl.window_rule({ name = "modules", match = { class = "^(" .. table.concat(modules, "|") .. ")$" }, workspace = "name:modules", no_shadow = true })
+hl.window_rule({ name = "modules", match = { class = "^(" .. table.concat(modules, "|") .. ")$" }, workspace = "9", no_shadow = true })
 hl.on("workspace.created", function(ws)
-    if ws.name ~= "modules" or not ws.is_empty then return end
+    if ws.name ~= "9" or not ws.is_empty then return end
     -- pgrep: an app opened from the launcher creates the workspace itself
     for _, app in ipairs(modules) do
         hl.exec_cmd("pgrep -x " .. app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. app)
