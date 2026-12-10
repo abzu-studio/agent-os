@@ -359,14 +359,8 @@ local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
 
--- Claude Code: focus the open window, or start one; Shift always starts a new one.
-hl.bind(mainMod .. " + A", function()
-    hl.dispatch(hl.get_windows({ class = "aosclaude" })[1] and hl.dsp.focus({ window = "class:aosclaude" })
-        or hl.dsp.exec_cmd("aosclaude"))
-end, { description = "Open Claude Code" })
-hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("aosclaude"), { description = "New Claude Code window" })
--- claude.ai projects (threads, coordinator) in a Brave app window
-hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("brave-origin --app=https://claude.ai/projects"), { description = "Open claude.ai projects" })
+-- Claude desktop app
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, on a scrolling layout so each gets a fixed share of
