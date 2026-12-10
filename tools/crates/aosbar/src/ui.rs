@@ -98,7 +98,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     let t = v.theme;
     let (fg, hover) = (Rgba::hex(t.fg, 1.0), Rgba::hex(t.fg, 0.08));
 
-    c.clear(Rgba::hex(t.bg, 0.94));
+    // Glass over the compositor's blur (aoslive's look), a thinner sheen for a thin bar.
+    let (bw, bh) = (c.w, c.h);
+    c.glass(0, 0, bw, bh, Rgba::hex(t.bg, 0.7), 6.0 * s);
     c.shape(
         (0.0, h * s - s, w * s, h * s),
         Rgba::hex(t.accent, 0.35),

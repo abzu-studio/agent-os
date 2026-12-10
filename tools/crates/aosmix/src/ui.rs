@@ -195,8 +195,17 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         MARGIN,
         Rgba::hex(0x000000, 0.45),
     );
-    p.rect((MARGIN, MARGIN, pw, ph), Rgba::hex(t.bg, 0.97));
-    p.ring((MARGIN, MARGIN, pw, ph), Rgba::hex(t.text, 0.08));
+    // Glass over the compositor's blur (aoslive's look; the rim replaces the hairline).
+    let sc = v.scale;
+    let px = |q: f32| (q * sc).round() as usize;
+    p.c.glass(
+        px(MARGIN),
+        px(MARGIN),
+        px(pw),
+        px(ph),
+        Rgba::hex(t.bg, 0.7),
+        10.0 * sc,
+    );
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
 
     // Header: title, engine state, presets, close.
