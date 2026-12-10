@@ -41,6 +41,11 @@ packages() {
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
     yay -S --needed --noconfirm $(list aur) $(layerpkgs)
 
+    # /boot on demand (lib.sh ESP_OPTS). Undo: drop those options from /boot's fstab line.
+    if ! esp_ok; then
+        sudo sed -i -E "/^[^#]\S*\s+\/boot\s+vfat\s/ s/^(\S+\s+\S+\s+\S+\s+)(\S+)/\1\2,$ESP_OPTS/" /etc/fstab
+        sudo systemctl daemon-reload   # takes effect at the next boot
+    fi
     sudo timedatectl set-ntp true
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"

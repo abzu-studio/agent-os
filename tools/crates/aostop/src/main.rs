@@ -595,11 +595,12 @@ fn feed() -> Res<()> {
         let cores: Vec<String> = sys.cores.iter().map(|c| format!("{c:.3}")).collect();
         writeln!(
             out,
-            r#"{{"cpu":{:.3},"cores":[{}],"temp":{},"load":{:.2},"mem":[{},{}],"swap":[{},{}],"gpu":{g},"w":{},"p":[{}]}}"#,
+            r#"{{"cpu":{:.3},"cores":[{}],"temp":{},"load":{:.2},"boot":{},"mem":[{},{}],"swap":[{},{}],"gpu":{g},"w":{},"p":[{}]}}"#,
             sys.cpu,
             cores.join(","),
             num(sys.temp),
             sys.load,
+            num(sys.boot),
             sys.mem.0,
             sys.mem.1,
             sys.swap.0,
@@ -646,7 +647,8 @@ fn preview(out: &str) -> Res<()> {
     let x = &mut s.sys;
     x.cpu = 0.41;
     x.cores = (0..16).map(|i| wave(i as f32 * 3.0, 0.4, 0.3)).collect();
-    (x.temp, x.watts, x.load, x.uptime) = (Some(58.0), Some(74.0), 3.2, 3 * 3600 + 1260);
+    (x.temp, x.watts, x.load, x.uptime, x.boot) =
+        (Some(58.0), Some(74.0), 3.2, 3 * 3600 + 1260, Some(9.4));
     (x.mem, x.swap) = ((11_400 << 20, 32 << 30), (0, 8 << 30));
     x.rapl = ["package"]
         .into_iter()
