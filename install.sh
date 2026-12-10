@@ -103,7 +103,13 @@ tools() {
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
     find ~/.local/share/applications -xtype l -delete   # entries of removed crates
-    [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
+    # Claude Code: native install, then kept current on every run (Claude
+    # Desktop turns its auto-updater off for the CLIs it starts).
+    if [[ -x ~/.local/bin/claude ]]; then
+        ~/.local/bin/claude update >/dev/null 2>&1 || warn "claude update failed"
+    else
+        curl -fsSL https://claude.ai/install.sh | bash
+    fi
     on gaming && [[ ! -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] &&
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"
     ok "tools"

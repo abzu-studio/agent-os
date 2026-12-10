@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Projects
+Comment=claude.ai projects, threads and the coordinator in a light browser window
+Exec=brave-origin --app=https://claude.ai/projects
+Icon=internet-web-browser
+Terminal=false
+Categories=Development;Network;

@@ -17,6 +17,7 @@ link  config/systemd/aosmusic.socket        ~/.config/systemd/user/aosmusic.sock
 link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.service                 music
 link  config/kitty                          ~/.config/kitty
 link  ssh/config                            ~/.ssh/config                                           1password
+link  applications/claude-projects.desktop  ~/.local/share/applications/claude-projects.desktop
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
 link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list

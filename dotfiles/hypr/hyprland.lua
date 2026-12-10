@@ -353,8 +353,14 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 -- Theme picker (agent-os/scripts/theme)
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 
--- Claude desktop app
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
+-- Claude Code: focus the open window, or start one; Shift always starts a new one.
+hl.bind(mainMod .. " + A", function()
+    hl.dispatch(hl.get_windows({ class = "aosclaude" })[1] and hl.dsp.focus({ window = "class:aosclaude" })
+        or hl.dsp.exec_cmd("aosclaude"))
+end, { description = "Open Claude Code" })
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("aosclaude"), { description = "New Claude Code window" })
+-- claude.ai projects (threads, coordinator) in a Brave app window
+hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("brave-origin --app=https://claude.ai/projects"), { description = "Open claude.ai projects" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, on a scrolling layout so each gets a fixed share of
