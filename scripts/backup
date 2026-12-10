@@ -9,8 +9,9 @@
 #   backup run               back up if the last one is a day old or one was asked for
 #                            (agent-os-backup.timer runs this hourly; skipped during a game)
 #   backup now               ask for one now (Settings and the companion app do this)
-#   backup restore [dir]     the latest snapshot into dir (default ~/restore), plus
-#                            system.tar to unpack with: sudo tar -C / -xf dir/system.tar
+#   backup restore [dir]     the latest snapshot into dir (default ~/restore): the home
+#                            folder under dir/home/<user>, and system.tar to unpack
+#                            with: sudo tar -C / -xf dir/system.tar
 #   backup snapshots         list them
 set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
@@ -43,9 +44,10 @@ run)
     [[ -e $ASK ]] || (( $(age "$ST.ok") > DAY - 600 )) || exit 0
     game && exit 0
     load; rm -f "$ASK"; mark run
-    # Errors also go to a log; the last line is what Settings shows.
+    # Errors also go to a log; restic's fatal line is what Settings shows. A failure
+    # (say, an unplugged drive) is recorded there, not as a failed unit every hour.
     exec 2> >(tee "$ST.log" >&2)
-    trap 'sleep 0.2; mark fail "$(grep . "$ST.log" | tail -1)"' ERR
+    trap 'sleep 0.2; mark fail "$(grep -m1 "^Fatal" "$ST.log" || grep . "$ST.log" | tail -1)"; exit 0' ERR
     # Exit 3: a few files couldn't be read (open, or gone mid-run); the snapshot still counts.
     restic backup -q --tag home --exclude-caches --exclude-file "$DOTFILES/backup/exclude" "$HOME" || (( $? == 3 ))
     if sudo -n true 2>/dev/null; then
