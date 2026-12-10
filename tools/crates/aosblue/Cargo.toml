@@ -10,11 +10,11 @@ publish.workspace = true
 # D-Bus (BlueZ) is a hand-written client over std's UnixStream, in the lib so
 # aosbar can show the Bluetooth state without a daemon of its own.
 [dependencies]
-smithay-client-toolkit = { version = "0.21", default-features = false }
-ab_glyph = "0.2"
-rustix = { version = "1", features = ["event"] }
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event"] }
 # The glass switch (the liquid-glass kit's lens, on the CPU).
-aosglass = { path = "../aosglass" }
+aosglass.workspace = true
 
 [lints]
 workspace = true

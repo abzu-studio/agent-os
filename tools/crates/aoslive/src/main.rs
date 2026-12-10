@@ -13,12 +13,12 @@
 
 mod agent;
 mod art;
-mod draw;
+use aosglass::draw;
 mod hook;
 mod hypr;
 mod media;
 mod notify;
-mod theme;
+use aosglass::theme;
 mod ui;
 
 use std::process::{Command, ExitCode};

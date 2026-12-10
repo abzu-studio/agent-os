@@ -6,8 +6,8 @@
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
 //! Meters repaint only their own rectangles, at most 30 times a second.
 
-mod draw;
-mod theme;
+use aosglass::draw;
+use aosglass::theme;
 mod ui;
 
 use std::process::{Command, ExitCode};

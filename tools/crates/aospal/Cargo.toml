@@ -10,12 +10,12 @@ publish.workspace = true
 # user's real keyboard layout (libxkbcommon ships with every Wayland
 # compositor, Hyprland included). Its "wayland" feature (memmap2) is unused.
 [dependencies]
-smithay-client-toolkit = { version = "0.21", default-features = false }
-ab_glyph = "0.2"
-rustix = { version = "1", features = ["event", "process"] }
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "process"] }
 xkbcommon = { version = "0.8", default-features = false }
 # The glass selection and filter marker (the liquid-glass kit's lens).
-aosglass = { path = "../aosglass" }
+aosglass.workspace = true
 
 [lints]
 workspace = true

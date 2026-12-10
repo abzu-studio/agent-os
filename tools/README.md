@@ -21,7 +21,7 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aosbar`](crates/aosbar) | Top bar: workspaces with live previews, Claude in the centre, Bluetooth, fullscreen toggle and clock. Wakes once a minute. |
 | [`aosblue`](crates/aosblue) | Bluetooth panel: pair, connect, trust and forget devices; lets phones play audio through the PC. Its library is the D-Bus client the bar and companion app use. |
 | [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to Claude. No daemon of its own. |
-| [`aosglass`](crates/aosglass) | Library: the liquid-glass controls (lens, springs, press morph) every panel draws with. No dependencies. |
+| [`aosglass`](crates/aosglass) | Library every panel draws with: the software renderer, the theme loader and the liquid-glass controls (lens, springs, press morph). |
 | [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS; hide under fullscreen windows. |
 | [`aosmix`](crates/aosmix) | Virtual mixing desk on PipeWire: strips, buses, noise suppression, EQ. The engine is a LADSPA plugin inside PipeWire. |
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |

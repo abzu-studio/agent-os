@@ -6,10 +6,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Plain math over the premultiplied BGRA buffers the panels draw into, plus
-# rustix (already in every panel) for the theme watch.
+# Plain math over the premultiplied BGRA buffers the panels draw into, the shared
+# renderer and theme loader (ab_glyph for text), and rustix for the theme watch.
 [dependencies]
-rustix = { version = "1", features = ["fs"] }
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 
 [lints]
 workspace = true

@@ -10,17 +10,17 @@ publish.workspace = true
 # the session bus, BlueZ AVRCP on the system bus) is aosblue's hand-written
 # client.
 [dependencies]
-aosblue = { path = "../aosblue" }
+aosblue.workspace = true
 # Glass buttons (the liquid-glass kit's Button, on the CPU).
-aosglass = { path = "../aosglass" }
-smithay-client-toolkit = { version = "0.21", default-features = false }
-ab_glyph = "0.2"
-rustix = { version = "1", features = ["event"] }
+aosglass.workspace = true
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event"] }
 zune-jpeg = "0.5.15"
 zune-png = "0.5.2"
 zune-core = "0.5.4"
 # The Claude Code hook reads its event as JSON; the companion app gets JSON.
-serde_json = "1"
+serde_json.workspace = true
 
 [lints]
 workspace = true
