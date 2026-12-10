@@ -6,8 +6,10 @@
 //! to the host's files in the repo, `hosts/<name>/`, so a rebuild keeps them.
 //! The rest already has an owner: sound devices are the mixer's picks,
 //! networks are NetworkManager's, the theme is `scripts/theme`'s, session
-//! restore is Hyprland's own config (see `session`).
+//! restore is Hyprland's own config (see `session`), backups are
+//! `scripts/backup`'s (see `backup`).
 
+pub mod backup;
 pub mod display;
 pub mod host;
 pub mod net;
@@ -150,6 +152,10 @@ pub enum Act {
     Rescan,
     /// Reopen apps at login, or not.
     Session(bool),
+    /// Back up now.
+    Backup,
+    /// Set the backup destination and password (in a terminal on the desktop).
+    BackupSetup,
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -166,6 +172,7 @@ pub struct State {
     pub applied: Vec<String>,
     /// Session restore on, and how many apps it would reopen.
     pub session: (bool, usize),
+    pub backup: backup::Status,
     pub jobs: Jobs,
 }
 
@@ -183,6 +190,7 @@ impl State {
             on: Vec::new(),
             applied: Vec::new(),
             session: (true, 0),
+            backup: backup::status(),
             jobs: Jobs::default(),
         };
         s.agent_os();
@@ -196,6 +204,7 @@ impl State {
         self.on = host::modules();
         self.applied = host::applied();
         self.session = (session::on(), session::apps());
+        self.backup = backup::status();
     }
 
     pub fn light(&self) -> bool {
@@ -257,11 +266,13 @@ impl State {
                 Ok(())
             }
             Act::Session(on) => session::set(on).map_err(e),
+            Act::Backup => backup::now().map_err(e),
+            Act::BackupSetup => backup::setup().map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) => Ok(()),
         };
         match a {
             Act::Res(..) | Act::Rate(..) | Act::Scale(..) => self.mons = display::monitors(),
-            Act::Module(_) | Act::Auto(_) | Act::Session(_) => self.agent_os(),
+            Act::Module(_) | Act::Auto(_) | Act::Session(_) | Act::Backup => self.agent_os(),
             _ => {}
         }
         r

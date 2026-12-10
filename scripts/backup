@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Backups, module "backup": encrypted restic snapshots of what install.sh can't
+# rebuild: your home folder (minus caches, games and downloads that come back
+# by themselves) and, with passwordless sudo, the Secure Boot keys and saved
+# networks. The destination and password live in ~/.config/agent-os/backup.env
+# (0600, never in the repo); any restic repository works: a drive, sftp, S3, B2...
+#
+#   backup init              set the destination and password (asks), create the repository
+#   backup run               back up if the last one is a day old or one was asked for
+#                            (agent-os-backup.timer runs this hourly; skipped during a game)
+#   backup now               ask for one now (Settings and the companion app do this)
+#   backup restore [dir]     the latest snapshot into dir (default ~/restore), plus
+#                            system.tar to unpack with: sudo tar -C / -xf dir/system.tar
+#   backup snapshots         list them
+set -euo pipefail
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+ENV=$AOS/backup.env
+ST=$AOS/backup   # .state: "run|ok|fail <epoch> [why]" (Settings watches it); .ok, .prune: epochs
+ASK=${XDG_RUNTIME_DIR:-/tmp}/agent-os-backup-now
+SYS=(var/lib/sbctl etc/NetworkManager/system-connections)
+DAY=86400
+
+# shellcheck source=/dev/null
+load() { [[ -f $ENV ]] || die "no backup set up: run scripts/backup init"; set -a; source "$ENV"; set +a; }
+mark() { echo "$1 $(date +%s)${2:+ $2}" > "$ST.new" && mv -f "$ST.new" "$ST.state"; }
+age() { local s; s=$(cat "$1" 2>/dev/null) || true; echo $(( $(date +%s) - ${s:-0} )); }
+
+case ${1-} in
+init)
+    read -rp "Destination (a folder, or a restic URL like sftp:host:/path, s3:..., b2:bucket:/path): " r
+    read -rsp "Password (keep it somewhere safe; without it the backups can't be read): " p; echo
+    [[ -n $r && -n $p ]] || die "both are needed"
+    umask 077
+    printf 'RESTIC_REPOSITORY=%q\nRESTIC_PASSWORD=%q\n# Provider keys (AWS_ACCESS_KEY_ID, B2_ACCOUNT_ID...) go here too.\n' "$r" "$p" > "$ENV"
+    load
+    restic cat config >/dev/null 2>&1 || restic init
+    ok "backups go to $r; the first one starts now"
+    touch "$ASK"; systemctl --user start --no-block agent-os-backup.service ;;
+now)
+    touch "$ASK"; systemctl --user start --no-block agent-os-backup.service ;;
+run)
+    [[ -f $ENV ]] || exit 0
+    [[ -e $ASK ]] || (( $(age "$ST.ok") > DAY - 600 )) || exit 0
+    game && exit 0
+    load; rm -f "$ASK"; mark run
+    # Errors also go to a log; the last line is what Settings shows.
+    exec 2> >(tee "$ST.log" >&2)
+    trap 'sleep 0.2; mark fail "$(grep . "$ST.log" | tail -1)"' ERR
+    # Exit 3: a few files couldn't be read (open, or gone mid-run); the snapshot still counts.
+    restic backup -q --tag home --exclude-caches --exclude-file "$DOTFILES/backup/exclude" "$HOME" || (( $? == 3 ))
+    if sudo -n true 2>/dev/null; then
+        sudo -n tar -C / -c --ignore-failed-read "${SYS[@]}" 2>/dev/null |
+            restic backup -q --tag system --stdin --stdin-filename system.tar
+    fi
+    # Keep a week of days, a month of weeks, a year of months; trim weekly.
+    if (( $(age "$ST.prune") > 7 * DAY )); then
+        restic forget -q --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
+        date +%s > "$ST.prune"
+    fi
+    date +%s > "$ST.ok"; mark ok ;;
+restore)
+    load; d=${2:-$HOME/restore}
+    restic restore latest --tag home --target "$d"
+    restic dump latest --tag system system.tar > "$d/system.tar" 2>/dev/null || rm -f "$d/system.tar"
+    ok "restored into $d: move what you need back into place" ;;
+snapshots) load; restic snapshots ;;
+*) sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1 ;;
+esac

@@ -27,7 +27,11 @@ const CSS = `
 .st .go{margin-top:12px;height:52px;padding:0 22px;font-size:16px}
 .st .none{color:var(--dark_foreground);padding:16px 0}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Backups', 'Modules']
+const ago = t => {
+  const s = Date.now() / 1000 - t
+  return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
+}
 
 export default (root, post) => {
   const h = (tag, cls, parent, text) => {
@@ -111,6 +115,19 @@ export default (root, post) => {
       const [on, n] = s.session
       chips(p, 'Reopen apps at login', ['On', 'Off'], on ? 0 : 1, i => `session ${i ? 0 : 1}`)
       h('p', 'none', p, !on ? 'Each login starts with an empty desktop.' : n ? `${n} app${n > 1 ? 's come' : ' comes'} back on ${n > 1 ? 'their workspaces' : 'its workspace'} at the next login.` : 'Apps open when you log out come back on their workspaces.')
+    },
+    Backups(p) {
+      const [ready, set, last, state, why] = s.backup
+      if (!ready) return h('p', 'none', p, 'Turn on the backup module in Modules, then install it.')
+      if (!set) {
+        h('p', 'none', p, 'Choose where backups go: a drive, a server or the cloud. You set it on the desktop, so the password is never typed here.')
+        return (h('button', 'go gl on', p, 'Set up on the desktop').onclick = () => send('backup setup'))
+      }
+      h('h3', '', p, state == 'run' ? 'Backing up now…' : `Last backup: ${ago(last)}`)
+      if (state == 'fail') h('p', 'err', p, `The last try failed: ${why}`)
+      h('p', 'none', p, 'Daily and encrypted: your files, keys and saved networks. Games, caches and downloads that come back are skipped. After a reinstall: scripts/backup restore')
+      h('button', 'go gl on', p, 'Back up now').onclick = () => send('backup')
+      h('button', 'go gl', p, 'Change destination on the desktop').onclick = () => send('backup setup')
     },
     Modules(p) {
       const ls = h('div', 'ls', p)

@@ -1,0 +1,11 @@
+# Backups (scripts/backup run, module "backup"): runs when the timer fires or
+# Settings asks, exits when done. Idle priority, so it never competes with you.
+[Unit]
+Description=Agent OS backup
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/agent-os/repo/scripts/backup run
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20

@@ -1,6 +1,6 @@
 # aosset
 
-Agent OS Settings: display, sound, network, theme, session and modules in one glass
+Agent OS Settings: display, sound, network, theme, session, backups and modules in one glass
 window, instead of editing config files.
 
 ![aosset preview](preview.png)
@@ -25,6 +25,10 @@ window, instead of editing config files.
   workspace and at shutdown, and launches them into place at the next start.
   Games and modules are left out. Tiled apps return to their workspace; the
   split inside it is Hyprland's usual one.
+- **Backups** (module `backup`): when the last backup ran, or why it failed,
+  "Back up now", and the destination. `scripts/backup` does the work; the
+  destination and password are asked in a terminal (`scripts/backup init`),
+  never in Settings, and kept in `~/.config/agent-os/backup.env`.
 - **Modules:** the optional modules in `dotfiles/modules.txt`, switched on
   in the host's `host.conf`. They apply when the installer runs; Settings
   says when that is still to do and can start it in a terminal.

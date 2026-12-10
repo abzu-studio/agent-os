@@ -52,13 +52,20 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const HELP: &str = "\
 usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
 
-Agent OS Settings: display, sound, network, theme and modules. Esc closes it.
-  SECTION          open at display, sound, network, theme, session or modules
+Agent OS Settings: display, sound, network, theme, session, backups and
+modules. Esc closes it.
+  SECTION          open at display, sound, network, theme, session, backups or modules
   --preview        render a section to a PPM image (no Wayland needed)
 ";
 
 /// The most a big window enlarges text and controls.
 const MAX_ZOOM: f32 = 1.5;
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 
 fn section(s: &str) -> Option<Sec> {
     ui::SECS
@@ -327,6 +334,8 @@ impl App {
             on: &st.on,
             applied: &st.applied,
             session: st.session,
+            backup: &st.backup,
+            now: now(),
             status: &self.status,
         };
         let (hits, need) = ui::paint(
@@ -445,8 +454,8 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         th("agent-os-light", true, 0xf4f4f7, 0x34343c, 0x2b39c0),
     ];
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
-    let on = vec!["gaming".to_owned(), "music".to_owned()];
-    let applied = vec!["gaming".to_owned()];
+    let on = vec!["gaming".to_owned(), "music".to_owned(), "backup".to_owned()];
+    let applied = vec!["gaming".to_owned(), "backup".to_owned()];
     let v = ui::View {
         t: &t,
         font: &font,
@@ -486,6 +495,13 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         on: &on,
         applied: &applied,
         session: (true, 6),
+        backup: &aosset::backup::Status {
+            set: true,
+            last: now() - 3 * 3600,
+            state: "ok".into(),
+            why: String::new(),
+        },
+        now: now(),
         status: "",
     };
     let (w, h) = ((v.w * s) as usize, (v.h * s) as usize);

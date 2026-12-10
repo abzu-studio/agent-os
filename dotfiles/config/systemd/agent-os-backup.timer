@@ -1,0 +1,11 @@
+# Checks hourly; scripts/backup only backs up when the last one is a day old,
+# so a PC that is off, asleep or gaming at a set hour still gets its daily backup.
+[Unit]
+Description=Agent OS backup check
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
