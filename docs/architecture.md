@@ -11,7 +11,7 @@ sync with the repo.
 
 | Step | Does |
 |---|---|
-| `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay` |
+| `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay`, mounts a vfat `/boot` on first use instead of at boot (`x-systemd.automount` in `/etc/fstab`; ~0.8 s off startup) |
 | `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme |
 | `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
@@ -49,6 +49,10 @@ idle:
   layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
   only when something visible changes.
 - **Timers:** the day/night theme switch is a oneshot on a timer.
+- **Boot oneshots:** the firewall (`nftables.service`) loads its rules into the
+  kernel and exits.
+- **Idle:** `hypridle` (about 4 MB) sleeps until the session goes idle, then
+  starts the lock screen (`hyprlock`) and turns the screens off.
 
 `scripts/check` enforces this: it flags any unit enabled outside `units.txt`.
 
@@ -65,10 +69,12 @@ aosglass ── liquid-glass controls (lens, springs), no dependencies
   ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
   ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
   ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
+  ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
   ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
   └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
 keywall         keybind wallpaper ── hyprctl binds
+aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aospad          companion app     ── one web app; a tab per desktop module
 ```

@@ -52,10 +52,11 @@ use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
 const HELP: &str = "\
-usage: aosmix [--restore | --preview FILE.ppm | --version]
+usage: aosmix [--restore | --latency low|normal | --preview FILE.ppm | --version]
 
 Agent OS mixer. Run without arguments to open it; Esc closes it.
   --restore        make sure no aosmix node is the default device (run at login)
+  --latency MODE   low: 5 ms audio for every app (the header's \"5 ms\"); normal
   --preview FILE   render the mixer to a PPM image (no Wayland needed)
 ";
 
@@ -64,6 +65,12 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some("--restore") => pa::restore(),
+        Some("--latency") => match args.next().as_deref() {
+            Some(m @ ("low" | "normal")) => mix::Shared::open()
+                .map(|s| s.set_low_latency(m == "low"))
+                .map_err(Into::into),
+            _ => Err("--latency low|normal".into()),
+        },
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aosmix.ppm".into())),
         Some("-V" | "--version") => {
             println!("aosmix {}", env!("CARGO_PKG_VERSION"));
@@ -350,7 +357,7 @@ impl Mixer {
                 *l = v;
             }
         }
-        self.dirty |= self.mix.bytes() != self.seen;
+        self.dirty |= self.mix.snapshot() != self.seen;
     }
 
     fn view(&self) -> ui::View<'_> {
@@ -375,7 +382,7 @@ impl Mixer {
         if !self.configured {
             return;
         }
-        self.seen = self.mix.bytes();
+        self.seen = self.mix.snapshot();
         let s = self.scale.max(1);
         let (w, h) = (self.tile.0 * s, self.tile.1 * s);
         self.px = s as f32 * self.zoom;
@@ -509,7 +516,7 @@ impl Mixer {
         self.mix.param(c, k, v);
         // Only this strip changes; the engine's bytes are seen so they ask no repaint.
         self.strips |= 1 << c;
-        self.seen = self.mix.bytes();
+        self.seen = self.mix.snapshot();
         self.save = true;
     }
 
@@ -558,6 +565,10 @@ impl Mixer {
             (BTN_RIGHT, Hit::Knob(c, k)) => self.param(c, k, 0.0),
             (BTN_RIGHT, Hit::Preset(i)) => self.preset(i, true),
             (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
+            (BTN_LEFT, Hit::Latency) => {
+                self.mix.set_low_latency(!self.mix.low_latency());
+                self.dirty = true;
+            }
             (BTN_LEFT, Hit::Fader(c)) => {
                 self.drag = Some(Drag::Fader(c));
                 self.param(c, GAIN, self.geo.fader_value(c, y));

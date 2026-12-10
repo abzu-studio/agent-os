@@ -82,6 +82,8 @@ pub struct Sys {
     pub mem: (u64, u64),
     pub swap: (u64, u64),
     pub uptime: u64,
+    /// Seconds from power-on to the end of system startup (firmware included).
+    pub boot: Option<f32>,
     /// CPU (and DRAM, or the whole platform) power, watts, from RAPL.
     pub watts: Option<f32>,
     /// Load average over the last minute.
@@ -100,9 +102,12 @@ pub struct Sys {
 
 impl Sys {
     pub fn new() -> Self {
+        // rapl() first: it gives up group power before anything is spawned.
+        let rapl = rapl();
         Sys {
             sensor: cpu_sensor(),
-            rapl: rapl(),
+            rapl,
+            boot: boot(),
             page: rustix::param::page_size() as u64,
             ..Default::default()
         }
@@ -275,6 +280,30 @@ fn rapl() -> Vec<Zone> {
         .collect()
 }
 
+/// The last boot's length from `systemd-analyze` ("Startup finished in … =
+/// 1min 2.5s"), read once; None while startup is still running.
+fn boot() -> Option<f32> {
+    let out = std::process::Command::new("systemd-analyze")
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    parse_boot(std::str::from_utf8(&out.stdout).ok()?)
+}
+
+fn parse_boot(s: &str) -> Option<f32> {
+    let total = s.lines().next()?.rsplit_once(" = ")?.1;
+    total.split_whitespace().try_fold(0.0, |t, x| {
+        let (n, k) = if let Some(n) = x.strip_suffix("min") {
+            (n, 60.0)
+        } else if let Some(n) = x.strip_suffix("ms") {
+            (n, 0.001)
+        } else {
+            (x.strip_suffix('s')?, 1.0)
+        };
+        Some(t + n.parse::<f32>().ok()? * k)
+    })
+}
+
 /// The CPU package sensor (coretemp, k10temp, zenpower), found once.
 fn cpu_sensor() -> Option<String> {
     std::fs::read_dir("/sys/class/hwmon")
@@ -286,4 +315,23 @@ fn cpu_sensor() -> Option<String> {
             matches!(n.trim(), "coretemp" | "k10temp" | "zenpower")
                 .then(|| p.join("temp1_input").to_string_lossy().into_owned())
         })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn boot() {
+        let p = super::parse_boot;
+        let s = "Startup finished in 12.457s (firmware) + 1.407s (loader) + 2.587s (kernel) + 2.696s (userspace) = 19.149s \ngraphical.target reached";
+        assert_eq!(p(s), Some(19.149));
+        assert_eq!(
+            p("Startup finished in 3s (kernel) + 1min 2.5s (userspace) = 1min 5.5s"),
+            Some(65.5)
+        );
+        assert_eq!(
+            p("Startup finished in 1.2s (kernel) + 800ms (userspace) = 2s 0ms"),
+            Some(2.0)
+        );
+        assert_eq!(p(""), None);
+    }
 }

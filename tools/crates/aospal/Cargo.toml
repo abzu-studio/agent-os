@@ -1,0 +1,21 @@
+[package]
+name = "aospal"
+description = "Agent OS command palette: apps, windows, settings, keybinds, files and ask Claude in one box"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same window stack as the other panels, plus xkbcommon: typing needs the
+# user's real keyboard layout (libxkbcommon ships with every Wayland
+# compositor, Hyprland included). Its "wayland" feature (memmap2) is unused.
+[dependencies]
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event", "process"] }
+xkbcommon = { version = "0.8", default-features = false }
+# The glass selection and filter marker (the liquid-glass kit's lens).
+aosglass = { path = "../aosglass" }
+
+[lints]
+workspace = true

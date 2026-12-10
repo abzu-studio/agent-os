@@ -12,6 +12,7 @@
 system  enable   NetworkManager.service          # the network; resident by nature
 system  enable   systemd-timesyncd.service       # clock for TLS and EAC; ~2 MB
 system  enable   ly@tty1.service                 # display manager
+system  enable   nftables.service                # firewall: loads /etc/nftables.conf at boot, exits
 system  disable  NetworkManager-wait-online.service  # nothing here waits for "online"
 system  dbus     bluetooth.service               # bluetoothd starts when something asks bluez
 system  mask     shadow.timer                    # daily passwd/group lint

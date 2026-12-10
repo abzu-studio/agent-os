@@ -263,7 +263,10 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             big: pct(sys.cpu),
             lines: [
                 format!("{} threads{}", sys.cores.len(), temp(sys.temp)),
-                format!("load {:.2}", sys.load),
+                format!("load {:.2}", sys.load)
+                    + &sys
+                        .boot
+                        .map_or(String::new(), |b| format!(" · booted in {b:.1}s")),
             ],
             hist: &sys.cpu_hist,
             cores: Some(&sys.cores),

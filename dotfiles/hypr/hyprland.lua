@@ -39,7 +39,9 @@ hl.monitor({
 -- Set programs that you use
 local terminal    = "kitty"
 local fileManager = "dolphin"
-local menu        = "pkill -x wofi || wofi --show drun --insensitive --allow-images"
+-- Command palette (aospal): apps, windows, settings, keybinds, files, ask Claude.
+-- A second press closes it. "apps" opens it on the Apps filter.
+local palette     = "pkill -x aospal || " .. os.getenv("HOME") .. "/.local/bin/aospal"
 
 
 -------------------
@@ -68,6 +70,10 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
     -- Mixer: re-apply faders, mutes and routes, then exit
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosmix --restore")
+    -- Idle: lock, then screens off (dotfiles/hypr/hypridle.conf); ~4 MB, asleep until idle
+    hl.exec_cmd("hypridle")
+    -- Clipboard history: wl-paste sleeps on Wayland and runs aosclip once per copy
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosclip watch")
 end)
 
 
@@ -79,7 +85,7 @@ end)
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
--- ly's PATH lacks ~/.local/bin; without it wofi hides .desktop entries whose
+-- ly's PATH lacks ~/.local/bin; without it the palette hides .desktop entries whose
 -- Exec lives there (cargo-installed tools, claude). Guarded: reloads re-run this.
 local bin = os.getenv("HOME") .. "/.local/bin"
 if not (":" .. os.getenv("PATH") .. ":"):find(":" .. bin .. ":", 1, true) then
@@ -236,6 +242,9 @@ hl.config({
         -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,
+        -- If the lock screen ever crashes, the session stays locked and a fresh
+        -- hyprlock can take it over.
+        allow_session_lock_restore = true,
     },
     -- Scan fullscreen "game" windows straight out, skipping composition
     render = { direct_scanout = 2 },
@@ -303,7 +312,8 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle floating" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen" })
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher" })
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(palette .. " apps"), { description = "App launcher" })
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd(palette), { description = "Command palette" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
@@ -344,6 +354,13 @@ hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.confi
 local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
+
+-- Settings (agent-os/tools/crates/aosset): display, sound, network, theme, modules
+hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("HOME") .. "/.local/bin/aosset"), { description = "Settings" })
+
+-- Lock screen (themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
+local lock = "pidof hyprlock || hyprlock"
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock), { description = "Lock screen" })
 
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
@@ -386,6 +403,59 @@ hl.on("workspace.active", function(ws)
     end
 end)
 
+-- Session restore: apps come back after a logout or reboot, each on its workspace,
+-- floating ones at their place and size. The list (~/.config/agent-os/session: workspace,
+-- floating, position, size, command line) is written here in Lua, no extra process: when
+-- a window opens or changes workspace, and at shutdown. Games and modules are left out
+-- (modules return with their workspace). Settings > Session turns it off (session-off).
+local aos = os.getenv("HOME") .. "/.config/agent-os/"
+local function exists(p) local f = io.open(p) if f then f:close() end return f ~= nil end
+local function saveSession(atExit)
+    if exists(aos .. "session-off") then return end
+    local out, seen = {}, {}
+    for _, w in ipairs(hl.get_windows()) do
+        local ws, c = w.workspace, w.class or ""
+        if ws and ws.name ~= "modules" and not seen[w.pid] and not rank[c]
+            and not c:match("%.exe$") and not c:match("^steam_app_") then
+            seen[w.pid] = true
+            local f, args = io.open("/proc/" .. w.pid .. "/cmdline", "rb"), {}
+            local cmd, word = f and f:read("a") or "", "([^%z]*)%z"
+            -- One argument only: Chromium browsers rewrite their command line as a
+            -- single space-separated string, so split that on spaces.
+            if not cmd:find("%z[^%z]") then cmd, word = cmd:gsub("%z", " "), "(%S+)" end
+            -- Links it was opened with are left out: a browser restores its own tabs.
+            for a in cmd:gmatch(word) do
+                if not a:match("^%a[%w+.-]*://") then args[#args + 1] = "'" .. a:gsub("'", "'\\''") .. "'" end
+            end
+            if f then f:close() end
+            if #args > 0 then
+                out[#out + 1] = table.concat({ ws.name, w.floating and 1 or 0, w.at.x .. " " .. w.at.y,
+                    w.size.x .. " " .. w.size.y, table.concat(args, " ") }, "\t")
+            end
+        end
+    end
+    -- A shutdown that closed every window first (hyprshutdown) keeps the last list.
+    if atExit and #out == 0 then return end
+    local f = io.open(aos .. "session", "w")
+    if f then f:write(table.concat(out, "\n"), "\n") f:close() end
+end
+hl.on("window.open", function() saveSession(false) end)
+hl.on("window.move_to_workspace", function() saveSession(false) end)
+hl.on("hyprland.shutdown", function() saveSession(true) end)
+hl.on("hyprland.start", function()
+    local f = not exists(aos .. "session-off") and io.open(aos .. "session")
+    if not f then return end
+    for l in f:lines() do
+        local ws, fl, at, size, cmd = l:match("^([^\t]+)\t(%d)\t([^\t]+)\t([^\t]+)\t(.+)$")
+        if cmd then
+            local rule = { workspace = ws .. " silent" }
+            if fl == "1" then rule.float, rule.move, rule.size = true, at, size end
+            hl.exec_cmd(cmd, rule)
+        end
+    end
+    f:close()
+end)
+
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }), { description = "Focus right" })
@@ -411,6 +481,14 @@ hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }), { descr
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true, description = "Drag window" })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Resize window" })
+
+-- Clipboard and screenshots (aosclip): saved to Pictures/Screenshots and copied
+local clip = os.getenv("HOME") .. "/.local/bin/aosclip "
+hl.bind(mainMod .. " + CTRL + V", hl.dsp.exec_cmd(clip .. "pick"),        { description = "Clipboard history" })
+hl.bind("Print",                  hl.dsp.exec_cmd(clip .. "shot"),        { description = "Screenshot a region" })
+hl.bind("SHIFT + Print",          hl.dsp.exec_cmd(clip .. "shot screen"), { description = "Screenshot the screen" })
+hl.bind("CTRL + Print",           hl.dsp.exec_cmd(clip .. "ocr"),         { description = "Copy the text in a region" })
+hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask Claude about a region" })
 
 -- Laptop multimedia keys for volume and LCD brightness
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true , description = "Volume up" })
@@ -445,6 +523,14 @@ local suppressMaximizeRule = hl.window_rule({
     suppress_event = "maximize",
 })
 -- suppressMaximizeRule:set_enabled(false)
+
+-- No lock or screen-off under a fullscreen window: games, videos, presentations
+hl.window_rule({
+    name  = "idle-fullscreen",
+    match = { class = ".*" },
+
+    idle_inhibit = "fullscreen",
+})
 
 hl.window_rule({
     -- Fix some dragging issues with XWayland
@@ -485,10 +571,10 @@ hl.layer_rule({
     ignore_alpha = 0.55,
 })
 
--- The launcher (wofi) is glass too
+-- The palette and wofi menus are glass too
 hl.layer_rule({
     name  = "menu-blur",
-    match = { namespace = "^wofi$" },
+    match = { namespace = "^(aospal|wofi)$" },
     blur = true,
     ignore_alpha = 0.3,
 })

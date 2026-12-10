@@ -19,6 +19,7 @@ const CSS = `
 .sub{height:14px;margin-top:-2px;text-align:left;font-size:11px;font-weight:400;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub.pick{color:var(--foreground)}
 .bar button{width:44px;height:32px;background:var(--dark_background);color:var(--dark_foreground);font-size:15px}
+.bar .low{width:auto;padding:0 12px;margin-left:12px}.bar .low.on{background:var(--grad);color:#fff}
 .bar button.on{color:var(--bright_foreground);background-color:color-mix(in srgb,var(--accent) 30%,transparent)}
 .bar button.flash{background:var(--grad);color:#fff}
 .mx{flex:1;min-height:0;display:flex;gap:3px;padding:4px 20px 20px;overflow-x:auto}
@@ -125,6 +126,10 @@ export default (root, post) => {
     tap(b, () => send(3, i), () => (send(4, i), b.classList.add('flash'), setTimeout(() => b.classList.remove('flash'), 500)))
     return b
   })
+  // Low latency: 5 ms audio for every app (aosmix's "5 ms" button).
+  const low = h('button', 'low', top, '5 ms')
+  low.title = 'Low latency'
+  tap(low, () => send(7, 0))
   const tray = h('div', 'tray', top)
 
   const strips = NAMES.map((name, c) => {
@@ -261,6 +266,7 @@ export default (root, post) => {
     const p = new Uint32Array(data, 4, N * P)
     for (let i = 0; i < N * P; i++) if (!held.has(i)) fl[i] = p[i]
     presets.forEach((e, i) => e.classList.toggle('on', !!(b[2] >> i & 1)))
+    low.classList.toggle('on', !!b[3])
     for (let c = 0; c < N; c++) paint(c)
   }
   return message

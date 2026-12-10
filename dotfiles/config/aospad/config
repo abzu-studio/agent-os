@@ -10,5 +10,10 @@ voice = on
 desktop = on
 # YouTube Music; needs the "music" module (aosmusic)
 music = on
+# Clipboard history and screenshots (aosclip)
+clipboard = on
+# The command palette's apps, windows, settings, keybinds and files (aospal)
+palette = on
+settings = on
 # Notifications and Claude sessions; needs aoslive running (it is in the base)
 activity = on

@@ -16,6 +16,7 @@ MODULES=(gaming)
 | No mouse acceleration (`accel_profile = "flat"`) | `dotfiles/hypr/gaming.lua` | drop the module |
 | NTSYNC: `ntsync` loaded at boot and `/dev/ntsync` usable, so Proton uses it instead of fsync | `etc/modules-load.d/ntsync.conf`, `etc/udev/rules.d/60-ntsync.rules` | delete both from `/etc` |
 | CPU energy preference `performance` through tmpfiles: a faster clock ramp, no daemon (so no gamemode) | `etc/tmpfiles.d/cpu-epp.conf` | delete it, reboot |
+| Auto game mode: when a game window is fullscreen, the ACPI platform profile goes to `performance` and the user's `background.slice` is frozen; all of it goes back when the game exits. The companion app's desktop tab shows it. No daemon: Hyprland starts `scripts/gamemode` for the game, and it exits with it | `scripts/gamemode`, `dotfiles/hypr/gaming.lua`, `etc/tmpfiles.d/game-mode.conf` (lets `wheel` set the profile) | drop the module |
 | Epic Games Launcher entry (the AppImage is downloaded by you to `~/Applications`) | `dotfiles/applications/epic-games.desktop` | drop the module |
 
 On NVIDIA (detected, any module), `dotfiles/hypr/gpu-nvidia.lua` raises the
@@ -24,8 +25,8 @@ shader cache to 12 GB so vkd3d-proton pipelines are not evicted and recompiled
 workaround for the Xid 109 GPU hang some D3D12 games hit
 ([NVIDIA/open-gpu-kernel-modules#1628](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1628)).
 
-Left out on purpose: lib32 packages (Proton runs wow64), gamemode (the EPP
-setting does its CPU part without a daemon), MangoHud, and NVIDIA PowerMizer
+Left out on purpose: lib32 packages (Proton runs wow64), Feral's gamemode
+(the EPP setting and auto game mode do its work without a daemon), MangoHud, and NVIDIA PowerMizer
 (`nvidia-settings` needs X11; the GPU boosts under load). Expect some stutter in
 a game's first sessions while its shader cache fills.
 

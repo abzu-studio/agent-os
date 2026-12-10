@@ -41,7 +41,7 @@ pub const fn route(b: usize) -> u32 {
     256 << b
 }
 
-const MAGIC: u32 = u32::from_le_bytes(*b"aos3");
+const MAGIC: u32 = u32::from_le_bytes(*b"aos4");
 /// Meter readers: the window, aospad.
 pub const WINDOW: usize = 0;
 pub const REMOTE: usize = 1;
@@ -52,7 +52,13 @@ pub struct Shared {
     magic: AtomicU32,
     p: [[AtomicU32; P]; N],
     meter: [[[AtomicU32; 2]; N]; 2],
+    /// Low-latency audio on (`set_low_latency`), for every client to show.
+    low: AtomicU32,
 }
+
+/// The graph's period in low-latency mode: 256 frames, 5.3 ms at 48 kHz
+/// (PipeWire's own default is 1024, 21 ms).
+pub const LOW_QUANTUM: &str = "256";
 
 impl Shared {
     pub fn get(&self, c: usize, k: usize) -> f32 {
@@ -83,12 +89,42 @@ impl Shared {
         f32::from_bits(self.meter[reader][c][side].swap(0, Relaxed))
     }
 
+    pub fn low_latency(&self) -> bool {
+        self.low.load(Relaxed) != 0
+    }
+    /// Low latency for every app: PipeWire runs its graph at LOW_QUANTUM
+    /// frames. Costs a few more wakeups while sound plays (nothing when
+    /// quiet). Kept as the `latency` state file; `aosmix --restore` re-applies
+    /// it whenever the sound server starts.
+    pub fn set_low_latency(&self, on: bool) {
+        self.low.store(on as u32, Relaxed);
+        let f = state("latency");
+        let r = if on {
+            std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|()| std::fs::write(&f, ""))
+        } else {
+            std::fs::remove_file(&f).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            })
+        };
+        if let Err(e) = r.and_then(|()| apply_latency(on)) {
+            eprintln!("aosmix: latency: {e}");
+        }
+    }
+
     pub fn bytes(&self) -> Vec<u8> {
         self.p
             .iter()
             .flatten()
             .flat_map(|a| a.load(Relaxed).to_le_bytes())
             .collect()
+    }
+    /// Everything a client shows from here (params and the latency mode), to
+    /// compare for changes.
+    pub fn snapshot(&self) -> Vec<u8> {
+        let mut b = self.bytes();
+        b.push(self.low_latency() as u8);
+        b
     }
     /// Save the mix as `live` or a preset.
     pub fn save(&self, name: &str) {
@@ -152,6 +188,7 @@ impl Shared {
         let s = map(&f, len)?;
         if fresh || s.magic.load(Relaxed) != MAGIC {
             s.load(&std::fs::read(state("live")).unwrap_or_default());
+            s.low.store(state("latency").exists() as u32, Relaxed);
             s.magic.store(MAGIC, Relaxed);
         }
         Ok(S.get_or_init(|| s))
@@ -181,6 +218,16 @@ fn runtime() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("aosmix")
+}
+
+/// Force (or release) the graph period through PipeWire's settings metadata.
+pub fn apply_latency(on: bool) -> std::io::Result<()> {
+    let q = if on { LOW_QUANTUM } else { "0" };
+    std::process::Command::new("pw-metadata")
+        .args(["-n", "settings", "0", "clock.force-quantum", q])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .map(drop)
 }
 
 /// Saved state: `live` (the current mix) and presets `1`..`4`.

@@ -111,6 +111,7 @@ pub enum Hit {
     Flag(usize, u32),
     Rec(usize),
     Preset(usize),
+    Latency,
     App(usize),
     Card(usize),
     Tray,
@@ -357,6 +358,10 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
         }
         hits.push((r, Hit::Preset(i)));
     }
+    // Low latency, left of the presets: on, it fills with the accent.
+    let r = (px - 14.0 - 64.0, hy - 13.0, 64.0, 26.0);
+    p.button(r, "5 ms", v.s.low_latency(), hover(Hit::Latency), t.accent);
+    hits.push((r, Hit::Latency));
 
     for (g, label) in ["Hardware in", "Virtual in", "Hardware out", "Virtual out"]
         .iter()
@@ -388,6 +393,9 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
             "Preset {}  ·  click to load, right-click to save the current mix",
             i + 1
         ),
+        Some(Hit::Latency) => {
+            "Low latency  ·  5 ms audio for every app instead of up to 21 ms; a little more CPU while sound plays".into()
+        }
         Some(Hit::Rec(_)) => "Record  ·  saves this bus to ~/Music/aosmix as FLAC".into(),
         Some(Hit::Knob(..) | Hit::Fader(_)) => "Drag or scroll  ·  right-click resets".into(),
         Some(Hit::Device(_) | Hit::Pick(..)) => {

@@ -13,9 +13,12 @@
 
 mod activity;
 mod blue;
+mod clip;
 mod desktop;
 mod mixer;
 mod music;
+mod palette;
+mod settings;
 mod task;
 mod voice;
 
@@ -41,6 +44,8 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
+const MODULES: [(&str, Open, &str); 10] = [
+    ),
 const MODULES: [(&str, Open, &str); 7] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
@@ -48,6 +53,13 @@ const MODULES: [(&str, Open, &str); 7] = [
     ("voice", voice::open, include_str!("../web/voice.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
     ("music", music::open, include_str!("../web/music.js")),
+    ("clipboard", clip::open, include_str!("../web/clipboard.js")),
+    ("palette", palette::open, include_str!("../web/palette.js")),
+    (
+        "settings",
+        settings::open,
+        include_str!("../web/settings.js"),
+    ),
     (
         "activity",
         activity::open,
@@ -377,7 +389,8 @@ fn ws(c: &mut Client, mut md: Option<&mut Box<dyn Module>>) -> bool {
             }
             (n, h) = (u16::from_be_bytes([b[2], b[3]]) as usize, 4);
         }
-        if !masked || n > 4096 {
+        // No 64-bit lengths: nothing the page sends is that long.
+        if !masked || b[1] & 127 == 127 || n > 65535 {
             return false;
         }
         if b.len() < h + 4 + n {

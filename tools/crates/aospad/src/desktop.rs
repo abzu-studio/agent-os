@@ -1,11 +1,13 @@
 //! The desktop tab: Hyprland's workspaces and focused window, over its IPC.
 //!
-//! To the page: `{"ws":[..],"on":{..},"win":{..},"light":bool}`, hyprctl's
-//! own JSON for workspaces, the active workspace and the active window, and
-//! whether the day theme is on, whenever Hyprland reports a change on its
-//! event socket. From the page: `[0, n]` go to workspace n (0: the modules
-//! workspace), `[1, n]` move the window there, `[2]` fullscreen, `[3]` float,
-//! `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does).
+//! To the page: `{"ws":[..],"on":{..},"win":{..},"light":bool,"game":name|null}`,
+//! hyprctl's own JSON for workspaces, the active workspace and the active
+//! window, whether the day theme is on, and the game auto game mode holds
+//! (scripts/gamemode), whenever Hyprland reports a change on its event
+//! socket or game mode starts or ends. From the page: `[0, n]` go to
+//! workspace n (0: the modules workspace), `[1, n]` move the window there,
+//! `[2]` fullscreen, `[3]` float, `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does), `[6]` lock
+//! the screen (as Super+L does; unlocking takes the password at the desktop).
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -14,6 +16,13 @@ use std::path::PathBuf;
 struct Desktop {
     events: UnixStream,
     dirty: bool,
+    game: Option<String>,
+}
+
+/// The game auto game mode is on for, from its state file.
+fn game() -> Option<String> {
+    let g = std::fs::read_to_string(crate::runtime().join("aosgame")).ok()?;
+    Some(g.trim().to_owned())
 }
 
 /// The running Hyprland's socket directory.
@@ -44,6 +53,7 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
     Ok(Box::new(Desktop {
         events,
         dirty: true,
+        game: None,
     }))
 }
 
@@ -61,6 +71,8 @@ impl Desktop {
 impl crate::Module for Desktop {
     fn hello(&mut self) -> Vec<Vec<u8>> {
         self.dirty = false;
+        self.game = game();
+        let g = self.game.as_deref().map_or("null".into(), crate::js);
         let (ws, on, win) = (
             self.json("workspaces"),
             self.json("activeworkspace"),
@@ -73,7 +85,10 @@ impl crate::Module for Desktop {
                     .filter_map(|l| l.split_once('='))
                     .any(|(k, v)| k.trim() == "mode" && v.trim().trim_matches('"') == "light")
             });
-        vec![format!(r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light}}}"#).into_bytes()]
+        vec![
+            format!(r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light},"game":{g}}}"#)
+                .into_bytes(),
+        ]
     }
 
     fn msg(&mut self, m: &[u8]) {
@@ -101,6 +116,7 @@ impl crate::Module for Desktop {
                     home.display()
                 )
             }
+            [6] => r#"hl.dsp.exec_cmd("pidof hyprlock || hyprlock")"#.into(),
             _ => return,
         };
         let _ = hypr(&format!("dispatch {lua}"));
@@ -112,7 +128,7 @@ impl crate::Module for Desktop {
         while let Ok(1..) = self.events.read(&mut b) {
             self.dirty = true;
         }
-        if self.dirty {
+        if self.dirty || game() != self.game {
             out.extend(self.hello());
         }
     }

@@ -11,9 +11,12 @@ github-cli
 gnome-keyring
 grim
 htop
+hypridle
 hyprland
+hyprlock
 inter-font
 kitty
+libnotify
 limine
 linux
 linux-firmware
@@ -22,6 +25,7 @@ mkinitcpio
 nano
 network-manager-applet
 networkmanager
+nftables
 noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
@@ -32,10 +36,13 @@ pipewire-pulse
 polkit-kde-agent
 qt5-wayland
 qt6-wayland
+realtime-privileges   # realtime priority for audio (group realtime): no daemon, unlike rtkit
 rustup
 slurp
 smartmontools
 sudo
+tesseract
+tesseract-data-eng
 ttf-jetbrains-mono-nerd
 uwsm
 vim
@@ -44,7 +51,7 @@ wireplumber
 wl-clipboard
 wofi
 wpa_supplicant
-xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
+xdg-desktop-portal-hyprland
 xdg-utils
 zram-generator

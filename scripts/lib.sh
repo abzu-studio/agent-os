@@ -64,5 +64,12 @@ dbus_only() {
     [[ -n $a && -L /etc/systemd/system/$a && -z $(find /etc/systemd/system -path '*.wants/*' -name "$1") ]]
 }
 
+# /boot (a vfat EFI system partition) mounted on first use, not at boot: the mount took
+# ~0.8 s and held back /home and every later local mount. Kernel updates and bootloader
+# tools still reach it (the automount mounts it), and it unmounts after a quiet minute.
+ESP_OPTS=noauto,x-systemd.automount,x-systemd.idle-timeout=1min
+# Is /boot either not a separate vfat mount or already on demand?
+esp_ok() { awk '$1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" && $4 !~ /x-systemd.automount/ {bad=1} END {exit bad}' /etc/fstab; }
+
 # What the "nopasswd" module puts in /etc/sudoers.d/10-agent-os (empty when off).
 sudoers() { on nopasswd && echo "$USER ALL=(ALL) NOPASSWD: ALL" || true; }

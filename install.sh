@@ -21,6 +21,8 @@ packages() {
     local t; t=$(mktemp); sudoers > "$t"
     if [[ -s $t ]] && ! sudo cmp -s "$t" /etc/sudoers.d/10-agent-os; then
         sudo visudo -cqf "$t" && sudo install -m440 "$t" /etc/sudoers.d/10-agent-os
+    elif [[ ! -s $t ]] && sudo test -e /etc/sudoers.d/10-agent-os; then
+        sudo rm /etc/sudoers.d/10-agent-os   # the module was turned off
     fi
     rm -f "$t"
     # [cachyos] goes last so Arch wins for every package both carry (docs/gaming.md).
@@ -41,6 +43,14 @@ packages() {
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
     yay -S --needed --noconfirm $(list aur) $(layerpkgs)
 
+    # /boot on demand (lib.sh ESP_OPTS). Undo: drop those options from /boot's fstab line.
+    if ! esp_ok; then
+        sudo sed -i -E "/^[^#]\S*\s+\/boot\s+vfat\s/ s/^(\S+\s+\S+\s+\S+\s+)(\S+)/\1\2,$ESP_OPTS/" /etc/fstab
+        sudo systemctl daemon-reload   # takes effect at the next boot
+    fi
+    # Realtime audio: PipeWire raises its threads itself once the user may (realtime-privileges'
+    # limits). Takes effect at the next login. Undo: sudo gpasswd -d "$USER" realtime.
+    grep -qw realtime <<<"$(id -nG "$USER")" || sudo usermod -aG realtime "$USER"
     sudo timedatectl set-ntp true
     command -v gh >/dev/null && gh auth status &>/dev/null && gh auth setup-git
     ok "packages and services"
@@ -171,4 +181,6 @@ units() {
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
+# What a full run applied, so Settings can tell a module change still waiting for it.
+(( $# < 4 )) || echo "$LAYERS" > "$AOS/layers"
 (( $# < 4 )) || ok "Agent OS is installed. Reboot and log in; Super+H lists every keybind."

@@ -13,6 +13,8 @@ done < <(manifest)
 [[ $(sudo -n cat /etc/sudoers.d/10-agent-os 2>/dev/null) == "$(sudoers)" ]] || echo "! /etc/sudoers.d/10-agent-os"
 cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr/local/bin/agent-os-ly-theme"
 [[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"
+esp_ok || echo "! /etc/fstab: /boot not mounted on demand"
+grep -qw realtime <<<"$(id -nG "$USER")" || echo "! $USER not in group realtime (realtime audio)"
 [[ $(timedatectl show -p NTP --value) == yes ]] || echo "! NTP off"
 while read -r scope state unit; do
     f=$(uflag "$scope")

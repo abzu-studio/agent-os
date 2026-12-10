@@ -10,8 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     defaults: {run: {working-directory: tools}}
+    # tools/.cargo/config.toml builds for the local CPU; the cache moves between
+    # runners with different CPUs (SIGILL in tests), so CI targets plain x86-64.
+    env: {RUSTFLAGS: -C target-cpu=x86-64}
     steps:
-      - run: pacman -Syu --noconfirm --needed rust git
+      - run: pacman -Syu --noconfirm --needed rust git libxkbcommon  # aospal links libxkbcommon
         working-directory: /
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2

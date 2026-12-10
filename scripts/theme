@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Switch the Agent OS theme: `theme [name]`, or pick one in wofi.
 # Links ~/.config/agent-os/theme, renders themes/templates into
-# ~/.config/agent-os/current (kitty, wofi, Qt), sets GTK dark/light,
+# ~/.config/agent-os/current (kitty, wofi, lock screen, Qt), sets GTK dark/light,
 # and reloads what is running. `hyprctl reload` recolours the wallpaper
 # (keywall). --no-reload skips that step.
 set -euo pipefail
@@ -13,7 +13,7 @@ colors=$dir/$name/colors.toml
 [[ -f $colors ]] || { echo "theme: no theme '$name' (have: $(list | xargs))" >&2; exit 1; }
 
 cfg=~/.config/agent-os out=~/.config/agent-os/current
-mkdir -p "$out" ~/.config/wofi
+mkdir -p "$out" ~/.config/wofi ~/.config/hypr
 ln -sfn "$dir/$name" "$cfg/theme"
 # colors.toml `key = "#hex"` -> sed script replacing {{ key }} and {{ key_rgb }}
 sub=$(sed -nE 's/^([a-z_]+) *= *"#([0-9a-fA-F]{6})".*/\1 \2/p' "$colors" | while read -r k h; do
@@ -21,6 +21,7 @@ sub=$(sed -nE 's/^([a-z_]+) *= *"#([0-9a-fA-F]{6})".*/\1 \2/p' "$colors" | while
 done)
 for t in "$dir"/templates/*; do sed -E "$sub" "$t" > "$out/${t##*/}"; done
 ln -sfn "$out/wofi.css" ~/.config/wofi/style.css
+ln -sfn "$out/hyprlock.conf" ~/.config/hypr/hyprlock.conf  # read at each lock
 # KDE/Qt apps (Dolphin, polkit agent): KF6 applies the scheme in kdeglobals
 mkdir -p ~/.local/share/color-schemes
 ln -sfn "$out/agent-os.colors" ~/.local/share/color-schemes/AgentOS.colors
