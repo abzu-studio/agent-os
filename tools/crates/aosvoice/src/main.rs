@@ -175,16 +175,18 @@ fn font() -> Res<ab_glyph::FontVec> {
 
 // ---- The worker: model loading and inference off the drawing thread. ----
 
+/// Hear and Say carry the turn they belong to: a result from a turn the user
+/// talked over is dropped.
 enum Job {
     Warm,
-    Hear(Vec<f32>),
+    Hear(Vec<f32>, u32),
     /// A sentence, its pace and the voice.
-    Say(String, f32, String),
+    Say(String, f32, String, u32),
 }
 
 enum Done {
-    Heard(Result<String, String>),
-    Said(Vec<f32>),
+    Heard(Result<String, String>, u32),
+    Said(Vec<f32>, u32),
 }
 
 fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
@@ -203,12 +205,13 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
                 let _ = ear_for(&mut ear);
                 continue;
             }
-            Job::Hear(pcm) => Done::Heard(
+            Job::Hear(pcm, turn) => Done::Heard(
                 ear_for(&mut ear)
                     .and_then(|()| ear.as_mut().unwrap().text(&pcm))
                     .map_err(|e| e.to_string()),
+                turn,
             ),
-            Job::Say(text, speed, spec) => {
+            Job::Say(text, speed, spec, turn) => {
                 if voice.is_none() {
                     voice = say::Voice::load(&data())
                         .map_err(|e| eprintln!("aosvoice: voice: {e}"))
@@ -218,7 +221,7 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
                     v.say(&text, speed, &spec)
                         .map_err(|e| eprintln!("aosvoice: say: {e}"))
                 });
-                Done::Said(pcm.and_then(Result::ok).unwrap_or_default())
+                Done::Said(pcm.and_then(Result::ok).unwrap_or_default(), turn)
             }
         };
         if done.send(out).is_err() || wake.write_all(b".").is_err() {
@@ -233,6 +236,13 @@ struct Mic {
     child: Child,
     out: ChildStdout,
     rest: Vec<u8>,
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 fn spawn_pw(cmd: &str, rate: u32) -> std::io::Result<Child> {
@@ -305,6 +315,8 @@ struct D {
     brain: Option<brain::Brain>,
     /// Sentences still being voiced by the worker.
     saying: usize,
+    /// This turn; bumped when the user talks over or cancels one.
+    turn: u32,
     player: Option<Player>,
     jobs: Sender<Job>,
     conf: conf::Conf,
@@ -338,8 +350,7 @@ impl D {
             return;
         }
         // Talking over Claude cuts it off.
-        self.player = None;
-        self.saying = 0;
+        self.hush();
         self.conf = conf::Conf::load();
         let _ = self.jobs.send(Job::Warm);
         self.pcm.clear();
@@ -381,8 +392,6 @@ impl D {
     fn stop_listen(&mut self) {
         if let Some(mut m) = self.mic.take() {
             self.read_mic(&mut m);
-            let _ = m.child.kill();
-            let _ = m.child.wait();
         }
         let pcm = std::mem::take(&mut self.pcm);
         let loud = pcm
@@ -392,7 +401,7 @@ impl D {
             self.set(None);
             return;
         }
-        let _ = self.jobs.send(Job::Hear(pcm));
+        let _ = self.jobs.send(Job::Hear(pcm, self.turn));
         self.set(Some(Phase::Hear));
     }
 
@@ -421,7 +430,8 @@ impl D {
 
     fn done(&mut self, d: Done) {
         match d {
-            Done::Heard(Ok(t)) if !t.is_empty() => {
+            Done::Heard(_, t) | Done::Said(_, t) if t != self.turn => {}
+            Done::Heard(Ok(t), _) if !t.is_empty() => {
                 self.caption = t.clone();
                 self.set(Some(Phase::Think));
                 conf::log("you", &t);
@@ -433,9 +443,9 @@ impl D {
                     _ => self.fail("Claude Code isn't available (is `claude` signed in?)"),
                 }
             }
-            Done::Heard(Ok(_)) => self.fail("Didn't catch that"),
-            Done::Heard(Err(e)) => self.fail(&format!("Speech recognition failed: {e}")),
-            Done::Said(pcm) => {
+            Done::Heard(Ok(_), _) => self.fail("Didn't catch that"),
+            Done::Heard(Err(e), _) => self.fail(&format!("Speech recognition failed: {e}")),
+            Done::Said(pcm, _) => {
                 self.saying = self.saying.saturating_sub(1);
                 if pcm.is_empty() {
                     // Nothing to say aloud: leave the caption up as an error, never hang.
@@ -503,7 +513,9 @@ impl D {
                     }
                     for s in say::sentences(t) {
                         self.saying += 1;
-                        let _ = self.jobs.send(Job::Say(s, speed, self.conf.voice.clone()));
+                        let _ =
+                            self.jobs
+                                .send(Job::Say(s, speed, self.conf.voice.clone(), self.turn));
                     }
                     if self.saying == 0 {
                         self.set(None);
@@ -546,6 +558,18 @@ impl D {
 }
 
 impl D {
+    /// Stop this turn: its pending transcript and speech are dropped, and a Claude
+    /// still working on it is stopped (the next one resumes the session).
+    fn hush(&mut self) {
+        if matches!(self.phase, Some(Phase::Think | Phase::Act)) {
+            self.brain = None;
+        }
+        self.mic = None;
+        self.player = None;
+        self.saying = 0;
+        self.turn = self.turn.wrapping_add(1);
+    }
+
     fn talking(&self) -> bool {
         self.player.as_ref().is_some_and(|p| p.talking)
     }
@@ -617,6 +641,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
         caption: String::new(),
         brain: None,
         saying: 0,
+        turn: 0,
         player: None,
         jobs,
         conf: conf::Conf::load(),
@@ -637,6 +662,23 @@ fn serve(lis: &UnixListener) -> Res<()> {
                 && d.since.elapsed() > read)
         {
             d.set(None);
+        }
+        // Watchdog: a stage that never finishes ends the turn, so the overlay
+        // never stays up (and animating) for good.
+        let limit = match d.phase {
+            Some(Phase::Listen) => 120,
+            Some(Phase::Hear) => 30,
+            Some(Phase::Think | Phase::Act) => 180,
+            Some(Phase::Speak) if !d.talking() && d.saying > 0 => 60,
+            _ => u64::MAX,
+        };
+        if d.since.elapsed() > Duration::from_secs(limit) {
+            if d.phase == Some(Phase::Listen) {
+                d.stop_listen();
+            } else {
+                d.hush();
+                d.fail("That took too long");
+            }
         }
         let moving = d
             .vis
@@ -737,9 +779,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
                     }
                     _ => {
                         // cancel: stop everything
-                        d.mic = None;
-                        d.player = None;
-                        d.saying = 0;
+                        d.hush();
                         d.set(None);
                     }
                 }
