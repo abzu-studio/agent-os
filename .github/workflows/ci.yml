@@ -46,7 +46,7 @@ jobs:
             [[ $known == *" $l "* ]] || { echo "$where: unknown layer $l"; bad=1; }
           done < <(awk '!/^#/ && NF == 4 {print FILENAME, $4}' dotfiles/manifest.txt
                    for f in tools/crates/*/layer; do echo "$f $(<"$f")"; done
-                   for f in hosts/*/host.conf; do (MODULES=(); source "$f"; printf "$f %s\n" "${MODULES[@]}"); done)
+                   for f in hosts/*/host.conf; do (MODULES=(); source "$f"; for m in "${MODULES[@]}"; do echo "$f $m"; done); done)
           exit $bad
       - name: units.txt lines are valid
         run: |
@@ -55,7 +55,7 @@ jobs:
             END {exit bad}'
       - name: no home paths
         run: |
-          ! grep -rnIE --exclude-dir=.git --exclude-dir=.github '/home/[A-Za-z_][A-Za-z0-9_-]*/' .
+          ! grep -rnIE --exclude=.git --exclude-dir=.git --exclude-dir=.github '/home/[A-Za-z_][A-Za-z0-9_-]*/' .
       - name: listed packages exist
         run: |
           sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' packages/pacman.txt packages/cpu-*.txt packages/gpu-*.txt packages/backlight.txt |
