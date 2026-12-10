@@ -5,3 +5,5 @@
 
 mixer = on
 desktop = on
+# YouTube Music; needs the "music" module (aosmusic)
+music = on

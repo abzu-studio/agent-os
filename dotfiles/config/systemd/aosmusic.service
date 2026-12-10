@@ -1,0 +1,9 @@
+# Started by aosmusic.socket on demand. The player (Brave) runs in this unit's
+# cgroup, so stopping the service closes it too.
+[Unit]
+Description=aosmusic YouTube Music
+Requires=aosmusic.socket
+
+[Service]
+ExecStart=%h/.local/bin/aosmusic serve
+Slice=app.slice

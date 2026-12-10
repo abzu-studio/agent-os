@@ -24,7 +24,8 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
     `scripts/lib.sh`. Add detection rather than assuming this machine's parts.
   - **Module** (opt-in feature such as `gaming`, `1password`, `nopasswd`):
     `packages/<module>.txt`, manifest lines tagged `<module>`,
-    `dotfiles/hypr/<module>.lua`, and `on <module>` checks in scripts.
+    `dotfiles/hypr/<module>.lua`, `on <module>` checks in scripts, and a
+    `layer` file in a crate that only that module installs.
   - **Host** (`hosts/<name>/host.conf`, `hosts/<name>/hypr.lua`): one
     machine's choices only: time zone, modules, monitor overrides. Keep it tiny.
   Never write a literal `/home/<user>` or a username; use `$HOME`, `~` or `$USER`.
@@ -63,7 +64,8 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   per hardware or module layer (installed with yay), and `secureboot`
   (module `gaming`; installed only by `scripts/secureboot`, which owns every
   boot change).
-- `tools/` Rust workspace; every crate in `tools/crates/` is built and installed.
+- `tools/` Rust workspace; every crate in `tools/crates/` is built and installed,
+  except one whose `layer` file names a layer that is off.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.
 - `scripts/drift` shows what differs between the machine and the repo.

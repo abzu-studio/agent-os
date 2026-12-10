@@ -1,0 +1,4 @@
+# Module "music": aosmusic plays YouTube Music with these (no browser)
+mpv
+mpv-mpris
+yt-dlp

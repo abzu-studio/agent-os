@@ -48,13 +48,13 @@ reboot
 |-------|-------|--------------|
 | Base | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` | always |
 | Hardware | `packages/{gpu,cpu}-*.txt` | detected: NVIDIA, AMD or Intel GPU; Intel or AMD CPU |
-| Module | `packages/<module>.txt`, `dotfiles/hypr/<module>.lua`, manifest lines tagged `<module>` | the host opts in |
+| Module | `packages/<module>.txt`, `dotfiles/hypr/<module>.lua`, manifest lines tagged `<module>`, crates with a `layer` file | the host opts in |
 | Host | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` | `AOS_HOST=<name> install.sh`, remembered |
 
 Modules: `gaming` (low-latency Hyprland rules, NTSYNC, performance CPU EPP, Epic launcher;
 then `scripts/secureboot` for Secure Boot and the Fortnite EAC kernel, NVIDIA only for now),
 `1password` (app, CLI, SSH agent for ssh and git), `nopasswd` (sudo without a password,
-for unattended agents).
+for unattended agents), `music` (YouTube Music through `aosmusic`: SUPER+Y search, iPad tab).
 
 A host file is a few lines, e.g. `hosts/jay-desktop/host.conf`:
 

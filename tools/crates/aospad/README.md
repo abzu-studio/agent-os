@@ -35,6 +35,11 @@ there instead. The focused window's fullscreen and float toggles, and hold to
 close it. Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
 
+**Music tab** (module `music`, [aosmusic](../aosmusic/README.md)): YouTube
+Music's now playing with seek, transport, like and volume, and search, your
+likes and Up next on the right. Tap a song to play it; a liked song plays on
+through your likes.
+
 ## Modules
 
 `~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
@@ -42,6 +47,7 @@ tab is open.
 ```
 mixer = on
 desktop = on
+music = on
 ```
 
 An off module serves nothing. An on module starts when the iPad opens its tab
