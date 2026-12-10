@@ -21,6 +21,7 @@ hardware() {
         case $(<"${c%class}vendor") in 0x10de) echo gpu-nvidia ;; 0x1002) echo gpu-amd ;; 0x8086) echo gpu-intel ;; esac
     done | sort -u
     grep -qm1 GenuineIntel /proc/cpuinfo && echo cpu-intel || echo cpu-amd
+    ! compgen -G '/sys/class/backlight/*' >/dev/null || echo backlight
 }
 LAYERS=" $(hardware | xargs) ${MODULES[*]} "
 on() { [[ $LAYERS == *" $1 "* ]]; }

@@ -356,7 +356,7 @@ mod tests {
             "America/New_York",
             "Europe/Berlin",
             "Australia/Sydney",
-            "America/Puerto_Rico",
+            "America/Sao_Paulo",
             "Asia/Kolkata",
         ];
         let times = [
