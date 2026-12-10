@@ -30,7 +30,7 @@ again. Claude does it and answers aloud.
 Nothing runs until the key is pressed: the press starts `aosvoice daemon`,
 which exits a minute after the last exchange, unloading the models and
 ending Claude. The overlay's surfaces exist only while voice is active.
-While active: about 1 GB RAM (Parakeet) or about 1 GB VRAM (Whisper), and
+While active: about 1 GB RAM (Parakeet) or 1 GB VRAM (Whisper), plus 0.3 GB RAM for the voice (Kokoro, fp32), and
 the overlay redraws at the display's rate on the CPU.
 
 ## Module
@@ -50,5 +50,5 @@ with inotify, so it idles at zero CPU.
 - `aosvoice mcp`: the MCP server (stdio).
 - `aosvoice speak TEXT`: say a line in the configured voice.
 - `--preview FILE.ppm PHASE`, `--tts FILE TEXT`, `--stt FILE [cpu|gpu]`: checks.
-- Models (1.3 GB) come from the `fetch` list into `~/.local/share/aosvoice/` (install.sh).
+- Models (1.6 GB) come from the `fetch` list into `~/.local/share/aosvoice/` (install.sh).
 - Packages: onnxruntime-cpu, espeak-ng; to build, clang (bindgen for the Vulkan API), cmake, shaderc, vulkan-headers.
