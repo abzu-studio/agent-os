@@ -271,8 +271,17 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         MARGIN * s,
         Rgba::hex(0, 0.45),
     );
-    p.rect((MARGIN, MARGIN, pw, ph), Rgba::hex(t.bg, 0.97));
-    p.ring((MARGIN, MARGIN, pw, ph), Rgba::hex(t.text, 0.08));
+    // Glass over the compositor's blur (aoslive's look; the rim replaces the hairline).
+    let sc = v.scale;
+    let px = |q: f32| (q * sc).round() as usize;
+    p.c.glass(
+        px(MARGIN),
+        px(MARGIN),
+        px(pw),
+        px(ph),
+        Rgba::hex(t.bg, 0.7),
+        10.0 * sc,
+    );
 
     // Header: title, adapter name, power switch, close.
     let (x0, right) = (MARGIN + PAD, W - MARGIN - PAD);

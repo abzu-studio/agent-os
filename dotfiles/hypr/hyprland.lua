@@ -429,6 +429,14 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
+-- The bar (aosbar): glass needs the blur behind it too
+hl.layer_rule({
+    name  = "aosbar-blur",
+    match = { namespace = "^aosbar$" },
+    blur = true,
+    ignore_alpha = 0.5,
+})
+
 -- Live activity cards (aoslive): blur behind them
 hl.layer_rule({
     name  = "aoslive-blur",

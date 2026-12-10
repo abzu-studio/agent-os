@@ -94,6 +94,40 @@ impl Canvas<'_> {
         });
     }
 
+    /// Square glass over the compositor's blur: a see-through `tint` that
+    /// thickens downwards, a sheen that rises within `band` px of the edges
+    /// (glass looks thicker at a grazing angle), a 1 px light rim lit from the
+    /// top left and a dark one on the far edges. One pass, written once per
+    /// redraw: no per-frame cost and nothing read from behind the surface.
+    /// Writes the pixels (no blend): draw it first.
+    pub fn glass(&mut self, x: usize, y: usize, w: usize, h: usize, tint: Rgba, band: f32) {
+        let (x1, y1) = ((x + w).min(self.w), (y + h).min(self.h));
+        for py in y..y1 {
+            let (j, v) = (py - y, (py - y) as f32 / h as f32);
+            let a = tint.3 + 0.12 * (v - 0.5);
+            for px in x..x1 {
+                let i = px - x;
+                let d = i.min(j).min(w - 1 - i).min(h - 1 - j) as f32;
+                let s = (1.0 - d / band).max(0.0);
+                // Light: the rim, fading from the top-left corner; shade: the far rim.
+                let (lit, dark) = if j == 0 || i == 0 {
+                    let t = if j == 0 { i as f32 / w as f32 } else { v };
+                    (0.42 * (1.0 - 0.7 * t), 0.0)
+                } else if j == h - 1 || i == w - 1 {
+                    (0.0, 0.30)
+                } else {
+                    (0.10 * s * s, 0.0)
+                };
+                // Tint, then white `lit` over it, then black `dark` over that.
+                let k = &mut self.buf[(py * self.w + px) * 4..][..4];
+                let (ta, keep) = (a * (1.0 - lit), (1.0 - lit) * (1.0 - dark));
+                let ch = |c: f32| ((c * a * keep + lit * (1.0 - dark)) * 255.0 + 0.5) as u8;
+                let al = (lit + ta) * (1.0 - dark) + dark;
+                k.copy_from_slice(&[ch(tint.2), ch(tint.1), ch(tint.0), (al * 255.0 + 0.5) as u8]);
+            }
+        }
+    }
+
     /// A filled convex polygon, points in either winding.
     pub fn poly(&mut self, p: &[(f32, f32)], c: Rgba) {
         let f =
