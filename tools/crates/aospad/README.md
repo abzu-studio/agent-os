@@ -50,7 +50,8 @@ of Super+Space.
 one to go there (the modules workspace is the wide tile below), or tap
 **Move to workspace** first to send the focused window
 there instead. The focused window's fullscreen and float toggles, and hold to
-close it. Driven over Hyprland's IPC; the event socket is read only while the
+close it. The tile beside Modules flips light/dark, as the bar's sun/moon
+does. Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
 
 **Music tab** (module `music`, [aosmusic](../aosmusic/README.md)): YouTube

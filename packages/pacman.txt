@@ -3,8 +3,6 @@ base
 base-devel
 bluez
 btrfs-progs
-clang
-cmake
 dolphin
 dunst
 efibootmgr
@@ -36,14 +34,12 @@ polkit-kde-agent
 qt5-wayland
 qt6-wayland
 rustup
-shaderc
 slurp
 smartmontools
 sudo
 ttf-jetbrains-mono-nerd
 uwsm
 vim
-vulkan-headers
 wget
 wireplumber
 wl-clipboard

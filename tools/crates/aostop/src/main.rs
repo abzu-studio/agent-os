@@ -300,6 +300,7 @@ fn run() -> Res<()> {
         tick: now,
     };
 
+    let watch = aosglass::ThemeWatch::new()?;
     while !app.exit {
         queue.dispatch_pending(&mut app)?;
         let now = Instant::now();
@@ -318,9 +319,9 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        {
+        let th = {
             let fd = guard.connection_fd();
-            let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+            let mut fds = [PollFd::new(&fd, PollFlags::IN), PollFd::new(&watch, PollFlags::IN)];
             // On screen and idle: wake for the next sample. Waiting for a frame
             // (animating, or hidden): only the compositor wakes us.
             let wait = (app.shown && !app.dirty).then(|| {
@@ -334,6 +335,11 @@ fn run() -> Res<()> {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
+            !fds[1].revents().is_empty()
+        };
+        if th && watch.fired() {
+            app.s.theme = theme::Theme::load();
+            app.dirty = true;
         }
         if let Err(e) = guard.read() {
             use smithay_client_toolkit::reexports::client::backend::WaylandError;
@@ -698,9 +704,8 @@ impl CompositorHandler for App {
     }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
         self.shown = true;
-        // A late frame means it was hidden: catch up now, theme included.
+        // A late frame means it was hidden: catch up now.
         if self.drawn.elapsed() > SAMPLE * 2 {
-            self.s.theme = theme::Theme::load();
             self.next = Instant::now();
             self.tick = Instant::now();
         }

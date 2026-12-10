@@ -35,7 +35,12 @@ is a oneshot: nothing stays running.
 - Each mode remembers its theme: pick any theme with the picker and it becomes
   the theme for its mode (`~/.config/agent-os/theme-light`, `theme-dark`).
   Defaults: `agent-os-light` by day, `agent-os` at night.
-- `scripts/daynight light|dark` switches now; with no argument it goes by the clock.
+- `scripts/daynight light|dark|toggle` switches now (the bar's sun/moon,
+  Super+Shift+T and the iPad's Desktop tab run `toggle`). A switch by hand holds
+  until the next scheduled one, logins included (`~/.config/agent-os/daynight-hold`);
+  with no argument it goes by the clock.
+- Every Agent OS window (bar, mixer, task manager, Bluetooth, voice, music)
+  recolours at once: each watches `~/.config/agent-os` for the theme link.
 - Under a fullscreen game (content type `game`, or a `.exe` / `steam_app_`
   window) it waits for the game process to exit (`pidwait`, no polling).
 

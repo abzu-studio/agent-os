@@ -24,6 +24,7 @@ use ab_glyph::FontVec;
 use aosblue::dbus::Bus;
 use media::{Media, Player, Src};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use smithay_client_toolkit::reexports::protocols::wp::relative_pointer::zv1::client::zwp_relative_pointer_v1::ZwpRelativePointerV1;
 use smithay_client_toolkit::reexports::client::{
     Connection, EventQueue, Proxy, QueueHandle,
     globals::registry_queue_init,
@@ -41,6 +42,7 @@ use smithay_client_toolkit::{
             BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
             ThemedPointer,
         },
+        relative_pointer::{RelativeMotionEvent, RelativePointerHandler, RelativePointerState},
     },
     shell::{
         WaylandSurface,
@@ -132,6 +134,7 @@ fn run() -> Res<()> {
     let mut ui: Option<(EventQueue<App>, App)> = None;
     let mut font_path: Option<String> = None;
     let mut arts = art::Arts::new()?;
+    let watch = aosglass::ThemeWatch::new()?;
 
     loop {
         let now = Instant::now();
@@ -156,6 +159,10 @@ fn run() -> Res<()> {
 
         if let Some((q, app)) = ui.as_mut() {
             q.dispatch_pending(app)?;
+            // One commit per batch of motion, not one per event.
+            if std::mem::take(&mut app.moved) {
+                app.layer.commit();
+            }
             for (i, c) in app.cmds.drain(..) {
                 if let Some(p) = shown.get(i) {
                     media.command(session.as_mut(), system.as_mut(), p, c);
@@ -179,11 +186,12 @@ fn run() -> Res<()> {
             },
             None => None,
         };
-        let (rs, ry, rh, rw, ra) = {
+        let (rs, ry, rh, rw, ra, th) = {
             let wl_fd = guard.as_ref().map(|g| g.connection_fd());
-            let mut fds = Vec::with_capacity(5);
+            let mut fds = Vec::with_capacity(6);
             let mut idx = [usize::MAX; 4];
             fds.push(PollFd::new(&arts.wake, PollFlags::IN));
+            fds.push(PollFd::new(&watch, PollFlags::IN));
             if let Some(b) = &session {
                 idx[0] = fds.len();
                 fds.push(PollFd::new(b, PollFlags::IN));
@@ -209,8 +217,15 @@ fn run() -> Res<()> {
                 Err(e) => return Err(e.into()),
             }
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0))
+            (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0), r(1))
         };
+        if th
+            && watch.fired()
+            && let Some((_, a)) = ui.as_mut()
+        {
+            a.theme = theme::Theme::load();
+            a.dirty = true;
+        }
         if let Some(g) = guard {
             if rw {
                 if let Err(e) = g.read() {
@@ -348,6 +363,17 @@ fn load_font(path: &str) -> Res<FontVec> {
     Ok(FontVec::try_from_vec(std::fs::read(path)?).map_err(|_| "bad font file")?)
 }
 
+/// A drag follows relative pointer motion, not surface-local positions:
+/// those shift as the surface moves, and events already in flight when it
+/// moves would count the same motion twice, making the cards jitter.
+struct Grab {
+    rel: ZwpRelativePointerV1,
+    /// The cursor, in output coordinates, kept on the output like it.
+    at: (f64, f64),
+    /// Where the pointer grabbed the surface, surface-local.
+    off: (f64, f64),
+}
+
 struct App {
     registry: RegistryState,
     seat: SeatState,
@@ -357,6 +383,7 @@ struct App {
     pool: SlotPool,
     layer: LayerSurface,
     pointer: Option<ThemedPointer>,
+    relative: RelativePointerState,
     conn: Connection,
 
     theme: theme::Theme,
@@ -370,10 +397,11 @@ struct App {
     /// Pointer over the surface, surface-local.
     pointer_at: Option<(f32, f32)>,
     hover: Option<ui::Hit>,
-    /// Dragging: where the pointer grabbed the surface.
-    grab: Option<(f32, f32)>,
+    grab: Option<Grab>,
     /// Margins from the top and right edges.
     margin: (i32, i32),
+    /// Margins changed since the last commit.
+    moved: bool,
     cmds: Vec<(usize, media::Cmd)>,
     closed: bool,
 }
@@ -396,6 +424,9 @@ impl App {
         );
         let margin = load_pos();
         layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
+        // Margins from the output's edges, not from below the bar's exclusive
+        // zone, so a drag maps the cursor 1:1 and clamps to the real screen.
+        layer.set_exclusive_zone(-1);
         layer.set_margin(margin.0, margin.1, 0, 0);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(ui::W as u32, ui::H as u32);
@@ -409,6 +440,7 @@ impl App {
             shm,
             layer,
             pointer: None,
+            relative: RelativePointerState::bind(&globals, &qh),
             conn,
             theme: theme::Theme::load(),
             font: load_font(font)?,
@@ -421,6 +453,7 @@ impl App {
             hover: None,
             grab: None,
             margin,
+            moved: false,
             cmds: Vec::new(),
             closed: false,
         };
@@ -472,25 +505,55 @@ impl App {
         }
     }
 
-    /// Move by the pointer's offset from where it grabbed, kept on screen.
-    fn drag(&mut self, x: f32, y: f32) {
-        let Some(g) = self.grab else { return };
-        let (dx, dy) = ((x - g.0) as i32, (y - g.1) as i32);
-        if dx == 0 && dy == 0 {
-            return;
-        }
-        let (ow, oh) = self
-            .output
+    fn output_size(&self) -> (f64, f64) {
+        self.output
             .outputs()
             .find_map(|o| self.output.info(&o)?.logical_size)
-            .unwrap_or((i32::MAX, i32::MAX));
-        let h = ui::height(self.n) as i32;
-        self.margin = (
-            (self.margin.0 + dy).clamp(0, (oh - h).max(0)),
-            (self.margin.1 - dx).clamp(0, (ow - ui::W as i32).max(0)),
-        );
-        self.layer.set_margin(self.margin.0, self.margin.1, 0, 0);
-        self.layer.commit();
+            .map_or((f64::MAX, f64::MAX), |(w, h)| (w.into(), h.into()))
+    }
+
+    /// Start a drag at surface-local (x, y).
+    fn grab(&mut self, qh: &QueueHandle<Self>, x: f64, y: f64) {
+        let Some(p) = &self.pointer else { return };
+        let Ok(rel) = self.relative.get_relative_pointer(p.pointer(), qh) else {
+            return;
+        };
+        let ow = self.output_size().0;
+        let left = ow - f64::from(ui::W) - f64::from(self.margin.1);
+        let at = (left + x, f64::from(self.margin.0) + y);
+        self.grab = Some(Grab {
+            rel,
+            at,
+            off: (x, y),
+        });
+        self.dirty = true;
+        self.cursor(CursorIcon::Grabbing);
+    }
+
+    /// End a drag, remembering the spot.
+    fn drop_grab(&mut self) -> bool {
+        let Some(g) = self.grab.take() else {
+            return false;
+        };
+        g.rel.destroy();
+        self.save();
+        true
+    }
+
+    /// Follow the cursor by `d`, the surface kept on screen.
+    fn drag(&mut self, d: (f64, f64)) {
+        let (ow, oh) = self.output_size();
+        let (w, h) = (f64::from(ui::W), f64::from(ui::height(self.n)));
+        let Some(g) = &mut self.grab else { return };
+        g.at = ((g.at.0 + d.0).clamp(0.0, ow), (g.at.1 + d.1).clamp(0.0, oh));
+        let left = (g.at.0 - g.off.0).clamp(0.0, (ow - w).max(0.0));
+        let top = (g.at.1 - g.off.1).clamp(0.0, (oh - h).max(0.0));
+        let m = (top.round() as i32, (ow - w - left).round() as i32);
+        if m != self.margin {
+            self.margin = m;
+            self.layer.set_margin(m.0, m.1, 0, 0);
+            self.moved = true;
+        }
     }
 
     fn save(&self) {
@@ -692,7 +755,7 @@ impl PointerHandler for App {
     fn pointer_frame(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
@@ -704,7 +767,6 @@ impl PointerHandler for App {
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     if self.grab.is_some() {
-                        self.drag(x, y);
                         continue;
                     }
                     let h = ui::hit(&self.hits, x, y);
@@ -727,30 +789,36 @@ impl PointerHandler for App {
                     self.pointer_at = None;
                     self.hover = None;
                     self.dirty = true;
-                    if self.grab.take().is_some() {
-                        self.save();
-                    }
+                    self.drop_grab();
                 }
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => match ui::hit(&self.hits, x, y) {
                     Some(h) => self.cmds.push(h.split()),
-                    None => {
-                        self.grab = Some((x, y));
-                        self.dirty = true;
-                        self.cursor(CursorIcon::Grabbing);
-                    }
+                    None => self.grab(qh, ev.position.0, ev.position.1),
                 },
                 PointerEventKind::Release {
                     button: BTN_LEFT, ..
-                } if self.grab.take().is_some() => {
-                    self.save();
+                } if self.drop_grab() => {
                     self.dirty = true;
                     self.cursor(CursorIcon::Grab);
                 }
                 _ => {}
             }
         }
+    }
+}
+
+impl RelativePointerHandler for App {
+    fn relative_pointer_motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &ZwpRelativePointerV1,
+        _: &wl_pointer::WlPointer,
+        ev: RelativeMotionEvent,
+    ) {
+        self.drag(ev.delta);
     }
 }
 

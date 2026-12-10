@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Light/dark on a schedule: `daynight` picks the mode from the clock,
-# `daynight light|dark` forces one. agent-os-daynight.timer runs it at
-# LIGHT_AT and DARK_AT (themes/daynight.conf, overridden in
+# `daynight light|dark|toggle` picks one by hand. agent-os-daynight.timer runs
+# it at LIGHT_AT and DARK_AT (themes/daynight.conf, overridden in
 # ~/.config/agent-os/daynight.conf) and the service runs it at login.
+# A pick by hand holds until the next scheduled switch, logins included.
 # Each mode keeps the last theme used in it, so a pick survives the switch.
 # Never switches under a fullscreen game: blocks in pidwait until it exits.
 set -euo pipefail
@@ -19,12 +20,16 @@ else
     [[ $(cat "$d/at.conf" 2>/dev/null) == "$new" ]] ||
         { mkdir -p "$d"; echo "$new" > "$d/at.conf"; systemctl --user daemon-reload; }
 fi
+hold=$cfg/daynight-hold  # "<mode> <epoch>": a pick by hand, kept until then
 [[ -z ${1:-} && $AUTO != 1 ]] && exit 0
 
 min() { echo $((10#${1%:*} * 60 + 10#${1#*:})); }
 want() {
     [[ -n ${1:-} ]] && { echo "$1"; return; }
-    local n l d; n=$(min "$(date +%H:%M)") l=$(min "$LIGHT_AT") d=$(min "$DARK_AT")
+    local h e n l d
+    read -r h e 2>/dev/null < "$hold" && (( $(date +%s) < e )) && { echo "$h"; return; }
+    rm -f "$hold"
+    n=$(min "$(date +%H:%M)") l=$(min "$LIGHT_AT") d=$(min "$DARK_AT")
     if (( l < d ? n >= l && n < d : n >= l || n < d )); then echo light; else echo dark; fi
 }
 mode() { sed -nE 's/^mode *= *"(.*)"/\1/p' "$1/colors.toml"; }
@@ -35,8 +40,19 @@ games() {
 }
 while g=$(games) && [[ -n $g ]]; do pidwait -p "$g" || sleep 30; done
 
-m=$(want "${1:-}"); [[ $m == light || $m == dark ]] || { echo "usage: daynight [light|dark]" >&2; exit 2; }
 cur=$(readlink -f "$cfg/theme" 2>/dev/null || true)
+a=${1:-}; [[ $a == toggle ]] && { a=light; [[ -f $cur/colors.toml && $(mode "$cur") == light ]] && a=dark; }
+m=$(want "$a"); [[ $m == light || $m == dark ]] || { echo "usage: daynight [light|dark|toggle]" >&2; exit 2; }
+# By hand: hold it until the next scheduled switch (the earlier of today's or
+# tomorrow's LIGHT_AT and DARK_AT).
+if [[ -n $a ]]; then
+    now=$(date +%s) next=0
+    for t in "$LIGHT_AT" "$DARK_AT"; do
+        e=$(date -d "today $t" +%s); (( e > now )) || e=$(date -d "tomorrow $t" +%s)
+        (( !next || e < next )) && next=$e
+    done
+    echo "$m $next" > "$hold"
+fi
 # Remember the current theme as its mode's pick (catches picks made in the picker).
 [[ -f $cur/colors.toml ]] && ln -sfn "$cur" "$cfg/theme-$(mode "$cur")"
 [[ -f $cur/colors.toml && $(mode "$cur") == "$m" ]] && exit 0

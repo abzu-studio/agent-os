@@ -567,3 +567,36 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
         }
     }
 }
+
+/// Wakes when the Agent OS theme changes: inotify on `~/.config/agent-os`,
+/// where `scripts/theme` relinks `theme`. Poll it beside the Wayland socket;
+/// when it is readable call [`ThemeWatch::fired`], then reload the colours.
+/// Without that folder it never fires.
+pub struct ThemeWatch(rustix::fd::OwnedFd);
+
+impl ThemeWatch {
+    pub fn new() -> rustix::io::Result<Self> {
+        use rustix::fs::inotify::{CreateFlags, WatchFlags, add_watch, init};
+        let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+        let dir = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
+            .join(".config/agent-os");
+        let _ = add_watch(&fd, dir, WatchFlags::CREATE | WatchFlags::MOVED_TO);
+        Ok(Self(fd))
+    }
+
+    /// Drain the events; true if there were any.
+    pub fn fired(&self) -> bool {
+        let mut b = [0u8; 1024];
+        let mut any = false;
+        while rustix::io::read(&self.0, &mut b).is_ok_and(|n| n > 0) {
+            any = true;
+        }
+        any
+    }
+}
+
+impl rustix::fd::AsFd for ThemeWatch {
+    fn as_fd(&self) -> rustix::fd::BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}

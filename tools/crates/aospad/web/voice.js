@@ -39,7 +39,7 @@ export default (root, post) => {
   root.replaceChildren(h('style', '', null, CSS))
   const vc = h('div', 'vc', root), cv = h('div', 'cv', vc), head = h('header', '', cv)
   h('i', '', head)
-  const st = h('div', '', head), phase = h('h2', '', st), engine = h('small', '', st)
+  const st = h('div', '', head), phase = h('h2', '', st), sub = h('small', '', st)
   const talk = h('button', 'gl', head, 'Talk')
   talk.onclick = () => send('talk x')
   const lg = h('div', 'lg', cv), set = h('div', 'set', vc)
@@ -52,12 +52,12 @@ export default (root, post) => {
       for (const [label, v] of opts) h('button', v == cur ? 'gl on' : 'gl', g, label).onclick = () => send(`${cmd} ${v}`)
     }
   }
-  const voice = row('Voice', 'voice'), hear = row('Hearing', 'hear'), model = row('Claude', 'model'), speak = row('Replies', 'speak')
+  const voice = row('Voice', 'voice'), model = row('Claude', 'model'), speak = row('Replies', 'speak')
   return data => {
     const s = JSON.parse(new TextDecoder().decode(data)), live = !!s.state && s.state != 'idle'
     cv.className = 'cv' + (s.state == 'error' ? ' error' : live ? ' live' : '')
     phase.textContent = s.state || 'Asleep'
-    engine.textContent = s.engine || 'Starts when you talk'
+    sub.textContent = live ? 'Hold Super+Space or tap Talk' : 'Starts when you talk'
     talk.textContent = live ? 'Stop' : 'Talk'
     const end = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 40
     lg.replaceChildren()
@@ -65,7 +65,6 @@ export default (root, post) => {
     for (const [k, t] of s.log) h('p', k, lg, t)
     if (end) lg.scrollTop = lg.scrollHeight
     voice(s.voices.map((n, i) => [n, i]), s.voice)
-    hear([['Auto', 'auto'], ['GPU', 'gpu'], ['CPU', 'cpu']], s.hear)
     model([['Haiku', 'haiku'], ['Sonnet', 'sonnet'], ['Opus', 'opus']], s.model)
     speak([['Spoken', 'on'], ['Text', 'off']], s.speak ? 'on' : 'off')
   }
