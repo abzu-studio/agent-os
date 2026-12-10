@@ -329,6 +329,8 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "O
 
 -- Audio mixer (aosmix): opens, or closes when open
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("pkill -x aosmix || " .. os.getenv("HOME") .. "/.local/bin/aosmix"), { description = "Audio mixer" })
+-- Bluetooth panel (aosblue): opens, or closes when open (as the bar's Bluetooth icon)
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("pkill -x aosblue || " .. os.getenv("HOME") .. "/.local/bin/aosblue"), { description = "Bluetooth" })
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })
