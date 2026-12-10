@@ -9,14 +9,14 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-const PROMPT: &str = "You are the voice of Agent OS, J's Arch Linux desktop (Hyprland). \
-J speaks to you through push-to-talk; your reply is spoken aloud. \
+const PROMPT: &str = "You are the voice of Agent OS, the user's Arch Linux desktop (Hyprland). \
+The user speaks to you through push-to-talk; your reply is spoken aloud. \
 Act with the aos tools straight away, without announcing it. \
 Then answer in one short, natural sentence (two at most), no markdown, no lists, no emoji. \
-Answer in the language J used (English or Spanish). \
+Answer in the language the user spoke (English or Spanish). \
 If the request is unclear or would lose data, ask one short question instead. \
 Start every reply with its mood in brackets, one of [calm] [warm] [upbeat] [serious], \
-matching the moment and J's tone; let punctuation carry feeling (commas for pauses, ! when it fits).";
+matching the moment and the user's tone; let punctuation carry feeling (commas for pauses, ! when it fits).";
 
 pub enum Event {
     /// A tool call starting: a short label for the screen.
@@ -44,7 +44,8 @@ impl Brain {
         let mut c = Command::new("claude");
         c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
             .args(["--model", model, "--mcp-config", &mcp, "--strict-mcp-config"])
-            .args(["--allowedTools", "mcp__aos,WebSearch,WebFetch", "--append-system-prompt", PROMPT]);
+            // Built-in tools limited to the web: the desktop is reached only through aos, never a shell.
+            .args(["--tools", "WebSearch,WebFetch", "--allowedTools", "mcp__aos,WebSearch,WebFetch", "--append-system-prompt", PROMPT]);
         let f = last();
         let fresh = f.metadata().and_then(|m| m.modified()).ok()
             .and_then(|t| SystemTime::now().duration_since(t).ok())

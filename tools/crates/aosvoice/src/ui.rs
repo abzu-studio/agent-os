@@ -25,7 +25,7 @@ use std::f32::consts::PI;
 
 /// Logical sizes: the edge light's depth and the bottom panel's height.
 const EDGE: f32 = 34.0;
-const PANEL: f32 = 210.0;
+const PANEL: f32 = 250.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Phase {
@@ -117,7 +117,7 @@ impl Ui {
         }
         for side in [Side::Top, Side::Right, Side::Bottom, Side::Left] {
             let s = self.compositor.create_surface(qh);
-            let l = self.shell.create_layer_surface(qh, s, Layer::Overlay, Some("aosvoice"), None);
+            let l = self.shell.create_layer_surface(qh, s, Layer::Overlay, Some(if side == Side::Bottom { "aosvoice-panel" } else { "aosvoice" }), None);
             let (a, w, h) = match side {
                 Side::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, 0, EDGE as u32),
                 Side::Bottom => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, PANEL as u32),
@@ -301,21 +301,29 @@ impl Light {
 fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (Rgba, Rgba, Rgba)) {
     let (w, h) = (c.w as f32, c.h as f32);
     let cx = w / 2.0;
-    let text = Rgba(0.93, 0.95, 1.0, l.vis);
-    // Waves: three lines from the voice envelope, newest at the centre,
-    // spreading outwards, so the sound visibly travels.
-    if l.phase == Phase::Speak && !l.wave.is_empty() {
-        let half = (w * 0.22).min(620.0 * s);
-        let base = h - 58.0 * s;
-        let amp = 34.0 * s;
-        for (k, (alpha, freq, sp)) in [(0.95, 0.021, 5.0), (0.5, 0.034, -7.0), (0.3, 0.013, 3.0)].iter().enumerate() {
-            let lift = if k == 0 { 0.25 } else { 0.0 };
-            let col = Rgba(accent.0 + (1.0 - accent.0) * lift, accent.1 + (1.0 - accent.1) * lift, accent.2 + (1.0 - accent.2) * lift, alpha * l.vis);
+    let text = Rgba(0.95, 0.96, 1.0, l.vis);
+    // Caption layout first: the waves take its width.
+    let size = 26.0 * s;
+    let lh = size * 1.42;
+    let (px, py) = (34.0 * s, 18.0 * s);
+    let lines = if l.caption.is_empty() { Vec::new() } else { wrap(font, size, l.caption, (w * 0.4).clamp(900.0 * s, 1300.0 * s)) };
+    let tw = lines.iter().map(|t| text_width(font, size, t)).fold(0.0, f32::max);
+    let (cw, ch) = (tw + 2.0 * px, lines.len() as f32 * lh + 2.0 * py);
+    let bottom = h - 74.0 * s;
+    // Waves: the voice envelope, newest at the centre spreading outwards, as
+    // wide as the caption; they fade out with the voice instead of lying flat.
+    let peak = l.wave.iter().fold(0.0f32, |m, &v| m.max(v));
+    if l.phase == Phase::Speak && peak > 0.02 {
+        let half = if lines.is_empty() { 300.0 * s } else { cw / 2.0 };
+        let base = h - 46.0 * s;
+        let amp = 16.0 * s;
+        let fade = (peak * 5.0).min(1.0) * l.vis;
+        for (k, (alpha, freq, sp, r)) in [(0.95, 0.021, 5.0, 1.5), (0.35, 0.034, -7.0, 1.0)].into_iter().enumerate() {
+            let col = Rgba(accent.0, accent.1, accent.2, alpha * fade);
+            let steps = (half / s) as usize; // a segment every 2 px
             let mut prev = None;
-            let steps = 240;
             for i in 0..=steps {
                 let u = i as f32 / steps as f32 * 2.0 - 1.0; // -1..1
-                // Envelope history, interpolated: newest in the middle.
                 let f = (1.0 - u.abs()) * (l.wave.len() - 1) as f32;
                 let (j, fr) = (f as usize, f.fract());
                 let env = l.wave[j] + (l.wave[(j + 1).min(l.wave.len() - 1)] - l.wave[j]) * fr;
@@ -323,53 +331,73 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
                 let x = cx + u * half;
                 let y = base + amp * env * win * (x / s * freq + l.t * sp + k as f32 * 2.1).sin();
                 if let Some(p) = prev {
-                    c.line(p, (x, y), (if k == 0 { 1.4 } else { 1.0 }) * s, col);
+                    c.line(p, (x, y), r * s, col);
                 }
                 prev = Some((x, y));
             }
         }
     }
-    // Caption: up to two lines, centred.
-    if !l.caption.is_empty() {
-        let size = 21.0 * s;
-        let max = (w * 0.5).min(1100.0 * s);
-        let lines = wrap(font, size, l.caption, max);
-        let n = lines.len().min(2);
-        let col = if l.phase == Phase::Speak || l.phase == Phase::Error { text } else { Rgba(text.0, text.1, text.2, 0.6 * l.vis) };
-        for (i, line) in lines.iter().take(2).enumerate() {
-            let y = h - 118.0 * s - (n - 1 - i) as f32 * size * 1.35;
-            let tw = text_width(font, size, line);
-            c.text(font, size, cx - tw / 2.0, y, line, col);
+    // Caption: centred, balanced lines on a square, ink glass
+    // card (Hyprland blurs behind it: layer rule aosvoice-blur), text in the
+    // accent blue lifted just enough to read on the ink, an accent hairline
+    // at the foot like the chip. Your words show in white, Claude's in blue.
+    let mut top = bottom;
+    if !lines.is_empty() {
+        let a = l.vis;
+        let (x, y) = (cx - cw / 2.0, bottom - ch);
+        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 10.0 * s);
+        c.rect(x, y + ch - 2.0 * s, cw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, 0.9 * a));
+        let lum = 0.2126 * accent.0 + 0.7152 * accent.1 + 0.0722 * accent.2;
+        let lift = |v: f32| v + (1.0 - v) * if lum < 0.45 { 0.55 } else { 0.15 };
+        let col = if l.phase == Phase::Speak { Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a) } else { Rgba(text.0, text.1, text.2, a) };
+        for (i, line) in lines.iter().enumerate() {
+            c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5) - 3.0 * s, line, col);
         }
+        top = y;
     }
-    // Chip: square glass with the action, above the caption.
+    // Chip: square glass with the action, just above the caption.
     if !l.chip.is_empty() {
-        let size = 16.0 * s;
+        let size = 17.0 * s;
         let tw = text_width(font, size, l.chip);
-        let (pw, ph) = (tw + 28.0 * s, 32.0 * s);
-        let (x, y) = (cx - pw / 2.0, h - 186.0 * s);
+        let (pw, ph) = (tw + 32.0 * s, 34.0 * s);
+        let (x, y) = (cx - pw / 2.0, (top - ph - 8.0 * s).max(0.0));
         let a = l.vis * (l.t * 6.0).min(1.0);
-        c.glass(x.max(0.0) as usize, y.max(0.0) as usize, pw as usize, ph as usize, Rgba(deep.0, deep.1, deep.2, 0.55 * a), 6.0 * s);
+        c.glass(x.max(0.0) as usize, y as usize, pw as usize, ph as usize, Rgba(deep.0 * 0.4, deep.1 * 0.4, deep.2 * 0.4, 0.86 * a), 6.0 * s);
         c.rect(x, y + ph - 2.0 * s, pw, 2.0 * s, Rgba(accent.0, accent.1, accent.2, a));
-        c.text(font, size, x + 14.0 * s, y + ph / 2.0 - 1.0 * s, l.chip, Rgba(text.0, text.1, text.2, a));
+        c.text(font, size, x + 16.0 * s, y + ph / 2.0 - 1.0 * s, l.chip, Rgba(text.0, text.1, text.2, a));
     }
 }
 
+/// Up to two lines, balanced (the narrowest width that keeps the line
+/// count), so no word sits alone on the last line.
 fn wrap(font: &FontVec, size: f32, t: &str, max: f32) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for word in t.split_whitespace() {
-        match out.last_mut() {
-            Some(l) if text_width(font, size, &format!("{l} {word}")) <= max => {
-                l.push(' ');
-                l.push_str(word);
+    let fill = |max: f32| {
+        let mut out: Vec<String> = Vec::new();
+        for word in t.split_whitespace() {
+            match out.last_mut() {
+                Some(l) if text_width(font, size, &format!("{l} {word}")) <= max => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => out.push(word.to_string()),
             }
-            _ => out.push(word.to_string()),
         }
-    }
+        out
+    };
+    let mut out = fill(max);
     // Keep the end visible: the latest words matter most.
     if out.len() > 2 {
         out.drain(..out.len() - 2);
         out[0].insert_str(0, "… ");
+        return out;
+    }
+    if out.len() == 2 {
+        let (mut lo, mut hi) = (max / 2.0, max);
+        for _ in 0..8 {
+            let mid = (lo + hi) / 2.0;
+            if fill(mid).len() <= 2 { hi = mid } else { lo = mid }
+        }
+        out = fill(hi);
     }
     out
 }
@@ -429,8 +457,9 @@ pub fn preview(look: &Look, w: usize, h: usize, t: (u32, u32, u32), font: &FontV
     let light = Light::new(look, w as f32, h as f32, accent);
     let mut out = vec![0u8; w * h * 4];
     for (i, p) in out.chunks_exact_mut(4).enumerate() {
-        let v = 18.0 + 10.0 * (i / w) as f32 / h as f32;
-        p.copy_from_slice(&[(v * 1.3) as u8, v as u8, (v * 0.8) as u8, 255]);
+        // Light on the left half, dark on the right: the caption must read on both.
+        let v = if i % w < w / 2 { 236.0 } else { 18.0 + 10.0 * (i / w) as f32 / h as f32 };
+        p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);
     }
     let (e, pn) = (EDGE as usize, PANEL as usize);
     for (side, x, y, sw, sh) in [(Side::Top, 0, 0, w, e), (Side::Right, w - e, 0, e, h), (Side::Bottom, 0, h - pn, w, pn), (Side::Left, 0, 0, e, h)] {

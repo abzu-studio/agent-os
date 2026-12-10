@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-/// The voice presets: Kokoro blends. The first is the default (J's pick).
+/// The voice presets: Kokoro blends. The first is the default.
 pub const VOICES: [(&str, &str); 6] = [
     ("Low", "af_kore:0.6 af_nicole:0.25 am_fenrir:0.15"),
     ("Warm", "af_heart:0.6 af_nova:0.4"),

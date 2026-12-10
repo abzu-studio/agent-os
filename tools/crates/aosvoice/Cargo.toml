@@ -16,7 +16,7 @@ aosglass = { path = "../aosglass" }
 aosblue = { path = "../aosblue" }
 # Claude's stream-json and the MCP protocol are JSON both ways.
 serde_json = "1"
-# Speech on the GPU (J's choice): whisper.cpp through Vulkan, any vendor.
+# Speech on the GPU: whisper.cpp through Vulkan, any vendor.
 whisper-rs = { version = "0.16", features = ["vulkan"] }
 # Parakeet (CPU, while a game runs) and Kokoro (the voice): ONNX Runtime,
 # loaded from the system's libonnxruntime at run time, nothing downloaded at build.

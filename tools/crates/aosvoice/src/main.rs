@@ -47,16 +47,8 @@ fn main() -> ExitCode {
         Some(c @ ("down" | "up" | "cancel")) => send(c),
         Some("daemon") => daemon(),
         Some("mcp") => mcp::serve().map_err(Into::into),
-        // Say something in the configured voice (the module's voice preview).
-        Some("speak") => (|| -> Res<()> {
-            let t = args.collect::<Vec<_>>().join(" ");
-            let pcm = say::Voice::load(&data()).map_err(|e| e.to_string())?
-                .say(&t, 1.0, &conf::Conf::load().voice).map_err(|e| e.to_string())?;
-            let mut c = spawn_pw("pw-play", say::RATE)?;
-            c.stdin.take().ok_or("pw-play")?.write_all(&pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?;
-            c.wait()?;
-            Ok(())
-        })(),
+        // Say something in the configured voice, on screen too (the module's voice preview).
+        Some("speak") => send(&format!("say {}", args.collect::<Vec<_>>().join(" "))),
         // Checks without the mic or speakers: raw f32 mono files.
         Some("--tts") => (|| -> Res<()> {
             let (f, t) = (args.next().ok_or("--tts FILE TEXT")?, args.collect::<Vec<_>>().join(" "));
@@ -103,7 +95,7 @@ fn send(cmd: &str) -> Res<()> {
     loop {
         match UnixStream::connect(sock()) {
             Ok(mut s) => return Ok(s.write_all(format!("{cmd}\n").as_bytes())?),
-            Err(_) if cmd != "down" => return Ok(()), // nothing to stop
+            Err(_) if cmd == "up" || cmd == "cancel" => return Ok(()), // nothing to stop
             Err(e) if Instant::now() > end => return Err(e.into()),
             Err(_) => {
                 if !started {
@@ -587,6 +579,10 @@ fn serve(lis: &UnixListener) -> Res<()> {
                 match cmd.trim() {
                     "down" => d.down(),
                     "up" => d.up(),
+                    c if c.starts_with("say ") => {
+                        d.conf = conf::Conf::load();
+                        d.brain_events(vec![brain::Event::Say(c[4..].into())]);
+                    }
                     _ => { // cancel: stop everything
                         d.mic = None;
                         d.player = None;
