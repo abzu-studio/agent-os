@@ -545,7 +545,7 @@ fn preview(out: &str) -> ExitCode {
         w: (w as i32 * s) as usize,
         h: (h as i32 * s) as usize,
     };
-    let ws = [1, 2, 3, 5];
+    let ws = [1, 2, 3, 5, -1337];
     ui::paint(
         &mut canvas,
         &ui::View {

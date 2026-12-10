@@ -127,21 +127,25 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
             {
                 chip(c, x, pw, f);
             }
-            let label = ws.to_string();
-            let tw = text_width(font, v.font_size * s, &label) / s;
             let color = if ws == v.active {
                 fg
             } else {
                 Rgba::hex(t.dim, 1.0)
             };
-            c.text(
-                font,
-                v.font_size * s,
-                (x + (pw - tw) / 2.0) * s,
-                cy,
-                &label,
-                color,
-            );
+            if ws < 0 {
+                modules_icon(c, (x + pw / 2.0) * s, cy, v.font_size * 0.27 * s, color);
+            } else {
+                let label = ws.to_string();
+                let tw = text_width(font, v.font_size * s, &label) / s;
+                c.text(
+                    font,
+                    v.font_size * s,
+                    (x + (pw - tw) / 2.0) * s,
+                    cy,
+                    &label,
+                    color,
+                );
+            }
             hits.push(Hit {
                 x0: x,
                 x1: x + pw,
@@ -228,12 +232,26 @@ pub fn slots(font: &FontVec, size: f32, s: f32, h: f32, ws: &[i32]) -> Vec<(i32,
     let mut x = 6.0;
     ws.iter()
         .map(|&n| {
-            let tw = text_width(font, size * s, &n.to_string()) / s;
-            let w = (h - 6.0).max(tw + 16.0);
+            let label = if n < 0 { "0".into() } else { n.to_string() };
+            let w = (h - 6.0).max(text_width(font, size * s, &label) / s + 16.0);
             x += w;
             (n, x - w, w)
         })
         .collect()
+}
+
+/// The modules workspace: four square tiles, `q` wide each.
+fn modules_icon(c: &mut Canvas, cx: f32, cy: f32, q: f32, col: Rgba) {
+    let g = q * 0.4;
+    for (i, j) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        c.rect(
+            cx - q - g / 2.0 + i * (q + g),
+            cy - q - g / 2.0 + j * (q + g),
+            q,
+            q,
+            col,
+        );
+    }
 }
 
 /// Claude's twelve-ray spark, after the Claude mark.

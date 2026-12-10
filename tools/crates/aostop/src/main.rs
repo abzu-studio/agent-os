@@ -1,6 +1,6 @@
 //! `aostop`: the Agent OS task manager.
 //!
-//! A module: a window on the shared modules workspace (Super+Shift+M), filling
+//! A module: a window on the shared modules workspace (Super+`), filling
 //! whatever tile it gets. Single-threaded: it blocks in
 //! poll(2) on the Wayland socket. It samples /proc (and the GPU) once a second,
 //! and only while it is on screen: every redraw asks for a frame callback, and

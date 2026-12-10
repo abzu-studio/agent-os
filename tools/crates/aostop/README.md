@@ -5,7 +5,7 @@ minute as LED columns (a retro htop/btop look in liquid glass, monospace), and t
 
 ![aostop preview](preview.png)
 
-- **Open it** by going to the modules workspace (Super+Shift+M), where it
+- **Open it** by going to the modules workspace (Super+`), where it
   tiles beside the mixer and Bluetooth like a dashboard; arriving there empty
   starts them all. Any other workspace works too: it fills whatever tile it gets.
 - **Sort** by clicking name, cpu%, mem or vram; a glass marker
