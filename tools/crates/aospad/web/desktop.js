@@ -2,8 +2,10 @@
 const CSS = `
 .dk{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
 .ws{flex:1;display:grid;grid-template:repeat(3,1fr) .55fr/repeat(3,1fr);gap:3px}
-.ws .mod{grid-column:1/4;flex-direction:row;align-items:flex-end;gap:16px}
-.ws .mod b{position:static;font-size:30px;margin-right:auto}
+.ws .mod{grid-column:1/3}
+.ws .mod,.ws .md{flex-direction:row;align-items:flex-end;gap:16px}
+.ws .mod b,.ws .md b{position:static;font-size:30px;margin-right:auto}
+.ws .md b{color:var(--foreground)}
 .t{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:16px 18px;text-align:left;background:var(--dark_background);color:var(--dark_foreground)}
 .t b{position:absolute;top:10px;left:16px;font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--muted)}
 .t span{font-size:15px;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -52,6 +54,10 @@ export default (root, post) => {
     t.onclick = () => (send(moving ? 1 : 0, n), move(false))
     return [t, h('span', '', t), h('span', '', t)]
   })
+  // Light/dark, as the bar's sun/moon: held until the next scheduled switch.
+  const md = h('button', 't', grid), mdName = h('b', '', md), mdTo = h('span', '', md)
+  md.classList.add('md')
+  md.onclick = () => send(5)
   h('p', '', side, 'Focused window')
   // Drag the focused window onto a workspace tile to move it there.
   const card = h('div', 'card', side), title = h('h2', '', card), app = h('div', 'app', card)
@@ -81,7 +87,9 @@ export default (root, post) => {
   close.onpointerup = close.onpointercancel = () => (close.classList.remove('armed'), clearTimeout(t))
 
   return data => {
-    const { ws, on, win } = JSON.parse(new TextDecoder().decode(data))
+    const { ws, on, win, light } = JSON.parse(new TextDecoder().decode(data))
+    mdName.textContent = light ? 'Light' : 'Dark'
+    mdTo.textContent = `Tap for ${light ? 'dark' : 'light'}`
     for (const [i, [t, top, sub]] of tiles.entries()) {
       const is = w => NS[i] ? w?.id == NS[i] : w?.name == 'modules', w = ws?.find(is)
       t.classList.toggle('on', is(on))

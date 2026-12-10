@@ -109,7 +109,7 @@ fn send(cmd: &str) -> Res<()> {
 }
 
 /// Accent colours from the theme: (deep, accent, red).
-fn theme() -> (u32, u32, u32) {
+fn theme() -> (draw::Rgba, draw::Rgba, draw::Rgba) {
     let home = std::env::var_os("HOME").unwrap_or_default();
     let f = std::fs::read_to_string(std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml")).unwrap_or_default();
     let get = |k: &str| f.lines().find_map(|l| {
@@ -117,7 +117,8 @@ fn theme() -> (u32, u32, u32) {
         (a.trim() == k).then(|| u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok())?
     });
     let accent = get("accent").unwrap_or(0x7d87f5);
-    (get("accent_deep").unwrap_or_else(|| aosglass::deep(accent)), accent, get("red").unwrap_or(0xff5f7a))
+    let c = |v| draw::Rgba::hex(v, 1.0);
+    (c(get("accent_deep").unwrap_or_else(|| aosglass::deep(accent))), c(accent), c(get("red").unwrap_or(0xff5f7a)))
 }
 
 fn font() -> Res<ab_glyph::FontVec> {
@@ -581,7 +582,11 @@ fn serve(lis: &UnixListener) -> Res<()> {
                 let mut cmd = String::new();
                 let _ = s.read_to_string(&mut cmd);
                 match cmd.trim() {
-                    "down" => d.down(),
+                    // Colours as of this press: the theme may have switched while it lingered.
+                    "down" => {
+                        ui.accent = theme();
+                        d.down()
+                    }
                     "up" => d.up(),
                     c if c.starts_with("say ") => {
                         d.conf = conf::Conf::load();
