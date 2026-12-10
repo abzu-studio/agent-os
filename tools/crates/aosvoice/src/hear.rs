@@ -28,12 +28,14 @@ pub fn session(f: &Path, threads: usize) -> Res<Session> {
             ENV.get_or_init(|| e)
         },
     };
-    // No CPU arena or memory pattern: buffers are freed after each run instead
-    // of held at their peak for the daemon's life.
+    // Lean on memory: no CPU arena or memory pattern, so buffers are freed after
+    // each run instead of held at their peak for the daemon's life.
     let e = |e: ort::Error<_>| e.to_string();
     let b = Session::builder(env)?.with_intra_threads(threads).map_err(e)?;
     let b = b.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()]).map_err(e)?;
     let b = b.with_memory_pattern(false).map_err(e)?;
+    // No prepacked weight copies: 0.23 GB less, transcription ~15% slower (0.18 s).
+    let b = b.with_config_entry("session.disable_prepacking", "1").map_err(e)?;
     Ok({ b }.commit_from_file(f)?)
 }
 

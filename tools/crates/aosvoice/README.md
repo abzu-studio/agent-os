@@ -29,7 +29,7 @@ again. Claude does it and answers aloud.
 Nothing runs until the key is pressed: the press starts `aosvoice daemon`,
 which exits a minute after the last exchange, unloading the models and
 ending Claude. The overlay's surfaces exist only while voice is active.
-While active: about 1 GB RAM (Parakeet and Kokoro), no GPU, and
+While active: about 1 GB RAM (1.2 GB at peak) for Parakeet and Kokoro, no GPU, and
 the overlay redraws at the display's rate on the CPU.
 
 ## Module

@@ -466,6 +466,19 @@ fn listener() -> Res<UnixListener> {
 }
 
 fn daemon() -> Res<()> {
+    // Give big inference buffers back to the system when freed instead of glibc
+    // keeping them: peak RSS 1.5 GB to 1.2 GB, 1.0 GB between exchanges.
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        // SAFETY: plain glibc call with constant arguments, before any threads.
+        unsafe {
+            mallopt(-3, 256 << 10); // M_MMAP_THRESHOLD
+            mallopt(-1, 256 << 10); // M_TRIM_THRESHOLD
+        }
+    }
     let lis = listener()?;
     lis.set_nonblocking(true)?;
     let r = serve(&lis);
