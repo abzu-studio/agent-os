@@ -16,14 +16,19 @@ struct Music {
 }
 
 pub fn open() -> io::Result<Box<dyn crate::Module>> {
-    let mut s = UnixStream::connect(crate::runtime().join("aosmusic.sock"))?;
-    s.write_all(b"watch\n")?;
-    s.set_nonblocking(true)?;
     Ok(Box::new(Music {
-        s,
+        s: watch()?,
         buf: Vec::new(),
         last: Vec::new(),
     }))
+}
+
+/// A watcher's connection to aosmusic (socket activation starts it).
+fn watch() -> io::Result<UnixStream> {
+    let mut s = UnixStream::connect(crate::runtime().join("aosmusic.sock"))?;
+    s.write_all(b"watch\n")?;
+    s.set_nonblocking(true)?;
+    Ok(s)
 }
 
 /// What a line replaces in `last`: `{"state"`, or `{"list":"search"` per list.
@@ -51,8 +56,16 @@ impl crate::Module for Music {
 
     fn tick(&mut self, out: &mut Vec<Vec<u8>>) {
         let mut b = [0; 65536];
-        while let Ok(n @ 1..) = self.s.read(&mut b) {
-            self.buf.extend_from_slice(&b[..n]);
+        loop {
+            match self.s.read(&mut b) {
+                Ok(n @ 1..) => self.buf.extend_from_slice(&b[..n]),
+                // aosmusic restarted (an update, or it quit): watch the new one.
+                Ok(0) => match watch() {
+                    Ok(s) => (self.s, self.buf) = (s, Vec::new()),
+                    Err(_) => break,
+                },
+                Err(_) => break,
+            }
         }
         while let Some(i) = self.buf.iter().position(|&c| c == b'\n') {
             let mut l: Vec<u8> = self.buf.drain(..=i).collect();
