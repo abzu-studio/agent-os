@@ -28,6 +28,9 @@ const CSS = `
 .win .close{margin-top:auto;color:var(--red)}
 .win .close.armed{background:var(--red);color:var(--background)}
 .win.none button{opacity:.3;pointer-events:none}
+.gm{margin:0 -16px 22px;padding:14px 16px;background:var(--grad);color:#fff}
+.gm b{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.gm span{display:block;margin-top:4px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `
 
 export default (root, post) => {
@@ -61,6 +64,9 @@ export default (root, post) => {
   const lk = h('button', 't', grid)
   lk.classList.add('lk'), h('b', '', lk, 'Lock'), h('span', '', lk, 'Password at the desktop')
   lk.onclick = () => send(6)
+  // Auto game mode (gaming module): shown while a fullscreen game holds it.
+  const gm = h('div', 'gm', side), gmName = h('span', '', null)
+  gm.append(h('b', '', null, 'Game mode'), gmName)
   h('p', '', side, 'Focused window')
   // Drag the focused window onto a workspace tile to move it there.
   const card = h('div', 'card', side), title = h('h2', '', card), app = h('div', 'app', card)
@@ -90,7 +96,9 @@ export default (root, post) => {
   close.onpointerup = close.onpointercancel = () => (close.classList.remove('armed'), clearTimeout(t))
 
   return data => {
-    const { ws, on, win, light } = JSON.parse(new TextDecoder().decode(data))
+    const { ws, on, win, light, game } = JSON.parse(new TextDecoder().decode(data))
+    gm.hidden = game == null
+    gmName.textContent = game || 'Game'
     mdName.textContent = light ? 'Light' : 'Dark'
     mdTo.textContent = `Tap for ${light ? 'dark' : 'light'}`
     for (const [i, [t, top, sub]] of tiles.entries()) {
