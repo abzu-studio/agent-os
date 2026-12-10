@@ -338,7 +338,7 @@ hl.bind(mainMod .. " + W", function()
     local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
     hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
     hl.dispatch(hl.dsp.window.center())
-end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / 32:9 / tiled" })
+end, { description = "Cycle window aspect ratio" })
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/keybinds"), { description = "Show keybinds cheatsheet" })
