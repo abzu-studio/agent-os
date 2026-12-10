@@ -1,0 +1,707 @@
+//! `aosset`: Agent OS Settings. Display, sound, network, theme and modules
+//! in one glass window, instead of editing config files.
+//!
+//! Single-threaded: it blocks in poll(2) on the Wayland socket, the sound
+//! server, `nmcli monitor` and the Agent OS state folder, and reads each
+//! section's state again only when one of them reports a change. Closed
+//! with Esc; nothing of it runs while it is closed.
+
+mod draw;
+mod theme;
+mod ui;
+
+use std::io::Read;
+use std::process::{Child, Command, ExitCode};
+
+use ab_glyph::FontVec;
+use aosset::{display, host, net, themes};
+use rustix::event::{PollFd, PollFlags, poll};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Proxy, QueueHandle, WEnum,
+    globals::registry_queue_init,
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+};
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState},
+    delegate_registry,
+    dispatch2::Dispatch2,
+    output::{OutputHandler, OutputState},
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{
+            BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
+            ThemedPointer,
+        },
+    },
+    shell::{
+        WaylandSurface,
+        xdg::{
+            XdgShell,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+        },
+    },
+    shm::{Shm, ShmHandler, slot::SlotPool},
+};
+
+use ui::{Hit, Sec};
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+const HELP: &str = "\
+usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
+
+Agent OS Settings: display, sound, network, theme and modules. Esc closes it.
+  SECTION          open at display, sound, network, theme, session or modules
+  --preview        render a section to a PPM image (no Wayland needed)
+";
+
+/// The most a big window enlarges text and controls.
+const MAX_ZOOM: f32 = 1.5;
+
+fn section(s: &str) -> Option<Sec> {
+    ui::SECS
+        .into_iter()
+        .find(|x| format!("{x:?}").eq_ignore_ascii_case(s))
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let r = match args.next().as_deref() {
+        None => run(Sec::Display),
+        Some("--preview") => {
+            let s = args
+                .next()
+                .and_then(|s| section(&s))
+                .unwrap_or(Sec::Display);
+            preview(s, &args.next().unwrap_or_else(|| "aosset.ppm".into()))
+        }
+        Some("-V" | "--version") => {
+            println!("aosset {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        Some(s) if let Some(sec) = section(s) => run(sec),
+        Some(_) => {
+            print!("{HELP}");
+            Ok(())
+        }
+    };
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("aosset: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+struct App {
+    registry: RegistryState,
+    seat: SeatState,
+    output: OutputState,
+    compositor: CompositorState,
+    shm: Shm,
+    pool: SlotPool,
+    window: Window,
+    tile: Option<(i32, i32)>,
+    zoom: f32,
+    pointer: Option<ThemedPointer>,
+    keyboard: Option<wl_keyboard::WlKeyboard>,
+
+    st: aosset::State,
+    sec: Sec,
+    scroll: f32,
+    /// The open section's height and the window's, in layout units.
+    need: f32,
+    view_h: f32,
+    status: String,
+
+    theme: theme::Theme,
+    font: FontVec,
+    scale: i32,
+    configured: bool,
+    dirty: bool,
+    exit: bool,
+    hits: Vec<(ui::Rect, Hit)>,
+    hover: Option<Hit>,
+    pos: (f32, f32),
+}
+
+fn run(sec: Sec) -> Res<()> {
+    let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
+    let (globals, mut queue) = registry_queue_init(&conn)?;
+    let qh = queue.handle();
+    let compositor = CompositorState::bind(&globals, &qh)?;
+    let shm = Shm::bind(&globals, &qh)?;
+    let window = XdgShell::bind(&globals, &qh)?.create_window(
+        compositor.create_surface(&qh),
+        WindowDecorations::None,
+        &qh,
+    );
+    window.set_app_id("aosset");
+    window.set_title("Settings");
+    window.commit();
+
+    let mut app = App {
+        registry: RegistryState::new(&globals),
+        seat: SeatState::new(&globals, &qh),
+        output: OutputState::new(&globals, &qh),
+        pool: SlotPool::new((ui::W * 600.0 * 4.0) as usize, &shm)?,
+        compositor,
+        shm,
+        window,
+        tile: None,
+        zoom: 1.0,
+        pointer: None,
+        keyboard: None,
+        st: aosset::State::load("aosset"),
+        sec,
+        scroll: 0.0,
+        need: 0.0,
+        view_h: 0.0,
+        status: String::new(),
+        theme: theme::Theme::load(),
+        font: load_font().ok_or("no font found (fc-match sans-serif)")?,
+        scale: 1,
+        configured: false,
+        dirty: true,
+        exit: false,
+        hits: Vec::new(),
+        hover: None,
+        pos: (0.0, 0.0),
+    };
+    net::rescan(&mut app.st.jobs);
+    // A line from `nmcli monitor` on every network change.
+    let mut nm: Option<Child> = net::monitor();
+
+    let watch = aosglass::ThemeWatch::new()?;
+    while !app.exit {
+        queue.dispatch_pending(&mut app)?;
+        if app.dirty {
+            app.draw();
+        }
+        queue.flush()?;
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+        let r = {
+            let wl_fd = guard.connection_fd();
+            let mut fds = vec![
+                PollFd::new(&wl_fd, PollFlags::IN),
+                PollFd::new(&watch, PollFlags::IN),
+            ];
+            let snd = app.st.sound.as_ref().map(|s| {
+                fds.push(PollFd::new(s.fd(), PollFlags::IN));
+                fds.len() - 1
+            });
+            let net = nm.as_ref().and_then(|c| c.stdout.as_ref()).map(|o| {
+                fds.push(PollFd::new(o, PollFlags::IN));
+                fds.len() - 1
+            });
+            // While a command runs, wake to reap it; otherwise sleep.
+            let soon = rustix::event::Timespec {
+                tv_sec: 0,
+                tv_nsec: 150_000_000,
+            };
+            match poll(&mut fds, app.st.jobs.busy().then_some(&soon)) {
+                Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                Err(e) => return Err(e.into()),
+            }
+            let on = |i: Option<usize>| i.is_some_and(|i| !fds[i].revents().is_empty());
+            [on(Some(0)), on(Some(1)), on(snd), on(net)]
+        };
+        if r[1] && watch.fired() {
+            app.theme = theme::Theme::load();
+            app.st.agent_os();
+            app.dirty = true;
+        }
+        if r[0] {
+            if let Err(e) = guard.read() {
+                use smithay_client_toolkit::reexports::client::backend::WaylandError;
+                if !matches!(&e, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock)
+                {
+                    return Err(e.into());
+                }
+            }
+        } else {
+            drop(guard);
+        }
+        if r[2]
+            && let Some(s) = &mut app.st.sound
+        {
+            match s.pump() {
+                Some(ch) => app.dirty |= ch,
+                None => (app.st.sound, app.dirty) = (None, true),
+            }
+        }
+        let mut net_changed = false;
+        if r[3]
+            && let Some(o) = nm.as_mut().and_then(|c| c.stdout.as_mut())
+        {
+            let mut b = [0; 4096];
+            match o.read(&mut b) {
+                Ok(1..) => net_changed = true,
+                _ => nm = None,
+            }
+        }
+        let (done, err) = app.st.reap();
+        if let Some(e) = err {
+            app.status = e;
+        }
+        if net_changed {
+            app.st.net = net::state();
+        }
+        app.dirty |= net_changed || done;
+    }
+    if let Some(mut c) = nm {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    Ok(())
+}
+
+impl App {
+    fn press(&mut self) {
+        let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
+            return;
+        };
+        self.dirty = true;
+        self.status.clear();
+        let r = match h {
+            Hit::Tab(s) if s != self.sec => {
+                (self.sec, self.scroll) = (s, 0.0);
+                match s {
+                    Sec::Display => self.st.mons = display::monitors(),
+                    Sec::Network => net::rescan(&mut self.st.jobs),
+                    _ => {}
+                }
+                Ok(())
+            }
+            Hit::Tab(_) => Ok(()),
+            Hit::Do(a) => self.st.act(a),
+        };
+        if let Err(e) = r {
+            self.status = e;
+        }
+    }
+
+    fn draw(&mut self) {
+        if !self.configured {
+            return;
+        }
+        let s = self.scale.max(1);
+        let (tw, th) = self.tile.unwrap_or((ui::W as i32, 560));
+        self.zoom = (tw as f32 / ui::W).clamp(0.5, MAX_ZOOM);
+        let (lw, lh) = (tw as f32 / self.zoom, th as f32 / self.zoom);
+        self.scroll = self.scroll.min((self.need - lh).max(0.0)).max(0.0);
+        let (w, h) = (tw * s, th * s);
+        let Ok((buffer, buf)) = self
+            .pool
+            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
+        else {
+            eprintln!("aosset: could not allocate a {w}x{h} buffer");
+            return;
+        };
+        let st = &self.st;
+        let v = ui::View {
+            t: &self.theme,
+            font: &self.font,
+            scale: s as f32 * self.zoom,
+            w: lw,
+            h: lh,
+            hover: self.hover,
+            sec: self.sec,
+            scroll: self.scroll,
+            mons: &st.mons,
+            sound: st
+                .sound
+                .as_ref()
+                .map(|s| [s.choices(aosset::sound::OUT), s.choices(aosset::sound::MIC)]),
+            net: &st.net,
+            busy: self.st.jobs.busy(),
+            themes: &st.themes,
+            current: &st.current,
+            auto: st.auto,
+            catalog: &st.catalog,
+            on: &st.on,
+            applied: &st.applied,
+            session: st.session,
+            status: &self.status,
+        };
+        let (hits, need) = ui::paint(
+            &mut draw::Canvas {
+                buf,
+                w: w as usize,
+                h: h as usize,
+            },
+            &v,
+        );
+        (self.hits, self.need, self.view_h) = (hits, need, lh);
+        self.dirty = false;
+        let surface = self.window.wl_surface();
+        surface.set_buffer_scale(s);
+        surface.damage_buffer(0, 0, w, h);
+        if buffer.attach_to(surface).is_ok() {
+            surface.commit();
+        }
+    }
+
+    fn motion(&mut self, conn: &Connection) {
+        let h = ui::hit(&self.hits, self.pos.0, self.pos.1);
+        if h != self.hover {
+            self.hover = h;
+            self.dirty = true;
+            if let Some(p) = &self.pointer {
+                let icon = if h.is_some() {
+                    CursorIcon::Pointer
+                } else {
+                    CursorIcon::Default
+                };
+                let _ = p.set_cursor(conn, icon);
+            }
+        }
+    }
+}
+
+fn load_font() -> Option<FontVec> {
+    let fc = Command::new("fc-match")
+        .args(["-f", "%{file}", "sans-serif:medium"])
+        .output()
+        .ok();
+    let fc = fc
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    [
+        fc.as_str(),
+        "/usr/share/fonts/noto/NotoSans-Medium.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ]
+    .iter()
+    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+}
+
+/// Render a section with sample data to a PPM file, for checking the look.
+fn preview(sec: Sec, out: &str) -> Res<()> {
+    let mons = vec![display::Monitor {
+        name: "DP-1".into(),
+        about: "Ultrawide 34\"".into(),
+        res: "3440x1440".into(),
+        hz: 165.0,
+        scale: 1.0,
+        modes: vec![
+            ("3440x1440".into(), vec![165.0, 144.0, 120.0, 100.0, 60.0]),
+            ("2560x1440".into(), vec![120.0, 60.0]),
+            ("2560x1080".into(), vec![60.0]),
+            ("1920x1080".into(), vec![120.0, 60.0]),
+            ("1280x720".into(), vec![60.0]),
+        ],
+    }];
+    let nn = |ssid: &str, signal, secure, active, known| net::Net {
+        ssid: ssid.into(),
+        signal,
+        secure,
+        active,
+        known,
+    };
+    let netst = net::State {
+        wifi: Some(true),
+        wired: None,
+        nets: vec![
+            nn("Studio", 82, true, true, true),
+            nn("Studio 5G", 74, true, false, true),
+            nn("Cafe Guest", 51, false, false, false),
+            nn("Neighbour", 33, true, false, false),
+        ],
+    };
+    let catalog: Vec<host::Module> = [
+        (
+            "gaming",
+            "Low-latency game rules, NTSYNC, performance CPU preference",
+        ),
+        ("1password", "1Password app, CLI and SSH agent"),
+        ("music", "YouTube Music without a browser"),
+        ("nopasswd", "sudo without a password, for unattended agents"),
+    ]
+    .iter()
+    .map(|(n, a)| host::Module {
+        name: (*n).into(),
+        about: (*a).into(),
+    })
+    .collect();
+    let th = |n: &str, light, bg, fg, accent| themes::Theme {
+        name: n.into(),
+        light,
+        bg,
+        fg,
+        accent,
+    };
+    let tl = vec![
+        th("agent-os", false, 0x141419, 0xb5b6c2, 0x8a93ff),
+        th("catppuccin", false, 0x1e1e2e, 0xcdd6f4, 0xcba6f7),
+        th("gruvbox", false, 0x282828, 0xebdbb2, 0xd79921),
+        th("nord", false, 0x2e3440, 0xd8dee9, 0x88c0d0),
+        th("tokyo-night", false, 0x1a1b26, 0xc0caf5, 0x7aa2f7),
+        th("agent-os-light", true, 0xf4f4f7, 0x34343c, 0x2b39c0),
+    ];
+    let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
+    let on = vec!["gaming".to_owned(), "music".to_owned()];
+    let applied = vec!["gaming".to_owned()];
+    let v = ui::View {
+        t: &t,
+        font: &font,
+        scale: s,
+        w: 760.0,
+        h: 600.0,
+        hover: None,
+        sec,
+        scroll: 0.0,
+        mons: &mons,
+        sound: Some([
+            (
+                vec![
+                    "None".into(),
+                    "Speakers".into(),
+                    "Wireless Headphones".into(),
+                    "HDMI Audio".into(),
+                ],
+                1,
+            ),
+            (
+                vec![
+                    "Default".into(),
+                    "None".into(),
+                    "USB Microphone".into(),
+                    "Webcam".into(),
+                ],
+                2,
+            ),
+        ]),
+        net: &netst,
+        busy: false,
+        themes: &tl,
+        current: "agent-os",
+        auto: true,
+        catalog: &catalog,
+        on: &on,
+        applied: &applied,
+        session: (true, 6),
+        status: "",
+    };
+    let (w, h) = ((v.w * s) as usize, (v.h * s) as usize);
+    let mut buf = vec![0u8; w * h * 4];
+    ui::paint(
+        &mut draw::Canvas {
+            buf: &mut buf,
+            w,
+            h,
+        },
+        &v,
+    );
+    let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
+    for px in buf.as_chunks::<4>().0 {
+        for k in [2, 1, 0] {
+            ppm.push((px[k] as u16 + 0x28 * (255 - px[3] as u16) / 255).min(255) as u8);
+        }
+    }
+    Ok(std::fs::write(out, ppm)?)
+}
+
+impl CompositorHandler for App {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        f: i32,
+    ) {
+        self.scale = f;
+        self.dirty = true;
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+}
+
+impl OutputHandler for App {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output
+    }
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+impl WindowHandler for App {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
+        self.exit = true;
+    }
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        c: WindowConfigure,
+        _: u32,
+    ) {
+        self.tile = match c.new_size {
+            (Some(w), Some(h)) => Some((w.get() as i32, h.get() as i32)),
+            _ => None,
+        };
+        self.configured = true;
+        self.dirty = true;
+    }
+}
+
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer && self.pointer.is_none() {
+            let surface = self.compositor.create_surface(qh);
+            self.pointer = self
+                .seat
+                .get_pointer_with_theme::<_, ()>(
+                    qh,
+                    &seat,
+                    self.shm.wl_shm(),
+                    surface,
+                    ThemeSpec::default(),
+                )
+                .ok();
+        }
+        if cap == Capability::Keyboard && self.keyboard.is_none() {
+            self.keyboard = Some(seat.get_keyboard(qh, Esc));
+        }
+    }
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
+        if cap == Capability::Pointer
+            && let Some(p) = self.pointer.take()
+        {
+            p.pointer().release();
+        }
+        if cap == Capability::Keyboard
+            && let Some(k) = self.keyboard.take()
+        {
+            k.release();
+        }
+    }
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+/// Raw keyboard without xkbcommon: the only key the panel needs is Esc.
+struct Esc;
+
+impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
+    fn event(
+        &self,
+        app: &mut App,
+        _: &wl_keyboard::WlKeyboard,
+        ev: wl_keyboard::Event,
+        _: &Connection,
+        _: &QueueHandle<App>,
+    ) {
+        // evdev KEY_ESC = 1; the keymap fd is closed when the event drops.
+        if let wl_keyboard::Event::Key {
+            key: 1,
+            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        } = ev
+        {
+            app.exit = true;
+        }
+    }
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for ev in events {
+            if ev.surface.id() != self.window.wl_surface().id() {
+                continue;
+            }
+            self.pos = (
+                ev.position.0 as f32 / self.zoom,
+                ev.position.1 as f32 / self.zoom,
+            );
+            match ev.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    self.motion(conn)
+                }
+                PointerEventKind::Leave { .. } => {
+                    self.hover = None;
+                    self.dirty = true;
+                }
+                PointerEventKind::Press {
+                    button: BTN_LEFT, ..
+                } => self.press(),
+                PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => {
+                    let max = (self.need - self.view_h).max(0.0);
+                    let to = (self.scroll + vertical.absolute as f32 / self.zoom).clamp(0.0, max);
+                    if to != self.scroll {
+                        self.scroll = to;
+                        self.dirty = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl ShmHandler for App {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for App {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(App);
+smithay_client_toolkit::delegate_dispatch2!(App);

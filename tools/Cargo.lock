@@ -90,6 +90,7 @@ dependencies = [
  "aosblue",
  "aosclip",
  "aosmix",
+ "aosset",
  "rustix",
 ]
 
@@ -102,6 +103,18 @@ dependencies = [
  "rustix",
  "smithay-client-toolkit",
  "xkbcommon",
+]
+
+[[package]]
+name = "aosset"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "aosglass",
+ "aosmix",
+ "rustix",
+ "serde_json",
+ "smithay-client-toolkit",
 ]
 
 [[package]]

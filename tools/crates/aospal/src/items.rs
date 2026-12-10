@@ -190,6 +190,36 @@ pub fn settings() -> Vec<Item> {
     let script = |s: &str| format!("a:{}/{s}", r.display());
     let lua = |s: &str| format!("l:{s}");
     let mut v: Vec<(&str, &str, String)> = vec![
+        (
+            "Settings",
+            "Display, sound, network, theme, session, modules",
+            "a:aosset".into(),
+        ),
+        (
+            "Display settings",
+            "Resolution, refresh rate, scale",
+            "a:aosset display".into(),
+        ),
+        (
+            "Sound settings",
+            "Output and microphone",
+            "a:aosset sound".into(),
+        ),
+        (
+            "Network settings",
+            "Wi-Fi and wired",
+            "a:aosset network".into(),
+        ),
+        (
+            "Reopen apps at login",
+            "Session restore",
+            "a:aosset session".into(),
+        ),
+        (
+            "Turn modules on or off",
+            "Gaming, 1Password, music…",
+            "a:aosset modules".into(),
+        ),
         ("Light / dark mode", "Switch now", script("daynight toggle")),
         ("Pick theme", "All themes in a list", script("theme")),
         (

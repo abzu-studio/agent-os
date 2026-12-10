@@ -21,6 +21,8 @@ packages() {
     local t; t=$(mktemp); sudoers > "$t"
     if [[ -s $t ]] && ! sudo cmp -s "$t" /etc/sudoers.d/10-agent-os; then
         sudo visudo -cqf "$t" && sudo install -m440 "$t" /etc/sudoers.d/10-agent-os
+    elif [[ ! -s $t ]] && sudo test -e /etc/sudoers.d/10-agent-os; then
+        sudo rm /etc/sudoers.d/10-agent-os   # the module was turned off
     fi
     rm -f "$t"
     # [cachyos] goes last so Arch wins for every package both carry (docs/gaming.md).
@@ -179,4 +181,6 @@ units() {
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
+# What a full run applied, so Settings can tell a module change still waiting for it.
+(( $# < 4 )) || echo "$LAYERS" > "$AOS/layers"
 (( $# < 4 )) || ok "Agent OS is installed. Reboot and log in; Super+H lists every keybind."

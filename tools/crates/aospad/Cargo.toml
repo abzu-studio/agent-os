@@ -15,6 +15,8 @@ aosmix = { path = "../aosmix" }
 aosblue = { path = "../aosblue" }
 # The clipboard module: aosclip's history (its library only).
 aosclip = { path = "../aosclip" }
+# The settings module: aosset's library, shared with the Settings window.
+aosset = { path = "../aosset" }
 # poll(2); the task module's kill(2).
 rustix = { version = "1", features = ["event", "process"] }
 
