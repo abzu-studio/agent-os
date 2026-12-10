@@ -304,6 +304,19 @@ fn parse_boot(s: &str) -> Option<f32> {
     })
 }
 
+/// The CPU package sensor (coretemp, k10temp, zenpower), found once.
+fn cpu_sensor() -> Option<String> {
+    std::fs::read_dir("/sys/class/hwmon")
+        .ok()?
+        .flatten()
+        .find_map(|h| {
+            let p = h.path();
+            let n = read_to_string(p.join("name")).ok()?;
+            matches!(n.trim(), "coretemp" | "k10temp" | "zenpower")
+                .then(|| p.join("temp1_input").to_string_lossy().into_owned())
+        })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -321,17 +334,4 @@ mod tests {
         );
         assert_eq!(p(""), None);
     }
-}
-
-/// The CPU package sensor (coretemp, k10temp, zenpower), found once.
-fn cpu_sensor() -> Option<String> {
-    std::fs::read_dir("/sys/class/hwmon")
-        .ok()?
-        .flatten()
-        .find_map(|h| {
-            let p = h.path();
-            let n = read_to_string(p.join("name")).ok()?;
-            matches!(n.trim(), "coretemp" | "k10temp" | "zenpower")
-                .then(|| p.join("temp1_input").to_string_lossy().into_owned())
-        })
 }
