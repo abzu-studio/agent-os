@@ -15,7 +15,7 @@ const CSS = `
 .sk{position:relative;height:28px;touch-action:none}
 .sk::before{content:"";position:absolute;inset:13px 0;background:var(--muted)}
 .sk i{position:absolute;left:0;top:12px;height:4px;background:var(--grad)}
-.sk u{top:5px;width:34px;height:18px;margin-left:-17px}
+.sk u{top:12px;width:16px;height:4px;margin-left:-8px}
 .tm{display:flex;justify-content:space-between;margin-top:-10px;color:var(--dark_foreground)}
 .tp{display:grid;grid-template-columns:1fr 1.4fr 1fr 1fr;gap:3px}
 .tp button{height:64px;display:flex;align-items:center;justify-content:center;background:var(--dark_background);color:var(--bright_foreground)}

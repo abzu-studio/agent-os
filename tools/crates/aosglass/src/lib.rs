@@ -211,10 +211,22 @@ pub fn pressed(
 }
 
 /// The Slider's thumb, minimal: none at rest, where the fill's end is the value.
-/// A press grows a clear `held` lens (design units) out of that point and a release
-/// shrinks it back into the track; `None` while there is nothing to draw.
-pub fn thumb(press: f32, held: (f32, f32)) -> Option<Lens> {
-    (press > 0.01).then(|| pressed(press, (0.0, 0.0), held, 0.0, &SLIDER))
+/// A clear lens of the bar's own thickness: hovering draws it out of that point
+/// along the bar, a press to its full `(w, h)` (design units), and letting go
+/// draws it back in. Never wider than the bar, so it casts no shadow past it.
+/// `None` while there is nothing to draw.
+pub fn thumb(press: f32, (w, h): (f32, f32), vertical: bool) -> Option<Lens> {
+    (press > 0.01).then(|| {
+        let rest = if vertical { (w, 0.0) } else { (0.0, h) };
+        let mut l = pressed(press, rest, (w, h), 0.0, &SLIDER.scaled(w.min(h) / 120.0));
+        if vertical {
+            l.hx = w / 2.0;
+        } else {
+            l.hy = h / 2.0;
+        }
+        l.shadow_opacity = 0.0;
+        l
+    })
 }
 
 /// The kit's GlassButton, square: a clear slab over `(x, y, w, h)` (design units)

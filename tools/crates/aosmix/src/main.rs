@@ -289,25 +289,49 @@ fn run() -> Res<()> {
 }
 
 impl Mixer {
-    /// Step each fader cap's press spring toward held or rest. True while any moves.
+    /// Step each slider lens's spring: drawn out halfway on hover, fully while
+    /// dragged, back in otherwise. One knob lens at a time: it draws back in before
+    /// moving to another knob. True while any moves.
     fn step_press(&mut self) -> bool {
         let now = Instant::now();
         let dt = (now - self.stepped).as_secs_f32().min(0.05);
         self.stepped = now;
         let (o, z) = aosglass::PRESS;
+        let goal = |held: bool, hover: bool| {
+            if held {
+                1.0
+            } else if hover {
+                0.5
+            } else {
+                0.0
+            }
+        };
         let mut moving = false;
         for (c, p) in self.press.iter_mut().enumerate() {
-            if p.step((self.drag == Some(Drag::Fader(c))) as u8 as f32, o, z, dt) {
+            let g = goal(
+                self.drag == Some(Drag::Fader(c)),
+                self.hover == Some(Hit::Fader(c)),
+            );
+            if p.step(g, o, z, dt) {
                 self.strips |= 1 << c;
                 moving = true;
             }
         }
-        if let Some(Drag::Knob(c, k)) = self.drag {
-            self.kpress.0 = Some((c, k));
+        let want = match (self.drag, self.hover) {
+            (Some(Drag::Knob(c, k)), _) | (None, Some(Hit::Knob(c, k))) => Some((c, k)),
+            _ => None,
+        };
+        let (kp, ks) = &mut self.kpress;
+        if want.is_some() && (*kp == want || ks.x < 0.02) {
+            *kp = want;
         }
-        let held = matches!(self.drag, Some(Drag::Knob(..)));
-        if self.kpress.1.step(held as u8 as f32, o, z, dt) {
-            self.strips |= self.kpress.0.map_or(0, |(c, _)| 1 << c);
+        let g = if *kp == want {
+            goal(self.drag.is_some(), true)
+        } else {
+            0.0
+        };
+        if ks.step(g, o, z, dt) {
+            self.strips |= kp.map_or(0, |(c, _)| 1 << c);
             moving = true;
         }
         moving

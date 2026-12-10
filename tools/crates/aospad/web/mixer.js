@@ -35,7 +35,7 @@ const CSS = `
 .rec.on{background:var(--red);color:var(--background)}.rec.on::before{background:var(--background)}
 .col{position:relative;flex:1;background:var(--dark_background);overflow:hidden;--v:0}
 .col .fill{position:absolute;inset:auto 0 0;height:calc(var(--v)*100%);background:linear-gradient(to top,color-mix(in srgb,var(--deep) 14%,transparent),color-mix(in srgb,var(--accent) 38%,transparent))}
-.col{overflow:visible}.col .cap{left:14%;right:14%;bottom:calc(var(--v)*100% - 14px);height:28px;--grow:1.35}
+.col .cap{left:0;right:0;bottom:calc(var(--v)*100% - 20px);height:40px;transform:scaleY(0)}.held .cap{transform:none}
 .col .zero{position:absolute;inset:auto 0;bottom:${-FLOOR / (TOP - FLOOR) * 100}%;height:1px;background:var(--muted)}
 .col .m{position:absolute;bottom:0;right:7px;width:3px;height:100%;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(to top,var(--green) 66%,var(--yellow) 86%,var(--red))}
 .col .m+.m{right:12px}
@@ -58,7 +58,7 @@ const CSS = `
 .sl label b{font-weight:500;color:var(--bright_foreground)}
 .sl .tr{position:relative;height:44px;background:var(--background)}
 .sl .tr i{position:absolute;top:0;bottom:0;background:var(--grad)}
-.sl .tr u{top:8px;bottom:8px;width:54px;margin-left:-27px}
+.sl .tr u{top:0;bottom:0;width:88px;margin-left:-44px}
 .pk{position:fixed;z-index:8;min-width:220px;max-width:340px;max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;background:color-mix(in srgb,var(--dark_background) 82%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 14px 40px rgb(0 0 0/.4)}
 .pk[hidden]{display:none}
 .pk button{height:48px;padding:0 16px;text-align:left;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--foreground)}
