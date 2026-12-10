@@ -93,6 +93,7 @@ tools() {
         # A crate's own .desktop puts it in the app launcher (Super+R).
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
+    find ~/.local/share/applications -xtype l -delete   # entries of removed crates
     [[ -x ~/.local/bin/claude ]] || curl -fsSL https://claude.ai/install.sh | bash
     on gaming && [[ ! -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] &&
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"

@@ -28,3 +28,9 @@ while read -r scope state unit; do
     fi
     echo "~ $scope $unit should be $state"
 done < <(unitlist)
+# Launcher (wofi rescans every open): each enabled crate's .desktop linked, no dead links.
+for d in "$REPO"/tools/crates/*/*.desktop; do
+    c=${d%/*}; [[ ! -f $c/layer ]] || on "$(<"$c/layer")" || continue
+    l=~/.local/share/applications/${d##*/}; [[ $(readlink -- "$l") == "$d" ]] || echo "! $l"
+done
+find ~/.local/share/applications -xtype l -printf '! dead link %p\n' 2>/dev/null
