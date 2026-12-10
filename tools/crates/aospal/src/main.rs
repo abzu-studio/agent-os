@@ -20,7 +20,7 @@ mod items;
 mod theme;
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::os::fd::AsFd;
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
@@ -537,7 +537,7 @@ fn fit(font: &FontVec, size: f32, s: &str, max: f32) -> String {
 fn paint(c: &mut Canvas, v: &View) {
     let (t, k, f) = (v.t, v.k, v.font);
     let (pw, ph) = (c.w, c.h);
-    c.glass(0, 0, pw, ph, Rgba::hex(t.bg, 0.78), 18.0 * k);
+    c.glass(0, 0, pw, ph, Rgba::hex(t.bg, 0.9), 18.0 * k);
     let text = |c: &mut Canvas, size: f32, x: f32, cy: f32, s: &str, col: u32, a: f32| {
         c.text(f, size * k, x * k, cy * k, s, Rgba::hex(col, a))
     };
@@ -579,12 +579,7 @@ fn paint(c: &mut Canvas, v: &View) {
     let qx = PAD + 10.0;
     let room = filters - qx - 16.0;
     if v.query.is_empty() {
-        let hint = fit(
-            f,
-            20.0,
-            "Search apps, windows, settings, files, or ask Claude",
-            room,
-        );
+        let hint = fit(f, 20.0, "Search, or ask Claude", room);
         text(c, 20.0, qx, TOP / 2.0, &hint, t.dim, 0.8);
         c.rect(
             qx * k,
@@ -861,9 +856,14 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
                 fd,
                 size,
             } => {
+                // Every client's fd shares one file offset: read from the start.
                 let mut file = File::from(fd);
                 let mut s = String::new();
-                if file.read_to_string(&mut s).is_err() {
+                if file
+                    .rewind()
+                    .and_then(|_| file.read_to_string(&mut s))
+                    .is_err()
+                {
                     return;
                 }
                 let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);

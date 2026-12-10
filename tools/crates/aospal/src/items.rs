@@ -349,7 +349,8 @@ pub fn keys() -> Vec<Item> {
             continue;
         }
         // A bind with a release half ("hold to talk") lists once.
-        if out.iter().any(|i| i.title == b.desc) {
+        let id = format!("k:{}:{}", b.mods, b.key);
+        if out.iter().any(|i| i.id == id || i.title == b.desc) {
             continue;
         }
         let mut chips = crate::binds::mod_chips(b.mods);
@@ -360,7 +361,7 @@ pub fn keys() -> Vec<Item> {
             sub: String::new(),
             extra: String::new(),
             hint: chips.join(" + "),
-            id: format!("k:{}:{}", b.mods, b.key),
+            id,
         });
     }
     out
