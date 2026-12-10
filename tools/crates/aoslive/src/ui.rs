@@ -144,9 +144,15 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 let on = v
                     .pointer
                     .is_some_and(|q| hit(&[(r, h)], q.0, q.1).is_some());
-                if on {
-                    c.rect(r.0 * s, r.1 * s, BTN * s, BTN * s, col(t.light, 1.0));
-                }
+                // The liquid-glass kit's Button, square; tinted under the pointer.
+                let l = aosglass::button(
+                    r,
+                    on as u8 as f32,
+                    0.0,
+                    (t.light, if on { 0.8 } else { 0.25 }),
+                );
+                let (cw, ch) = (c.w, c.h);
+                aosglass::lens(c.buf, cw, ch, s, &l, t.bg);
                 icon(
                     c,
                     h,

@@ -11,6 +11,8 @@ publish.workspace = true
 # client.
 [dependencies]
 aosblue = { path = "../aosblue" }
+# Glass buttons (the liquid-glass kit's Button, on the CPU).
+aosglass = { path = "../aosglass" }
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
 rustix = { version = "1", features = ["event"] }

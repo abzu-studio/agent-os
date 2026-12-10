@@ -130,6 +130,12 @@ impl P<'_, '_> {
         }
         out
     }
+    /// The liquid-glass kit's Button surface, square: clear glass with a tint.
+    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        let (w, h) = (self.c.w, self.c.h);
+        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
+    }
     fn hovered(&self, h: Hit) -> bool {
         self.v.hover == Some(h)
     }
@@ -148,21 +154,13 @@ impl P<'_, '_> {
         let w = self.width(11.0, label) + 20.0;
         let r = (right - w, cy - 13.0, w, 26.0);
         let hover = hit.is_some_and(|h| self.hovered(h));
-        let fill = if on {
-            Rgba::hex(
-                col,
-                if hover {
-                    1.0
-                } else if hit.is_some() {
-                    0.88
-                } else {
-                    0.35
-                },
-            )
+        // The liquid-glass kit's Button, square: clear glass, tinted when on.
+        let tint = if on {
+            (col, if hit.is_some() { 0.85 } else { 0.35 })
         } else {
-            Rgba::hex(t.text, if hover { 0.14 } else { 0.06 })
+            (t.text, if hover { 0.12 } else { 0.05 })
         };
-        self.rect(r, fill);
+        self.glass(r, hover, tint);
         let fg = match (on, hit.is_some()) {
             (true, _) => t.dark,
             (false, false) => t.dim,
@@ -302,10 +300,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         p.text(x0 + tw + 12.0, hy + 1.0, 12.0, &sub, col, 1.0);
     }
     let close = (right - 28.0, hy - 14.0, 28.0, 28.0);
-    p.rect(
-        close,
-        Rgba::hex(t.text, if p.hovered(Hit::Close) { 0.14 } else { 0.06 }),
-    );
+    let hov = p.hovered(Hit::Close);
+    p.glass(close, hov, (t.text, if hov { 0.12 } else { 0.05 }));
     let (cx, cy, d) = (close.0 + 14.0, close.1 + 14.0, 4.5);
     for k in [-1.0, 1.0] {
         p.c.line(
@@ -403,12 +399,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             let r = (x0, y, right - x0, 34.0);
             let on = a.discovering;
             let hov = p.hovered(Hit::Scan);
-            p.rect(
+            p.glass(
                 r,
+                hov,
                 if on {
-                    Rgba::hex(t.accent, if hov { 0.3 } else { 0.2 })
+                    (t.accent, if hov { 0.3 } else { 0.2 })
                 } else {
-                    Rgba::hex(t.text, if hov { 0.14 } else { 0.06 })
+                    (t.text, if hov { 0.12 } else { 0.05 })
                 },
             );
             let label = if on {

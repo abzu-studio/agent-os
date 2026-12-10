@@ -125,6 +125,8 @@ pub struct Lens {
     /// Colours of the frosted resting knob, middle and edge (0xRRGGBB).
     pub frost_center: u32,
     pub frost_edge: u32,
+    /// A colour laid through the glass (tinted buttons) and how much (0 = clear).
+    pub tint: (u32, f32),
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -165,7 +167,29 @@ pub fn pressed(
         shadow_offset: o.shadow_offset * lerp(0.5, 1.0, pc),
         frost_center: 0xffffff,
         frost_edge: 0xe9ebef,
+        tint: (0, 0.0),
     }
+}
+
+/// The kit's GlassButton, square: a clear slab over `(x, y, w, h)` (design units)
+/// that swells a little under the pointer and more when pressed. `tint` colours it
+/// (an active button); the label goes on top afterwards.
+pub fn button(
+    (x, y, w, h): (f32, f32, f32, f32),
+    hover: f32,
+    press: f32,
+    tint: (u32, f32),
+) -> Lens {
+    let grow = 1.0 + 0.04 * hover + 0.06 * press;
+    let o = SLIDER.scaled(h / 120.0);
+    let mut l = pressed(1.0, (w, h), (w * grow, h * grow), 0.0, &o);
+    (l.x, l.y) = (x + w / 2.0, y + h / 2.0);
+    l.bevel = l.bevel.min(h * 0.45);
+    // Under a button sits the flat panel: blurring it shows nothing, so skip the mips.
+    (l.blur_center, l.blur_edge) = (0.0, 0.0);
+    l.shadow_opacity *= 0.6 + 0.4 * hover;
+    l.tint = tint;
+    l
 }
 
 type V3 = [f32; 3];
@@ -291,12 +315,18 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
     let half = (l.hx, l.hy);
     // How far the lens reaches: its box, its shadow below, the picture it bends in.
     let reach = l.refract.abs() + 2.0;
-    let sh = l.shadow_offset * 1.6 + l.shadow_softness * 1.5 + 10.0;
+    // The glass and its two shadows (offset down, softened): their union, no more.
+    let (so, ss) = (l.shadow_offset, l.shadow_softness);
+    let side = ss * 1.5 + 1.0;
+    let up = (l.hy + 1.0)
+        .max(l.hy + ss - so)
+        .max(l.hy + ss * 1.5 - so * 1.6);
+    let down = l.hy + so * 1.6 + ss * 1.5 + 1.0;
     let bx = |v: f32| (v * unit).max(0.0) as usize;
-    let (x0, y0) = (bx(l.x - l.hx - sh), bx(l.y - l.hy - sh));
+    let (x0, y0) = (bx(l.x - l.hx - side), bx(l.y - up));
     let (x1, y1) = (
-        (bx(l.x + l.hx + sh) + 1).min(w),
-        (bx(l.y + l.hy + sh) + 1).min(h),
+        (bx(l.x + l.hx + side) + 1).min(w),
+        (bx(l.y + down) + 1).min(h),
     );
     if x0 >= x1 || y0 >= y1 {
         return;
@@ -305,7 +335,7 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
     let top_lod = (l.blur_center.max(l.blur_edge) + blur_shift)
         .clamp(0.0, 6.0)
         .ceil() as usize;
-    let pad = (reach * unit) as usize + (2 << top_lod);
+    let pad = (reach * unit) as usize + if top_lod > 0 { 2 << top_lod } else { 1 };
     let src = (
         x0.saturating_sub(pad),
         y0.saturating_sub(pad),
@@ -323,12 +353,49 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
         let t = (-dist / l.bevel).clamp(0.0, 1.0);
         (1.0 - (1.0 - t.powf(1.0 / 1.4)).powi(2)).max(0.0).sqrt()
     };
-    // The shader's pow(x, 1/2.2), from a table.
-    let lut: Vec<f32> = (0..=1024)
-        .map(|i| (i as f32 / 1024.0).powf(1.0 / 2.2))
-        .collect();
+    // The shader's pow(x, 1/2.2), from a table made once.
+    static LUT: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    let lut = LUT.get_or_init(|| {
+        (0..=1024)
+            .map(|i| (i as f32 / 1024.0).powf(1.0 / 2.2))
+            .collect()
+    });
     let gamma = |v: f32| lut[(v.clamp(0.0, 1.0) * 1024.0 + 0.5) as usize];
     let aa = 1.0 / unit;
+    // Everything that hangs on depth alone, tabled per quarter pixel of depth:
+    // height, normal tilt, bend, blur level, frost mix, inner-shading bands, caustic.
+    struct Row {
+        hh: f32,
+        nrm: f32,
+        edge16: f32,
+        lod: f32,
+        f: f32,
+        s1: f32,
+        s2: f32,
+        s3: f32,
+        caustic: f32,
+    }
+    let q = 4.0 * unit;
+    let rows: Vec<Row> = (0..=(l.hx.min(l.hy) * q) as usize + 1)
+        .map(|n| {
+            let dist = -(n as f32) / q;
+            let hh = height(dist);
+            let edge = smooth(l.bevel * 0.35, 0.0, -dist);
+            let depth = (1.0 - hh).clamp(0.0, 1.0);
+            Row {
+                hh,
+                nrm: 1.0 / (((height(dist + e) - hh) / e * 42.0).powi(2) + 1.0).sqrt(),
+                edge16: edge.powf(1.6),
+                lod: (lerp(l.blur_center, l.blur_edge, edge.powf(1.3)) + blur_shift).max(0.0),
+                f: depth.powf(1.6),
+                s1: smooth(l.bevel * -0.19, l.bevel * -0.024, dist),
+                s2: smooth(l.bevel * -0.73, l.bevel * -0.13, dist),
+                s3: (-((dist + l.bevel * 0.45) / (l.bevel * 0.26)).powi(2)).exp(),
+                caustic: smooth(0.72, 0.98, depth),
+            }
+        })
+        .collect();
+    let tc = rgb(l.tint.0);
     for py in y0..y1 {
         for px in x0..x1 {
             let p = ((px as f32 + 0.5) / unit, (py as f32 + 0.5) / unit);
@@ -364,22 +431,19 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
                 base[3] + (1.0 - base[3]) * (1.0 - keep),
             ];
             if mask > 0.0 {
-                let hh = height(dist);
-                // The slope one step outward gives the normal's tilt.
-                let nrm = 1.0 / (((height(dist + e) - hh) / e * 42.0).powi(2) + 1.0).sqrt();
-                let depth = (1.0 - hh).clamp(0.0, 1.0);
-                let edge = smooth(l.bevel * 0.35, 0.0, -dist);
+                let row = &rows[((-dist * q) as usize).min(rows.len() - 1)];
+                let (hh, nrm) = (row.hh, row.nrm);
                 // Outward direction: toward the nearest side.
                 let dir = if local.0.abs() - l.hx > local.1.abs() - l.hy {
                     (local.0.signum(), 0.0)
                 } else {
                     (0.0, local.1.signum())
                 };
-                let k = -l.refract * edge.powf(1.6);
+                let k = -l.refract * row.edge16;
                 let refr = (dir.0 * k, dir.1 * k);
                 let m = 1.0 / (l.mag * hh + 1.0);
                 let at = (l.x + local.0 * m, l.y + local.1 * m);
-                let lod = (lerp(l.blur_center, l.blur_edge, edge.powf(1.3)) + blur_shift).max(0.0);
+                let lod = row.lod;
                 let d = l.disp * 0.35;
                 let tap = |s: f32| {
                     let t =
@@ -399,9 +463,12 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
                     }
                 }
                 // Frosted resting state.
-                let f = depth.powf(1.6);
+                let f = row.f;
                 for c in 0..3 {
                     g[c] = lerp(g[c], lerp(fc[c], fe[c], f), l.frost);
+                }
+                for c in 0..3 {
+                    g[c] = lerp(g[c], tc[c], l.tint.1);
                 }
                 // Inner shading.
                 let (up, left, right, down) = (
@@ -411,16 +478,11 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
                     dir.1.max(0.0),
                 );
                 let s1 = gamma(
-                    1.0 - smooth(l.bevel * -0.19, l.bevel * -0.024, dist)
-                        * (up + left * 0.6 + right * 0.3 + down * 0.15)
-                        * l.inner
-                        * 2.2,
+                    1.0 - row.s1 * (up + left * 0.6 + right * 0.3 + down * 0.15) * l.inner * 2.2,
                 );
-                let s2 = gamma(
-                    1.0 - smooth(l.bevel * -0.73, l.bevel * -0.13, dist) * left * l.inner * 2.0,
-                );
+                let s2 = gamma(1.0 - row.s2 * left * l.inner * 2.0);
                 let s3 = gamma(
-                    1.0 - (-((dist + l.bevel * 0.45) / (l.bevel * 0.26)).powi(2)).exp()
+                    1.0 - row.s3
                         * (right * 0.9 + up * 0.5 + left * 0.4 + down * 0.3)
                         * l.inner
                         * 1.5,
@@ -434,11 +496,14 @@ pub fn lens(buf: &mut [u8], w: usize, h: usize, unit: f32, l: &Lens, surface: u3
                 ];
                 let rw = (aa * 1.1).max(1.0);
                 let rim_line = smooth(rw * 1.6, 0.0, (dist + rw * 1.8).abs());
-                let lit = right * right * (-(local.1 / 30.0).powi(2)).exp() * 0.9
-                    + down * down * 0.2
+                let lit = if right > 0.0 {
+                    (-(local.1 / 30.0).powi(2)).exp() * 0.9
+                } else {
+                    0.0
+                } + down * down * 0.2
                     + left * left * 0.55;
                 let fres = (1.0 - nrm).clamp(0.0, 1.0).powi(6) * right * 0.02;
-                let caustic = smooth(0.72, 0.98, depth) * down * l.caustic;
+                let caustic = row.caustic * down * l.caustic;
                 for c in 0..3 {
                     // The rim is white, warm or cool along the bottom, blue on the far left.
                     let rim = lerp(

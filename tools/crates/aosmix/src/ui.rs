@@ -74,6 +74,8 @@ pub struct View<'a> {
     pub presets: [bool; 4],
     /// How pressed each fader's glass cap is (0 rest, 1 held; springs overshoot).
     pub press: [f32; N],
+    /// The knob row whose glass thumb was last held, and how pressed it is.
+    pub kpress: (Option<(usize, usize)>, f32),
 }
 
 pub type Rect = (f32, f32, f32, f32);
@@ -86,8 +88,9 @@ pub fn fader_value(y: f32) -> f32 {
 /// Knob value for pointer x on strip `c`.
 pub fn knob_value(c: usize, k: usize, x: f32) -> f32 {
     let (lo, hi) = range(k);
-    let x0 = card_x(c) + 44.0;
-    lo + (hi - lo) * ((x - x0) / (CW - 54.0)).clamp(0.0, 1.0)
+    // The glass thumb's middle runs 8.25 px in from each end of the track.
+    let x0 = card_x(c) + 44.0 + 8.25;
+    lo + (hi - lo) * ((x - x0) / (CW - 54.0 - 16.5)).clamp(0.0, 1.0)
 }
 
 pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
@@ -157,18 +160,22 @@ impl P<'_, '_> {
         }
         out
     }
+    /// The liquid-glass kit's Button surface, square: clear glass with a tint.
+    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        let (w, h) = (self.c.w, self.c.h);
+        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
+    }
     /// A square button; `on` fills it with `col`.
     fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
-        if on {
-            self.glow(r, 8.0, Rgba::hex(col, 0.22));
-        }
-        let fill = if on {
-            Rgba::hex(col, 0.9)
+        // The liquid-glass kit's Button, square: clear glass, tinted when on.
+        let tint = if on {
+            (col, 0.85)
         } else {
-            Rgba::hex(t.text, if hover { 0.12 } else { 0.06 })
+            (t.text, if hover { 0.12 } else { 0.05 })
         };
-        self.rect(r, fill);
+        self.glass(r, hover, tint);
         let fg = if on {
             t.dark
         } else if hover {
@@ -223,10 +230,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     p.rect((x0 + tw + 11.0, hy - 3.5, 7.0, 7.0), Rgba::hex(dot, 1.0));
     p.text(x0 + tw + 24.0, hy + 1.0, 12.0, state, Rgba::hex(t.dim, 1.0));
     let close = (W - MARGIN - PAD - 28.0, hy - 14.0, 28.0, 28.0);
-    p.rect(
-        close,
-        Rgba::hex(t.text, if hover(Hit::Close) { 0.14 } else { 0.06 }),
-    );
+    let hov = hover(Hit::Close);
+    p.glass(close, hov, (t.text, if hov { 0.12 } else { 0.05 }));
     let (cx, cy, d, s) = (close.0 + 14.0, close.1 + 14.0, 4.5, v.scale);
     for k in [-1.0, 1.0] {
         p.c.line(
@@ -344,17 +349,29 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 &txt,
                 Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
             );
-            p.rect((bx, ry + 8.5, bw, 3.0), Rgba::hex(t.text, 0.08));
+            // A small liquid-glass Slider: 32-unit track, frosted 132 x 68 thumb.
+            let u = 4.0 / 32.0;
+            p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
             let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
             let at = bx + bw * (val - lo) / (hi - lo);
             p.rect(
-                (z.min(at), ry + 8.5, (at - z).abs(), 3.0),
+                (z.min(at), ry + 8.0, (at - z).abs(), 4.0),
                 Rgba::hex(t.accent, 1.0),
             );
-            p.rect(
-                (at - 1.5, ry + 5.0, 3.0, 10.0),
-                Rgba::hex(t.text, if active { 1.0 } else { 0.7 }),
-            );
+            let held = if v.kpress.0 == Some((c, k)) {
+                v.kpress.1
+            } else {
+                0.0
+            };
+            let press = held.max(if active { 0.15 } else { 0.0 });
+            let mut l =
+                aosglass::pressed(press, (132.0, 68.0), (245.0, 120.0), 1.0, &aosglass::SLIDER);
+            // The thumb stays on the track: its middle runs half a thumb in from each end.
+            let hw = 66.0 * u;
+            let f = (val - lo) / (hi - lo);
+            (l.x, l.y) = ((bx + hw + (bw - 2.0 * hw) * f) / u, (ry + 10.0) / u);
+            let (cw, ch) = (p.c.w, p.c.h);
+            aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
             hits.push(((x + 6.0, ry, CW - 12.0, 20.0), Hit::Knob(c, k)));
         }
 
@@ -514,10 +531,16 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
 fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     let t = p.v.t;
-    p.rect(r, Rgba::hex(t.light, 1.0));
-    if hover {
-        p.ring(r, Rgba::hex(t.accent, 0.8));
-    }
+    // A glass chip, as the kit's Button; the accent tints it under the pointer.
+    p.glass(
+        r,
+        hover,
+        if hover {
+            (t.accent, 0.25)
+        } else {
+            (t.light, 0.7)
+        },
+    );
     p.rect(
         (r.0 + 11.0, r.1 + 11.0, 8.0, 8.0),
         Rgba::hex(if routed { t.accent } else { t.dim }, 1.0),

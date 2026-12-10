@@ -125,6 +125,7 @@ struct Mixer {
     drawn: Instant,
     /// Each fader cap's glass press spring, and when they last stepped.
     press: [aosglass::Spring; N],
+    kpress: (Option<(usize, usize)>, aosglass::Spring),
     stepped: Instant,
 }
 
@@ -185,6 +186,7 @@ fn run() -> Res<()> {
         tick: Instant::now(),
         drawn: Instant::now(),
         press: Default::default(),
+        kpress: Default::default(),
         stepped: Instant::now(),
     };
 
@@ -270,6 +272,11 @@ impl Mixer {
         for (c, p) in self.press.iter_mut().enumerate() {
             moving |= p.step((self.drag == Some(Drag::Fader(c))) as u8 as f32, o, z, dt);
         }
+        if let Some(Drag::Knob(c, k)) = self.drag {
+            self.kpress.0 = Some((c, k));
+        }
+        let held = matches!(self.drag, Some(Drag::Knob(..)));
+        moving |= self.kpress.1.step(held as u8 as f32, o, z, dt);
         self.dirty |= moving;
         moving
     }
@@ -302,6 +309,7 @@ impl Mixer {
             rec: self.rec,
             presets: self.presets,
             press: self.press.map(|p| p.x),
+            kpress: (self.kpress.0, self.kpress.1.x),
         }
     }
 
@@ -599,6 +607,7 @@ fn preview(out: &str) -> Res<()> {
         rec: [false, false, false, true, false, false],
         presets: [true, true, false, false],
         press: std::array::from_fn(|i| (i == 3) as u8 as f32),
+        kpress: (Some((4, mix::LOW)), 1.0),
     };
     ui::paint(&mut c, &v);
     let lv = [0.5, 0.0, 0.0, 0.9, 0.3, 0.0, 0.7, 0.2, 0.0, 0.45, 0.0, 0.0];
