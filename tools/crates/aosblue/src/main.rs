@@ -118,6 +118,12 @@ struct App {
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
     pos: (f32, f32),
+    /// The power switch's glass knob: where it is (0 off, 1 on) and how pressed.
+    knob: (aosglass::Spring, aosglass::Spring),
+    /// The pointer is held on the switch.
+    held: bool,
+    /// When the knob last moved (its springs step by real time).
+    tick: std::time::Instant,
 }
 
 fn run() -> Res<()> {
@@ -169,11 +175,17 @@ fn run() -> Res<()> {
         hits: Vec::new(),
         hover: None,
         pos: (0.0, 0.0),
+        knob: Default::default(),
+        held: false,
+        tick: std::time::Instant::now(),
     };
+    let on = app.bt.adapter.as_ref().is_some_and(|a| a.powered) as u8 as f32;
+    app.knob.0 = aosglass::Spring { x: on, v: 0.0 };
     app.register();
 
     while !app.exit {
         queue.dispatch_pending(&mut app)?;
+        let moving = app.step_knob();
         if app.dirty {
             app.draw(&qh);
         }
@@ -187,7 +199,12 @@ fn run() -> Res<()> {
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(&app.bus, PollFlags::IN),
             ];
-            match poll(&mut fds, None) {
+            // While the knob moves, wake for its next frame; otherwise sleep.
+            let frame = rustix::event::Timespec {
+                tv_sec: 0,
+                tv_nsec: 6_000_000,
+            };
+            match poll(&mut fds, moving.then_some(&frame)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -361,10 +378,29 @@ impl App {
         }
     }
 
+    /// Step the switch's springs (the kit's Switch: the knob swells into a clear
+    /// lens while held or crossing, then settles). True while it still moves.
+    fn step_knob(&mut self) -> bool {
+        let now = std::time::Instant::now();
+        let dt = (now - self.tick).as_secs_f32().min(0.05);
+        self.tick = now;
+        let target = self.bt.adapter.as_ref().is_some_and(|a| a.powered) as u8 as f32;
+        let crossing = (self.knob.0.x - target).abs() > 0.08;
+        let a = self.knob.0.step(target, 15.0, 0.7, dt);
+        let (o, z) = aosglass::PRESS;
+        let b = self
+            .knob
+            .1
+            .step((self.held || crossing) as u8 as f32, o, z, dt);
+        self.dirty |= a || b;
+        a || b
+    }
+
     fn press(&mut self) {
         let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
             return;
         };
+        self.held = h == Hit::Power;
         self.dirty = true;
         let Some(a) = self.bt.adapter.clone() else {
             self.exit |= h == Hit::Close;
@@ -434,6 +470,7 @@ impl App {
                 )
             }),
             status: &self.status,
+            knob: (self.knob.0.x, self.knob.1.x),
         };
         // Measure first; when the content needs another height, resize and
         // paint on the configure that follows.
@@ -574,6 +611,14 @@ fn preview(out: &str) -> Res<()> {
         busy: &busy,
         prompt: Some(("iPhone", Some(482_913))),
         status: "",
+        // AOSBLUE_KNOB="0.5,1": the switch mid-way and held, to see the lens.
+        knob: std::env::var("AOSBLUE_KNOB")
+            .ok()
+            .and_then(|k| {
+                k.split_once(',')
+                    .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
+            })
+            .unwrap_or((1.0, 0.0)),
     };
     v.h = ui::paint(
         &mut draw::Canvas {
@@ -766,6 +811,9 @@ impl PointerHandler for App {
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => self.press(),
+                PointerEventKind::Release {
+                    button: BTN_LEFT, ..
+                } => self.held = false,
                 _ => {}
             }
         }

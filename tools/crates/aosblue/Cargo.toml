@@ -13,6 +13,8 @@ publish.workspace = true
 smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
 rustix = { version = "1", features = ["event"] }
+# The glass switch (the liquid-glass kit's lens, on the CPU).
+aosglass = { path = "../aosglass" }
 
 [lints]
 workspace = true

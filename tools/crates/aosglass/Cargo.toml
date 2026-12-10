@@ -1,0 +1,13 @@
+[package]
+name = "aosglass"
+description = "Agent OS glass controls: the liquid-glass lens, its springs and press morph, on the CPU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No dependencies: plain math over the premultiplied BGRA buffers the panels draw into.
+[dependencies]
+
+[lints]
+workspace = true

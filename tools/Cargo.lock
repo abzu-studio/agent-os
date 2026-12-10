@@ -34,9 +34,14 @@ name = "aosblue"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosglass",
  "rustix",
  "smithay-client-toolkit",
 ]
+
+[[package]]
+name = "aosglass"
+version = "0.1.0"
 
 [[package]]
 name = "aoslive"
@@ -56,6 +61,7 @@ name = "aosmix"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosglass",
  "pulseaudio",
  "rustix",
  "smithay-client-toolkit",

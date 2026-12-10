@@ -72,6 +72,8 @@ pub struct View<'a> {
     pub drag: Option<Drag>,
     pub rec: [bool; BUS],
     pub presets: [bool; 4],
+    /// How pressed each fader's glass cap is (0 rest, 1 held; springs overshoot).
+    pub press: [f32; N],
 }
 
 pub type Rect = (f32, f32, f32, f32);
@@ -363,9 +365,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
         let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
         let active = v.drag == Some(Drag::Fader(c)) || hover(Hit::Fader(c));
-        p.rect((tx - 1.5, ft, 3.0, fb - ft), Rgba::hex(t.text, 0.08));
+        // The liquid-glass kit's Slider, upright and square: a 32-unit track, a frosted
+        // 132 x 68 thumb that swells into a clear 245 x 120 lens while held.
+        let u = 34.0 / 132.0;
+        let tw = 32.0 * u;
+        p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
         p.rect(
-            (tx - 1.5, ky, 3.0, fb - ky),
+            (tx - tw / 2.0, ky, tw, fb - ky),
             Rgba::hex(
                 if muted { t.dim } else { t.accent },
                 if muted { 0.5 } else { 1.0 },
@@ -379,15 +385,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 Rgba::hex(t.text, a),
             );
         }
-        let cap = (tx - 17.0, ky - 8.0, 34.0, 16.0);
-        if active {
-            p.glow(cap, 12.0, Rgba::hex(t.accent, 0.35));
-        }
-        p.rect(cap, Rgba::hex(t.text, 0.96));
-        p.rect(
-            (tx - 7.0, ky - 1.0, 14.0, 2.0),
-            Rgba::hex(if muted { t.dim } else { t.accent }, 1.0),
-        );
+        let press = v.press[c].max(if active { 0.15 } else { 0.0 });
+        let mut l = aosglass::pressed(press, (132.0, 68.0), (245.0, 120.0), 1.0, &aosglass::SLIDER);
+        (l.x, l.y) = (tx / u, ky / u);
+        let (cw, ch) = (p.c.w, p.c.h);
+        aosglass::lens(p.c.buf, cw, ch, u * s, &l, t.bg);
         hits.push((
             (x + 6.0, ft - 10.0, CW - 34.0, fb - ft + 20.0),
             Hit::Fader(c),

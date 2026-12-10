@@ -66,6 +66,8 @@ pub struct View<'a> {
     /// A pairing request waiting for an answer: device, code to compare.
     pub prompt: Option<(&'a str, Option<u32>)>,
     pub status: &'a str,
+    /// The power switch's knob: position (0 off, 1 on) and press (0..1, may overshoot).
+    pub knob: (f32, f32),
 }
 
 /// Paired devices (connected first), and named devices nearby (strongest first).
@@ -314,27 +316,27 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         );
     }
     p.hits.push((close, Hit::Close));
-    if let Some(a) = a {
-        // Power: a square switch, knob right and filled when on.
-        let sw = (close.0 - 12.0 - 40.0, hy - 11.0, 40.0, 22.0);
+    if a.is_some() {
+        // Power: the liquid-glass kit's Switch, square. A track in design units of
+        // 137 x 60 with a frosted 81 x 51 knob that swells 1.55x into a clear lens
+        // while held or crossing (controls/Switch.tsx).
+        let u = 22.0 / 60.0;
+        let sw = (close.0 - 12.0 - 137.0 * u, hy - 11.0, 137.0 * u, 22.0);
         let hov = p.hovered(Hit::Power);
-        p.rect(
-            sw,
-            if a.powered {
-                Rgba::hex(t.accent, if hov { 1.0 } else { 0.85 })
-            } else {
-                Rgba::hex(t.text, if hov { 0.16 } else { 0.08 })
-            },
-        );
-        let kx = if a.powered {
-            sw.0 + sw.2 - 19.0
-        } else {
-            sw.0 + 3.0
+        let (pos, press) = v.knob;
+        p.rect(sw, Rgba::hex(t.text, if hov { 0.16 } else { 0.1 }));
+        p.rect(sw, Rgba::hex(t.accent, pos.clamp(0.0, 1.0)));
+        let knob = (81.0, 51.0);
+        let o = aosglass::Optics {
+            refraction: 26.0,
+            ..aosglass::SLIDER.scaled(knob.1 * 1.55 / 120.0)
         };
-        p.rect(
-            (kx, sw.1 + 3.0, 16.0, 16.0),
-            Rgba::hex(if a.powered { t.dark } else { t.dim }, 1.0),
-        );
+        let mut l = aosglass::pressed(press, knob, (knob.0 * 1.55, knob.1 * 1.55), 1.0, &o);
+        l.x = sw.0 / u + 4.5 + knob.0 / 2.0 + pos * (137.0 - knob.0 - 9.0);
+        l.y = sw.1 / u + 30.0;
+        let dev = u * v.scale;
+        let (cw, ch) = (p.c.w, p.c.h);
+        aosglass::lens(p.c.buf, cw, ch, dev, &l, t.bg);
         p.hits.push((sw, Hit::Power));
     }
     y += 28.0 + 16.0;
