@@ -119,7 +119,7 @@ export default (root, post) => {
     if (open) return holding || list()
     const g = d.gpu
     C.cpu.big.textContent = Math.round(d.cpu * 100) + '%'
-    C.cpu.sub.textContent = `${d.cores.length} threads · load ${d.load.toFixed(2)}${deg(d.temp)}`
+    C.cpu.sub.textContent = `${d.cores.length} threads · load ${d.load.toFixed(2)}${deg(d.temp)}${d.boot == null ? '' : ` · booted in ${d.boot.toFixed(1)}s`}`
     C.mem.big.textContent = Math.round(d.mem[0] / d.mem[1] * 100) + '%'
     C.mem.sub.textContent = `${size(d.mem[0])} of ${size(d.mem[1])}` + (d.swap[1] ? ` · swap ${size(d.swap[0])}` : '')
     C.gpu.g.classList.toggle('off', !g)
