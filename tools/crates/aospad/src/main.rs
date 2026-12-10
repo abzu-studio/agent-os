@@ -11,6 +11,7 @@
 //! starts when the first client opens its tab and stops when the last leaves,
 //! so disabled or unopened tabs cost nothing.
 
+mod activity;
 mod blue;
 mod desktop;
 mod mixer;
@@ -40,13 +41,18 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 6] = [
+const MODULES: [(&str, Open, &str); 7] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
     ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
     ("voice", voice::open, include_str!("../web/voice.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
     ("music", music::open, include_str!("../web/music.js")),
+    (
+        "activity",
+        activity::open,
+        include_str!("../web/activity.js"),
+    ),
 ];
 
 struct Client {

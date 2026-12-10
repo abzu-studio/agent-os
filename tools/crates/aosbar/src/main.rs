@@ -2,7 +2,8 @@
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket, the Hyprland event socket, an inotify watch for the
-//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`) and BlueZ's signals on
+//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`) and aoslive's state
+//! (`$XDG_RUNTIME_DIR/aoslive`), and BlueZ's signals on
 //! the system bus (the Bluetooth icon), and wakes on its own only
 //! once a minute for the clock. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
@@ -115,6 +116,8 @@ struct Bar {
     /// Watches for aospad's marker; `companion` is whether the companion app is connected.
     watch: Option<rustix::fd::OwnedFd>,
     companion: bool,
+    /// aoslive's notifications and Claude sessions (ui::View::live).
+    live: (usize, usize, usize),
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
 
@@ -187,6 +190,7 @@ fn run() -> Res<()> {
         hs,
         watch: companion_watch(),
         companion: companion_marker().exists(),
+        live: live(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
@@ -270,8 +274,9 @@ fn run() -> Res<()> {
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
                 let on = companion_marker().exists();
-                bar.dirty |= on != bar.companion;
-                bar.companion = on;
+                let l = live();
+                bar.dirty |= on != bar.companion || l != bar.live;
+                (bar.companion, bar.live) = (on, l);
             }
             (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
         };
@@ -362,6 +367,7 @@ impl Bar {
             fullscreen: self.hs.fullscreen,
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             companion: self.companion,
+            live: self.live,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
@@ -441,6 +447,7 @@ impl Bar {
                 spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
             Action::DayNight => spawn("~/.config/agent-os/repo/scripts/daynight toggle"),
+            Action::Center => spawn("~/.local/bin/aoslive center"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);
@@ -484,12 +491,26 @@ fn companion_marker() -> std::path::PathBuf {
         .join("aospad")
 }
 
-/// inotify on the runtime dir: aospad creates and removes its marker there.
+/// aoslive's state file: "<unread> <working> <asking>".
+fn live() -> (usize, usize, usize) {
+    let p = companion_marker().with_file_name("aoslive");
+    let s = std::fs::read_to_string(p).unwrap_or_default();
+    let mut n = s.split_whitespace().map(|v| v.parse().unwrap_or(0));
+    (
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+    )
+}
+
+/// inotify on the runtime dir: aospad creates and removes its marker there,
+/// aoslive rewrites its state there.
 fn companion_watch() -> Option<rustix::fd::OwnedFd> {
     use rustix::fs::inotify::{CreateFlags, WatchFlags, add_watch, init};
     let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).ok()?;
     let dir = companion_marker();
-    add_watch(&fd, dir.parent()?, WatchFlags::CREATE | WatchFlags::DELETE).ok()?;
+    let w = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::CLOSE_WRITE;
+    add_watch(&fd, dir.parent()?, w).ok()?;
     Some(fd)
 }
 
@@ -558,6 +579,7 @@ fn preview(out: &str) -> ExitCode {
             fullscreen: false,
             clock: Some(&clock),
             companion: true,
+            live: (2, 1, 1),
             bluetooth: Some((true, 1)),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {

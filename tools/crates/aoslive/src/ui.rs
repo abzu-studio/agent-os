@@ -1,8 +1,12 @@
-//! The cards: one per activity, stacked, square, in the theme's colours.
-//! Controls appear on the card under the pointer.
+//! The cards: one per activity (a player, a notification, a Claude session),
+//! stacked, in the theme's colours. Controls appear on the card under the
+//! pointer; a permission request shows its answers always. The notification
+//! center is the same stack with a header and every notification.
 
+use crate::agent::{Session, State};
 use crate::draw::{Canvas, Rgba, text_width};
-use crate::media::{Cmd, Player, Src};
+use crate::media::{Player, Src};
+use crate::notify::Note;
 use crate::theme::Theme;
 use ab_glyph::FontVec;
 use std::time::Instant;
@@ -10,6 +14,8 @@ use std::time::Instant;
 pub const W: f32 = 360.0;
 pub const H: f32 = 84.0;
 pub const GAP: f32 = 8.0;
+/// The center's header row.
+pub const HEAD: f32 = 44.0;
 const PAD: f32 = 14.0;
 const ART: f32 = 56.0;
 const TX: f32 = PAD + ART + 14.0;
@@ -19,25 +25,34 @@ const GLASS: f32 = 0.7;
 
 pub type Rect = (f32, f32, f32, f32);
 
+pub enum Card<'a> {
+    Play(&'a Player),
+    Note(&'a Note),
+    Agent(&'a Session),
+}
+
+/// A control, by the index of its card.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hit {
     Prev(usize),
     Toggle(usize),
     Next(usize),
-}
-
-impl Hit {
-    pub fn split(self) -> (usize, Cmd) {
-        match self {
-            Hit::Prev(i) => (i, Cmd::Prev),
-            Hit::Toggle(i) => (i, Cmd::Toggle),
-            Hit::Next(i) => (i, Cmd::Next),
-        }
-    }
+    Close(usize),
+    /// A notification's action, by its place among the actions.
+    Action(usize, usize),
+    Allow(usize),
+    Deny(usize),
+    /// The center's "Clear all".
+    Clear,
+    /// A click on a card, not on a control.
+    Open(usize),
 }
 
 pub struct View<'a> {
-    pub players: &'a [&'a Player],
+    pub cards: &'a [Card<'a>],
+    /// The notification center is open; `notes` says whether it has any.
+    pub center: bool,
+    pub notes: bool,
     pub now: Instant,
     pub t: &'a Theme,
     pub font: &'a FontVec,
@@ -47,8 +62,22 @@ pub struct View<'a> {
     pub arts: &'a crate::art::Arts,
 }
 
-pub fn height(n: usize) -> f32 {
-    n.max(1) as f32 * (H + GAP) - GAP
+/// Where the cards start: below the center's header.
+pub fn top(center: bool) -> f32 {
+    if center { HEAD + GAP } else { 0.0 }
+}
+
+pub fn height(n: usize, center: bool) -> f32 {
+    if center && n == 0 {
+        return HEAD;
+    }
+    top(center) + n.max(1) as f32 * (H + GAP) - GAP
+}
+
+/// The card at height `y`.
+pub fn card_at(y: f32, center: bool) -> Option<usize> {
+    let y = y - top(center);
+    (y >= 0.0 && y % (H + GAP) < H).then(|| (y / (H + GAP)) as usize)
 }
 
 pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
@@ -69,137 +98,322 @@ fn fit(font: &FontVec, size: f32, text: &str, w: f32) -> String {
     format!("{}…", s.trim_end())
 }
 
+struct P<'c, 'b, 'v> {
+    c: &'c mut Canvas<'b>,
+    v: &'v View<'v>,
+    hits: Vec<(Rect, Hit)>,
+}
+
+impl P<'_, '_, '_> {
+    fn on(&self, r: Rect) -> bool {
+        self.v
+            .pointer
+            .is_some_and(|q| q.0 >= r.0 && q.0 < r.0 + r.2 && q.1 >= r.1 && q.1 < r.1 + r.3)
+    }
+    fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, k: Rgba) {
+        let s = self.v.scale;
+        self.c.rect(x * s, y * s, w * s, h * s, k);
+    }
+    fn text(&mut self, size: f32, x: f32, cy: f32, text: &str, k: u32, w: f32) {
+        let (s, f) = (self.v.scale, self.v.font);
+        let t = fit(f, size * s, text, w * s);
+        self.c
+            .text(f, size * s, x * s, cy * s, &t, Rgba::hex(k, 1.0));
+    }
+    /// The kit's glass Button under the pointer, and a hit for it.
+    fn button(&mut self, r: Rect, h: Hit, tint: Option<u32>) -> bool {
+        let (t, s) = (self.v.t, self.v.scale);
+        let on = self.on(r);
+        if let Some(k) = tint {
+            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(k, 1.0));
+            self.c.grad(r.0 * s, r.1 * s, r.2 * s, r.3 * s, ab, false);
+        }
+        if on {
+            let l = aosglass::button(r, 1.0, 0.0, (tint.unwrap_or(t.light), 0.8));
+            let (cw, ch) = (self.c.w, self.c.h);
+            aosglass::lens(self.c.buf, cw, ch, s, &l, t.bg);
+        }
+        self.hits.push((r, h));
+        on
+    }
+    /// A labelled button, `w` wide, right edge at `x1`. Returns its left edge.
+    fn label(&mut self, x1: f32, y: f32, text: &str, h: Hit, tint: Option<u32>) -> f32 {
+        let s = self.v.scale;
+        let w = text_width(self.v.font, 13.0 * s, text) / s + 24.0;
+        let on = self.button((x1 - w, y, w, BTN), h, tint);
+        let k = if tint.is_some() || on {
+            self.v.t.text
+        } else {
+            self.v.t.fg
+        };
+        self.text(13.0, x1 - w + 12.0, y + BTN / 2.0, text, k, w);
+        x1 - w
+    }
+    /// The close cross, centred in `r`.
+    fn cross(&mut self, r: Rect, h: Hit) {
+        let s = self.v.scale;
+        let on = self.button(r, h, None);
+        let k = Rgba::hex(if on { self.v.t.text } else { self.v.t.fg }, 1.0);
+        let (cx, cy, d) = ((r.0 + r.2 / 2.0) * s, (r.1 + r.3 / 2.0) * s, 4.5 * s);
+        self.c.line((cx - d, cy - d), (cx + d, cy + d), 0.75 * s, k);
+        self.c.line((cx - d, cy + d), (cx + d, cy - d), 0.75 * s, k);
+    }
+}
+
 pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
-    let (t, f, s) = (v.t, v.font, v.scale);
-    let col = |rgb: u32, a: f32| Rgba::hex(rgb, a);
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
-    let mut hits = Vec::new();
-    for (i, p) in v.players.iter().enumerate() {
-        let y0 = i as f32 * (H + GAP);
-        let hover = v.pointer.is_some_and(|q| q.1 >= y0 && q.1 < y0 + H);
-        // Scaled helpers: logical coordinates in, pixels out.
-        let rect = |c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, k: Rgba| {
-            c.rect(x * s, (y0 + y) * s, w * s, h * s, k)
-        };
-        let accent = col(if p.playing { t.accent } else { t.dim }, 1.0);
-        // Active fills rise from deep to bright accent; paused, they rest flat and dim.
-        let ab = (col(if p.playing { t.deep } else { t.dim }, 1.0), accent);
-
-        // Body: glass over the compositor's blur; a hairline only under the pointer.
-        let px = |v: f32| (v * s).round() as usize;
-        c.glass(0, px(y0), px(W), px(H), col(t.bg, GLASS), 10.0 * s);
-        if hover {
-            // Hovered: a lighter pane, no outline.
-            c.rect(0.0, y0 * s, W * s, H * s, col(t.fg, aosglass::HOVER));
-        }
-
-        // The tile: the cover, or equalizer bars for an app, the Bluetooth rune for a phone.
-        let (cx, cy) = (PAD + ART / 2.0, y0 + PAD + ART / 2.0);
-        if v.arts.get(&p.art).is_none() {
-            rect(c, PAD, PAD, ART, ART, col(t.fg, 0.06));
-        }
-        match p.src {
-            _ if let Some(a) = v.arts.get(&p.art) => {
-                c.image(PAD * s, (y0 + PAD) * s, ART * s, a);
-                if !p.playing {
-                    rect(c, PAD, PAD, ART, ART, col(t.dark, 0.45));
-                }
-            }
-            Src::Mpris => {
-                for (k, hgt) in [0.45f32, 1.0, 0.7, 0.85].iter().enumerate() {
-                    let h = 24.0 * hgt;
-                    let x = cx - 13.0 + k as f32 * 7.0;
-                    c.grad(x * s, (cy + 12.0 - h) * s, 5.0 * s, h * s, ab, true);
-                }
-            }
-            Src::Bt => {
-                let pts = [
-                    (cx - 7.0, cy - 6.0),
-                    (cx + 6.0, cy + 6.0),
-                    (cx, cy + 12.0),
-                    (cx, cy - 12.0),
-                    (cx + 6.0, cy - 6.0),
-                    (cx - 7.0, cy + 6.0),
-                ];
-                for w in pts.windows(2) {
-                    c.line(
-                        (w[0].0 * s, w[0].1 * s),
-                        (w[1].0 * s, w[1].1 * s),
-                        1.0 * s,
-                        accent,
-                    );
-                }
-            }
-        }
-
-        // Controls on hover; they take the right side of the text column.
-        let right = if hover {
-            let bx = W - PAD - 3.0 * BTN;
-            for (k, h) in [Hit::Prev(i), Hit::Toggle(i), Hit::Next(i)]
-                .into_iter()
-                .enumerate()
-            {
-                let r = (bx + k as f32 * BTN, y0 + 22.0, BTN, BTN);
-                let on = v
-                    .pointer
-                    .is_some_and(|q| hit(&[(r, h)], q.0, q.1).is_some());
-                // The liquid-glass kit's Button, square: only under the pointer.
-                if on {
-                    let l = aosglass::button(r, 1.0, 0.0, (t.light, 0.8));
-                    let (cw, ch) = (c.w, c.h);
-                    aosglass::lens(c.buf, cw, ch, s, &l, t.bg);
-                }
-                icon(
-                    c,
-                    h,
-                    p.playing,
-                    (r.0 + BTN / 2.0) * s,
-                    (r.1 + BTN / 2.0) * s,
-                    s,
-                    col(if on { t.text } else { t.fg }, 1.0),
-                );
-                hits.push((r, h));
-            }
-            bx - 8.0
+    let mut p = P {
+        c,
+        v,
+        hits: Vec::new(),
+    };
+    let (t, s) = (v.t, v.scale);
+    let px = |v: f32| (v * s).round() as usize;
+    if v.center {
+        p.c.glass(0, 0, px(W), px(HEAD), Rgba::hex(t.bg, GLASS), 10.0 * s);
+        let title = if v.notes || !v.cards.is_empty() {
+            "Notifications"
         } else {
-            W - PAD
+            "No notifications"
         };
-
-        let line = |c: &mut Canvas, size: f32, y: f32, text: &str, k: u32, w: f32| {
-            c.text(
-                f,
-                size * s,
-                TX * s,
-                (y0 + y) * s,
-                &fit(f, size * s, text, w * s),
-                col(k, 1.0),
-            );
-        };
-        // Content only: the title, then who and where. Progress says the time.
-        let title = if p.title.is_empty() {
-            "Playing"
-        } else {
-            &p.title
-        };
-        line(c, 15.0, 33.0, title, t.text, right - TX);
-        let sub = match (p.artist.is_empty(), p.source.is_empty()) {
-            (true, _) => p.source.clone(),
-            (_, true) => p.artist.clone(),
-            _ => format!("{}  ·  {}", p.artist, p.source),
-        };
-        // fg, not dim: the dim colour drowns on glass over a light window.
-        line(c, 12.0, 52.0, &sub, t.fg, right - TX);
-
-        // Progress along the bottom of the text column.
-        if p.len > 0 {
-            let w = W - PAD - TX;
-            let done = (p.position(v.now) as f32 / p.len as f32).clamp(0.0, 1.0);
-            rect(c, TX, 66.0, w, 2.0, col(t.fg, 0.12));
-            let y = (y0 + 66.0) * s;
-            c.grad(TX * s, y, w * done * s, 2.0 * s, ab, false);
+        p.text(15.0, PAD, HEAD / 2.0, title, t.text, W - 2.0 * PAD);
+        if v.notes {
+            p.label(W - 8.0, (HEAD - BTN) / 2.0, "Clear all", Hit::Clear, None);
         }
     }
-    hits
+    for (i, card) in v.cards.iter().enumerate() {
+        let y0 = top(v.center) + i as f32 * (H + GAP);
+        let hover = v.pointer.is_some_and(|q| q.1 >= y0 && q.1 < y0 + H);
+        // Body: glass over the compositor's blur; a lighter pane under the pointer.
+        p.c.glass(0, px(y0), px(W), px(H), Rgba::hex(t.bg, GLASS), 10.0 * s);
+        if hover {
+            p.rect(0.0, y0, W, H, Rgba::hex(t.fg, aosglass::HOVER));
+        }
+        match card {
+            Card::Play(pl) => player(&mut p, pl, i, y0, hover),
+            Card::Note(n) => note(&mut p, n, i, y0, hover),
+            Card::Agent(a) => agent(&mut p, a, i, y0, hover),
+        }
+    }
+    p.hits
+}
+
+fn player(p: &mut P, pl: &Player, i: usize, y0: f32, hover: bool) {
+    let (t, s, v) = (p.v.t, p.v.scale, p.v);
+    let accent = Rgba::hex(if pl.playing { t.accent } else { t.dim }, 1.0);
+    // Active fills rise from deep to bright accent; paused, they rest flat and dim.
+    let ab = (
+        Rgba::hex(if pl.playing { t.deep } else { t.dim }, 1.0),
+        accent,
+    );
+    // The tile: the cover, or equalizer bars for an app, the Bluetooth rune for a phone.
+    let (cx, cy) = (PAD + ART / 2.0, y0 + PAD + ART / 2.0);
+    match (v.arts.get(&pl.art), pl.src) {
+        (Some(a), _) => {
+            p.c.image(PAD * s, (y0 + PAD) * s, ART * s, a);
+            if !pl.playing {
+                p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.dark, 0.45));
+            }
+        }
+        (None, Src::Mpris) => {
+            p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
+            for (k, hgt) in [0.45f32, 1.0, 0.7, 0.85].iter().enumerate() {
+                let h = 24.0 * hgt;
+                let x = cx - 13.0 + k as f32 * 7.0;
+                p.c.grad(x * s, (cy + 12.0 - h) * s, 5.0 * s, h * s, ab, true);
+            }
+        }
+        (None, Src::Bt) => {
+            p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
+            let pts = [
+                (cx - 7.0, cy - 6.0),
+                (cx + 6.0, cy + 6.0),
+                (cx, cy + 12.0),
+                (cx, cy - 12.0),
+                (cx + 6.0, cy - 6.0),
+                (cx - 7.0, cy + 6.0),
+            ];
+            for w in pts.windows(2) {
+                p.c.line(
+                    (w[0].0 * s, w[0].1 * s),
+                    (w[1].0 * s, w[1].1 * s),
+                    1.0 * s,
+                    accent,
+                );
+            }
+        }
+    }
+
+    // Controls on hover; they take the right side of the text column.
+    let right = if hover {
+        let bx = W - PAD - 3.0 * BTN;
+        for (k, h) in [Hit::Prev(i), Hit::Toggle(i), Hit::Next(i)]
+            .into_iter()
+            .enumerate()
+        {
+            let r = (bx + k as f32 * BTN, y0 + 22.0, BTN, BTN);
+            let on = p.button(r, h, None);
+            let k = Rgba::hex(if on { t.text } else { t.fg }, 1.0);
+            icon(
+                p.c,
+                h,
+                pl.playing,
+                (r.0 + BTN / 2.0) * s,
+                (r.1 + BTN / 2.0) * s,
+                s,
+                k,
+            );
+        }
+        bx - 8.0
+    } else {
+        W - PAD
+    };
+    // Content only: the title, then who and where. Progress says the time.
+    let title = if pl.title.is_empty() {
+        "Playing"
+    } else {
+        &pl.title
+    };
+    p.text(15.0, TX, y0 + 33.0, title, t.text, right - TX);
+    let sub = match (pl.artist.is_empty(), pl.source.is_empty()) {
+        (true, _) => pl.source.clone(),
+        (_, true) => pl.artist.clone(),
+        _ => format!("{}  ·  {}", pl.artist, pl.source),
+    };
+    // fg, not dim: the dim colour drowns on glass over a light window.
+    p.text(12.0, TX, y0 + 52.0, &sub, t.fg, right - TX);
+    // Progress along the bottom of the text column.
+    if pl.len > 0 {
+        let w = W - PAD - TX;
+        let done = (pl.position(v.now) as f32 / pl.len as f32).clamp(0.0, 1.0);
+        p.rect(TX, y0 + 66.0, w, 2.0, Rgba::hex(t.fg, 0.12));
+        p.c.grad(TX * s, (y0 + 66.0) * s, w * done * s, 2.0 * s, ab, false);
+    }
+}
+
+fn note(p: &mut P, n: &Note, i: usize, y0: f32, hover: bool) {
+    let (t, s) = (p.v.t, p.v.scale);
+    // The tile: the sender's picture or icon, else its initial on the accent.
+    match n.image.as_ref().or_else(|| p.v.arts.get(&n.icon)) {
+        Some(a) => p.c.image(PAD * s, (y0 + PAD) * s, ART * s, a),
+        None => {
+            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
+            p.c.grad(PAD * s, (y0 + PAD) * s, ART * s, ART * s, ab, true);
+            let name = if n.app.is_empty() { &n.summary } else { &n.app };
+            let l: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+            let w = text_width(p.v.font, 22.0 * s, &l) / s;
+            p.text(
+                22.0,
+                PAD + (ART - w) / 2.0,
+                y0 + PAD + ART / 2.0,
+                &l,
+                0xffffff,
+                ART,
+            );
+        }
+    }
+    if n.critical {
+        p.rect(0.0, y0, 3.0, H, Rgba::hex(t.red, 1.0));
+    }
+    let mut right = W - PAD;
+    if hover {
+        p.cross((W - 8.0 - BTN, y0 + 8.0, BTN, BTN), Hit::Close(i));
+        right = W - 8.0 - BTN - 4.0;
+    }
+    let (title, sub) = match (n.summary.is_empty(), n.body.is_empty()) {
+        (true, _) => (n.app.as_str(), n.body.as_str()),
+        (_, true) => (n.summary.as_str(), n.app.as_str()),
+        _ => (n.summary.as_str(), n.body.as_str()),
+    };
+    p.text(15.0, TX, y0 + 30.0, title, t.text, right - TX);
+    // On hover, the sender's actions take the second line.
+    let acts: Vec<_> = n
+        .actions
+        .iter()
+        .enumerate()
+        .filter(|a| a.1.0 != "default" && !a.1.1.is_empty())
+        .take(3)
+        .collect();
+    if hover && !acts.is_empty() {
+        let mut x1 = W - 8.0;
+        for (k, a) in acts.iter().rev() {
+            x1 = p.label(x1, y0 + H - 8.0 - BTN, &a.1, Hit::Action(i, *k), None) - 4.0;
+        }
+    } else {
+        p.text(12.0, TX, y0 + 52.0, sub, t.fg, W - PAD - TX);
+    }
+}
+
+fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
+    let (t, s) = (p.v.t, p.v.scale);
+    let k = match (a.state, &a.ask) {
+        (_, Some(_)) | (State::Waiting, _) => t.yellow,
+        (State::Working, _) => t.accent,
+        _ => t.dim,
+    };
+    // The tile: Claude's spark, in the state's colour.
+    p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
+    let (cx, cy) = ((PAD + ART / 2.0) * s, (y0 + PAD + ART / 2.0) * s);
+    for r in 0..6 {
+        let ang = r as f32 * std::f32::consts::PI / 6.0;
+        let (dx, dy) = (ang.cos() * 13.0 * s, ang.sin() * 13.0 * s);
+        p.c.line(
+            (cx - dx, cy - dy),
+            (cx + dx, cy + dy),
+            1.1 * s,
+            Rgba::hex(k, 1.0),
+        );
+    }
+    let project = if a.project.is_empty() {
+        "Claude"
+    } else {
+        &a.project
+    };
+    let Some(ask) = &a.ask else {
+        let state = match a.state {
+            State::Working => "Working",
+            State::Waiting => "Waiting for you",
+            _ => "Done",
+        };
+        p.text(15.0, TX, y0 + 30.0, project, t.text, W - PAD - TX);
+        let sub = if a.what.is_empty() {
+            state.to_owned()
+        } else {
+            format!("{state}  ·  {}", a.what)
+        };
+        p.text(12.0, TX, y0 + 52.0, &sub, t.fg, W - PAD - TX);
+        // Working: an accent line along the text column, the live edge.
+        if a.state == State::Working {
+            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
+            p.c.grad(
+                TX * s,
+                (y0 + 66.0) * s,
+                (W - PAD - TX) * s,
+                2.0 * s,
+                ab,
+                false,
+            );
+        }
+        return;
+    };
+    // A permission request: what it wants, and the answers, always shown.
+    p.text(15.0, TX, y0 + 24.0, project, t.text, W - PAD - TX);
+    p.text(
+        12.0,
+        TX,
+        y0 + 42.0,
+        &format!("{}  ·  {}", ask.tool, ask.detail),
+        t.fg,
+        W - PAD - TX,
+    );
+    let x = p.label(
+        W - 8.0,
+        y0 + H - 8.0 - BTN,
+        "Allow",
+        Hit::Allow(i),
+        Some(t.accent),
+    );
+    p.label(x - 4.0, y0 + H - 8.0 - BTN, "Deny", Hit::Deny(i), None);
 }
 
 fn icon(c: &mut Canvas, h: Hit, playing: bool, x: f32, y: f32, s: f32, k: Rgba) {
@@ -227,5 +441,6 @@ fn icon(c: &mut Canvas, h: Hit, playing: bool, x: f32, y: f32, s: f32, k: Rgba) 
             c.rect(x + 1.5 * s, y - 6.0 * s, 3.0 * s, 12.0 * s, k);
         }
         Hit::Toggle(_) => tri(c, x + 1.0 * s, 1.0),
+        _ => {}
     }
 }

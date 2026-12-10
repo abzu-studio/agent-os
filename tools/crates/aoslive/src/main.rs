@@ -1,19 +1,23 @@
 //! `aoslive`: floating live activities for Agent OS.
 //!
-//! Square cards that show what is playing (the SoundCloud client or any
-//! MPRIS player, and a phone streaming over Bluetooth), with controls on
-//! hover. Drag them anywhere; the spot is remembered. They hide while the
-//! focused window is fullscreen.
+//! Cards that show what is playing (any MPRIS player, and a phone streaming
+//! over Bluetooth), desktop notifications (it is the session's notification
+//! server, with a notification center), and what each Claude Code session is
+//! doing, with its permission requests. Drag them anywhere; the spot is
+//! remembered. They hide while the focused window is fullscreen.
 //!
-//! One single-threaded process blocked in poll(2). With nothing playing it
+//! One single-threaded process blocked in poll(2). With nothing to show it
 //! holds only its two D-Bus sockets: no Wayland connection, no font, no
 //! timer. The cards (and the Hyprland socket) exist only while there is an
 //! activity, and the surface only while no window is fullscreen.
 
+mod agent;
 mod art;
 mod draw;
+mod hook;
 mod hypr;
 mod media;
+mod notify;
 mod theme;
 mod ui;
 
@@ -21,8 +25,11 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use ab_glyph::FontVec;
-use aosblue::dbus::Bus;
+use agent::Agents;
+use aosblue::dbus::{Arg, Bus, CALL, ERROR, Msg};
 use media::{Media, Player, Src};
+use notify::{LIVE, LPATH, NAME, Notes};
+use ui::{Card, Hit};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use smithay_client_toolkit::reexports::protocols::wp::relative_pointer::zv1::client::zwp_relative_pointer_v1::ZwpRelativePointerV1;
 use smithay_client_toolkit::reexports::client::{
@@ -57,11 +64,14 @@ use smithay_client_toolkit::{
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aoslive [play-pause | next | previous | --status | --preview FILE.ppm [ART] | --version]
+usage: aoslive [play-pause | next | previous | center | hook | --status | --preview FILE.ppm [ART] | --version]
 
-Agent OS live activities: what is playing, as cards you can drag anywhere.
+Agent OS live activities: what is playing, notifications and Claude sessions,
+as cards you can drag anywhere.
   play-pause, next, previous
                    control the player that last started (media keys)
+  center           open or close the notification center
+  hook             report a Claude Code hook event (JSON on stdin)
   --status         list the players it sees, then exit
   --preview FILE [ART]
                    render sample cards to a PPM image (no Wayland needed),
@@ -73,6 +83,8 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some(c @ ("--status" | "play-pause" | "next" | "previous")) => status(c),
+        Some("center") => center(),
+        Some("hook") => hook::run(),
         Some("--preview") => {
             let out = args.next().unwrap_or_else(|| "aoslive.ppm".into());
             preview(&out, args.next())
@@ -120,7 +132,15 @@ fn run() -> Res<()> {
     let mut media = Media::default();
     let mut session = Bus::session().ok();
     let mut system = Bus::system().ok();
+    let (mut notes, mut agents) = (Notes::default(), Agents::default());
     if let Some(b) = session.as_mut() {
+        // One aoslive per session: the second one leaves.
+        if !own(b, LIVE)? {
+            return Ok(());
+        }
+        if !own(b, NAME)? {
+            eprintln!("aoslive: another notification server owns {NAME}");
+        }
         media.start_session(b)?;
     }
     if let Some(b) = system.as_mut() {
@@ -135,11 +155,14 @@ fn run() -> Res<()> {
     let mut font_path: Option<String> = None;
     let mut arts = art::Arts::new()?;
     let watch = aosglass::ThemeWatch::new()?;
+    let mut status = String::new();
 
     loop {
         let now = Instant::now();
-        let shown = media.shown(now);
-        let want = !shown.is_empty();
+        let fit = ui.as_ref().map_or(8, |u| u.1.fit());
+        let scroll = ui.as_ref().map_or(0, |u| u.1.scroll);
+        let (cards, total) = cards(&media, &notes, &agents, now, fit, scroll);
+        let want = !cards.is_empty() || notes.center;
         // Hyprland is only asked about fullscreen while there is something
         // to show; the surface exists only when it may be seen.
         if want && hypr.is_none() {
@@ -157,27 +180,49 @@ fn run() -> Res<()> {
             ui = None;
         }
 
+        let mut acts = Vec::new();
         if let Some((q, app)) = ui.as_mut() {
             q.dispatch_pending(app)?;
             // One commit per batch of motion, not one per event.
             if std::mem::take(&mut app.moved) {
                 app.layer.commit();
             }
-            for (i, c) in app.cmds.drain(..) {
-                if let Some(p) = shown.get(i) {
-                    media.command(session.as_mut(), system.as_mut(), p, c);
-                }
-            }
-            arts.want(shown.iter().map(|p| p.art.as_str()));
-            app.draw(&shown, now, &arts);
+            app.scroll = app.scroll.min(total.saturating_sub(app.fit()));
+            acts.extend(app.cmds.drain(..).filter_map(|h| act(&cards, h)));
+            arts.want(cards.iter().filter_map(|c| match c {
+                Card::Play(p) => Some(p.art.as_str()),
+                Card::Note(n) => Some(n.icon.as_str()),
+                Card::Agent(_) => None,
+            }));
+            app.draw(&cards, notes.center, !notes.list.is_empty(), now, &arts);
             q.flush()?;
         }
-        let wait = if ui.is_some() {
-            media.deadline(now)
-        } else {
-            None
-        };
-        drop(shown);
+        let wait = [
+            ui.as_ref().and_then(|_| media.deadline(now)),
+            notes.deadline(now),
+            agents.deadline(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        drop(cards);
+        let mut changed = false;
+        for a in acts {
+            changed = true;
+            match (a, session.as_mut()) {
+                (Act::Media(p, c), s) => {
+                    if let Some(p) = media.players.iter().find(|q| q.src == p.0 && q.id == p.1) {
+                        media.command(s, system.as_mut(), p, c);
+                    }
+                }
+                (Act::Dismiss(id), Some(b)) => notes.dismiss(b, id),
+                (Act::Invoke(id, k), Some(b)) => notes.invoke(b, id, &k),
+                (Act::Answer(id, yes), Some(b)) => {
+                    agents.answer(b, id, yes);
+                }
+                _ => {}
+            }
+        }
 
         let guard = match ui.as_ref() {
             Some((q, _)) => match q.prepare_read() {
@@ -212,6 +257,15 @@ fn run() -> Res<()> {
                 tv_sec: d.as_secs() as _,
                 tv_nsec: d.subsec_nanos().max(1_000_000) as _,
             });
+            // News from this pass (a click) is drawn before sleeping.
+            let ts = if changed {
+                Some(Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                })
+            } else {
+                ts
+            };
             match poll(&mut fds, ts.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
@@ -241,7 +295,7 @@ fn run() -> Res<()> {
                 drop(g);
             }
         }
-        let mut changed = ra && arts.collect();
+        changed |= ra && arts.collect();
         for (ready, bus, src) in [(rs, &mut session, Src::Mpris), (ry, &mut system, Src::Bt)] {
             if !ready {
                 continue;
@@ -250,6 +304,26 @@ fn run() -> Res<()> {
             match b.read() {
                 Ok(msgs) => {
                     for m in msgs {
+                        if src == Src::Mpris {
+                            let r = match m.member.as_str() {
+                                // Only a notification needs to know about a game.
+                                "Notify" if m.kind == CALL => {
+                                    let f = hypr.as_ref().map_or_else(
+                                        || hypr::Hypr::connect().is_some_and(|h| h.fullscreen()),
+                                        |_| full,
+                                    );
+                                    notes.handle(b, &m, f)
+                                }
+                                _ if m.kind == CALL => notes.handle(b, &m, false),
+                                _ => None,
+                            }
+                            .or_else(|| agents.handle(b, &m))
+                            .or_else(|| live(b, &m, &mut notes, &mut agents));
+                            if let Some(c) = r {
+                                changed |= c;
+                                continue;
+                            }
+                        }
                         changed |= media.handle(src, b, &m);
                     }
                 }
@@ -269,11 +343,149 @@ fn run() -> Res<()> {
                 _ => {}
             }
         }
+        let now = Instant::now();
+        if let Some(b) = session.as_mut() {
+            changed |= notes.tick(b, now);
+        }
+        // The bar and the companion app follow: a state file and a signal.
+        let (working, asking) = agents.counts(now);
+        let st = format!("{} {working} {asking}\n", notes.unread);
+        if (changed || st != status)
+            && let Some(b) = session.as_mut()
+        {
+            let _ = b.signal(LPATH, LIVE, "Changed", &[]);
+        }
+        if st != status {
+            let _ = std::fs::write(status_file(), &st);
+            status = st;
+        }
         if let Some((_, app)) = ui.as_mut() {
             // Redraw on news, and on the timer for the progress bar.
             app.dirty |= changed || wait.is_some_and(|w| now.elapsed() >= w);
         }
     }
+}
+
+/// What the bar reads: "<unread notifications> <sessions working> <requests waiting>".
+fn status_file() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into()))
+        .join("aoslive")
+}
+
+/// Take a well-known name; false when someone else has it.
+fn own(b: &mut Bus, name: &str) -> Res<bool> {
+    let dbus = "org.freedesktop.DBus";
+    // 4: do not queue for it.
+    let s = b.call(
+        dbus,
+        "/org/freedesktop/DBus",
+        dbus,
+        "RequestName",
+        &[Arg::Str(name), Arg::U32(4)],
+    )?;
+    let r = b.wait(s)?;
+    Ok(r.kind != ERROR && matches!(r.arg(0).int(), Some(1 | 4)))
+}
+
+/// The cards, top to bottom, and how many there are before the center's
+/// scroll and fit: players, then Claude sessions, then notifications
+/// (the popups, oldest first; in the center every one, newest first).
+fn cards<'a>(
+    media: &'a Media,
+    notes: &'a Notes,
+    agents: &'a Agents,
+    now: Instant,
+    fit: usize,
+    scroll: usize,
+) -> (Vec<Card<'a>>, usize) {
+    let mut v: Vec<Card> = media.shown(now).into_iter().map(Card::Play).collect();
+    v.extend(agents.shown(now).map(Card::Agent));
+    if notes.center {
+        v.extend(notes.list.iter().rev().map(Card::Note));
+        let n = v.len();
+        (v.into_iter().skip(scroll).take(fit).collect(), n)
+    } else {
+        v.extend(notes.popups().map(Card::Note));
+        let n = v.len();
+        (v, n)
+    }
+}
+
+/// A click, resolved to what it acts on while the cards still borrow it.
+enum Act {
+    Media((Src, String), media::Cmd),
+    Dismiss(u32),
+    Invoke(u32, String),
+    Answer(u32, bool),
+}
+
+fn act(cards: &[Card], h: Hit) -> Option<Act> {
+    let card = |i: usize| cards.get(i);
+    let play = |i, c| match card(i)? {
+        Card::Play(p) => Some(Act::Media((p.src, p.id.clone()), c)),
+        _ => None,
+    };
+    let note = |i| match card(i)? {
+        Card::Note(n) => Some(*n),
+        _ => None,
+    };
+    let ask = |i| match card(i)? {
+        Card::Agent(a) => a.ask.as_ref().map(|a| a.id),
+        _ => None,
+    };
+    Some(match h {
+        Hit::Prev(i) => play(i, media::Cmd::Prev)?,
+        Hit::Toggle(i) => play(i, media::Cmd::Toggle)?,
+        Hit::Next(i) => play(i, media::Cmd::Next)?,
+        Hit::Close(i) => Act::Dismiss(note(i)?.id),
+        Hit::Open(i) => Act::Invoke(note(i)?.id, "default".into()),
+        Hit::Action(i, k) => {
+            let n = note(i)?;
+            Act::Invoke(n.id, n.actions.get(k)?.0.clone())
+        }
+        Hit::Allow(i) => Act::Answer(ask(i)?, true),
+        Hit::Deny(i) => Act::Answer(ask(i)?, false),
+        Hit::Clear => Act::Dismiss(0),
+    })
+}
+
+/// `org.agentos.Live` for the bar, the keyboard and the companion app:
+/// Center(), List() -> JSON, Dismiss(id; 0 = all), Invoke(id, action).
+fn live(b: &mut Bus, m: &Msg, notes: &mut Notes, agents: &mut Agents) -> Option<bool> {
+    if m.kind != CALL || m.path != LPATH {
+        return None;
+    }
+    let id = m.arg(0).int().unwrap_or(0) as u32;
+    match m.member.as_str() {
+        "Center" => notes.toggle(),
+        "Dismiss" => notes.dismiss(b, id),
+        "Invoke" => notes.invoke(b, id, m.arg(1).str().unwrap_or("default")),
+        "List" => {
+            let j = serde_json::json!({
+                "notes": notes.json(),
+                "agents": agents.json(Instant::now()),
+            });
+            let _ = b.reply(m, &[Arg::Str(&j.to_string())]);
+            return Some(false);
+        }
+        _ => {
+            let _ = b.error(m, "org.freedesktop.DBus.Error.UnknownMethod");
+            return Some(false);
+        }
+    }
+    let _ = b.reply(m, &[]);
+    Some(true)
+}
+
+/// `aoslive center`: open or close the notification center.
+fn center() -> Res<()> {
+    let mut b = Bus::session()?;
+    let s = b.call(LIVE, LPATH, LIVE, "Center", &[])?;
+    let r = b.wait(s)?;
+    if r.kind == ERROR {
+        return Err("aoslive is not running".into());
+    }
+    Ok(())
 }
 
 /// Load every player (half a second at most), then list them or send a
@@ -372,6 +584,8 @@ struct Grab {
     at: (f64, f64),
     /// Where the pointer grabbed the surface, surface-local.
     off: (f64, f64),
+    /// It moved the cards; without that, letting go is a click.
+    moved: bool,
 }
 
 struct App {
@@ -389,8 +603,10 @@ struct App {
     theme: theme::Theme,
     font: FontVec,
     scale: i32,
-    /// Cards on screen, which sets the surface height.
-    n: usize,
+    /// Cards on screen and whether the center is open: the surface height.
+    n: (usize, bool),
+    /// Cards scrolled past at the top of the center.
+    scroll: usize,
     configured: bool,
     dirty: bool,
     hits: Vec<(ui::Rect, ui::Hit)>,
@@ -402,7 +618,7 @@ struct App {
     margin: (i32, i32),
     /// Margins changed since the last commit.
     moved: bool,
-    cmds: Vec<(usize, media::Cmd)>,
+    cmds: Vec<Hit>,
     closed: bool,
 }
 
@@ -435,7 +651,7 @@ impl App {
             registry: RegistryState::new(&globals),
             seat: SeatState::new(&globals, &qh),
             output: OutputState::new(&globals, &qh),
-            pool: SlotPool::new((ui::W * ui::height(3) * 4.0 * 4.0) as usize, &shm)?,
+            pool: SlotPool::new((ui::W * ui::height(4, false) * 4.0 * 4.0) as usize, &shm)?,
             compositor,
             shm,
             layer,
@@ -445,7 +661,8 @@ impl App {
             theme: theme::Theme::load(),
             font: load_font(font)?,
             scale: 1,
-            n: 1,
+            n: (1, false),
+            scroll: 0,
             configured: false,
             dirty: true,
             hits: Vec::new(),
@@ -460,19 +677,19 @@ impl App {
         Ok((queue, app))
     }
 
-    fn draw(&mut self, shown: &[&Player], now: Instant, arts: &art::Arts) {
+    fn draw(&mut self, cards: &[Card], center: bool, notes: bool, now: Instant, arts: &art::Arts) {
         if !self.configured || !self.dirty {
             return;
         }
-        if shown.len() != self.n {
-            self.n = shown.len();
-            self.layer.set_size(ui::W as u32, ui::height(self.n) as u32);
+        if (cards.len(), center) != self.n {
+            self.n = (cards.len(), center);
+            self.layer.set_size(ui::W as u32, self.height() as u32);
             self.layer.commit();
             self.configured = false;
             return;
         }
         let s = self.scale.max(1);
-        let (w, h) = (ui::W as i32 * s, ui::height(self.n) as i32 * s);
+        let (w, h) = (ui::W as i32 * s, self.height() as i32 * s);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -480,7 +697,9 @@ impl App {
             return;
         };
         let v = ui::View {
-            players: shown,
+            cards,
+            center,
+            notes,
             now,
             t: &self.theme,
             font: &self.font,
@@ -505,6 +724,16 @@ impl App {
         }
     }
 
+    fn height(&self) -> f32 {
+        ui::height(self.n.0, self.n.1)
+    }
+
+    /// How many cards the center shows below its header on this output.
+    fn fit(&self) -> usize {
+        let room = self.output_size().1.min(4000.0) as f32 - self.margin.0 as f32 - ui::top(true);
+        ((room + ui::GAP) / (ui::H + ui::GAP)).max(1.0) as usize
+    }
+
     fn output_size(&self) -> (f64, f64) {
         self.output
             .outputs()
@@ -525,31 +754,37 @@ impl App {
             rel,
             at,
             off: (x, y),
+            moved: false,
         });
         self.dirty = true;
         self.cursor(CursorIcon::Grabbing);
     }
 
-    /// End a drag, remembering the spot.
-    fn drop_grab(&mut self) -> bool {
+    /// End a drag, remembering the spot; a press that never moved is a click.
+    fn drop_grab(&mut self, click: bool) -> bool {
         let Some(g) = self.grab.take() else {
             return false;
         };
         g.rel.destroy();
-        self.save();
+        if g.moved {
+            self.save();
+        } else if click && let Some(i) = ui::card_at(g.off.1 as f32, self.n.1) {
+            self.cmds.push(Hit::Open(i));
+        }
         true
     }
 
     /// Follow the cursor by `d`, the surface kept on screen.
     fn drag(&mut self, d: (f64, f64)) {
         let (ow, oh) = self.output_size();
-        let (w, h) = (f64::from(ui::W), f64::from(ui::height(self.n)));
+        let (w, h) = (f64::from(ui::W), f64::from(self.height()));
         let Some(g) = &mut self.grab else { return };
         g.at = ((g.at.0 + d.0).clamp(0.0, ow), (g.at.1 + d.1).clamp(0.0, oh));
         let left = (g.at.0 - g.off.0).clamp(0.0, (ow - w).max(0.0));
         let top = (g.at.1 - g.off.1).clamp(0.0, (oh - h).max(0.0));
         let m = (top.round() as i32, (ow - w - left).round() as i32);
         if m != self.margin {
+            g.moved = true;
             self.margin = m;
             self.layer.set_margin(m.0, m.1, 0, 0);
             self.moved = true;
@@ -605,18 +840,86 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
         let img = art::decode(&std::fs::read(&f)?).ok_or("could not decode the art")?;
         arts.got.insert(f, Some(img));
     }
-    let shown = [&a, &b];
+    let note = |id, app: &str, summary: &str, body: &str, actions: &[&str]| notify::Note {
+        id,
+        app: app.into(),
+        summary: summary.into(),
+        body: body.into(),
+        icon: String::new(),
+        image: None,
+        actions: actions
+            .chunks(2)
+            .map(|a| (a[0].into(), a[1].into()))
+            .collect(),
+        critical: false,
+        at: std::time::SystemTime::now(),
+        popup: Some(None),
+        transient: false,
+        resident: false,
+    };
+    let agent = |project: &str, what: &str, state, ask: Option<(&str, &str)>| agent::Session {
+        id: String::new(),
+        project: project.into(),
+        what: what.into(),
+        state,
+        ask: ask.map(|(tool, detail)| agent::Ask {
+            id: 1,
+            tool: tool.into(),
+            detail: detail.into(),
+            hook: String::new(),
+        }),
+        at: now,
+    };
+    let (n1, n2) = (
+        note(
+            1,
+            "Calendar",
+            "Design review in 10 minutes",
+            "Studio B · with the platform team",
+            &["snooze", "Snooze", "open", "Open"],
+        ),
+        note(
+            2,
+            "Downloads",
+            "agent-os-v2026.12.14.iso",
+            "Download finished · 1.2 GB",
+            &[],
+        ),
+    );
+    let (g1, g2) = (
+        agent(
+            "agent-os",
+            "",
+            agent::State::Working,
+            Some(("Bash", "cargo build --release")),
+        ),
+        agent("website", "Editing hero.tsx", agent::State::Working, None),
+    );
+    let cards = [
+        Card::Play(&a),
+        Card::Agent(&g1),
+        Card::Agent(&g2),
+        Card::Note(&n1),
+        Card::Note(&n2),
+    ];
+    let _ = b;
     let (t, s) = (theme::Theme::load(), 2.0);
     let font = load_font(&find_font())?;
-    let (w, h) = ((ui::W * s) as usize, (ui::height(2) * s) as usize);
+    let (w, h) = (
+        (ui::W * s) as usize,
+        (ui::height(cards.len(), true) * s) as usize,
+    );
     let mut buf = vec![0u8; w * h * 4];
     let v = ui::View {
-        players: &shown,
+        cards: &cards,
+        center: true,
+        notes: true,
         now,
         t: &t,
         font: &font,
         scale: s,
-        pointer: Some((ui::W - 30.0, ui::H + ui::GAP + 30.0)),
+        // Over the calendar card: its actions show.
+        pointer: Some((ui::W - 150.0, ui::top(true) + 3.0 * (ui::H + ui::GAP) + 30.0)),
         arts: &arts,
     };
     ui::paint(
@@ -764,8 +1067,7 @@ impl PointerHandler for App {
                     let h = ui::hit(&self.hits, x, y);
                     // Controls appear per card, so redraw when the card under
                     // the pointer or the button under it changes.
-                    let card =
-                        |p: Option<(f32, f32)>| p.map(|p| (p.1 / (ui::H + ui::GAP)) as usize);
+                    let card = |p: Option<(f32, f32)>| p.and_then(|p| ui::card_at(p.1, self.n.1));
                     if h != self.hover || card(self.pointer_at) != card(Some((x, y))) {
                         self.dirty = true;
                         self.cursor(if h.is_some() {
@@ -781,17 +1083,25 @@ impl PointerHandler for App {
                     self.pointer_at = None;
                     self.hover = None;
                     self.dirty = true;
-                    self.drop_grab();
+                    self.drop_grab(false);
+                }
+                PointerEventKind::Axis { vertical, .. } if self.n.1 && vertical.absolute != 0.0 => {
+                    self.scroll = if vertical.absolute > 0.0 {
+                        self.scroll + 1
+                    } else {
+                        self.scroll.saturating_sub(1)
+                    };
+                    self.dirty = true;
                 }
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => match ui::hit(&self.hits, x, y) {
-                    Some(h) => self.cmds.push(h.split()),
+                    Some(h) => self.cmds.push(h),
                     None => self.grab(qh, ev.position.0, ev.position.1),
                 },
                 PointerEventKind::Release {
                     button: BTN_LEFT, ..
-                } if self.drop_grab() => {
+                } if self.drop_grab(true) => {
                     self.dirty = true;
                     self.cursor(CursorIcon::Grab);
                 }

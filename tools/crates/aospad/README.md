@@ -64,6 +64,12 @@ an album or playlist opens, and its songs play on through it, as liked songs
 play on through your likes. Sign in from Library: Google's sign-in page opens
 on the desktop.
 
+**Activity tab** (module `activity`, [aoslive](../aoslive/README.md)): what
+each Claude Code session on the desktop is doing, with Allow and Deny on a
+permission request, then the notification center: tap a notification to open
+it, × to dismiss it, its action buttons, or Clear all. It follows aoslive's
+`org.agentos.Live` D-Bus interface, so the desktop and the tablet always agree.
+
 ## Modules
 
 `~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
@@ -75,6 +81,7 @@ bluetooth = on
 voice = on
 desktop = on
 music = on
+activity = on
 ```
 
 An off module serves nothing. An on module starts when the companion app opens its tab

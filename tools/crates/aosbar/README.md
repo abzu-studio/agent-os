@@ -10,7 +10,13 @@ The Agent OS top bar for Hyprland.
   `$XDG_RUNTIME_DIR/aospad`, no polling).
 - **Left:** workspaces. Click one to switch to it; hover one for a live
   preview of its windows (refreshed 4 times a second, only while hovering).
-- **Right:** light/dark (a sun by day, a moon by night; click to flip it until
+- **Beside the spark:** how many Claude Code sessions are at work, in the
+  accent, or in yellow while one waits for a permission answer. Click it for
+  their cards in the notification center ([aoslive](../aoslive)).
+- **Right:** the notification center's bell (an accent dot while something
+  arrived since it was last opened; click it or press Super+N), 
+  Both follow aoslive's state file, `$XDG_RUNTIME_DIR/aoslive`, through the
+  same inotify watch as the companion marker: no polling. Then light/dark (a sun by day, a moon by night; click to flip it until
   the next scheduled switch, as Super+Shift+T does), the Bluetooth rune (lit while a device is connected, dim
   while the radio is off; click it for [aosblue](../aosblue)), a fullscreen
   toggle for the focused window, and the clock. The rune follows BlueZ's

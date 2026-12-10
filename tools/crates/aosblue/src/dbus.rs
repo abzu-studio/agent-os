@@ -3,8 +3,8 @@
 //!
 //! Sync, std `UnixStream`, no unsafe, little-endian only (every message on
 //! x86 and ARM Linux). It parses any signature into [`Val`], writes the few
-//! argument types BlueZ calls take ([`Arg`]), and can serve method calls
-//! (the pairing agent). The socket is non-blocking after `Hello`, so its fd
+//! argument types its users send ([`Arg`]), and can serve method calls and
+//! emit signals (the pairing agent, aoslive's notification server). The socket is non-blocking after `Hello`, so its fd
 //! fits a `poll(2)` loop; [`Bus::read`] drains whatever has arrived.
 
 use std::io::{self, Read, Write};
@@ -73,11 +73,14 @@ impl Val {
     }
 }
 
-/// An argument to send: the types BlueZ methods take.
+/// An argument to send.
 pub enum Arg<'a> {
     Str(&'a str),
     Path(&'a str),
     U32(u32),
+    Bool(bool),
+    /// An array of strings (`as`).
+    Strs(&'a [&'a str]),
     /// A boolean in a variant, for `Properties.Set`.
     VarBool(bool),
 }
@@ -192,6 +195,16 @@ impl Bus {
         self.send(RETURN, &[(6, &to.sender)], to.serial, args)
     }
 
+    pub fn signal(
+        &mut self,
+        path: &str,
+        iface: &str,
+        member: &str,
+        args: &[Arg],
+    ) -> io::Result<u32> {
+        self.send(SIGNAL, &[(1, path), (2, iface), (3, member)], 0, args)
+    }
+
     pub fn error(&mut self, to: &Msg, name: &str) -> io::Result<u32> {
         self.send(ERROR, &[(4, name), (6, &to.sender)], to.serial, &[])
     }
@@ -203,6 +216,17 @@ impl Bus {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "AddMatch",
+            &[Arg::Str(rule)],
+        )
+    }
+
+    /// `org.freedesktop.DBus.RemoveMatch`, without waiting for the reply.
+    pub fn unwatch(&mut self, rule: &str) -> io::Result<u32> {
+        self.call(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RemoveMatch",
             &[Arg::Str(rule)],
         )
     }
@@ -220,16 +244,26 @@ impl Bus {
                 Arg::Str(s) => body.str(s),
                 Arg::Path(s) => body.str(s),
                 Arg::U32(v) => body.u32(v),
+                Arg::Bool(v) => body.u32(v.into()),
+                Arg::Strs(v) => {
+                    body.u32(0);
+                    let at = body.0.len();
+                    v.iter().for_each(|s| body.str(s));
+                    let n = (body.0.len() - at) as u32;
+                    body.0[at - 4..at].copy_from_slice(&n.to_le_bytes());
+                }
                 Arg::VarBool(v) => {
                     body.sig("b");
                     body.u32(v.into());
                 }
             }
-            sig.push(match a {
-                Arg::Str(_) => 's',
-                Arg::Path(_) => 'o',
-                Arg::U32(_) => 'u',
-                Arg::VarBool(_) => 'v',
+            sig.push_str(match a {
+                Arg::Str(_) => "s",
+                Arg::Path(_) => "o",
+                Arg::U32(_) => "u",
+                Arg::Bool(_) => "b",
+                Arg::Strs(_) => "as",
+                Arg::VarBool(_) => "v",
             });
         }
         self.serial += 1;

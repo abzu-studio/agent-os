@@ -4,7 +4,6 @@ base-devel
 bluez
 btrfs-progs
 dolphin
-dunst
 efibootmgr
 espeak-ng
 git

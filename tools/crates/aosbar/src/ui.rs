@@ -12,6 +12,8 @@ pub struct Theme {
     pub fg: u32,
     pub dim: u32,
     pub accent: u32,
+    /// A Claude session waiting for an answer.
+    pub yellow: u32,
     /// `mode = "light"`: the day theme is on.
     pub light: bool,
 }
@@ -23,6 +25,7 @@ impl Theme {
             fg: 0xe8e6e3,
             dim: 0x8a8784,
             accent: 0x8a93ff,
+            yellow: 0xffcc66,
             light: false,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
@@ -43,6 +46,7 @@ impl Theme {
                 "bright_foreground" => t.fg = v,
                 "dark_foreground" => t.dim = v,
                 "accent" => t.accent = v,
+                "yellow" => t.yellow = v,
                 _ => {}
             }
         }
@@ -59,6 +63,8 @@ pub enum Action {
     Bluetooth,
     DayNight,
     Fullscreen,
+    /// The notification center (aoslive), from the bell or the session count.
+    Center,
     Workspace(i32),
 }
 
@@ -87,6 +93,8 @@ pub struct View<'a> {
     pub clock: Option<&'a str>,
     /// The companion app (aospad) has a client connected.
     pub companion: bool,
+    /// aoslive: (unread notifications, Claude sessions working, requests waiting).
+    pub live: (usize, usize, usize),
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
@@ -174,6 +182,31 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         x1: sx + h / 2.0 - 3.0,
         action: Action::Claude,
     });
+    // Left of it, how many Claude sessions are at work: yellow while one
+    // waits for an answer. A click opens their cards in the center.
+    let (_, working, asking) = v.live;
+    if let (Some(font), n @ 1..) = (v.font, working + asking) {
+        let label = n.to_string();
+        let lw = text_width(font, v.font_size * s, &label) / s + 16.0;
+        let x = sx - h / 2.0 + 3.0 - lw;
+        if let Some(f) = hover_on(Action::Center) {
+            chip(c, x, lw, f);
+        }
+        let k = if asking > 0 { t.yellow } else { t.accent };
+        c.text(
+            font,
+            v.font_size * s,
+            (x + 8.0) * s,
+            cy,
+            &label,
+            Rgba::hex(k, 1.0),
+        );
+        hits.push(Hit {
+            x0: x,
+            x1: x + lw,
+            action: Action::Center,
+        });
+    }
     if v.companion {
         let (tx, ty) = ((sx + r + 12.0) * s, cy - th / 2.0 * s);
         c.rect(tx, ty, tw * s, th * s, Rgba::hex(t.fg, 0.85));
@@ -244,6 +277,29 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         action: Action::DayNight,
     });
 
+    // Then the notification center's bell, with an accent dot while
+    // something arrived since it was last opened.
+    bx -= 4.0 + b;
+    if let Some(f) = hover_on(Action::Center) {
+        chip(c, bx, b, f);
+    }
+    bell_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, fg);
+    if v.live.0 > 0 {
+        let d = 2.5 * s;
+        c.rect(
+            (bx + b / 2.0) * s + 3.5 * s,
+            cy - 7.0 * s,
+            d,
+            d,
+            Rgba::hex(t.accent, 1.0),
+        );
+    }
+    hits.push(Hit {
+        x0: bx,
+        x1: bx + b,
+        action: Action::Center,
+    });
+
     hits
 }
 
@@ -269,6 +325,31 @@ fn mode_icon(c: &mut Canvas, cx: f32, cy: f32, r: f32, light: bool, col: Rgba) {
             disc(x, y, cx, cy, r * 0.85).max(-disc(x, y, ox, oy, r * 0.7))
         });
     }
+}
+
+/// A bell, `half` tall either side of `cy`: a dome on flared sides, a lip,
+/// and the clapper.
+fn bell_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, col: Rgba) {
+    let t = 0.75 * s;
+    let (r, top) = (half * 0.55, cy - half * 0.35);
+    let mut pts: Vec<(f32, f32)> = (0..=8)
+        .map(|i| {
+            let a = std::f32::consts::PI * (1.0 + i as f32 / 8.0);
+            (cx + a.cos() * r, top + a.sin() * r)
+        })
+        .collect();
+    pts.insert(0, (cx - half * 0.75, cy + half * 0.55));
+    pts.push((cx + half * 0.75, cy + half * 0.55));
+    pts.push(pts[0]);
+    for p in pts.windows(2) {
+        c.line(p[0], p[1], t, col);
+    }
+    c.line(
+        (cx - half * 0.2, cy + half * 0.85),
+        (cx + half * 0.2, cy + half * 0.85),
+        t,
+        col,
+    );
 }
 
 /// The workspace buttons: (number, x, width) in logical pixels.
