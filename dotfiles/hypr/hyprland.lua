@@ -332,11 +332,11 @@ hl.bind(mainMod .. " + W", function()
     end
     ratioOf[w.address] = i
     if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
-    local m, gap, r = w.monitor, 2 * hl.get_config("general.gaps_out"), ratios[i]
-    local aw = m.width / m.scale - m.reserved.left - m.reserved.right - gap
-    local ah = m.height / m.scale - m.reserved.top - m.reserved.bottom - gap
+    local m, g, r = w.monitor, hl.get_config("general.gaps_out"), ratios[i]
+    local aw = m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right
+    local ah = m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom
     local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
-    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch), exact = true }))
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
     hl.dispatch(hl.dsp.window.center())
 end, { description = "Cycle aspect ratio 16:9 / 4:3 / 21:9 / tiled" })
 
