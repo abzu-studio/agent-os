@@ -38,15 +38,21 @@ list() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PACKAGES/$1.txt"; 
 # Packages of the active layers (packages/<layer>.txt, from any repo or the AUR).
 layerpkgs() { local l; for l in $LAYERS; do [[ ! -f $PACKAGES/$l.txt ]] || list "$l"; done; }
 
-# Manifest entries of the base and the active layers as "kind src dst", with ~ expanded.
+# Manifest entries as "kind src dst", with ~ expanded: the base and the active layers,
+# or with "off" those of the layers that are off.
 manifest() {
     local kind rel dst layer
     while read -r kind rel dst layer; do
         [[ -z $kind || $kind == \#* ]] && continue
-        [[ -z $layer ]] || on "$layer" || continue
+        if [[ ${1-} == off ]]; then [[ -n $layer ]] && ! on "$layer" || continue
+        else [[ -z $layer ]] || on "$layer" || continue; fi
         printf '%s %s %s\n' "$kind" "$DOTFILES/$rel" "${dst/#\~/$HOME}"
     done < "$DOTFILES/manifest.txt"
 }
+
+# Is an off layer's target still the one the repo put there? (a link to it, or an
+# unchanged copy; a file the user changed is theirs and stays)
+ours() { if [[ $1 == link ]]; then [[ $(readlink -- "$3") == "$2" ]]; else cmp -s -- "$2" "$3"; fi; }
 
 # Ask before a step.
 confirm() { read -rp "$* [y/N] " a; [[ $a == [yY] ]]; }

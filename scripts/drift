@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read-only: show where this machine differs from the repo. No output = in sync.
 #   + installed, not in packages/*.txt     - listed, not installed
-#   ! manifest target not linked / copied from the repo
+#   ! manifest target not linked / copied from the repo, or left by a module that is off
 #   ~ unit not in the state dotfiles/units.txt gives it
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 snap=; [[ -x /usr/bin/snapper ]] && snap=1   # scripts/snapshots ran
@@ -11,6 +11,7 @@ while read -r kind src dst; do
     if [[ $kind == link ]]; then [[ $(readlink -- "$dst") == "$src" ]] || echo "! $dst"
     else cmp -s -- "$src" "$dst" || echo "! $dst"; fi
 done < <(manifest)
+while read -r kind src dst; do ! ours "$kind" "$src" "$dst" || echo "! $dst (layer off)"; done < <(manifest off)
 [[ $(sudo -n cat /etc/sudoers.d/10-agent-os 2>/dev/null) == "$(sudoers)" ]] || echo "! /etc/sudoers.d/10-agent-os"
 [[ -z $snap ]] || for f in etc/mkinitcpio.conf.d/agent-os-snapshots.conf etc/pacman.d/hooks/zzz-agent-os-snapshots.hook; do
     cmp -s "$DOTFILES/$f" "/$f" || echo "! /$f"

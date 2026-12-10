@@ -12,7 +12,7 @@ sync with the repo.
 | Step | Does |
 |---|---|
 | `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay`, mounts a vfat `/boot` on first use instead of at boot (`x-systemd.automount` in `/etc/fstab`; ~0.8 s off startup) |
-| `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme |
+| `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme, and removes what a layer that is now off put in place (unless the user changed it) |
 | `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
 
