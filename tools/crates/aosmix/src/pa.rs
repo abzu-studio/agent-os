@@ -441,6 +441,10 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
             }
             Ok(())
         }
+        // Only an app's stream: never the engine's own loopbacks (a feedback loop).
+        Set::App(index, _) if !m.apps.iter().any(|a| a.idx == index) => {
+            Err(format!("no app stream {index}").into())
+        }
         Set::App(index, to) => c.ack(Command::MoveSinkInput(p::MoveStreamParams {
             index: Some(index),
             device_index: to.and_then(|s| m.virt[s - 3]),

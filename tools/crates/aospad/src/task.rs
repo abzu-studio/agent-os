@@ -48,7 +48,9 @@ impl crate::Module for Task {
 
     fn msg(&mut self, m: &[u8]) {
         if let [op @ (0 | 1), a, b, c, d] = *m
-            && let Some(pid) = Pid::from_raw(i32::from_le_bytes([a, b, c, d]))
+            // A real process only: kill(-1) would signal every process of the user.
+            && let pid @ 2.. = i32::from_le_bytes([a, b, c, d])
+            && let Some(pid) = Pid::from_raw(pid)
         {
             let _ = kill_process(pid, if op == 0 { Signal::TERM } else { Signal::KILL });
         }

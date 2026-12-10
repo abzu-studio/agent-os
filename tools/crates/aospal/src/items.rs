@@ -638,7 +638,7 @@ pub fn run(id: &str) -> io::Result<Option<(u32, String)>> {
             lua_str(&format!("address:{v}"))
         ))?,
         "f:" => exec(format!("xdg-open {}", sh(v)))?,
-        "c:" => exec(format!("cd ~ && {term} -e claude {}", sh(v)))?,
+        "c:" => exec(format!("cd ~ && {term} -e claude -- {}", sh(v)))?,
         "k:" => {
             let (m, key) = v.split_once(':').unwrap_or(("0", v));
             return Ok(Some((m.parse().unwrap_or(0), key.into())));
