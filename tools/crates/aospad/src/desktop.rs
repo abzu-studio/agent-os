@@ -5,7 +5,8 @@
 //! whether the day theme is on, whenever Hyprland reports a change on its
 //! event socket. From the page: `[0, n]` go to workspace n (0: the modules
 //! workspace), `[1, n]` move the window there, `[2]` fullscreen, `[3]` float,
-//! `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does).
+//! `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does), `[6]` lock
+//! the screen (as Super+L does; unlocking takes the password at the desktop).
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -101,6 +102,7 @@ impl crate::Module for Desktop {
                     home.display()
                 )
             }
+            [6] => r#"hl.dsp.exec_cmd("pidof hyprlock || hyprlock")"#.into(),
             _ => return,
         };
         let _ = hypr(&format!("dispatch {lua}"));

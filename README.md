@@ -24,6 +24,9 @@ everything the desktop needs is a small Rust tool, not a framework.
 - **A companion app.** `aospad` turns any phone, tablet or browser into a
   touch control surface for every desktop module, served from your machine
   over the LAN.
+- **Secure by default.** A glass lock screen (**Super+L**, or after 5 idle
+  minutes, never under a fullscreen game or video) that turns the screens off,
+  and a firewall that lets in only the companion app, from the local network.
 - **Hardware-aware.** GPU and CPU drivers are detected and installed;
   optional modules add gaming, 1Password and more.
 - **Reproducible.** The repo is the source of truth. `scripts/drift` shows

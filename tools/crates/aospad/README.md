@@ -49,11 +49,12 @@ replies), as the aostalk module. **Talk** starts or stops listening, as a tap
 of Super+Space.
 
 **Desktop tab**: workspaces 1-9 as large tiles showing what is on each; tap
-one to go there (the modules workspace is the wide tile below), or tap
+one to go there (the modules workspace is the tile below), or tap
 **Move to workspace** first to send the focused window
 there instead. The focused window's fullscreen and float toggles, and hold to
-close it. The tile beside Modules flips light/dark, as the bar's sun/moon
-does. Driven over Hyprland's IPC; the event socket is read only while the
+close it. Beside Modules, one tile flips light/dark, as the bar's sun/moon
+does, and **Lock** locks the desktop, as Super+L does (unlocking takes the
+password at the desktop). Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
 
 **Music tab** (module `music`, [aosmusic](../aosmusic/README.md)): YouTube
@@ -117,7 +118,7 @@ read and written with aosvoice's own `conf.rs`, included by path.
 
 `install.sh` covers it: `tools` builds `~/.local/bin/aospad` and enables
 `aospad.socket`; `links` links the units and the config. On a running system:
-`systemctl --user start aospad.socket`. No firewall is active on this machine;
-if one is added, open TCP 7700 to the LAN.
+`systemctl --user start aospad.socket`. The firewall (`dotfiles/etc/nftables.conf`)
+opens TCP 7700 to the local network only.
 
 To turn the companion off: `systemctl --user disable --now aospad.socket`.
