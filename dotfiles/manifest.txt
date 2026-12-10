@@ -22,6 +22,7 @@ link  bash/bashrc                           ~/.bashrc
 copy  mimeapps.list                         ~/.config/mimeapps.list
 copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
+copy  etc/udev/rules.d/70-rapl.rules        /etc/udev/rules.d/70-rapl.rules
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
 copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming

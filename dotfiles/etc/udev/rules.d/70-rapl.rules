@@ -1,0 +1,4 @@
+# RAPL energy counters readable by users, so aostop can show CPU (and DRAM,
+# platform) power. The kernel makes them root-only against the Platypus side
+# channel, which needs code already running locally. Undo: delete this file.
+SUBSYSTEM=="powercap", ACTION=="add", RUN+="/usr/bin/chmod 0444 /sys%p/energy_uj"

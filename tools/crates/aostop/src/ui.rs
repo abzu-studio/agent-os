@@ -305,8 +305,8 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             cores: None,
         });
     }
-    // Power: CPU package (RAPL) plus graphics card. The rest of the machine
-    // (board, drives, fans) has no sensor, so this is the bulk, not the wall.
+    // Power: every sensor summed, RAPL (platform, else packages + DRAM) plus
+    // graphics. Board, drives and fans have none, so this is close to, not, the wall.
     let gw = v.gpu.and_then(|g| g.0.watts);
     if sys.watts.is_some() || gw.is_some() {
         let part =
@@ -320,9 +320,9 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             lines: [
                 format!("{} · {}", part("cpu", sys.watts), part("gpu", gw)),
                 if sys.watts.is_some() {
-                    "cpu package + graphics card".into()
+                    "every sensor: cpu, ram, graphics".into()
                 } else {
-                    "cpu power: RAPL is root-only".into()
+                    "cpu: RAPL root-only (70-rapl.rules)".into()
                 },
             ],
             hist: v.power,

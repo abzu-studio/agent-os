@@ -40,6 +40,24 @@ impl Hist {
     }
 }
 
+/// A RAPL energy counter: its file, the last reading (µJ) and when.
+pub struct Zone {
+    file: String,
+    last: u64,
+    at: std::time::Instant,
+}
+
+impl Zone {
+    fn watts(&mut self) -> Option<f32> {
+        let uj: u64 = read_to_string(&self.file).ok()?.trim().parse().ok()?;
+        let dt = self.at.elapsed().as_secs_f32();
+        // A counter that wrapped or was just opened skips one sample.
+        let w = (uj >= self.last && self.last > 0).then(|| (uj - self.last) as f32 / 1e6 / dt);
+        (self.last, self.at) = (uj, std::time::Instant::now());
+        w
+    }
+}
+
 #[derive(Default)]
 pub struct Sys {
     pub cpu: f32,
@@ -49,7 +67,7 @@ pub struct Sys {
     pub mem: (u64, u64),
     pub swap: (u64, u64),
     pub uptime: u64,
-    /// CPU package power, watts, from RAPL where it is readable.
+    /// CPU (and DRAM, or the whole platform) power, watts, from RAPL.
     pub watts: Option<f32>,
     /// Load average over the last minute.
     pub load: f32,
@@ -61,8 +79,7 @@ pub struct Sys {
     /// pid -> (cpu jiffies, name) at the last sample.
     seen: HashMap<i32, (u64, String)>,
     sensor: Option<String>,
-    /// RAPL package counter: its file, the last reading (µJ) and when.
-    rapl: Option<(String, u64, std::time::Instant)>,
+    rapl: Vec<Zone>,
     page: u64,
 }
 
@@ -137,13 +154,8 @@ impl Sys {
             .ok()
             .and_then(|l| l.split(' ').next()?.parse().ok())
             .unwrap_or(0.0);
-        self.watts = self.rapl.as_mut().and_then(|(f, last, at)| {
-            let uj: u64 = read_to_string(&*f).ok()?.trim().parse().ok()?;
-            let dt = at.elapsed().as_secs_f32();
-            let w = (uj >= *last && *last > 0).then(|| (uj - *last) as f32 / 1e6 / dt);
-            (*last, *at) = (uj, std::time::Instant::now());
-            w
-        });
+        let w: Vec<f32> = self.rapl.iter_mut().filter_map(Zone::watts).collect();
+        self.watts = (!w.is_empty()).then(|| w.iter().sum());
         self.temp = self
             .sensor
             .as_ref()
@@ -211,12 +223,39 @@ fn name(pid: i32, head: &str) -> String {
     }
 }
 
-/// The CPU package's energy counter (Intel and AMD both use intel-rapl), when
-/// it can be read: the kernel keeps it root-only unless the distro allows it.
-fn rapl() -> Option<(String, u64, std::time::Instant)> {
-    let f = "/sys/class/powercap/intel-rapl:0/energy_uj".to_owned();
-    read_to_string(&f).ok()?;
-    Some((f, 0, std::time::Instant::now()))
+/// Every RAPL energy counter that adds to the total, when readable (the kernel
+/// keeps them root-only unless the distro allows it, see 70-rapl.rules):
+/// the platform (psys, which already holds the packages) where there is one,
+/// else each package plus its DRAM.
+fn rapl() -> Vec<Zone> {
+    let zones: Vec<(String, String)> = std::fs::read_dir("/sys/class/powercap")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let name = read_to_string(p.join("name")).ok()?.trim().to_owned();
+            let f = p.join("energy_uj").to_string_lossy().into_owned();
+            read_to_string(&f).ok()?;
+            Some((name, f))
+        })
+        .collect();
+    let psys = zones.iter().any(|z| z.0 == "psys");
+    zones
+        .into_iter()
+        .filter(|(n, _)| {
+            if psys {
+                n == "psys"
+            } else {
+                n.starts_with("package") || n == "dram"
+            }
+        })
+        .map(|(_, f)| Zone {
+            file: f,
+            last: 0,
+            at: std::time::Instant::now(),
+        })
+        .collect()
 }
 
 /// The CPU package sensor (coretemp, k10temp, zenpower), found once.
