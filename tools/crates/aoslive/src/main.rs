@@ -351,12 +351,12 @@ fn run() -> Res<()> {
                 _ => {}
             }
         }
-        let now = Instant::now();
+        let t = Instant::now();
         if let Some(b) = session.as_mut() {
-            changed |= notes.tick(b, now);
+            changed |= notes.tick(b, t);
         }
         // The bar and the companion app follow: a state file and a signal.
-        let (working, asking) = agents.counts(now);
+        let (working, asking) = agents.counts(t);
         let st = format!("{} {working} {asking}\n", notes.unread);
         if (changed || st != status)
             && let Some(b) = session.as_mut()
