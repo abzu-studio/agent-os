@@ -29,6 +29,8 @@ everything the desktop needs is a small Rust tool, not a framework.
   and a firewall that lets in only the companion app, from the local network.
 - **Hardware-aware.** GPU and CPU drivers are detected and installed;
   optional modules add gaming, 1Password and more.
+- **Updates you can undo.** Every update and install takes a btrfs snapshot,
+  and each one is in the boot menu: a bad update is a restart away from gone.
 - **Reproducible.** The repo is the source of truth. `scripts/drift` shows
   anything on the machine that differs from it.
 
@@ -71,6 +73,7 @@ time zone, and a user in `wheel`. Then, logged in as that user:
 sudo pacman -S --needed git
 git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
 ~/agent-os/install.sh
+~/agent-os/scripts/snapshots   # snapshots and boot rollback (btrfs)
 reboot
 ```
 
@@ -123,6 +126,7 @@ Not automated: downloading the Epic Games Launcher AppImage to
 ## Documentation
 
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
+- [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
 - [Gaming](docs/gaming.md): the gaming module and the anti-cheat boot
 - [Themes](themes/README.md): palettes, templates, light and dark on a schedule
 - [Tools](tools/README.md): the Rust workspace and every crate

@@ -6,8 +6,9 @@
 #   AOS_HOST=<name> install.sh     also apply hosts/<name>/ (remembered for later runs)
 #
 # Installs the distro base plus the layers for this machine: detected GPU/CPU and the
-# modules hosts/<name>/host.conf opts into. Boot, Secure Boot and the anti-cheat kernel
-# (module "gaming") need BIOS visits and reboots: run scripts/secureboot afterwards.
+# modules hosts/<name>/host.conf opts into. Boot changes are separate scripts, run
+# afterwards: scripts/snapshots (snapshots and boot rollback, / on btrfs) and
+# scripts/secureboot (Secure Boot and the anti-cheat kernel, module "gaming").
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 (( EUID )) || die "run as your user, not root (sudo is called when needed)"
@@ -15,6 +16,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 mkdir -p "$AOS"
 [[ -z $HOST ]] || echo "$HOST" > "$AOS/host"
 ok "layers:$LAYERS(host ${HOST:-none})"
+# With scripts/snapshots set up: a snapshot to boot back to if this run breaks something.
+! command -v snapper >/dev/null || sudo snapper -c root create -c number -d "install.sh $*" 2>/dev/null || true
 
 packages() {
     # Module "nopasswd": sudo without a password, for unattended agents. Off by default.

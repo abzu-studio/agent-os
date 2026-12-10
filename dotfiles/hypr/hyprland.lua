@@ -74,6 +74,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
     -- Clipboard history: wl-paste sleeps on Wayland and runs aosclip once per copy
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosclip watch")
+    -- Booted from a snapshot (scripts/snapshots): offer to keep it. Exits at once otherwise.
+    hl.exec_cmd("command -v limine-snapper-restore >/dev/null && limine-snapper-restore --notify")
 end)
 
 

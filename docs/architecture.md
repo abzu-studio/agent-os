@@ -16,8 +16,10 @@ sync with the repo.
 | `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
 
-It never touches the bootloader. Boot changes (Secure Boot, the anti-cheat
-kernel) belong to `scripts/secureboot` alone; see [gaming.md](gaming.md).
+It never touches the bootloader. Boot changes belong to two scripts run after
+it: `scripts/snapshots` (snapshots in the boot menu; see
+[snapshots.md](snapshots.md)) and `scripts/secureboot` (Secure Boot, the
+anti-cheat kernel; see [gaming.md](gaming.md)).
 
 ## Layers
 

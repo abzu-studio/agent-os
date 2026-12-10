@@ -70,6 +70,47 @@ dbus_only() {
 ESP_OPTS=noauto,x-systemd.automount,x-systemd.idle-timeout=1min
 # Is /boot either not a separate vfat mount or already on demand?
 esp_ok() { awk '$1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" && $4 !~ /x-systemd.automount/ {bad=1} END {exit bad}' /etc/fstab; }
+# Limine run by limine-entry-tool (package limine-mkinitcpio-hook, scripts/secureboot and
+# scripts/snapshots): it writes /boot/limine.conf from /etc/kernel/cmdline and
+# /etc/default/limine and adds a "Limine" firmware entry last in the boot order.
+# limine_prep sets those two files up before the package goes in; the limine.conf
+# found first is kept as /root/limine.conf.orig.
+limine_prep() {
+    sudo install -d /etc/kernel
+    sed -E 's/(^| )(BOOT_IMAGE|initrd)=[^ ]*//g; s/^ +//' /proc/cmdline | sudo tee /etc/kernel/cmdline >/dev/null
+    printf 'ESP_PATH=/boot\nENABLE_UKI=no\nUEFI_BOOT_ORDER=last\n' | sudo tee /etc/default/limine >/dev/null
+    sudo find /boot -name limine.conf -exec cp -n {} /root/limine.conf.orig \; -quit
+    sudo test -f /boot/limine.conf || echo 'timeout: 5' | sudo tee /boot/limine.conf >/dev/null
+}
+# KEY=value in /etc/default/limine, replacing an earlier value; false if it was already so.
+limine_set() {
+    sudo grep -qx "$1=$2" /etc/default/limine && return 1
+    sudo sed -i "/^$1=/d" /etc/default/limine
+    echo "$1=$2" | sudo tee -a /etc/default/limine >/dev/null
+}
+# A UEFI global variable's value (SecureBoot, SetupMode: 1 or 0).
+efi() { od -An -t u1 "/sys/firmware/efi/efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2>/dev/null | awk '{print $NF}'; }
+# A firmware boot entry's number, by its label.
+efientry() { efibootmgr | sed -n "s/^Boot\([0-9A-F]\{4\}\)\* $1\t.*/\1/p"; }
+# A step only the user can do (BIOS, reboot): say it, and that the script resumes after.
+next() { printf '\nNext: %s\nThen run scripts/%s again.\n' "$*" "${0##*/}"; exit 0; }
+# Boot through the "Limine" entry once (a failed boot falls back on the next restart),
+# then make it first in the boot order, the stock kernel preselected.
+limine_first() {
+    local lim order h
+    lim=$(efientry Limine)
+    [[ -n $lim ]] || die "no \"Limine\" firmware entry; run: sudo limine-update"
+    [[ $(efibootmgr | sed -n 's/^BootCurrent: //p') == "$lim" ]] ||
+        next "test the new entry once: sudo efibootmgr --bootnext $lim && reboot (a failed boot recovers on the next restart)"
+    order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+    [[ $order == "$lim"* ]] && return
+    echo "Make Limine ($lim) first in the boot order (now $order), stock kernel preselected."
+    confirm "Continue?" || exit 1
+    sudo grep -q '^default_entry:' /boot/limine.conf || sudo sed -i '1i default_entry: Arch Linux/linux' /boot/limine.conf
+    # A hook that copies Limine to EFI/BOOT only refreshes the old, now unused loader.
+    h=/etc/pacman.d/hooks/99-limine.hook; [[ -f $h ]] && sudo mv "$h" "$h.disabled"
+    sudo efibootmgr --bootorder "$lim$(sed "s/\(^\|,\)$lim//; s/^,*/,/; s/,$//" <<< "$order")" >/dev/null
+}
 
 # What the "nopasswd" module puts in /etc/sudoers.d/10-agent-os (empty when off).
 sudoers() { on nopasswd && echo "$USER ALL=(ALL) NOPASSWD: ALL" || true; }

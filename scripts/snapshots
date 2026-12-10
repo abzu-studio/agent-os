@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# System snapshots and boot rollback: a btrfs snapshot of / before and after every
+# pacman transaction (and every install.sh run), each listed in the Limine menu
+# under "Snapshots". Boot one to get the system as it was; make it permanent with
+# limine-snapper-restore. Run after install.sh, as your user. Idempotent.
+# Why and how: docs/snapshots.md.
+#
+# Needs / on btrfs and Limine. What it changes, and the undo:
+#  1 Packages (packages/snapshots.txt). If Limine isn't run by limine-entry-tool yet,
+#    limine-mkinitcpio-hook takes over /boot/limine.conf (the old one is saved as
+#    /root/limine.conf.orig) and its "Limine" entry becomes first in the boot order.
+#    Undo: sudo pacman -Rns snap-pac limine-snapper-sync snapper
+#  2 Snapper config "root" and the /.snapshots subvolume; no timeline timers.
+#    Undo: sudo snapper -c root delete-config
+#  3 The btrfs-overlayfs initramfs hook, so a read-only snapshot boots writable in RAM,
+#    a pacman hook that drops the oldest snapshots, and limine-snapper-sync's settings.
+#    Undo: sudo rm /etc/mkinitcpio.conf.d/agent-os-snapshots.conf /etc/pacman.d/hooks/zzz-agent-os-snapshots.hook;
+#          delete EXCLUDE_SNAPSHOT_TYPES, EXCLUDE_SNAPSHOT_ENTRIES and RESTORE_METHOD from /etc/default/limine; sudo limine-update
+# Secure Boot: limine-entry-tool re-enrolls limine.conf's checksum and re-signs Limine
+# with sbctl after every change; this script checks both before it finishes.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+[[ $(findmnt -no FSTYPE /) == btrfs ]] || die "snapshots need / on btrfs"
+[[ -d /sys/firmware/efi ]] || die "not booted in UEFI mode"
+[[ -n $(sudo find /boot -name limine.conf -print -quit) ]] || die "snapshots boot through Limine; it isn't on /boot"
+
+if ! pacman -T $(list snapshots) >/dev/null; then
+    if ! pacman -Q limine-mkinitcpio-hook &>/dev/null; then
+        echo "limine-mkinitcpio-hook takes over /boot/limine.conf (yours is kept as /root/limine.conf.orig)"
+        echo "and adds a firmware entry \"Limine\" at the END of the boot order; the current entry stays default."
+        confirm "Continue?" || exit 1
+        limine_prep
+    fi
+    sudo pacman -S --needed --noconfirm $(list snapshots)
+    sudo limine-update
+fi
+# The menu is Limine's, so the firmware should boot it first. On a machine with
+# scripts/secureboot's anti-cheat entry the boot order is that script's and
+# scripts/eac-default's to set; it is left alone.
+[[ -n $(efientry 'CachyOS EAC') ]] || limine_first
+
+if ! sudo test -f /etc/snapper/configs/root; then
+    sudo snapper -c root create-config /
+    # Snapshots come from pacman and install.sh, not a clock (no timeline timers); the
+    # oldest numbered ones go after every transaction. wheel may list and create them.
+    sudo snapper -c root set-config TIMELINE_CREATE=no NUMBER_LIMIT=10 NUMBER_LIMIT_IMPORTANT=5 \
+        NUMBER_MIN_AGE=0 ALLOW_GROUPS=wheel SYNC_ACL=yes
+    # create-config switches the hourly timeline timer on even so; dotfiles/units.txt keeps it off.
+    sudo systemctl disable -q --now snapper-timeline.timer
+    ok "snapper config root"
+fi
+
+dirty=
+for f in etc/mkinitcpio.conf.d/agent-os-snapshots.conf etc/pacman.d/hooks/zzz-agent-os-snapshots.hook; do
+    sudo cmp -s "$DOTFILES/$f" "/$f" || { sudo install -Dm644 "$DOTFILES/$f" "/$f"; dirty=1; }
+done
+# limine-snapper-sync reads its settings from /etc/default/limine. Only the "pre" snapshot
+# of a pacman transaction gets a menu entry: it is the state to go back to.
+limine_set EXCLUDE_SNAPSHOT_TYPES '"post"' && dirty=1
+# The anti-cheat kernel (scripts/secureboot) boots through its own loader, never this menu:
+# keeping its files for every snapshot would only halve how many fit on /boot.
+[[ -n $(efientry 'CachyOS EAC') ]] && limine_set EXCLUDE_SNAPSHOT_ENTRIES '"linux-cachyos-eac, Windows*, windows*"' && dirty=1
+# A root that is not a subvolume (mounted from subvolid 5) can only be restored by rsync.
+[[ ,$(findmnt -no OPTIONS /), == *,subvolid=5,* ]] && limine_set RESTORE_METHOD rsync && dirty=1
+[[ -z $dirty ]] || sudo limine-update
+sudo limine-snapper-sync
+
+# limine.conf just changed: Limine must still carry its checksum and, with Secure Boot
+# on, its signature, or the next boot stops at the firmware.
+c=/boot/EFI/limine/limine_x64.efi
+sudo grep -qx ENABLE_ENROLL_LIMINE_CONFIG=yes /etc/default/limine &&
+    ! sudo grep -qa "$(sudo b2sum /boot/limine.conf | cut -d' ' -f1)" "$c" &&
+    die "limine.conf checksum not enrolled. Do not reboot; run: sudo limine-enroll-config"
+[[ $(efi SecureBoot) != 1 ]] || sudo sbverify --cert /var/lib/sbctl/keys/db/db.pem "$c" &>/dev/null ||
+    die "Limine is not signed with your key. Do not reboot; run: sudo limine-enroll-config"
+ok "snapshots on: every pacman transaction and install.sh run takes one; boot one from the Limine menu, Snapshots"
