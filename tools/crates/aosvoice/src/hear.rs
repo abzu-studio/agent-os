@@ -28,7 +28,12 @@ pub fn session(f: &Path, threads: usize) -> Res<Session> {
             ENV.get_or_init(|| e)
         },
     };
-    let b = Session::builder(env)?.with_intra_threads(threads).map_err(|e| e.to_string())?;
+    // No CPU arena or memory pattern: buffers are freed after each run instead
+    // of held at their peak for the daemon's life.
+    let e = |e: ort::Error<_>| e.to_string();
+    let b = Session::builder(env)?.with_intra_threads(threads).map_err(e)?;
+    let b = b.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()]).map_err(e)?;
+    let b = b.with_memory_pattern(false).map_err(e)?;
     Ok({ b }.commit_from_file(f)?)
 }
 
