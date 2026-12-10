@@ -1,0 +1,26 @@
+[package]
+name = "aosvoice"
+description = "Agent OS voice: push-to-talk control of the desktop through Claude"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Overlay: the same Wayland stack and renderer as aosbar and keywall.
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event", "fs", "pipe", "process"] }
+aosglass = { path = "../aosglass" }
+# Bluetooth tool: aosblue's own D-Bus client and BlueZ model.
+aosblue = { path = "../aosblue" }
+# Claude's stream-json and the MCP protocol are JSON both ways.
+serde_json = "1"
+# Speech on the GPU (J's choice): whisper.cpp through Vulkan, any vendor.
+whisper-rs = { version = "0.16", features = ["vulkan"] }
+# Parakeet (CPU, while a game runs) and Kokoro (the voice): ONNX Runtime,
+# loaded from the system's libonnxruntime at run time, nothing downloaded at build.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
+
+[lints]
+workspace = true

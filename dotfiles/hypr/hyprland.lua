@@ -353,14 +353,20 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 -- Theme picker (agent-os/scripts/theme)
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 
+-- Voice (agent-os/tools/crates/aosvoice): hold and speak, or tap to start and tap to stop.
+-- The press starts it; it exits a minute after the last exchange.
+local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
+
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, on a scrolling layout so each gets a fixed share of
--- the width (the mixer half, wide enough to read). Super+` goes there;
+-- the width (the mixer widest, each wide enough to read). Super+` goes there;
 -- arriving starts any module that isn't running.
-local modules = { aosmix = 0.5, aosblue = 0.25, aostop = 0.25 }
+local modules = { aosmix = 0.4, aosblue = 0.2, aostop = 0.2, aostalk = 0.2 }
 hl.bind(mainMod .. " + grave", hl.dsp.focus({ workspace = "name:modules" }), { description = "Modules" })
 hl.workspace_rule({ workspace = "name:modules", layout = "scrolling" })
 for app, width in pairs(modules) do
