@@ -8,7 +8,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=oneshot
-ExecStart=%h/projects/agent-os/scripts/daynight
+ExecStart=%h/.config/agent-os/repo/scripts/daynight
 TimeoutStartSec=infinity
 Slice=session.slice
 

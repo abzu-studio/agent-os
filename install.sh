@@ -45,6 +45,9 @@ packages() {
     on 1password && ! gpg -k 3FEF9748469ADBE15DA7CA80AC2D62742012EA22 &>/dev/null &&
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
     yay -S --needed --noconfirm $(list aur) $(layerpkgs)
+    # Listed packages count as explicit, even ones the base install pulled in as a
+    # dependency: drift compares against explicit packages, and nothing autoremoves them.
+    sudo pacman -D -q --asexplicit $(list pacman) $(list cachyos) $(list aur) $(layerpkgs) >/dev/null
 
     # /boot on demand (lib.sh ESP_OPTS). Undo: drop those options from /boot's fstab line.
     if ! esp_ok; then
@@ -84,7 +87,8 @@ links() {
         [[ ! -f $s ]] || echo "$s"
     done > "$AOS/hypr-layers"
     # Active theme is user state (scripts/theme switches it): only set the default once.
-    [[ -L $AOS/theme ]] || "$REPO/scripts/theme" --no-reload tokyo-night
+    # The default is the schedule's dark theme (themes/daynight.conf).
+    [[ -L $AOS/theme ]] || "$REPO/scripts/theme" --no-reload "$(sed -n 's/^DARK_THEME=//p' "$REPO/themes/daynight.conf")"
     # Login screen colours follow the theme: a root-owned copy of scripts/ly-theme plus a
     # sudoers rule for it alone. Touches 5 colour keys in /etc/ly/config.ini; rollback and
     # removal are in the script's header.
@@ -107,7 +111,9 @@ tools() {
         if [[ -f $c/group ]]; then
             d=$(<"$c/group")
             getent group "$d" >/dev/null || sudo groupadd -r "$d"
-            sudo chown root:"$d" ~/.local/bin/"$n" && sudo chmod 2755 ~/.local/bin/"$n"
+            # A fresh root-owned file from the build, never a chown of a path in a
+            # user-writable folder (a link swapped in there would be followed).
+            sudo install -o root -g "$d" -m 2755 -T -- "$REPO/tools/target/release/$n" ~/.local/bin/"$n"
         fi
         # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
         # Its engine (the $n service) keeps the plugin and graph it started with:
@@ -117,7 +123,7 @@ tools() {
             d=~/.local/lib/ladspa/$n.so
             cmp -s "$REPO/tools/target/release/lib$n.so" "$d" ||
                 install -Dm755 "$REPO/tools/target/release/lib$n.so" "$d"
-            d=$(systemctl --user show -P ActiveEnterTimestamp "$n" 2>/dev/null)
+            d=$(systemctl --user show -P ActiveEnterTimestamp "$n" 2>/dev/null) || true
             if [[ -n $d ]] && (( $(stat -Lc %Y ~/.local/lib/ladspa/"$n".so ~/.config/pipewire/"$n".conf | sort -n | tail -1) > $(date -d "$d" +%s) )); then
                 if game; then
                     warn "$n: a game is running; restart it later: systemctl --user restart $n"
