@@ -74,9 +74,10 @@ git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
 reboot
 ```
 
-Log in at the ly screen. **Super+H** shows every keybind; **Super+R** opens the
-launcher; **Super+Space** talks to Agent OS. To pair the companion app, run
-`aospad url` and open the address on your phone or tablet.
+Log in at the ly screen. **Super+K** opens the command palette (apps, windows,
+settings, keybinds, files, ask Claude; **Super+R** opens it on apps);
+**Super+H** shows every keybind; **Super+Space** talks to Agent OS. To pair the
+companion app, run `aospad url` and open the address on your phone or tablet.
 
 `install.sh` is safe to re-run at any time. Update with
 `git -C ~/agent-os pull && ~/agent-os/install.sh`.

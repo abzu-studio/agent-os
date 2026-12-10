@@ -4,7 +4,7 @@ The Agent OS companion app: a web app the machine serves on the LAN for any
 phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
 is a module you switch on or off, one for each desktop module: Mixer, Task,
-Bluetooth, Voice, Desktop, Music and Clipboard.
+Bluetooth, Voice, Desktop, Music, Clipboard and Palette.
 
 ## Use it
 
@@ -69,6 +69,11 @@ on the desktop.
 history, newest first, live. Tap an entry to copy it on the desktop again,
 × to forget it. Write or paste text to send it to the desktop clipboard,
 capture the desktop's focused screen, or hold to clear the history.
+
+**Palette tab** ([aospal](../aospal/README.md)): the desktop's command palette.
+Search apps, open windows, settings, keybinds and recent files, filter by kind,
+and tap one to run it on the desktop (a keybind is pressed there, as if typed).
+With a query, the last row asks Claude: Claude Code opens on the desktop with it.
 
 ## Modules
 

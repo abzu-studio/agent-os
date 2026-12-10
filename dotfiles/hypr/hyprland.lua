@@ -39,7 +39,9 @@ hl.monitor({
 -- Set programs that you use
 local terminal    = "kitty"
 local fileManager = "dolphin"
-local menu        = "pkill -x wofi || wofi --show drun --insensitive --allow-images"
+-- Command palette (aospal): apps, windows, settings, keybinds, files, ask Claude.
+-- A second press closes it. "apps" opens it on the Apps filter.
+local palette     = "pkill -x aospal || " .. os.getenv("HOME") .. "/.local/bin/aospal"
 
 
 -------------------
@@ -83,7 +85,7 @@ end)
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
--- ly's PATH lacks ~/.local/bin; without it wofi hides .desktop entries whose
+-- ly's PATH lacks ~/.local/bin; without it the palette hides .desktop entries whose
 -- Exec lives there (cargo-installed tools, claude). Guarded: reloads re-run this.
 local bin = os.getenv("HOME") .. "/.local/bin"
 if not (":" .. os.getenv("PATH") .. ":"):find(":" .. bin .. ":", 1, true) then
@@ -310,7 +312,8 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle floating" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen" })
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher" })
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(palette .. " apps"), { description = "App launcher" })
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd(palette), { description = "Command palette" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
@@ -511,10 +514,10 @@ hl.layer_rule({
     ignore_alpha = 0.55,
 })
 
--- The launcher (wofi) and notifications (dunst) are glass too
+-- The palette, wofi menus and notifications (dunst) are glass too
 hl.layer_rule({
     name  = "menu-blur",
-    match = { namespace = "^(wofi|notifications)$" },
+    match = { namespace = "^(aospal|wofi|notifications)$" },
     blur = true,
     ignore_alpha = 0.3,
 })

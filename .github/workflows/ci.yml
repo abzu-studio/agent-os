@@ -14,7 +14,7 @@ jobs:
     # runners with different CPUs (SIGILL in tests), so CI targets plain x86-64.
     env: {RUSTFLAGS: -C target-cpu=x86-64}
     steps:
-      - run: pacman -Syu --noconfirm --needed rust git
+      - run: pacman -Syu --noconfirm --needed rust git libxkbcommon  # aospal links libxkbcommon
         working-directory: /
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
