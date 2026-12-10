@@ -66,8 +66,10 @@ links() {
         if [[ $kind == link ]]; then
             [[ $(readlink -- "$dst") == "$src" ]] && { ok "$dst"; continue; }
             mkdir -p -- "${dst%/*}"
-            [[ -e $dst || -L $dst ]] && mv -- "$dst" "$dst.bak.$(date +%s)" && warn "backed up $dst"
-            ln -s -- "$src" "$dst"
+            # A real file or folder may hold the user's own edits: keep it aside. A stale
+            # link (say, into an old copy of the repo) holds nothing: replace it in place.
+            [[ -e $dst && ! -L $dst ]] && mv -- "$dst" "$dst.bak.$(date +%s)" && warn "backed up $dst"
+            ln -sfn -- "$src" "$dst"
         else
             cmp -s -- "$src" "$dst" && { ok "$dst"; continue; }
             s=sudo; [[ $dst == "$HOME"/* ]] && s=
