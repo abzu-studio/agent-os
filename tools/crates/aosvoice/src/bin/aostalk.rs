@@ -290,6 +290,9 @@ fn run() -> Res<()> {
     std::fs::create_dir_all(&d)?;
     let ino = inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC)?;
     inotify::add_watch(&ino, &d, inotify::WatchFlags::CLOSE_WRITE | inotify::WatchFlags::MODIFY | inotify::WatchFlags::CREATE)?;
+    // ~/.config/agent-os: scripts/theme relinks `theme` there on a switch.
+    let cfg = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".config/agent-os");
+    let _ = inotify::add_watch(&ino, cfg, inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO);
 
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
@@ -340,6 +343,7 @@ fn run() -> Res<()> {
         if changed {
             let mut buf = [0u8; 4096];
             while rustix::io::read(&ino, &mut buf).is_ok_and(|n| n > 0) {}
+            app.theme = theme();
             app.reload();
         }
     }

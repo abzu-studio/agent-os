@@ -208,6 +208,7 @@ fn run() -> Res<()> {
         stepped: Instant::now(),
     };
 
+    let watch = aosglass::ThemeWatch::new()?;
     while !mx.exit {
         queue.dispatch_pending(&mut mx)?;
         if mx.pa.changed {
@@ -247,18 +248,24 @@ fn run() -> Res<()> {
             .max(Duration::from_millis(1))
             .as_nanos() as _,
         };
-        let (wl, ctl) = {
+        let (wl, ctl, th) = {
             let wl_fd = guard.connection_fd();
             let mut fds = [
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(mx.pa.fd(), PollFlags::IN),
+                PollFd::new(&watch, PollFlags::IN),
             ];
             match poll(&mut fds, Some(&ts)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            (!fds[0].revents().is_empty(), !fds[1].revents().is_empty())
+            let r = |i: usize| !fds[i].revents().is_empty();
+            (r(0), r(1), r(2))
         };
+        if th && watch.fired() {
+            mx.theme = theme::Theme::load();
+            mx.dirty = true;
+        }
         if wl {
             if let Err(e) = guard.read() {
                 use smithay_client_toolkit::reexports::client::backend::WaylandError;

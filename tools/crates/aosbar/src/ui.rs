@@ -12,6 +12,8 @@ pub struct Theme {
     pub fg: u32,
     pub dim: u32,
     pub accent: u32,
+    /// `mode = "light"`: the day theme is on.
+    pub light: bool,
 }
 
 impl Theme {
@@ -21,6 +23,7 @@ impl Theme {
             fg: 0xe8e6e3,
             dim: 0x8a8784,
             accent: 0x8a93ff,
+            light: false,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
         let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
@@ -28,6 +31,9 @@ impl Theme {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
             };
+            if k.trim() == "mode" {
+                t.light = v.trim().trim_matches('"') == "light";
+            }
             let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16)
             else {
                 continue;
@@ -51,6 +57,7 @@ const CLAUDE: Rgba = Rgba::hex(0xd97757, 1.0);
 pub enum Action {
     Claude,
     Bluetooth,
+    DayNight,
     Fullscreen,
     Workspace(i32),
 }
@@ -188,7 +195,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         right -= 10.0;
     }
     let b = h - 8.0;
-    let bx = right - b;
+    let mut bx = right - b;
     if let Some(f) = hover_on(Action::Fullscreen) {
         chip(c, bx, b, f);
     }
@@ -207,7 +214,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     // Left of it: the Bluetooth rune, lit while a device is connected,
     // dim while the radio is off. Opens the Bluetooth panel (aosblue).
     if let Some((on, connected)) = v.bluetooth {
-        let bx = bx - 4.0 - b;
+        bx -= 4.0 + b;
         if let Some(f) = hover_on(Action::Bluetooth) {
             chip(c, bx, b, f);
         }
@@ -224,7 +231,44 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         });
     }
 
+    // Then light/dark: the sun by day, the moon by night; a click flips it
+    // until the next scheduled switch (scripts/daynight toggle).
+    bx -= 4.0 + b;
+    if let Some(f) = hover_on(Action::DayNight) {
+        chip(c, bx, b, f);
+    }
+    mode_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, t.light, fg);
+    hits.push(Hit {
+        x0: bx,
+        x1: bx + b,
+        action: Action::DayNight,
+    });
+
     hits
+}
+
+/// A sun (disc and eight rays) or a crescent moon, `r` in radius.
+fn mode_icon(c: &mut Canvas, cx: f32, cy: f32, r: f32, light: bool, col: Rgba) {
+    let disc = move |x: f32, y: f32, ox: f32, oy: f32, rr: f32| (x - ox).hypot(y - oy) - rr;
+    let bb = (cx - r - 1.0, cy - r - 1.0, cx + r + 1.0, cy + r + 1.0);
+    if light {
+        c.shape(bb, col, |x, y| disc(x, y, cx, cy, r * 0.42));
+        for i in 0..8 {
+            let (dy, dx) = (std::f32::consts::FRAC_PI_4 * i as f32).sin_cos();
+            c.line(
+                (cx + dx * r * 0.66, cy + dy * r * 0.66),
+                (cx + dx * r, cy + dy * r),
+                r * 0.08,
+                col,
+            );
+        }
+    } else {
+        // A disc with an offset disc bitten out of its upper right.
+        let (ox, oy) = (cx + r * 0.45, cy - r * 0.35);
+        c.shape(bb, col, |x, y| {
+            disc(x, y, cx, cy, r * 0.85).max(-disc(x, y, ox, oy, r * 0.7))
+        });
+    }
 }
 
 /// The workspace buttons: (number, x, width) in logical pixels.
