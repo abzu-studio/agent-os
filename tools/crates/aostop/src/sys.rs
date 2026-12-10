@@ -42,6 +42,7 @@ impl Hist {
 
 /// A RAPL energy counter: its open file, the last reading (µJ) and when.
 pub struct Zone {
+    pub name: String,
     file: std::fs::File,
     last: u64,
     at: std::time::Instant,
@@ -81,7 +82,7 @@ pub struct Sys {
     /// pid -> (cpu jiffies, name) at the last sample.
     seen: HashMap<i32, (u64, String)>,
     sensor: Option<String>,
-    rapl: Vec<Zone>,
+    pub rapl: Vec<Zone>,
     page: u64,
 }
 
@@ -253,8 +254,9 @@ fn rapl() -> Vec<Zone> {
                 n.starts_with("package") || n == "dram"
             }
         })
-        .map(|(_, f)| Zone {
-            file: f,
+        .map(|(name, file)| Zone {
+            name,
+            file,
             last: 0,
             at: std::time::Instant::now(),
         })

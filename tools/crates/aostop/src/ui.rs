@@ -14,7 +14,7 @@ use crate::theme::Theme;
 const PAD: f32 = 24.0;
 const GAP: f32 = 12.0;
 /// The opened resource's graph, above its processes.
-const STRIP: f32 = 184.0;
+const STRIP: f32 = 196.0;
 pub const ROW: f32 = 36.0;
 /// Width of the column holding a row's kill button.
 const END: f32 = 112.0;
@@ -156,10 +156,10 @@ impl P<'_, '_> {
         let t = self.v.t;
         self.rect(r, Rgba::hex(t.text, if hover { 0.06 } else { 0.035 }));
         let (x, y) = (r.0 + 20.0, r.1);
-        self.text(x, y + 28.0, 17.0, g.name, t.accent);
-        self.text(x, y + 70.0, 40.0, &g.big, t.text);
-        self.text(x, y + 110.0, 17.0, &g.lines[0], t.fg);
-        self.text(x, y + 136.0, 17.0, &g.lines[1], t.dim);
+        self.text(x, y + 30.0, 20.0, g.name, t.accent);
+        self.text(x, y + 74.0, 42.0, &g.big, t.text);
+        self.text(x, y + 116.0, 20.0, &g.lines[0], t.fg);
+        self.text(x, y + 146.0, 20.0, &g.lines[1], t.dim);
         // Newest on the right; the minute fills in from there.
         let mut vals = vec![0.0; HIST];
         let h: Vec<f32> = g.hist.iter().collect();
@@ -168,7 +168,7 @@ impl P<'_, '_> {
             let x0 = r.0 + (r.2 * 0.35).max(300.0);
             (x0, r.1 + 20.0, r.0 + r.2 - 20.0 - x0, r.3 - 40.0)
         } else {
-            let top = r.1 + 160.0;
+            let top = r.1 + 172.0;
             (
                 r.0 + 20.0,
                 top,
@@ -320,7 +320,9 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             lines: [
                 format!("{} · {}", part("cpu", sys.watts), part("gpu", gw)),
                 if sys.watts.is_some() {
-                    "every sensor: cpu, ram, graphics".into()
+                    let mut n: Vec<&str> = sys.rapl.iter().map(|z| z.name.as_str()).collect();
+                    n.extend(gw.map(|_| "gpu"));
+                    format!("sum of {}", n.join(" + "))
                 } else {
                     "cpu: RAPL root-only (70-rapl.rules)".into()
                 },
@@ -406,7 +408,7 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         v.status.into()
     };
     let col = if v.status.is_empty() { t.dim } else { t.yellow };
-    p.text(x0 + 20.0, PAD + 160.0, 13.0, &info, col);
+    p.text(x0 + 20.0, PAD + 176.0, 16.0, &info, col);
     let y = PAD + STRIP + GAP + 14.0;
     let c_val = right - END;
     let c_meter = c_val - 100.0 - 110.0;
