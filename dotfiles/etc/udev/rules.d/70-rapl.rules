@@ -1,0 +1,5 @@
+# RAPL energy counters readable by group power, which only aostop holds (setgid,
+# dropped once the files are open), so it can show CPU, DRAM and platform power.
+# The kernel keeps them root-only against the Platypus side channel; every other
+# program still can't read them. Undo: delete this file and reboot.
+SUBSYSTEM=="powercap", ACTION=="add", RUN+="/usr/bin/chgrp power /sys%p/energy_uj", RUN+="/usr/bin/chmod 0440 /sys%p/energy_uj"

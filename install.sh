@@ -86,8 +86,15 @@ tools() {
         # A library only (aosglass) is built into the crates that use it.
         [[ -f $c/src/main.rs ]] || continue
         (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target)
-        # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
         n=$(basename "$c")
+        # A "group" file: the binary runs setgid to it, root-owned so it can't be swapped
+        # (aostop: group power reads the RAPL counters, see 70-rapl.rules).
+        if [[ -f $c/group ]]; then
+            d=$(<"$c/group")
+            getent group "$d" >/dev/null || sudo groupadd -r "$d"
+            sudo chown root:"$d" ~/.local/bin/"$n" && sudo chmod 2755 ~/.local/bin/"$n"
+        fi
+        # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
         if grep -q cdylib "$c/Cargo.toml"; then
             (cd "$REPO/tools" && cargo build -q --release --locked --lib -p "$n")
             install -Dm755 "$REPO/tools/target/release/lib$n.so" ~/.local/lib/ladspa/"$n".so

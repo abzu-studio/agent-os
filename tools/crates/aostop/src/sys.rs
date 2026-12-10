@@ -40,6 +40,27 @@ impl Hist {
     }
 }
 
+/// A RAPL energy counter: its open file, the last reading (µJ) and when.
+pub struct Zone {
+    pub name: String,
+    file: std::fs::File,
+    last: u64,
+    at: std::time::Instant,
+}
+
+impl Zone {
+    fn watts(&mut self) -> Option<f32> {
+        let mut b = [0; 24];
+        let n = std::os::unix::fs::FileExt::read_at(&self.file, &mut b, 0).ok()?;
+        let uj: u64 = std::str::from_utf8(&b[..n]).ok()?.trim().parse().ok()?;
+        let dt = self.at.elapsed().as_secs_f32();
+        // A counter that wrapped or was just opened skips one sample.
+        let w = (uj >= self.last && self.last > 0).then(|| (uj - self.last) as f32 / 1e6 / dt);
+        (self.last, self.at) = (uj, std::time::Instant::now());
+        w
+    }
+}
+
 #[derive(Default)]
 pub struct Sys {
     pub cpu: f32,
@@ -49,6 +70,8 @@ pub struct Sys {
     pub mem: (u64, u64),
     pub swap: (u64, u64),
     pub uptime: u64,
+    /// CPU (and DRAM, or the whole platform) power, watts, from RAPL.
+    pub watts: Option<f32>,
     /// Load average over the last minute.
     pub load: f32,
     pub cpu_hist: Hist,
@@ -59,6 +82,7 @@ pub struct Sys {
     /// pid -> (cpu jiffies, name) at the last sample.
     seen: HashMap<i32, (u64, String)>,
     sensor: Option<String>,
+    pub rapl: Vec<Zone>,
     page: u64,
 }
 
@@ -66,6 +90,7 @@ impl Sys {
     pub fn new() -> Self {
         Sys {
             sensor: cpu_sensor(),
+            rapl: rapl(),
             page: rustix::param::page_size() as u64,
             ..Default::default()
         }
@@ -132,6 +157,8 @@ impl Sys {
             .ok()
             .and_then(|l| l.split(' ').next()?.parse().ok())
             .unwrap_or(0.0);
+        let w: Vec<f32> = self.rapl.iter_mut().filter_map(Zone::watts).collect();
+        self.watts = (!w.is_empty()).then(|| w.iter().sum());
         self.temp = self
             .sensor
             .as_ref()
@@ -197,6 +224,43 @@ fn name(pid: i32, head: &str) -> String {
     } else {
         base.into()
     }
+}
+
+/// Every RAPL energy counter that adds to the total: the platform (psys, which
+/// already holds the packages) where there is one, else each package plus its
+/// DRAM. The kernel keeps them from users (Platypus side channel); 70-rapl.rules
+/// gives them to group power, which aostop holds setgid only to open them here.
+fn rapl() -> Vec<Zone> {
+    let zones: Vec<(String, std::fs::File)> = std::fs::read_dir("/sys/class/powercap")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let name = read_to_string(p.join("name")).ok()?.trim().to_owned();
+            Some((name, std::fs::File::open(p.join("energy_uj")).ok()?))
+        })
+        .collect();
+    // Opened: give group power back for good, before any other code runs.
+    let g = rustix::process::getgid();
+    rustix::thread::set_thread_res_gid(g, g, g).ok();
+    let psys = zones.iter().any(|z| z.0 == "psys");
+    zones
+        .into_iter()
+        .filter(|(n, _)| {
+            if psys {
+                n == "psys"
+            } else {
+                n.starts_with("package") || n == "dram"
+            }
+        })
+        .map(|(name, file)| Zone {
+            name,
+            file,
+            last: 0,
+            at: std::time::Instant::now(),
+        })
+        .collect()
 }
 
 /// The CPU package sensor (coretemp, k10temp, zenpower), found once.
