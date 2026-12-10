@@ -73,6 +73,9 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.
 - `scripts/drift` shows what differs between the machine and the repo.
+- `.github/workflows/release.yml` cuts a `vYYYY.MM.DD` GitHub release every
+  Monday 09:00 (America/Puerto_Rico) with notes from merged PRs; skips
+  weeks with no new commits. Run it by hand from the Actions tab.
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
   failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
   clean install of `origin/main` in an Arch container (run twice, then drift).
