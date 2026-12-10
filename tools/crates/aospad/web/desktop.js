@@ -31,6 +31,7 @@ export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
+    if (tag == 'button' && !/^(nm|sub|t$)/.test(cls)) e.classList.add('gl')
     if (text) e.textContent = text
     parent?.append(e)
     return e
