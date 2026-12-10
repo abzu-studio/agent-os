@@ -31,6 +31,15 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   which records the bus to `~/Music/aosmix/<bus>-<time>.flac` and keeps going
   with the window closed (click again to stop).
 - **Presets 1-4** in the header: click to load, right-click to save the mix.
+- **5 ms** in the header: low latency for every app. PipeWire runs its graph
+  at 256 frames (5.3 ms at 48 kHz) instead of choosing up to 1024 (21 ms),
+  for games, calls and monitoring. A little more CPU while sound plays,
+  nothing when quiet. Kept across restarts; the companion app has the same
+  switch.
+- **Realtime priority:** the sound server's threads run realtime
+  (SCHED_FIFO), so audio never crackles under a full CPU. The base installs
+  `realtime-privileges` and adds you to its `realtime` group (next login); no
+  daemon runs for it.
 - It is a module: it tiles with the other modules on their shared workspace
   (`name:modules`, Super+`), and fills its tile: strips widen and faders lengthen
   with it, text grows up to 1.5x.

@@ -350,7 +350,7 @@ impl Mixer {
                 *l = v;
             }
         }
-        self.dirty |= self.mix.bytes() != self.seen;
+        self.dirty |= self.mix.snapshot() != self.seen;
     }
 
     fn view(&self) -> ui::View<'_> {
@@ -375,7 +375,7 @@ impl Mixer {
         if !self.configured {
             return;
         }
-        self.seen = self.mix.bytes();
+        self.seen = self.mix.snapshot();
         let s = self.scale.max(1);
         let (w, h) = (self.tile.0 * s, self.tile.1 * s);
         self.px = s as f32 * self.zoom;
@@ -509,7 +509,7 @@ impl Mixer {
         self.mix.param(c, k, v);
         // Only this strip changes; the engine's bytes are seen so they ask no repaint.
         self.strips |= 1 << c;
-        self.seen = self.mix.bytes();
+        self.seen = self.mix.snapshot();
         self.save = true;
     }
 
@@ -558,6 +558,10 @@ impl Mixer {
             (BTN_RIGHT, Hit::Knob(c, k)) => self.param(c, k, 0.0),
             (BTN_RIGHT, Hit::Preset(i)) => self.preset(i, true),
             (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
+            (BTN_LEFT, Hit::Latency) => {
+                self.mix.set_low_latency(!self.mix.low_latency());
+                self.dirty = true;
+            }
             (BTN_LEFT, Hit::Fader(c)) => {
                 self.drag = Some(Drag::Fader(c));
                 self.param(c, GAIN, self.geo.fader_value(c, y));
