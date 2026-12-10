@@ -75,7 +75,7 @@ aosglass ── renderer, theme loader, liquid-glass controls (lens, springs)
   ├─ aosset     settings          ── nmcli, aosmix, host files
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
   ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
-  ├─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
+  ├─ aosvoice   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP
   └─ keywall    keybind wallpaper ── hyprctl binds
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
