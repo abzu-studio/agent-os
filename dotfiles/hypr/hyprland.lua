@@ -327,10 +327,21 @@ hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config
 -- Claude desktop app
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
 
--- Audio mixer (aosmix): opens, or closes when open
-hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("pkill -x aosmix || " .. os.getenv("HOME") .. "/.local/bin/aosmix"), { description = "Audio mixer" })
--- Bluetooth panel (aosblue): opens, or closes when open (as the bar's Bluetooth icon)
-hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("pkill -x aosblue || " .. os.getenv("HOME") .. "/.local/bin/aosblue"), { description = "Bluetooth" })
+-- Modules: each app owns a special workspace. Its key shows or hides it and
+-- starts the app the first time; moved to a regular workspace it tiles like any window.
+local modules = {
+    mixer     = { key = "SHIFT + M", app = "aosmix",  description = "Audio mixer" },
+    bluetooth = { key = "B",         app = "aosblue", description = "Bluetooth" },  -- also the bar's Bluetooth icon
+}
+for name, m in pairs(modules) do
+    hl.bind(mainMod .. " + " .. m.key, hl.dsp.workspace.toggle_special(name), { description = m.description })
+    hl.window_rule({ name = m.app, match = { class = "^" .. m.app .. "$" }, workspace = "special:" .. name, no_shadow = true })
+end
+hl.on("workspace.created", function(ws)
+    local m = ws.is_empty and modules[ws.addressable_name:match("^special:(.+)$")]
+    -- pgrep: an app opened from the launcher creates its workspace itself
+    if m then hl.exec_cmd("pgrep -x " .. m.app .. " >/dev/null || " .. os.getenv("HOME") .. "/.local/bin/" .. m.app) end
+end)
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { description = "Focus left" })
@@ -404,22 +415,6 @@ hl.window_rule({
     },
 
     no_focus = true,
-})
-
--- Blur the desktop behind the mixer panel, not behind its shadow margin
-hl.layer_rule({
-    name  = "aosmix-blur",
-    match = { namespace = "^aosmix$" },
-    blur = true,
-    ignore_alpha = 0.5,
-})
-
--- Same for the Bluetooth panel (aosblue)
-hl.layer_rule({
-    name  = "aosblue-blur",
-    match = { namespace = "^aosblue$" },
-    blur = true,
-    ignore_alpha = 0.5,
 })
 
 -- The bar (aosbar): glass needs the blur behind it too

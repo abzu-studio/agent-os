@@ -23,6 +23,9 @@ VoiceMeeter Potato, with its own look and a fraction of the weight.
   which records the bus to `~/Music/aosmix/<bus>-<time>.flac` and keeps going
   with the window closed (click again to stop).
 - **Presets 1-4** in the header: click to load, right-click to save the mix.
+- It is a module: Super+Shift+M shows or hides its own workspace
+  (`special:mixer`), starting it the first time. Move it to a regular
+  workspace (Super+Shift+1-0) and it tiles beside other windows.
 - Drag or scroll any fader or knob row; right-click resets it. Esc closes.
 - Colours follow the active theme (`~/.config/agent-os/theme/colors.toml`).
 
@@ -57,7 +60,8 @@ it. The graph is `dotfiles/config/pipewire/aosmix.conf`, run by
 service, never PipeWire. Every node is passive, so with nothing playing or
 recording the whole graph sleeps (checked: the headset suspends).
 
-The window is a layer-shell panel drawn into a shared-memory buffer (same
+The window is an empty tile (xdg-shell) with the panel as a centred
+subsurface, drawn into a shared-memory buffer (same
 stack as aosbar, no GPU, no toolkit). It talks to pipewire-pulse in pure Rust
 only for devices and apps. Meters repaint only their own rectangles, at most
 30 times a second.
