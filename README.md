@@ -104,6 +104,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `music` | YouTube Music without a browser (`aosmusic`, Super+Y, companion tab) |
+| `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud; games and caches are skipped. Set up and run from Settings; `scripts/backup restore` after a reinstall |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
 Settings (Super+I) turns modules on and off and saves monitor modes to the

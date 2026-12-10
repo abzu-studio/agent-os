@@ -17,6 +17,8 @@ link  config/wofi/config                    ~/.config/wofi/config
 link  config/systemd/aosmusic.socket        ~/.config/systemd/user/aosmusic.socket                  music
 link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.service                 music
 link  config/kitty                          ~/.config/kitty
+link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup
+link  config/systemd/agent-os-backup.timer  ~/.config/systemd/user/agent-os-backup.timer         backup
 link  ssh/config                            ~/.ssh/config                                           1password
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
 link  bash/bashrc                           ~/.bashrc

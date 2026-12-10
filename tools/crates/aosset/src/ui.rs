@@ -3,7 +3,7 @@
 //! and scrolls when it is taller than the window.
 
 use ab_glyph::FontVec;
-use aosset::{Act, display::Monitor, host::Module, net, themes};
+use aosset::{Act, backup, display::Monitor, host::Module, net, themes};
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
@@ -21,15 +21,17 @@ pub enum Sec {
     Network,
     Theme,
     Session,
+    Backups,
     Modules,
 }
 
-pub const SECS: [Sec; 6] = [
+pub const SECS: [Sec; 7] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
     Sec::Theme,
     Sec::Session,
+    Sec::Backups,
     Sec::Modules,
 ];
 
@@ -41,6 +43,7 @@ impl Sec {
             Sec::Network => "Network",
             Sec::Theme => "Theme",
             Sec::Session => "Session",
+            Sec::Backups => "Backups",
             Sec::Modules => "Modules",
         }
     }
@@ -83,6 +86,9 @@ pub struct View<'a> {
     pub on: &'a [String],
     pub applied: &'a [String],
     pub session: (bool, usize),
+    pub backup: &'a backup::Status,
+    /// Seconds since the epoch, for "3 h ago".
+    pub now: u64,
     pub status: &'a str,
 }
 
@@ -474,6 +480,71 @@ impl P<'_, '_> {
         self.note(y, &line, t.dim);
     }
 
+    fn backups(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let b = v.backup;
+        let has = |l: &[String]| l.iter().any(|m| m == "backup");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the backup module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        if !b.set {
+            self.note(
+                y,
+                "Choose where backups go: a drive, a server or the cloud.",
+                t.dim,
+            );
+            self.chip(
+                self.x0,
+                *y + 14.0,
+                "Set up…",
+                true,
+                Hit::Do(Act::BackupSetup),
+            );
+            *y += 34.0;
+            return;
+        }
+        let line = if b.state == "run" {
+            "Backing up now…".into()
+        } else {
+            format!("Last backup: {}", backup::ago(b.last, v.now))
+        };
+        self.note(y, &line, t.text);
+        if b.state == "fail" {
+            self.note(y, &format!("The last try failed: {}", b.why), t.yellow);
+        }
+        self.note(
+            y,
+            "Daily and encrypted: your files, keys and saved networks.",
+            t.dim,
+        );
+        self.note(
+            y,
+            "Games, caches and downloads that come back are skipped.",
+            t.dim,
+        );
+        let w = self.chip(
+            self.x0,
+            *y + 14.0,
+            "Back up now",
+            true,
+            Hit::Do(Act::Backup),
+        );
+        self.chip(
+            self.x0 + w + 4.0,
+            *y + 14.0,
+            "Change destination…",
+            false,
+            Hit::Do(Act::BackupSetup),
+        );
+        *y += 40.0;
+        self.note(y, "After a reinstall: scripts/backup restore", t.dim);
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         for (i, m) in v.catalog.iter().enumerate() {
@@ -537,6 +608,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Network => p.network(&mut y),
         Sec::Theme => p.theme(&mut y),
         Sec::Session => p.session(&mut y),
+        Sec::Backups => p.backups(&mut y),
         Sec::Modules => p.modules(&mut y),
     }
     let need = y - top + PAD;

@@ -4,3 +4,4 @@ gaming     Low-latency game rules, NTSYNC, performance CPU preference, Epic Game
 1password  1Password app, CLI and SSH agent for ssh and git
 music      YouTube Music without a browser (Super+Y, companion tab)
 nopasswd   sudo without a password, for unattended agents; understand the risk first
+backup     Encrypted daily backups (restic) of your files and keys, to a drive or the cloud

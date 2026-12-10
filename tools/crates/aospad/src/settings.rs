@@ -5,10 +5,13 @@
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"mods":
-//! [[name,about,on],..],"pending":bool,"session":[on,apps],"busy":bool,"err":".."}`.
+//! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
+//! last,state,why],"busy":bool,"err":".."}` (backup: module installed, destination
+//! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed).
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
-//! `module i`, `install`, `rescan`, `session 0|1`: [`aosset::Act`], same indexes.
+//! `module i`, `install`, `rescan`, `session 0|1`, `backup`, `backup setup`:
+//! [`aosset::Act`], same indexes.
 
 use std::io::{self, Read};
 use std::os::fd::AsFd;
@@ -108,8 +111,18 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
+        let has = |l: &[String]| l.iter().any(|m| m == "backup");
+        let b = &st.backup;
+        let backup = format!(
+            "[{},{},{},{},{}]",
+            has(&st.on) && has(&st.applied),
+            b.set,
+            b.last,
+            js(&b.state),
+            js(&b.why)
+        );
         format!(
-            r#"{{"mons":{mons},"scales":{},"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"pending":{},"session":[{},{}],"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             n.wifi.map_or("null".into(), |w| w.to_string()),
             n.wired.as_deref().map_or("null".into(), js),
@@ -158,6 +171,8 @@ impl crate::Module for Settings {
             "install" => Act::Install,
             "rescan" => Act::Rescan,
             "session" => Act::Session(n() == Some(1)),
+            "backup" if m == "backup setup" => Act::BackupSetup,
+            "backup" => Act::Backup,
             _ => return,
         };
         self.err = self.st.act(a).err().unwrap_or_default();

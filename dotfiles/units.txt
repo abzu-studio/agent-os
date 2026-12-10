@@ -28,3 +28,4 @@ user    enable   aospad.socket                   # aospad starts per connection,
 user    enable   aosmusic.socket                 # module music: starts per command, exits idle
 user    enable   agent-os-daynight.service       # light/dark switch at login; oneshot, exits
 user    enable   agent-os-daynight.timer         # 07:00 and 19:00 switches
+user    enable   agent-os-backup.timer           # module backup: hourly check, backs up daily
