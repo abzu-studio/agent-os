@@ -419,8 +419,12 @@ local function saveSession(atExit)
             and not c:match("%.exe$") and not c:match("^steam_app_") then
             seen[w.pid] = true
             local f, args = io.open("/proc/" .. w.pid .. "/cmdline", "rb"), {}
+            local cmd, word = f and f:read("a") or "", "([^%z]*)%z"
+            -- One argument only: Chromium browsers rewrite their command line as a
+            -- single space-separated string, so split that on spaces.
+            if not cmd:find("%z[^%z]") then cmd, word = cmd:gsub("%z", " "), "(%S+)" end
             -- Links it was opened with are left out: a browser restores its own tabs.
-            for a in (f and f:read("a") or ""):gmatch("([^%z]*)%z") do
+            for a in cmd:gmatch(word) do
                 if not a:match("^%a[%w+.-]*://") then args[#args + 1] = "'" .. a:gsub("'", "'\\''") .. "'" end
             end
             if f then f:close() end
