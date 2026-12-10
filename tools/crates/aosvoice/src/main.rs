@@ -9,9 +9,7 @@
 mod brain;
 #[allow(dead_code)]
 mod conf;
-#[allow(dead_code)]
-#[path = "../../aosbar/src/draw.rs"]
-mod draw;
+use aosglass::draw;
 mod hear;
 mod hypr;
 mod mcp;

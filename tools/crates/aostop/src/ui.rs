@@ -8,6 +8,7 @@ use ab_glyph::FontVec;
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::gpu::Gpu;
+use crate::plot::Plot;
 use crate::sys::{HIST, Hist, Proc, Sys};
 use crate::theme::Theme;
 
@@ -104,7 +105,7 @@ struct P<'a, 'b> {
 impl P<'_, '_> {
     fn rect(&mut self, (x, y, w, h): Rect, col: Rgba) {
         let s = self.v.scale;
-        self.c.rect(x * s, y * s, w * s, h * s, col);
+        self.c.fill(x * s, y * s, x * s + w * s, y * s + h * s, col);
     }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32) {
         let k = self.v.scale;
@@ -343,7 +344,8 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
     let mut p = P { c, v };
     // Nearly opaque: the compositor's blur is light, and small text must not
     // compete with what is behind.
-    p.c.glass(Rgba::hex(t.bg, 0.97), 10.0 * v.scale);
+    let (w, h) = (p.c.w, p.c.h);
+    p.c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.97), 10.0 * v.scale);
     let mut hits = Vec::new();
     let (x0, right) = (PAD, v.w - PAD);
     let gs = graphs(v);

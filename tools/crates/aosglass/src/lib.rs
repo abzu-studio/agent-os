@@ -10,6 +10,9 @@
 //! Lengths in [`Lens`] are design units; `unit` is device pixels per design unit.
 //! Buffers are ARGB8888 premultiplied, little endian (B G R A in memory).
 
+pub mod draw;
+pub mod theme;
+
 /// A damped spring: position and velocity.
 #[derive(Clone, Copy, Default)]
 pub struct Spring {

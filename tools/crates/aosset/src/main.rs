@@ -6,8 +6,8 @@
 //! section's state again only when one of them reports a change. Closed
 //! with Esc; nothing of it runs while it is closed.
 
-mod draw;
-mod theme;
+use aosglass::draw;
+use aosglass::theme;
 mod ui;
 
 use std::io::Read;

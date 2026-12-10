@@ -10,11 +10,11 @@ publish.workspace = true
 # /proc and sysfs are read directly; NVIDIA's NVML is loaded at run time
 # (dlopen), so nothing links against a vendor library.
 [dependencies]
-smithay-client-toolkit = { version = "0.21", default-features = false }
-ab_glyph = "0.2"
-rustix = { version = "1", features = ["event", "process", "param", "thread"] }
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "process", "param", "thread"] }
 # The gliding glass selection, sort marker and buttons (the liquid-glass kit's lens).
-aosglass = { path = "../aosglass" }
+aosglass.workspace = true
 
 [lints]
 workspace = true

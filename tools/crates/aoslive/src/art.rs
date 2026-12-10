@@ -180,3 +180,33 @@ fn decodes_a_png() {
     // The centre square of 2x1 is its first column: red, as BGRA.
     assert_eq!(a.px[0], [0, 0, 255, 255]);
 }
+
+/// Draws album art onto the shared canvas.
+pub trait Image {
+    /// `art` scaled into the square at (x, y), `size` px wide.
+    fn image(&mut self, x: f32, y: f32, size: f32, art: &Art);
+}
+
+impl Image for aosglass::draw::Canvas<'_> {
+    fn image(&mut self, x: f32, y: f32, size: f32, art: &Art) {
+        let (x0, y0, n) = (
+            x.round() as usize,
+            y.round() as usize,
+            size.round() as usize,
+        );
+        for dy in 0..n {
+            for dx in 0..n {
+                let (px, py) = (x0 + dx, y0 + dy);
+                if px >= self.w || py >= self.h {
+                    continue;
+                }
+                let s = art.px[(dy * art.n / n) * art.n + dx * art.n / n];
+                let i = (py * self.w + px) * 4;
+                let inv = 255 - s[3] as u32;
+                for (d, s) in self.buf[i..i + 4].iter_mut().zip(s) {
+                    *d = (s as u32 + *d as u32 * inv / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+}

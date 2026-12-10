@@ -19,7 +19,7 @@ Wallpaper that lists every Hyprland keybind, read live from `hyprctl binds`.
 - Colours come from the active theme (`themes/`, Omarchy's colors.toml
   format) and redraw on `scripts/theme`. Layout
   scales with output height and wraps to two lines on narrow screens.
-- Shares `draw.rs` with aosbar.
+- Draws with the shared renderer in `aosglass::draw`, like every panel.
 
 ```sh
 cargo build --release -p keywall

@@ -8,9 +8,7 @@
 #[allow(dead_code)]
 #[path = "../conf.rs"]
 mod conf;
-#[allow(dead_code)]
-#[path = "../../../aosbar/src/draw.rs"]
-mod draw;
+use aosglass::draw;
 
 use ab_glyph::FontVec;
 use conf::Conf;

@@ -7,8 +7,8 @@
 //! shows the code to compare); paired devices are trusted, so they connect
 //! later, audio included, with the panel closed.
 
-mod draw;
-mod theme;
+use aosglass::draw;
+use aosglass::theme;
 mod ui;
 
 use std::process::{Command, ExitCode};

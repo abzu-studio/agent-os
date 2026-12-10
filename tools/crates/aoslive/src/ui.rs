@@ -4,6 +4,7 @@
 //! center is the same stack with a header and every notification.
 
 use crate::agent::{Session, State};
+use crate::art::Image;
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::media::{Player, Src};
 use crate::notify::Note;

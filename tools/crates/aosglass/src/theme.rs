@@ -6,9 +6,12 @@ pub struct Theme {
     pub accent: u32,
     /// Where active fills start; they rise to `accent` (`accent_deep`).
     pub deep: u32,
+    pub green: u32,
     pub yellow: u32,
     pub red: u32,
     pub bg: u32,
+    pub dark: u32,
+    pub light: u32,
     pub fg: u32,
     pub dim: u32,
     pub text: u32,
@@ -19,9 +22,12 @@ impl Theme {
         let mut t = Theme {
             accent: 0x8a93ff,
             deep: 0,
+            green: 0x00ff99,
             yellow: 0xffcc66,
             red: 0xff5f7a,
             bg: 0x121a23,
+            dark: 0x0c1117,
+            light: 0x17222e,
             fg: 0x9fb3c8,
             dim: 0x8b98a5,
             text: 0xe6edf3,
@@ -40,9 +46,12 @@ impl Theme {
             *match k.trim() {
                 "accent" => &mut t.accent,
                 "accent_deep" => &mut t.deep,
+                "green" => &mut t.green,
                 "yellow" => &mut t.yellow,
                 "red" => &mut t.red,
                 "background" => &mut t.bg,
+                "dark_background" => &mut t.dark,
+                "lighter_background" => &mut t.light,
                 "foreground" => &mut t.fg,
                 "dark_foreground" => &mut t.dim,
                 "bright_foreground" => &mut t.text,
@@ -50,7 +59,7 @@ impl Theme {
             } = v;
         }
         if t.deep == 0 {
-            t.deep = aosglass::deep(t.accent);
+            t.deep = crate::deep(t.accent);
         }
         t
     }

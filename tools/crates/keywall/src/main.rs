@@ -6,9 +6,7 @@
 //! `configreloaded`; it redraws only if the binds actually changed.
 
 mod binds;
-#[allow(dead_code)]
-#[path = "../../aosbar/src/draw.rs"]
-mod draw;
+use aosglass::draw;
 mod paint;
 mod theme;
 

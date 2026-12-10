@@ -48,6 +48,7 @@ version = "0.1.0"
 name = "aosglass"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "rustix",
 ]
 
@@ -313,6 +314,7 @@ name = "keywall"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosglass",
  "rustix",
  "smithay-client-toolkit",
 ]

@@ -7,10 +7,11 @@
 //! the compositor sends none to a hidden window, so hidden it sleeps in poll
 //! with no timer at all. Animations are paced by the same callbacks.
 
-mod draw;
+use aosglass::draw;
 mod gpu;
+mod plot;
 mod sys;
-mod theme;
+use aosglass::theme;
 mod ui;
 
 use std::process::{Command, ExitCode};

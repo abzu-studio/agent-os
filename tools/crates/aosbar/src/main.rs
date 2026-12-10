@@ -10,7 +10,7 @@
 
 mod clock;
 mod config;
-mod draw;
+use aosglass::draw;
 mod hypr;
 mod preview;
 mod ui;

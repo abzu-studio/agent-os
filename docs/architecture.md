@@ -64,18 +64,19 @@ All custom software is one Cargo workspace in `tools/`. The desktop tools draw
 with software rendering into shared-memory Wayland buffers (no GTK, no GPU
 context), talk to system services over hand-written protocol clients (D-Bus,
 PulseAudio, Hyprland IPC) rather than large frameworks, and share one design
-library, `aosglass`.
+library, `aosglass`: the renderer, the theme loader and the liquid-glass controls.
 
 ```
-aosglass ── liquid-glass controls (lens, springs), no dependencies
+aosglass ── renderer, theme loader, liquid-glass controls (lens, springs)
   ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
   ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
   ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
   ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
+  ├─ aosset     settings          ── nmcli, aosmix, host files
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
   ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
-  └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
-keywall         keybind wallpaper ── hyprctl binds
+  ├─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
+  └─ keywall    keybind wallpaper ── hyprctl binds
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aospad          companion app     ── one web app; a tab per desktop module

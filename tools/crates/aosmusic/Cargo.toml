@@ -9,7 +9,7 @@ publish.workspace = true
 # Only rustix (poll), already in the workspace. The browser is driven over
 # its DevTools pipe with a hand-written JSON reader: no async runtime, no serde.
 [dependencies]
-rustix = { version = "1", features = ["event"] }
+rustix = { workspace = true, features = ["event"] }
 
 [lints]
 workspace = true

@@ -11,13 +11,9 @@
 #[allow(dead_code)]
 #[path = "../../keywall/src/binds.rs"]
 mod binds;
-#[allow(dead_code)]
-#[path = "../../aosblue/src/draw.rs"]
-mod draw;
+use aosglass::draw;
 mod items;
-#[allow(dead_code)]
-#[path = "../../aosblue/src/theme.rs"]
-mod theme;
+use aosglass::theme;
 
 use std::fs::File;
 use std::io::{Read, Seek};
