@@ -111,7 +111,7 @@ struct Mixer {
     font: FontVec,
 
     scale: i32,
-    /// The panel's size in its tile (1, or less when the tile is smaller), and
+    /// The panel's size in its tile (as large as fits, up to `MAX_FIT`), and
     /// the pixels per layout unit it is drawn at.
     fit: f32,
     px: f32,
@@ -590,6 +590,10 @@ impl Mixer {
     }
 }
 
+/// The most a big tile enlarges the panel: larger, readable text, drawn
+/// sharp at the tile's own pixels.
+const MAX_FIT: f32 = 1.5;
+
 /// A layout length in surface units at `fit`.
 fn logical(len: f32, fit: f32) -> i32 {
     (len * fit).round() as i32
@@ -770,11 +774,11 @@ impl WindowHandler for Mixer {
         _: u32,
     ) {
         // The tile is the compositor's (tiled, it fills its share); the panel
-        // sits in the middle, shrunk to fit a smaller tile, never squeezed.
+        // sits in the middle, scaled to fit it, never squeezed.
         // Floating, the tile is the panel.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
-        self.fit = (tw as f32 / ui::W).min(th as f32 / ui::H).min(1.0);
+        self.fit = (tw as f32 / ui::W).min(th as f32 / ui::H).min(MAX_FIT);
         w.set_window_geometry(0, 0, tw as u32, th as u32);
         self.sub.set_position(
             (tw - logical(ui::W, self.fit)) / 2,

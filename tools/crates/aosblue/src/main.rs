@@ -66,6 +66,10 @@ Agent OS Bluetooth: pair, connect, trust and forget devices. Esc closes it.
   --preview FILE   render the panel to a PPM image (no Wayland needed)
 ";
 
+/// The most a big tile enlarges the panel: larger, readable text, drawn
+/// sharp at the tile's own pixels.
+const MAX_FIT: f32 = 1.5;
+
 /// A layout length in surface units at `fit`.
 fn logical(len: f32, fit: f32) -> i32 {
     (len * fit).round() as i32
@@ -536,11 +540,11 @@ impl App {
         }
     }
 
-    /// The panel's size in its tile: 1, or less to fit a smaller tile.
+    /// The panel's size in its tile: as large as fits, up to `MAX_FIT`.
     fn fit(&self) -> f32 {
         (self.tile.0 as f32 / ui::W)
             .min(self.tile.1 as f32 / self.h)
-            .min(1.0)
+            .min(MAX_FIT)
     }
 
     /// Centre the panel in the tile (the move lands with the window's commit).
@@ -742,8 +746,8 @@ impl WindowHandler for App {
         c: WindowConfigure,
         _: u32,
     ) {
-        // Tiled, the compositor sizes the tile (a smaller one shrinks the panel
-        // to fit, never squeezes it); floating, the tile is the panel.
+        // Tiled, the compositor sizes the tile and the panel scales to it,
+        // never squeezed; floating, the tile is the panel.
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         self.tile = (tile(c.new_size.0, ui::W), tile(c.new_size.1, self.h));
         w.set_window_geometry(0, 0, self.tile.0 as u32, self.tile.1 as u32);
