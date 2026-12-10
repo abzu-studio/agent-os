@@ -11,8 +11,8 @@ jobs:
     container: archlinux:latest
     defaults: {run: {working-directory: tools}}
     steps:
-      # whisper-rs (aosvoice) builds whisper.cpp with Vulkan: cmake, clang, Vulkan headers, glslc.
-      - run: pacman -Syu --noconfirm --needed rust cmake clang git vulkan-headers vulkan-icd-loader shaderc
+      # whisper-rs (aosvoice) builds whisper.cpp with Vulkan: make, cmake, clang, Vulkan headers, glslc.
+      - run: pacman -Syu --noconfirm --needed rust make cmake clang git vulkan-headers vulkan-icd-loader shaderc
         working-directory: /
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
