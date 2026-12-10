@@ -3,9 +3,9 @@
 //! `$XDG_RUNTIME_DIR/aosvoice/` and its config (aosvoice's own `conf.rs`),
 //! checked four times a second while the tab is open.
 //!
-//! To the page: `{"state","engine","log":[[kind,text]..],"voices":[..],
-//! "voice":i or -1,"hear","model","speak"}` when anything changes. From the
-//! page, text: `voice <i>`, `hear <auto|gpu|cpu>`, `model <name>`,
+//! To the page: `{"state","log":[[kind,text]..],"voices":[..],
+//! "voice":i or -1,"model","speak"}` when anything changes. From the
+//! page, text: `voice <i>`, `model <name>`,
 //! `speak <on|off>`, `talk` (start or stop listening, as a tap of Super+Space).
 
 #[allow(dead_code)]
@@ -16,7 +16,7 @@ use std::io;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::js;
-use conf::{Conf, HEAR, MODELS, VOICES};
+use conf::{Conf, MODELS, VOICES};
 
 struct Voice {
     seen: Vec<Option<(SystemTime, u64)>>,
@@ -43,7 +43,6 @@ impl crate::Module for Voice {
         self.seen = stamp();
         let d = conf::run_dir();
         let st = std::fs::read_to_string(d.join("state")).unwrap_or_default();
-        let (phase, engine) = st.split_once('\t').unwrap_or(("", ""));
         let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
         let lines: Vec<&str> = log.lines().collect();
         let log: Vec<String> = lines[lines.len().saturating_sub(60)..]
@@ -55,12 +54,10 @@ impl crate::Module for Voice {
         let voices: Vec<String> = VOICES.iter().map(|v| js(v.0)).collect();
         let voice = VOICES.iter().position(|v| v.1 == c.voice).map_or(-1, |i| i as i32);
         vec![format!(
-            r#"{{"state":{},"engine":{},"log":[{}],"voices":[{}],"voice":{voice},"hear":{},"model":{},"speak":{}}}"#,
-            js(phase),
-            js(engine),
+            r#"{{"state":{},"log":[{}],"voices":[{}],"voice":{voice},"model":{},"speak":{}}}"#,
+            js(&st),
             log.join(","),
             voices.join(","),
-            js(&c.hear),
             js(&c.model),
             c.speak
         )
@@ -74,7 +71,6 @@ impl crate::Module for Voice {
         let mut c = Conf::load();
         match k {
             "voice" if let Some(p) = v.parse().ok().and_then(|i: usize| VOICES.get(i)) => c.voice = p.1.into(),
-            "hear" if HEAR.contains(&v) => c.hear = v.into(),
             "model" if MODELS.contains(&v) => c.model = v.into(),
             "speak" => c.speak = v == "on",
             // Run by Hyprland, as Super+Space is, so the daemon gets the

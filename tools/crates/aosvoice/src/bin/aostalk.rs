@@ -1,6 +1,6 @@
 //! `aostalk`: the voice module. A tiled window on the modules workspace
 //! (Super+`) showing what voice is doing and the conversation so far, with
-//! its settings: voice, how it hears, which Claude, spoken or text replies.
+//! its settings: voice, which Claude, spoken or text replies.
 //!
 //! Reads the daemon's record in `$XDG_RUNTIME_DIR/aosvoice/` and sleeps in
 //! poll(2) on inotify until it changes: no timers, nothing sampled.
@@ -44,7 +44,6 @@ const MAX_ZOOM: f32 = 1.5;
 #[derive(Clone, Copy, PartialEq)]
 enum Hit {
     Voice(usize),
-    Hear(usize),
     Model(usize),
     Speak(bool),
 }
@@ -84,7 +83,7 @@ fn main() -> ExitCode {
             let (w, h) = (660usize, 900usize);
             let mut buf = vec![0u8; w * h * 4];
             let log = "you\tturn the volume down to forty and move brave to three\nact\tvolume · output 40\nact\twindow · move brave 3\nsay\tDone, volume's at forty and Brave is on workspace three.\nyou\twhat's using my CPU\nact\tsystem\nsay\tMostly Fortnite, around forty percent, the rest is quiet.";
-            paint(&mut Canvas { buf: &mut buf, w, h }, &theme(), &font, &Conf::load(), "listening\tWhisper · GPU", log, None, 1.5);
+            paint(&mut Canvas { buf: &mut buf, w, h }, &theme(), &font, &Conf::load(), "listening", log, None, 1.5);
             let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
             ppm.extend(buf.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
             std::fs::write(std::env::args().nth(2).unwrap_or("aostalk.ppm".into()), ppm).map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
@@ -111,10 +110,10 @@ fn paint(c: &mut Canvas, t: &Theme, font: &FontVec, cf: &Conf, state: &str, log:
     let pad = 22.0 * z;
     c.glass(0, 0, c.w, c.h, Rgba(t.bg.0, t.bg.1, t.bg.2, 0.78), 10.0 * z);
     let mut hits = Vec::new();
-    let (phase, engine) = state.split_once('\t').unwrap_or(("", ""));
+    let phase = state;
     let live = !phase.is_empty() && phase != "idle";
 
-    // Header: name, what it's doing, how it hears.
+    // Header: name and what it's doing.
     let mut y = pad + 14.0 * z;
     c.text(font, 22.0 * z, pad, y, "Voice", t.text);
     let st = if phase.is_empty() { "asleep" } else { phase };
@@ -123,8 +122,7 @@ fn paint(c: &mut Canvas, t: &Theme, font: &FontVec, cf: &Conf, state: &str, log:
     c.rect(w - pad - sw - 16.0 * z, y - 4.0 * z, 8.0 * z, 8.0 * z, col);
     c.text(font, 14.0 * z, w - pad - sw, y, st, col);
     y += 28.0 * z;
-    let sub = if engine.is_empty() { "Hold Super+Space to talk, or tap twice".to_string() } else { format!("Hold Super+Space to talk · {engine}") };
-    c.text(font, 14.0 * z, pad, y, &sub, t.dim);
+    c.text(font, 14.0 * z, pad, y, "Hold Super+Space to talk, or tap twice", t.dim);
 
     // Settings: a label and a row of square glass buttons per setting.
     y += 38.0 * z;
@@ -152,8 +150,6 @@ fn paint(c: &mut Canvas, t: &Theme, font: &FontVec, cf: &Conf, state: &str, log:
     };
     let voices: Vec<_> = conf::VOICES.iter().enumerate().map(|(i, v)| (v.0, cf.voice == v.1, Hit::Voice(i))).collect();
     row(c, &mut y, "Voice", &voices);
-    let hear: Vec<_> = ["Auto", "GPU", "CPU"].iter().enumerate().map(|(i, n)| (*n, cf.hear == conf::HEAR[i], Hit::Hear(i))).collect();
-    row(c, &mut y, "Hearing", &hear);
     let models: Vec<_> = ["Haiku", "Sonnet", "Opus"].iter().enumerate().map(|(i, n)| (*n, cf.model == conf::MODELS[i], Hit::Model(i))).collect();
     row(c, &mut y, "Claude", &models);
     row(c, &mut y, "Replies", &[("Spoken", cf.speak, Hit::Speak(true)), ("Text", !cf.speak, Hit::Speak(false))]);
@@ -276,7 +272,6 @@ impl App {
                     .args(["speak", &format!("Hey. This is my {} voice.", conf::VOICES[i].0.to_lowercase())])
                     .stdout(Stdio::null()).stderr(Stdio::null()).spawn();
             }
-            Hit::Hear(i) => self.conf.hear = conf::HEAR[i].into(),
             Hit::Model(i) => self.conf.model = conf::MODELS[i].into(),
             Hit::Speak(on) => self.conf.speak = on,
         }
