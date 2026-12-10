@@ -173,14 +173,12 @@ hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, da
 -- Liquid glass: a quick spring with a little bounce (damping ratio ~0.8), the
 -- feel of the aosglass controls (aosglass::MOVE), for everything that opens or moves.
 hl.curve("glass",          { type = "spring", mass = 1, stiffness = 420,      damping = 33 })
--- The same spring critically damped (damping = 2*sqrt(stiffness)): moves and
--- resizes land without overshoot, so a resized window never wobbles past its tile.
-hl.curve("glide",          { type = "spring", mass = 1, stiffness = 420,      damping = 41 })
 
--- Open and close swell like glass (popin + spring), moves and resizes glide, nothing lingers.
+-- Open and close swell like glass (popin + spring); moves and resizes keep
+-- Hyprland's default curve (no overshoot); nothing lingers.
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
 hl.animation({ leaf = "border",        enabled = false })
-hl.animation({ leaf = "windows",       enabled = true,  speed = 5,    spring = "glide" })
+hl.animation({ leaf = "windows",       enabled = true,  speed = 4.79, bezier = "easeOutQuint" })
 hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 5,    spring = "glass",        style = "popin 92%" })
 hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 96%" })
 hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
@@ -222,8 +220,7 @@ hl.config({
 -- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
 hl.config({
     dwindle = {
-        preserve_split = true, -- a split keeps its direction when windows come and go
-        force_split    = 2,    -- new windows always open right/below, wherever the cursor is
+        preserve_split = true, -- You probably want this
     },
 })
 
@@ -304,39 +301,33 @@ local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close(), { desc
 -- closeWindowBind:set_enabled(false)
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"), { description = "Exit Hyprland" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
+hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle floating" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen" })
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu), { description = "App launcher" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo(), { description = "Toggle pseudo-tile" })
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Toggle split direction" })    -- dwindle only
 
--- Floating: a window floats centred in the monitor's free area at a size set
--- here, never at whatever size it first mapped with. Super+V toggles it at half
--- the free width and two thirds of its height; Super+W floats it at the next
--- aspect ratio, as large as fits, and tiles it again after the last one.
--- Read from the live monitor, nothing hardcoded.
+-- Aspect ratio: each press floats the window at the next ratio, as large as the
+-- monitor's free area allows and centred, whatever the monitor's own shape; after
+-- the last ratio it tiles again. Read from the live monitor, nothing hardcoded.
 local ratios, ratioOf = { 16 / 9, 4 / 3, 21 / 9, 32 / 9 }, {}
-local function float(w, size)
-    if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
-    local m, g = w.monitor, hl.get_config("general.gaps_out")
-    local cw, ch = size(m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right,
-                        m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom)
-    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
-    hl.dispatch(hl.dsp.window.center())
-end
-hl.bind(mainMod .. " + V", function()
-    local w = hl.get_active_window()
-    if not w then return end
-    ratioOf[w.address] = nil
-    if w.floating then return hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
-    float(w, function(aw, ah) return aw / 2, ah * 2 / 3 end)
-end, { description = "Toggle floating" })
 hl.bind(mainMod .. " + W", function()
     local w = hl.get_active_window()
     if not w then return end
-    local i = (w.floating and ratioOf[w.address] or 0) + 1
-    ratioOf[w.address] = ratios[i] and i or nil
-    if not ratios[i] then return hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
-    float(w, function(aw, ah) return math.min(aw, ah * ratios[i]), math.min(ah, aw / ratios[i]) end)
+    local i = w.floating and ratioOf[w.address] or 0
+    i = i % (#ratios + 1) + 1
+    if i > #ratios then
+        ratioOf[w.address] = nil
+        return hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+    end
+    ratioOf[w.address] = i
+    if not w.floating then hl.dispatch(hl.dsp.window.float({ action = "toggle" })) end
+    local m, g, r = w.monitor, hl.get_config("general.gaps_out"), ratios[i]
+    local aw = m.width / m.scale - m.reserved.left - m.reserved.right - g.left - g.right
+    local ah = m.height / m.scale - m.reserved.top - m.reserved.bottom - g.top - g.bottom
+    local cw, ch = math.min(aw, ah * r), math.min(ah, aw / r)
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(cw), y = math.floor(ch) }))
+    hl.dispatch(hl.dsp.window.center())
 end, { description = "Cycle window aspect ratio" })
 
 -- Keybind cheatsheet (agent-os/scripts/keybinds): press again or Esc to close
@@ -398,16 +389,6 @@ hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }),  { descript
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }), { description = "Focus right" })
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }),    { description = "Focus up" })
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }),  { description = "Focus down" })
-
--- Swap the focused window with its neighbour; resize it from the keyboard
--- (the same as dragging its edge: tiled neighbours give way)
-for _, d in ipairs({ "left", "right", "up", "down" }) do
-    hl.bind(mainMod .. " + SHIFT + " .. d, hl.dsp.window.swap({ direction = d }), { description = "Swap window " .. d })
-end
-for key, v in pairs({ minus = { -100, 0, "narrower" }, equal = { 100, 0, "wider" },
-                     ["SHIFT + minus"] = { 0, -100, "shorter" }, ["SHIFT + equal"] = { 0, 100, "taller" } }) do
-    hl.bind(mainMod .. " + " .. key, hl.dsp.window.resize({ x = v[1], y = v[2], relative = true }), { repeating = true, description = "Window " .. v[3] })
-end
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
