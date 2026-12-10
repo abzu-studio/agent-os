@@ -1,0 +1,69 @@
+# Contributing to Agent OS
+
+Thanks for helping. Agent OS is a distro: every change ships to every install,
+so it has to work on machines that aren't yours. Read
+[docs/architecture.md](docs/architecture.md) first; it is short.
+
+## Ground rules
+
+- **Performance first.** Prefer the fastest, leanest option. A new package,
+  daemon or service needs a reason, and its memory, CPU and startup cost go in
+  the pull request.
+- **No idle services.** What must run starts on demand (socket, D-Bus, path or
+  device activation) and exits when idle. Unit state goes in
+  `dotfiles/units.txt`, never `systemctl enable` by hand.
+- **Rust for custom tools**, shell for short glue. No Electron or heavy runtimes.
+- **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`.
+- **The iPad is part of every feature.** A desktop feature lands on its
+  `aospad` tab in the same pull request, or gets one.
+- **No leftovers.** Whatever a change replaces (code, packages, configs, units,
+  binaries) is removed in the same pull request.
+- **Nothing personal.** No user names, home paths, IPs, time zones, monitor
+  names or secrets outside `hosts/`. Use `$HOME`, `~` and `$USER`.
+- **Boot is special.** Changes to the bootloader, kernel parameters or display
+  manager explain why and document a rollback.
+
+## Where a change goes
+
+Sort every change into one layer (see the architecture doc):
+**base** for everyone, **hardware** when it depends on detected parts (add
+detection to `hardware()` in `scripts/lib.sh` instead of assuming), a
+**module** when it is opt-in, or a **host** file for one machine's choices.
+
+## Development
+
+```sh
+git clone https://github.com/abzu-studio/agent-os && cd agent-os
+./install.sh links tools                         # apply configs, build and install the tools
+cd tools && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+shellcheck -x -S warning install.sh scripts/*   # shell scripts
+scripts/check                                    # prints only problems: drift, services, Hyprland config
+scripts/check --clean                            # plus a clean install in an Arch container (slow)
+```
+
+CI runs clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
+config and a manifest check on every pull request.
+
+## Commits and pull requests
+
+- **Title:** `area: what changes`, imperative and specific, e.g.
+  `aosmix: add a mute key` or `install: skip the AUR when offline`. The area
+  is a crate, `hypr`, `install`, `themes`, `docs`, `ci` and so on.
+- **Description:** what changes for someone running Agent OS and why, written
+  for a reader who wasn't in the discussion. Fill in the template.
+- **Labels** sort the release notes: `feature`, `fix`, `performance`, `ipad`;
+  `skip-changelog` leaves a pull request out.
+- One focused change per pull request. Squash-merge keeps `main` linear.
+
+## Releases
+
+Agent OS uses calendar versioning. Every Monday at 13:00 UTC, if `main` has
+changed, a GitHub release `vYYYY.MM.DD` is tagged with notes generated from the
+merged pull requests. Users update with `git pull && ./install.sh`.
+
+## Conduct and security
+
+Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Report
+vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+By contributing you agree your work is released under the [MIT license](LICENSE).

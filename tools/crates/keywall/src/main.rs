@@ -118,7 +118,7 @@ fn preview(out: &str, size: Option<(usize, usize)>) -> Res<()> {
     let mut buf = vec![0u8; w * h * 4];
     paint::paint(&mut draw::Canvas { buf: &mut buf, w, h }, &fonts()?, &theme::Theme::load(), &groups, BAR * h as f32 / 1440.0);
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
-    ppm.extend(buf.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+    ppm.extend(buf.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
     Ok(std::fs::write(out, ppm)?)
 }
 

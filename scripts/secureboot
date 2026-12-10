@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Boot setup for Fortnite (EAC): signed Limine, our Secure Boot keys, and a
+# Boot setup for anti-cheat games (Easy Anti-Cheat v2): signed Limine, our Secure Boot keys, and a
 # one-time "CachyOS EAC" boot entry. Run after install.sh, as your user.
 # Resumable: each run reads the firmware state, does the next step (asking
 # first), or tells you the BIOS/reboot step to do. Re-run until it says done.
-# Why and how: docs/fortnite-eac.md. Escape hatch at any point: Secure Boot OFF in the BIOS.
+# Why and how: docs/gaming.md. Escape hatch at any point: Secure Boot OFF in the BIOS.
 #
 # Steps and undo:
 #  1 Limine managed by limine-mkinitcpio-hook, EAC kernel installed.

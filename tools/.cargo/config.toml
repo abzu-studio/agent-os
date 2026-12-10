@@ -2,7 +2,7 @@
 
 [build]
 # Tune for the CPU of the machine that builds. Binaries built this way may
-# not run on older CPUs, which is fine for a single-machine OS.
+# not run on older CPUs; fine, since every install builds its own tools.
 rustflags = ["-C", "target-cpu=native"]
 
 # Faster linking (big win for incremental dev builds): `pacman -S mold clang`,

@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Agent OS doesn't work as documented.
+labels: [fix]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Press Super+...\n2. ..."
+    validations: {required: true}
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Paste the output of `scripts/check` and `uname -r`, plus your GPU, the modules your host turns on, and the release or commit you installed.
+      render: text
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`journalctl --user -b -u <unit>`, the tool's stderr, or a screenshot."
+      render: text

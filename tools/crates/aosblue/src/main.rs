@@ -586,7 +586,7 @@ fn preview(out: &str) -> Res<()> {
             discoverable: true,
         }),
         devs: vec![
-            dev("J's iPad", "computer", true, true, None, None),
+            dev("iPad", "computer", true, true, None, None),
             dev(
                 "WH-1000XM5",
                 "audio-headphones",

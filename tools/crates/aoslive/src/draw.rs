@@ -178,9 +178,8 @@ impl Canvas<'_> {
                 let s = art.px[(dy * art.n / n) * art.n + dx * art.n / n];
                 let i = (py * self.w + px) * 4;
                 let inv = 255 - s[3] as u32;
-                for k in 0..4 {
-                    let d = &mut self.buf[i + k];
-                    *d = (s[k] as u32 + *d as u32 * inv / 255).min(255) as u8;
+                for (d, s) in self.buf[i..i + 4].iter_mut().zip(s) {
+                    *d = (s as u32 + *d as u32 * inv / 255).min(255) as u8;
                 }
             }
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Make the Fortnite (EAC) boot the default, or put Limine back first.
+# Make the anti-cheat (EAC) boot the default, or put Limine back first.
 #
 #   sudo scripts/eac-default on     CachyOS EAC first, Limine second
 #   sudo scripts/eac-default off    Limine first again (the old default)

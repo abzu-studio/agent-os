@@ -599,7 +599,7 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
     );
     let b = p(
         Src::Bt,
-        "J's iPhone",
+        "iPhone",
         "Pink + White",
         "Frank Ocean",
         false,

@@ -1,0 +1,88 @@
+# Architecture
+
+Agent OS is a layer on top of Arch Linux, not a fork of it. Arch provides the
+kernel, packages and updates; this repository adds a curated package set,
+configs, a desktop of small Rust tools, and the scripts that keep a machine in
+sync with the repo.
+
+## Install flow
+
+`install.sh` is idempotent and runs four steps, each also runnable alone:
+
+| Step | Does |
+|---|---|
+| `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay` |
+| `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme |
+| `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code |
+| `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
+
+It never touches the bootloader. Boot changes (Secure Boot, the anti-cheat
+kernel) belong to `scripts/secureboot` alone; see [gaming.md](gaming.md).
+
+## Layers
+
+Every file belongs to exactly one layer, so one repo serves every machine:
+
+| Layer | Chosen by | Lives in |
+|---|---|---|
+| Base | always | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` |
+| Hardware | detected by `hardware()` in `scripts/lib.sh` (PCI display class, CPU vendor) | `packages/{gpu,cpu}-*.txt`, `dotfiles/hypr/<layer>.lua` |
+| Module | opt-in, `MODULES=(...)` in a host file | `packages/<module>.txt`, manifest lines tagged `<module>`, `dotfiles/hypr/<module>.lua`, crates with a `layer` file |
+| Host | `AOS_HOST=<name> ./install.sh`, remembered | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` |
+
+Hyprland loads `dotfiles/hypr/hyprland.lua`, then each active layer's Lua file,
+then the host's, so later layers override earlier ones.
+
+Per-user state lives in `~/.config/agent-os/`: the chosen host, a `repo` link
+to the checkout (so binds and scripts work wherever it is cloned), the active
+theme and the Hyprland layer list.
+
+## Runtime model
+
+Nothing runs that isn't needed. What is needed starts on demand and exits when
+idle:
+
+- **Socket-activated:** `aospad` (per iPad connection), `aosmusic` (per command).
+  Both exit after a quiet minute.
+- **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ.
+- **Session clients:** the bar, wallpaper and live cards are Wayland
+  layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
+  only when something visible changes.
+- **Timers:** the day/night theme switch is a oneshot on a timer.
+
+`scripts/check` enforces this: it flags any unit enabled outside `units.txt`.
+
+## Tools
+
+All custom software is one Cargo workspace in `tools/`. The desktop tools draw
+with software rendering into shared-memory Wayland buffers (no GTK, no GPU
+context), talk to system services over hand-written protocol clients (D-Bus,
+PulseAudio, Hyprland IPC) rather than large frameworks, and share one design
+library, `aosglass`.
+
+```
+aosglass ── liquid-glass controls (lens, springs), no dependencies
+  ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
+  ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
+  ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
+  ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
+  ├─ aoslive    now-playing cards ── MPRIS over D-Bus
+  └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
+keywall         keybind wallpaper ── hyprctl binds
+aosmusic        music daemon      ── yt-dlp + mpv (module music)
+aospad          iPad companion    ── one web app; a tab per desktop module
+```
+
+## The iPad companion
+
+`aospad` serves a touch web app on the LAN, paired by a secret token in its URL.
+Each desktop module has a tab that drives the same state as the desktop window
+(aosmix's shared memory, aosblue's BlueZ client, and so on), so every feature
+ships on both at once.
+
+## Design language
+
+Square corners, no borders, liquid-glass controls, and an ultramarine accent.
+Themes are Omarchy-format `colors.toml` files in `themes/`; the Rust tools read
+them directly and templates render the rest (terminal, launcher, notifications,
+GTK, Qt, the login screen). See [themes/README.md](../themes/README.md).
