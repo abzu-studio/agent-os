@@ -22,10 +22,22 @@ rest of the desktop, a few MB instead of an Electron app, and everything the
   auto-accepted edits or asking before edits, or type feedback to keep
   planning. **Questions** (AskUserQuestion) show their options as rows;
   pick, or type your own answer.
-- **Header**: folder (switch to a recent one), session title, model,
-  effort, permission mode (Shift+Tab cycles), MCP servers (click one to
-  turn it off, on, or reconnect), New, and Sessions (resume any past
-  session of the folder, its history replayed).
+- **Projects**: a project is a folder; the header's folder switches between
+  recent ones. Each project's threads are tabs under the header, each its
+  own Claude Code session (+ or Ctrl+T opens one, Ctrl+W closes, Ctrl+Tab
+  and Ctrl+1..9 switch). A dot marks a tab that is working (blue), waiting
+  for an approval (yellow) or has news. Open tabs come back next time.
+- **Coordinator**: the project's first tab. You plan with it and it does
+  the work in threads: it can start a thread with a full brief, message
+  one, read one and list them, and when a thread it started ends a turn it
+  is told, so it can report back. Its session resumes per project. These
+  tools are served by aosclaude itself over the CLI's control channel (an
+  SDK MCP server), so they only ever touch this window's threads.
+- **claude.ai projects** (the cloud ones, as in Claude Desktop) open in a
+  Brave app window: Super+Ctrl+A or "Claude Projects" in the launcher.
+- **Header**: model, effort, permission mode (Shift+Tab cycles), MCP
+  servers (click one to turn it off, on, or reconnect), and Sessions
+  (resume any past session of the project in a tab, history replayed).
 - **Input**: Enter sends, Shift+Enter is a new line, `/` lists every slash
   command and skill Claude Code offers, Up recalls earlier prompts, Ctrl+V
   pastes text or an image, Esc interrupts. Messages sent while Claude works
@@ -34,7 +46,7 @@ rest of the desktop, a few MB instead of an Electron app, and everything the
   Claude Code version. A permission request or a finished turn sends a
   notification when the window isn't focused.
 - **Select** any text in the conversation and Ctrl+C copies it. Ctrl+= and
-  Ctrl+- zoom (remembered), Ctrl+N new session, Ctrl+O sessions,
+  Ctrl+- zoom (remembered), Ctrl+N new thread, Ctrl+O sessions,
   `/cd PATH` switches folder.
 
 ## How it works
@@ -42,8 +54,9 @@ rest of the desktop, a few MB instead of an Electron app, and everything the
 The window runs `claude -p` in its SDK mode (`--input-format stream-json
 --output-format stream-json --permission-prompt-tool stdio`), the same
 protocol the Agent SDK uses, so new Claude Code features arrive with `claude
-update`, not with a new aosclaude. One window is one session; open more for
-parallel sessions. Sessions are Claude Code's own transcripts under
+update`, not with a new aosclaude. Each tab is one `claude` process, started
+when the tab is first shown or sent to, so restored tabs cost nothing until
+used. Sessions are Claude Code's own transcripts under
 `~/.claude/projects`, so the CLI and this window resume each other's.
 
 Drawing is the aos stack (smithay-client-toolkit, shared-memory buffers, no
@@ -52,7 +65,7 @@ wrapping, emoji and CJK fallback, selection and the editor. Only the
 system's sans, mono and fallback faces are loaded. `pulldown-cmark` parses
 markdown, a paragraph at a time, so a streaming reply re-lays only its last
 paragraph. Single-threaded: it sleeps in `poll(2)` on Wayland and the CLI's
-pipes, and paints only on a frame callback, so a hidden window costs
+pipes (every tab's), and paints only on a frame callback, so a hidden window costs
 nothing.
 
 | | aosclaude |

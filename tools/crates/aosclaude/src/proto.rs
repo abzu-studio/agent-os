@@ -27,7 +27,7 @@ pub fn nonblock(fd: BorrowedFd) {
 }
 
 impl Claude {
-    pub fn spawn(cwd: &str, resume: Option<&str>, model: &str, effort: &str, mode: &str) -> std::io::Result<Self> {
+    pub fn spawn(cwd: &str, resume: Option<&str>, model: &str, effort: &str, mode: &str, extra: &[String]) -> std::io::Result<Self> {
         let mut c = Command::new("claude");
         c.args([
             "-p",
@@ -52,6 +52,7 @@ impl Claude {
         if !mode.is_empty() {
             c.args(["--permission-mode", mode]);
         }
+        c.args(extra);
         // An app launched by Claude Desktop inherits its updater switch-off.
         c.env_remove("DISABLE_AUTOUPDATER")
             .env_remove("CLAUDE_CODE_AUTOUPDATER_DISABLED_BY_HOST")

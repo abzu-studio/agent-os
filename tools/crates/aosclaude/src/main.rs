@@ -13,6 +13,7 @@ mod lay;
 mod md;
 mod proto;
 mod sessions;
+mod tabs;
 mod text;
 mod theme;
 mod ui;
@@ -100,14 +101,19 @@ fn main() -> ExitCode {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let here = std::env::current_dir().map(|p| p.to_string_lossy().into_owned());
     // Opened from the desktop (in ~), pick up in the folder last worked in.
+    let mut restore = false;
     let cwd = match dir.and_then(|d| std::fs::canonicalize(d).ok()) {
         Some(d) => d.to_string_lossy().into_owned(),
         None => match here {
             Ok(h) if h != home => h,
-            _ => sessions::folders().into_iter().next().unwrap_or(home),
+            _ => {
+                // Opened from the desktop: bring back the last tabs.
+                restore = resume.is_none() && prompt.is_none();
+                sessions::folders().into_iter().next().unwrap_or(home)
+            }
         },
     };
-    report(run(cwd, resume, prompt))
+    report(run(cwd, resume, prompt, restore))
 }
 
 fn report(r: Res<()>) -> ExitCode {
@@ -190,6 +196,11 @@ pub struct St {
     pub sessions: Vec<sessions::Session>,
     pub folders: Vec<String>,
     pub comp_sel: usize,
+    /// Every tab; the active one's state is in the fields above.
+    pub tabs: Vec<tabs::Tab>,
+    pub cur: usize,
+    next_uid: u32,
+    calls: Vec<tabs::Call>,
     tick: Instant,
     spun: Instant,
     pub spin: usize,
@@ -203,6 +214,13 @@ pub struct St {
 
 impl St {
     pub fn new(cwd: String) -> Self {
+        let mut st = Self::bare(cwd);
+        let t = st.blank_tab(String::new());
+        st.tabs.push(t);
+        st
+    }
+
+    fn bare(cwd: String) -> Self {
         let mut fonts = text::Fonts::load();
         let mut editor = Editor::new(Buffer::new(&mut fonts.fs, Metrics::new(15.0, 24.0)));
         editor.with_buffer_mut(|b| b.set_wrap(Wrap::WordOrGlyph));
@@ -245,6 +263,10 @@ impl St {
             sessions: Vec::new(),
             folders: Vec::new(),
             comp_sel: 0,
+            tabs: Vec::new(),
+            cur: 0,
+            next_uid: 0,
+            calls: Vec::new(),
             tick: Instant::now(),
             spun: Instant::now(),
             spin: 0,
@@ -256,7 +278,7 @@ impl St {
     }
 }
 
-fn run(cwd: String, resume: Option<String>, prompt: Option<String>) -> Res<()> {
+fn run(cwd: String, resume: Option<String>, prompt: Option<String>, restore: bool) -> Res<()> {
     let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
     let qh = queue.handle();
@@ -293,7 +315,9 @@ fn run(cwd: String, resume: Option<String>, prompt: Option<String>) -> Res<()> {
         qh: qh.clone(),
         st: St::new(cwd),
     };
-    app.st.start(resume.as_deref());
+    if !(restore && app.st.restore()) {
+        app.st.start(resume.as_deref());
+    }
     if let Some(p) = prompt {
         app.st.set_text(&p);
         app.st.submit();
@@ -311,10 +335,11 @@ fn run(cwd: String, resume: Option<String>, prompt: Option<String>) -> Res<()> {
             continue;
         };
         let timeout = app.st.timeout();
-        let (wl, out, err, paste) = {
+        let (wl, ready, paste) = {
             let wl_fd = guard.connection_fd();
             let mut fds = vec![PollFd::new(&wl_fd, PollFlags::IN)];
-            if let Some(c) = &app.st.claude {
+            let pipes = app.st.pipes();
+            for (_, c) in &pipes {
                 let (o, e) = c.fds();
                 fds.push(PollFd::new(o, PollFlags::IN));
                 fds.push(PollFd::new(e, PollFlags::IN));
@@ -331,8 +356,8 @@ fn run(cwd: String, resume: Option<String>, prompt: Option<String>) -> Res<()> {
                 Err(e) => return Err(e.into()),
             }
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            let c = app.st.claude.is_some();
-            (r(0), c && r(1), c && r(2), r(if c { 3 } else { 1 }) && app.paste.is_some())
+            let ready: Vec<usize> = (0..pipes.len()).filter(|&k| r(1 + 2 * k) || r(2 + 2 * k)).map(|k| pipes[k].0).collect();
+            (r(0), ready, app.paste.is_some() && r(1 + 2 * pipes.len()))
         };
         if wl {
             if let Err(e) = guard.read() {
@@ -344,13 +369,18 @@ fn run(cwd: String, resume: Option<String>, prompt: Option<String>) -> Res<()> {
         } else {
             drop(guard);
         }
-        if out || err {
-            app.st.read_claude();
+        // Tabs can close while others are read: go by id.
+        let uids: Vec<u32> = ready.iter().map(|&i| app.st.tabs[i].uid).collect();
+        for u in uids {
+            if let Some(i) = app.st.tabs.iter().position(|t| t.uid == u) {
+                app.st.read_tab(i);
+            }
         }
         if paste {
             app.read_paste();
         }
     }
+    app.st.save_tabs();
     Ok(())
 }
 
@@ -383,7 +413,7 @@ impl St {
     fn spawn(&mut self) {
         let m = &self.chat.meta;
         let resume = (!m.session.is_empty()).then_some(m.session.as_str());
-        match proto::Claude::spawn(&self.cwd, resume, &m.model, &m.effort, &m.mode) {
+        match proto::Claude::spawn(&self.cwd, resume, &m.model, &m.effort, &m.mode, &self.spawn_args()) {
             Ok(c) => self.claude = Some(c),
             Err(e) => self.chat.note(
                 Kind::Error,
@@ -400,8 +430,16 @@ impl St {
                 Some("control_response") => self.control_reply(&v["response"]),
                 Some("control_request") => {
                     let sub = v["request"]["subtype"].as_str().unwrap_or("");
-                    if sub == "can_use_tool" {
+                    // Our own coordinator tools need no approval.
+                    if sub == "can_use_tool" && self.tabs[self.cur].coord && v["request"]["tool_name"].as_str().is_some_and(|n| n.starts_with("mcp__aos__")) {
+                        let r = json!({"type":"control_response","response":{"subtype":"success","request_id":v["request_id"],"response":{"behavior":"allow","updatedInput":v["request"]["input"]}}});
+                        if let Some(c) = &mut self.claude {
+                            c.send(&r.to_string());
+                        }
+                    } else if sub == "can_use_tool" {
                         self.chat.apply(&v, false);
+                    } else if sub == "mcp_message" && self.tabs[self.cur].coord && v["request"]["server_name"] == "aos" {
+                        self.mcp(self.tabs[self.cur].uid, &v);
                     } else {
                         // Hooks and elicitations we don't register for: refuse cleanly.
                         let id = v["request_id"].as_str().unwrap_or("");
@@ -644,7 +682,18 @@ impl St {
                     self.editor.set_cursor(Cursor::new(last.0, last.1));
                     return;
                 }
-                Some('n') => return self.start(None),
+                Some('n' | 't') => {
+                    self.open(self.cwd.clone(), None, false, true);
+                    return;
+                }
+                Some('w') => return self.close(self.cur),
+                Some(d @ '1'..='9') => {
+                    let p = self.project_tabs();
+                    if let Some(&i) = p.get(d as usize - '1' as usize) {
+                        self.switch(i);
+                    }
+                    return;
+                }
                 Some('o') => return self.open_menu(Menu::Sessions),
                 Some('=' | '+') => return self.set_zoom(self.zoom + 0.1),
                 Some('-') => return self.set_zoom(self.zoom - 0.1),
@@ -653,6 +702,13 @@ impl St {
             }
         }
         match k {
+            Keysym::Tab | Keysym::ISO_Left_Tab if ctrl => {
+                let p = self.project_tabs();
+                if let Some(at) = p.iter().position(|&i| i == self.cur) {
+                    let n = p.len();
+                    self.switch(p[if k == Keysym::Tab { (at + 1) % n } else { (at + n - 1) % n }]);
+                }
+            }
             Keysym::ISO_Left_Tab => self.cycle_mode(),
             Keysym::Tab if !comp.is_empty() => self.complete(&comp),
             Keysym::Escape => {
@@ -741,7 +797,9 @@ impl St {
         }
         let q = q.to_lowercase();
         let local = [
-            ("new", "Start a new session"),
+            ("new", "Start a new thread in a tab"),
+            ("clear", "Start this tab over"),
+            ("coordinator", "Open the project's coordinator"),
             ("resume", "Resume a past session"),
             ("cd", "Work in another folder"),
             ("model", "Choose the model"),
@@ -800,8 +858,16 @@ impl St {
         if let Some(cmd) = t.strip_prefix('/') {
             let (name, arg) = cmd.split_once(' ').unwrap_or((cmd, ""));
             let done = match name {
-                "new" | "clear" => {
+                "new" => {
+                    self.open(self.cwd.clone(), None, false, true);
+                    true
+                }
+                "clear" => {
                     self.start(None);
+                    true
+                }
+                "coordinator" => {
+                    self.coordinator();
                     true
                 }
                 "resume" => {
@@ -838,27 +904,33 @@ impl St {
                 return;
             }
         }
-        if self.claude.is_none() {
-            self.spawn();
-        }
         let images = std::mem::take(&mut self.images);
-        if let Some(c) = &mut self.claude {
-            c.user(&t, &images);
-        }
-        let mut it = Item::new(Kind::User, t.clone());
-        it.images = images.len();
-        self.chat.push(it);
-        if self.chat.meta.title.is_empty() && !t.starts_with('/') {
-            self.chat.meta.title = t.lines().next().unwrap_or("").chars().take(80).collect();
-        }
-        self.chat.busy = true;
-        self.follow = true;
         self.history.retain(|h| h != &t);
         if !t.is_empty() {
-            self.history.push(t);
+            self.history.push(t.clone());
         }
         self.hist = None;
         self.set_text("");
+        self.send(t, images);
+    }
+
+    /// A user turn to this tab's session.
+    pub fn send(&mut self, t: String, images: Vec<(String, String)>) {
+        if self.claude.is_none() {
+            self.spawn();
+        }
+        if let Some(c) = &mut self.claude {
+            c.user(&t, &images);
+        }
+        if self.chat.meta.title.is_empty() && !t.starts_with('/') {
+            self.chat.meta.title = t.lines().next().unwrap_or("").chars().take(80).collect();
+        }
+        let mut it = Item::new(Kind::User, t);
+        it.images = images.len();
+        self.chat.push(it);
+        self.chat.busy = true;
+        self.follow = true;
+        self.dirty = true;
     }
 
     // ---- answers to Claude Code's questions ------------------------
@@ -1042,18 +1114,30 @@ impl St {
                 self.menu = Some(Menu::Mcp);
             }
             Menu::Sessions => match i {
-                0 => self.start(None),
+                0 => {
+                    self.open(self.cwd.clone(), None, false, true);
+                }
                 1 => self.open_menu(Menu::Folders),
                 _ => {
                     if let Some(id) = self.sessions.get(i - 2).map(|s| s.id.clone()) {
-                        self.start(Some(&id));
+                        match (0..self.tabs.len()).find(|&j| self.tab_chat(j).meta.session == id) {
+                            Some(j) => self.switch(j),
+                            None => {
+                                self.open(self.cwd.clone(), Some(&id), false, true);
+                            }
+                        }
                     }
                 }
             },
+            // A project: its open tab, or a new thread there.
             Menu::Folders => {
                 if let Some(f) = self.folders.get(i).cloned() {
-                    self.cwd = f;
-                    self.start(None);
+                    match self.tab_where(|_, c| c == f) {
+                        Some(j) => self.switch(j),
+                        None => {
+                            self.open(f, None, false, true);
+                        }
+                    }
                 }
             }
         }
@@ -1169,7 +1253,12 @@ impl St {
                 self.complete(&comp);
             }
             Hit::Pick(i) => self.pick(i),
-            Hit::New => self.start(None),
+            Hit::New => {
+                self.open(self.cwd.clone(), None, false, true);
+            }
+            Hit::Tab(i) => self.switch(i),
+            Hit::Close(i) => self.close(i),
+            Hit::Coord => self.coordinator(),
             Hit::Allow(i, always) => self.allow(i, always),
             Hit::Deny(i) => {
                 let t = self.text().trim().to_owned();

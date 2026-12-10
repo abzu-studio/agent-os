@@ -38,6 +38,9 @@ pub enum Hit {
     Pick(usize),
     Comp(usize),
     New,
+    Tab(usize),
+    Close(usize),
+    Coord,
     Allow(usize, bool),
     Deny(usize),
     Plan(usize, Option<&'static str>),
@@ -111,11 +114,16 @@ pub fn settings_effort() -> String {
         .unwrap_or_default()
 }
 
-fn zoom_file() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_STATE_HOME")
+/// aosclaude's state folder (zoom, coordinators).
+pub fn state_dir() -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/state"));
-    base.join("aosclaude/zoom")
+        .unwrap_or_else(|| std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/state"))
+        .join("aosclaude")
+}
+
+fn zoom_file() -> std::path::PathBuf {
+    state_dir().join("zoom")
 }
 
 pub fn load_zoom() -> f32 {
@@ -277,8 +285,9 @@ impl St {
         let (w, h) = (c.w as f32, c.h as f32);
         self.hits.clear();
         c.glass(t.bg, 0.96);
-        let head = 46.0 * k;
+        let mut head = 46.0 * k;
         let anchors = self.header(c, head);
+        head = self.tab_strip(c, head);
 
         // Bottom up: status line, input, Claude's question.
         let col = (w - 40.0 * k).min(900.0 * k).max(100.0);
@@ -362,7 +371,6 @@ impl St {
             }
         };
         chip(self, c, "Sessions".into(), t.fg, Hit::Menu(Menu::Sessions), &mut x);
-        chip(self, c, "New".into(), t.fg, Hit::New, &mut x);
         let m = &self.chat.meta;
         if !m.mcp.is_empty() {
             let bad = m.mcp.iter().any(|s| s.1 == "failed" || s.1 == "needs-auth");
@@ -386,7 +394,7 @@ impl St {
         let name = model_name(&self.chat.meta);
         chip(self, c, name, t.accent, Hit::Menu(Menu::Model), &mut x);
 
-        // Left: the folder (click to switch) and the session's title.
+        // Left: the project (click to switch); the tabs below name the threads.
         let folder = self.cwd.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned();
         let fx = 16.0 * k;
         let size = 15.0 * k;
@@ -399,19 +407,82 @@ impl St {
         self.fonts.text(c, &folder, fx, cy, size, STRONG, t.text, 1.0);
         self.hits.push((r, Hit::Menu(Menu::Folders)));
         anchors.push((Menu::Folders, (r.0, cy + 18.0 * k, r.2, 0.0)));
-        let title = self.chat.meta.title.clone();
-        if !title.is_empty() {
-            let tx = fx + fw + 16.0 * k;
-            let room = x - tx - 12.0 * k;
-            if room > 40.0 * k {
-                let m = Metrics::new(14.0 * k, (14.0 * 1.3 * k).ceil());
-                let mut b = self.fonts.layout(&[(&title, attrs(t.dim, 1.0, 0))], m, Some(room), Wrap::None);
-                b.set_ellipsize(cosmic_text::Ellipsize::End(cosmic_text::EllipsizeHeightLimit::Lines(1)));
-                b.shape_until_scroll(&mut self.fonts.fs, false);
-                self.fonts.draw(c, &mut b, tx, cy - m.line_height / 2.0);
-            }
-        }
         anchors
+    }
+
+    /// The project's threads as tabs, coordinator first; returns its bottom.
+    fn tab_strip(&mut self, c: &mut Canvas, y: f32) -> f32 {
+        let (k, t) = (self.k(), self.theme);
+        let h = 34.0 * k;
+        let cy = y + h / 2.0;
+        let size = 13.5 * k;
+        let mut x = 10.0 * k;
+        let tabs = self.project_tabs();
+        let wide = (c.w as f32 - 120.0 * k) / (tabs.len() as f32 + 1.0);
+        let maxw = wide.clamp(90.0 * k, 240.0 * k);
+        if !tabs.iter().any(|&i| self.tabs[i].coord) {
+            let r = (x, y + 2.0 * k, self.fonts.measure("◆ Coordinator", size, 0) + 24.0 * k, h - 4.0 * k);
+            let hover = self.hover == Some(Hit::Coord);
+            if hover {
+                self.glass_button(c, r, (t.text, aosglass::SELECTED), true);
+            }
+            self.fonts.text(c, "◆ Coordinator", r.0 + 12.0 * k, cy, size, 0, if hover { t.text } else { t.dim }, 1.0);
+            self.hits.push((r, Hit::Coord));
+            x += r.2 + 2.0 * k;
+        }
+        for i in tabs {
+            let tab = &self.tabs[i];
+            let ch = self.tab_chat(i);
+            let (dot, dc) = if !ch.asks.is_empty() {
+                ("● ", t.yellow)
+            } else if ch.busy {
+                ("● ", t.accent)
+            } else if tab.unread {
+                ("● ", t.fg)
+            } else {
+                ("", t.fg)
+            };
+            let name = if tab.coord { "◆ Coordinator".to_owned() } else { crate::tabs::title(ch).to_owned() };
+            let active = i == self.cur;
+            let hover = self.hover == Some(Hit::Tab(i)) || self.hover == Some(Hit::Close(i));
+            let dw = if dot.is_empty() { 0.0 } else { self.fonts.measure(dot, size, 0) };
+            let close = 22.0 * k;
+            let tw = (self.fonts.measure(&name, size, 0) + dw).min(maxw);
+            let r = (x, y + 2.0 * k, tw + 24.0 * k + close, h - 4.0 * k);
+            if active || hover {
+                self.glass_button(c, r, (t.text, if active { aosglass::SELECTED } else { 0.05 }), hover);
+            }
+            if active {
+                c.rect(r.0, r.1 + r.3 - 2.0 * k, r.2, 2.0 * k, Rgba::hex(t.accent, 1.0));
+            }
+            let mut tx = r.0 + 12.0 * k;
+            if dw > 0.0 {
+                self.fonts.text(c, dot, tx, cy, size, 0, dc, 1.0);
+                tx += dw;
+            }
+            let m = Metrics::new(size, (size * 1.3).ceil());
+            let fg = if active { t.text } else { t.dim };
+            let mut b = self.fonts.layout(&[(&name, attrs(fg, 1.0, 0))], m, Some(tw - dw + 1.0), Wrap::None);
+            b.set_ellipsize(cosmic_text::Ellipsize::End(cosmic_text::EllipsizeHeightLimit::Lines(1)));
+            b.shape_until_scroll(&mut self.fonts.fs, false);
+            self.fonts.draw(c, &mut b, tx, cy - m.line_height / 2.0);
+            self.hits.push((r, Hit::Tab(i)));
+            if active || hover {
+                let cr = (r.0 + r.2 - close - 4.0 * k, r.1, close, r.3);
+                let ch = self.hover == Some(Hit::Close(i));
+                self.fonts.text(c, "×", cr.0 + 5.0 * k, cy, size + 2.0 * k, 0, if ch { t.red } else { t.dim }, 1.0);
+                self.hits.push((cr, Hit::Close(i)));
+            }
+            x += r.2 + 2.0 * k;
+        }
+        let r = (x, y + 2.0 * k, 30.0 * k, h - 4.0 * k);
+        let hover = self.hover == Some(Hit::New);
+        if hover {
+            self.glass_button(c, r, (t.text, aosglass::SELECTED), true);
+        }
+        self.fonts.text(c, "+", r.0 + 10.0 * k, cy, size + 3.0 * k, 0, if hover { t.text } else { t.dim }, 1.0);
+        self.hits.push((r, Hit::New));
+        y + h
     }
 
     fn status(&mut self, c: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
@@ -912,6 +983,7 @@ pub fn preview(out: &str) -> crate::Res<()> {
     let mut st = St::new(std::env::var("HOME").unwrap_or_default() + "/projects/agent-os");
     st.size = (1280, 1000);
     st.scale = 1;
+    st.preview_tabs();
     let m = &mut st.chat.meta;
     m.title = "Add a liquid-glass volume OSD".into();
     m.model = "default".into();
