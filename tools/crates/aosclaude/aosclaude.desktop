@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code
+GenericName=aosclaude
+Comment=Claude Code in an Agent OS window
+Exec=aosclaude
+TryExec=aosclaude
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;

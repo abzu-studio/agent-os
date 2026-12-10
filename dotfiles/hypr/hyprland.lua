@@ -351,7 +351,12 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 
 -- Claude desktop app
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
+-- Claude Code: focus the open window, or start one; Shift always starts a new one.
+hl.bind(mainMod .. " + A", function()
+    local w = hl.get_windows({ class = "aosclaude" })[1]
+    hl.dispatch(w and hl.dsp.focus({ window = w }) or hl.dsp.exec_cmd("aosclaude"))
+end, { description = "Open Claude Code" })
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("aosclaude"), { description = "New Claude Code window" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, on a scrolling layout so each gets a fixed share of
