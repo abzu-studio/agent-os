@@ -493,6 +493,10 @@ impl D {
     }
 
     fn brain_events(&mut self, evs: Vec<brain::Event>) {
+        // The user is talking: nothing from Claude interrupts the recording.
+        if self.mic.is_some() {
+            return;
+        }
         for e in evs {
             match e {
                 brain::Event::Act(l) => {

@@ -139,12 +139,17 @@ tools() {
                 fi
             fi
         fi
-        # A "fetch" file lists models the crate needs: "<file> <url>", into ~/.local/share/<crate>/.
+        # A "fetch" file lists models the crate needs: "<file> <url> <sha256>", into
+        # ~/.local/share/<crate>/. A download that doesn't match is thrown away.
         if [[ -f $c/fetch ]]; then
-            while read -r d u; do
+            while read -r d u h; do
                 [[ -z $d || $d == \#* || -s ~/.local/share/$n/$d ]] && continue
-                curl -fL --create-dirs -o ~/.local/share/"$n/$d.part" "$u" &&
-                    mv ~/.local/share/"$n/$d"{.part,} || warn "$n: could not fetch $d"
+                d=~/.local/share/$n/$d
+                if curl -fL --create-dirs -o "$d.part" "$u" && sha256sum -c --status <<<"$h  $d.part"; then
+                    mv -- "$d.part" "$d"
+                else
+                    rm -f -- "$d.part"; warn "$n: could not fetch ${d##*/}"
+                fi
             done < "$c/fetch"
         fi
         # A crate's own .desktop puts it in the app launcher (Super+R).
