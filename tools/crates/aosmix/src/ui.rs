@@ -260,12 +260,22 @@ impl P<'_, '_> {
         let (w, h) = (self.c.w, self.c.h);
         aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
     }
-    /// A Slider's held lens at `(x, y)`, `u` logical pixels per design unit.
-    fn thumb(&mut self, press: f32, x: f32, y: f32, u: f32) {
-        if let Some(mut l) = aosglass::thumb(press, (245.0, 120.0)) {
-            (l.x, l.y) = (x / u, y / u);
+    /// A Slider's lens over the bar `r`, centred on the value at `(x, y)`.
+    fn thumb(&mut self, press: f32, (x, y): (f32, f32), r: Rect, vertical: bool) {
+        // Along the bar the lens is three thicknesses long.
+        let size = if vertical {
+            (r.2, r.2 * 3.0)
+        } else {
+            (r.3 * 3.0, r.3)
+        };
+        if let Some(mut l) = aosglass::thumb(press, size, vertical) {
+            (l.x, l.y) = if vertical {
+                (r.0 + r.2 / 2.0, y)
+            } else {
+                (x, r.1 + r.3 / 2.0)
+            };
             let (w, h) = (self.c.w, self.c.h);
-            aosglass::lens(self.c.buf, w, h, u * self.v.scale, &l, self.v.t.bg);
+            aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
         }
     }
     /// A square button; `on` fills it with `col`.
@@ -622,13 +632,14 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
             &txt,
             Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
         );
-        // A minimal Slider: track and fill; a clear lens only while held.
-        p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
+        // A minimal Slider: track and fill; a clear lens on hover and hold.
+        let bar = (bx, ry + 8.0, bw, 4.0);
+        p.rect(bar, Rgba::hex(t.text, 0.1));
         let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
         let at = bx + bw * (val - lo) / (hi - lo);
         p.grad((z.min(at), ry + 8.0, (at - z).abs(), 4.0), false);
         if v.kpress.0 == Some((c, k)) {
-            p.thumb(v.kpress.1, at, ry + 10.0, 4.0 / 32.0);
+            p.thumb(v.kpress.1, (at, 0.0), bar, false);
         }
         hits.push(((x + 6.0, ry, cw - 12.0, 20.0), Hit::Knob(c, k)));
     }
@@ -641,10 +652,10 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let g = sh.get(c, GAIN);
     let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
     let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
-    // A minimal Slider, upright: track and fill; a clear lens only while held.
-    let u = 34.0 / 132.0;
-    let tw = 32.0 * u;
-    p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
+    // A minimal Slider, upright: track and fill; a clear lens on hover and hold.
+    let tw = 8.0;
+    let bar = (tx - tw / 2.0, ft, tw, fb - ft);
+    p.rect(bar, Rgba::hex(t.text, 0.1));
     let fill = (tx - tw / 2.0, ky, tw, fb - ky);
     if muted {
         p.rect(fill, Rgba::hex(t.dim, 0.5));
@@ -654,7 +665,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     // One mark: 0 dB.
     let zy = fb - (0.0 - FLOOR) / (TOP - FLOOR) * (fb - ft);
     p.rect((tx - 18.0, zy - 0.5, 8.0, 1.0), Rgba::hex(t.text, 0.4));
-    p.thumb(v.press[c], tx, ky, u);
+    p.thumb(v.press[c], (0.0, ky), bar, true);
     hits.push((
         (x + 6.0, ft - 10.0, cw - 34.0, fb - ft + 20.0),
         Hit::Fader(c),

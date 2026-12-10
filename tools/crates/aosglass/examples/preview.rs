@@ -62,7 +62,7 @@ fn main() {
         eprintln!("switch {i}: {:?}", t.elapsed());
     }
 
-    // Slider, md: 12 px track (32 units); no thumb at rest, held lens 245 x 120.
+    // Slider, md: 12 px track (32 units); no thumb at rest, held lens 96 x 32.
     let u = 12.0 / 32.0 * dpr;
     for (i, (f, press)) in [(0.3, 0.0), (0.55, 1.0)].into_iter().enumerate() {
         let (ox, oy) = (40.0 + i as f32 * 260.0, 230.0);
@@ -85,7 +85,7 @@ fn main() {
             ACCENT,
             1.0,
         );
-        if let Some(mut l) = thumb(press, (245.0, 120.0)) {
+        if let Some(mut l) = thumb(press, (96.0, 32.0), false) {
             (l.x, l.y) = (tx + len * f, ty);
             let t = std::time::Instant::now();
             lens(&mut b, w, h, u, &l, SURFACE);
