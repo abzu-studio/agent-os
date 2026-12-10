@@ -4,6 +4,7 @@
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub a1: u32,
+    /// The deep end of the accent (`accent_deep`), derived when the theme has none.
     pub a2: u32,
     pub top: u32,
     pub bottom: u32,
@@ -15,8 +16,8 @@ pub struct Theme {
 impl Theme {
     pub fn load() -> Self {
         let mut t = Theme {
-            a1: 0x88a4d4,
-            a2: 0x00ff99,
+            a1: 0x8a93ff,
+            a2: 0,
             top: 0x0c1117,
             bottom: 0x05070a,
             text: 0xe6edf3,
@@ -37,7 +38,7 @@ impl Theme {
             };
             let slot = match k.trim() {
                 "accent" => &mut t.a1,
-                "green" => &mut t.a2,
+                "accent_deep" => &mut t.a2,
                 "dark_background" => &mut t.top,
                 "darker_background" => &mut t.bottom,
                 "bright_foreground" => &mut t.text,
@@ -46,6 +47,10 @@ impl Theme {
                 _ => continue,
             };
             *slot = v;
+        }
+        if t.a2 == 0 {
+            let (r, g, b) = rgb(t.a1);
+            t.a2 = ((r * 0.45) as u32) << 16 | ((g * 0.45) as u32) << 8 | (b * 0.45) as u32;
         }
         t
     }

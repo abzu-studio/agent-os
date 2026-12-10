@@ -20,7 +20,7 @@ impl Theme {
             bg: 0x0e0e10,
             fg: 0xe8e6e3,
             dim: 0x8a8784,
-            accent: 0xd97757,
+            accent: 0x8a93ff,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
         let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");

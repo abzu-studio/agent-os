@@ -1,31 +1,32 @@
-# Agent OS default theme (night): graphite and dusk blue. Same keys as Omarchy's colors.toml.
-# Neutral graphite instead of the usual navy; one accent, a soft dusk blue with
-# little saturation (not the electric cyan or neon periwinkle of most dark themes),
-# marks what is on or active. Status colours (sage, honey, brick) are muted so they
-# read as signals, not decoration.
+# Agent OS default theme (night): ultramarine on ink graphite. Same keys as Omarchy's
+# colors.toml, plus accent_deep: active fills (faders, switches, on buttons, progress)
+# run from accent_deep up to accent, like glass filled with pigment. Neutrals lean a
+# hair toward the blue so panels and accent read as one material. Status colours
+# (sage, honey, brick) stay muted: signals, not decoration.
 mode = "dark"
-accent = "#88a4d4"
+accent = "#8a93ff"
+accent_deep = "#3341c9"
 green = "#8fb89a"
-background = "#17181a"
-dark_background = "#111214"
-darker_background = "#0b0c0d"
-lighter_background = "#1f2124"
-foreground = "#b4b8bf"
-dark_foreground = "#80858d"
-bright_foreground = "#e9ebee"
-selection = "#26324a"
-muted = "#33363b"
-light_foreground = "#cfd2d8"
+background = "#141419"
+dark_background = "#0e0e12"
+darker_background = "#08080b"
+lighter_background = "#1c1c23"
+foreground = "#b5b6c2"
+dark_foreground = "#81828f"
+bright_foreground = "#ececf2"
+selection = "#262a52"
+muted = "#30313c"
+light_foreground = "#cfd0da"
 red = "#e06c63"
 yellow = "#d9b45f"
 orange = "#e0a066"
 cyan = "#86b3ad"
-blue = "#88a4d4"
+blue = "#8a93ff"
 magenta = "#b89ac8"
 brown = "#9c7a5b"
 bright_red = "#ec8a82"
 bright_yellow = "#e8c882"
 bright_green = "#a9ccb2"
 bright_cyan = "#a3c9c3"
-bright_blue = "#a8bde2"
+bright_blue = "#aab1ff"
 bright_magenta = "#cdb4da"

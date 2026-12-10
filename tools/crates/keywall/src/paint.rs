@@ -13,8 +13,9 @@ pub struct Fonts {
     pub mono: FontVec,
 }
 
-/// Opaque background: vertical gradient and two faint glows in the theme's
-/// accent colours. Dithered to avoid banding.
+/// Opaque background: vertical gradient and the accent gradient as two faint glows,
+/// bright ultramarine falling from the top left, deep pigment pooling bottom right.
+/// Dithered to avoid banding.
 fn background(c: &mut Canvas, th: &Theme) {
     let (w, h) = (c.w as f32, c.h as f32);
     let (top, bot) = (rgb(th.top), rgb(th.bottom));
@@ -23,8 +24,8 @@ fn background(c: &mut Canvas, th: &Theme) {
         (r / 255.0, g / 255.0, b / 255.0)
     };
     let glows = [
-        (w * 0.12, h * 0.10, h * 0.95, n(th.a1), 0.085),
-        (w * 0.90, h * 0.95, h * 0.85, n(th.a2), 0.055),
+        (w * 0.12, h * 0.10, h * 0.95, n(th.a1), 0.12),
+        (w * 0.90, h * 0.95, h * 0.85, n(th.a2), 0.16),
     ];
     for y in 0..c.h {
         let fy = y as f32 + 0.5;

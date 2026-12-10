@@ -15,7 +15,7 @@ const CSS = `
 .win h2{font-size:24px;font-weight:600;line-height:1.15;color:var(--bright_foreground);max-height:3.45em;overflow:hidden}
 .win .app{color:var(--accent)}
 .win button{height:56px;padding:0 18px;text-align:left;font-size:16px;background:var(--dark_background);color:var(--foreground)}
-.win button.on{background:var(--accent);color:var(--background)}
+.win button.on{background:var(--grad);color:#fff}
 .card{padding:14px 16px 16px;margin:0 -16px 22px;touch-action:none}
 .card .app{margin:6px 0 0}
 .card small{display:block;margin-top:12px;color:var(--dark_foreground)}

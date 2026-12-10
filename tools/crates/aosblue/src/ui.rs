@@ -107,6 +107,12 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
+    /// The accent gradient over `r`, deep to bright, left to right, at alpha `a`.
+    fn grad(&mut self, (x, y, w, h): Rect, a: f32) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let ab = (Rgba::hex(t.deep, a), Rgba::hex(t.accent, a));
+        self.c.grad(x * s, y * s, w * s, h * s, ab, false);
+    }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32, a: f32) {
         let k = self.v.scale;
         self.c
@@ -128,7 +134,12 @@ impl P<'_, '_> {
     }
     /// The liquid-glass kit's Button surface, square: clear glass with a tint.
     fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        let t = self.v.t;
+        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        // The accent is never flat: it rises from deep to bright through the glass.
+        if tint.0 == t.accent {
+            (l.tint.0, l.tint_to) = (t.deep, t.accent);
+        }
         let (w, h) = (self.c.w, self.c.h);
         aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
     }
@@ -158,6 +169,7 @@ impl P<'_, '_> {
             self.glass(r, true, (t.text, aosglass::SELECTED));
         }
         let fg = match (on, hit.is_some()) {
+            (true, _) if col == t.accent => 0xffffff,
             (true, _) => t.dark,
             (false, false) => t.dim,
             _ if hover => t.text,
@@ -296,7 +308,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         let hov = p.hovered(Hit::Power);
         let (pos, press) = v.knob;
         p.rect(sw, Rgba::hex(t.text, if hov { 0.16 } else { 0.1 }));
-        p.rect(sw, Rgba::hex(t.accent, pos.clamp(0.0, 1.0)));
+        p.grad(sw, pos.clamp(0.0, 1.0));
         let knob = (81.0, 51.0);
         let o = aosglass::Optics {
             refraction: 26.0,

@@ -128,6 +128,12 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
+    /// The accent gradient over `r`: deep to bright, left to right or bottom to top.
+    fn grad(&mut self, (x, y, w, h): Rect, up: bool) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
+        self.c.grad(x * s, y * s, w * s, h * s, ab, up);
+    }
     fn glow(&mut self, (x, y, w, h): Rect, blur: f32, col: Rgba) {
         let s = self.v.scale;
         self.c.glow(x * s, y * s, w * s, h * s, blur * s, col);
@@ -156,7 +162,12 @@ impl P<'_, '_> {
     }
     /// The liquid-glass kit's Button surface, square: clear glass with a tint.
     fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        let t = self.v.t;
+        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
+        // The accent is never flat: it rises from deep to bright through the glass.
+        if tint.0 == t.accent {
+            (l.tint.0, l.tint_to) = (t.deep, t.accent);
+        }
         let (w, h) = (self.c.w, self.c.h);
         aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
     }
@@ -170,7 +181,9 @@ impl P<'_, '_> {
         } else if hover {
             self.glass(r, true, (t.text, aosglass::SELECTED));
         }
-        let fg = if on {
+        let fg = if on && col == t.accent {
+            0xffffff
+        } else if on {
             t.dark
         } else if hover {
             t.text
@@ -484,10 +497,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         p.rect((bx, ry + 8.0, bw, 4.0), Rgba::hex(t.text, 0.1));
         let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
         let at = bx + bw * (val - lo) / (hi - lo);
-        p.rect(
-            (z.min(at), ry + 8.0, (at - z).abs(), 4.0),
-            Rgba::hex(t.accent, 1.0),
-        );
+        p.grad((z.min(at), ry + 8.0, (at - z).abs(), 4.0), false);
         let held = if v.kpress.0 == Some((c, k)) {
             v.kpress.1
         } else {
@@ -522,13 +532,12 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let u = 34.0 / 132.0;
     let tw = 32.0 * u;
     p.rect((tx - tw / 2.0, ft, tw, fb - ft), Rgba::hex(t.text, 0.1));
-    p.rect(
-        (tx - tw / 2.0, ky, tw, fb - ky),
-        Rgba::hex(
-            if muted { t.dim } else { t.accent },
-            if muted { 0.5 } else { 1.0 },
-        ),
-    );
+    let fill = (tx - tw / 2.0, ky, tw, fb - ky);
+    if muted {
+        p.rect(fill, Rgba::hex(t.dim, 0.5));
+    } else {
+        p.grad(fill, true);
+    }
     // One mark: 0 dB.
     let zy = fb - (0.0 - FLOOR) / (TOP - FLOOR) * (fb - ft);
     p.rect((tx - 18.0, zy - 0.5, 8.0, 1.0), Rgba::hex(t.text, 0.4));

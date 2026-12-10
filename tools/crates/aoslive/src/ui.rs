@@ -82,6 +82,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             c.rect(x * s, (y0 + y) * s, w * s, h * s, k)
         };
         let accent = col(if p.playing { t.accent } else { t.dim }, 1.0);
+        // Active fills rise from deep to bright accent; paused, they rest flat and dim.
+        let ab = (col(if p.playing { t.deep } else { t.dim }, 1.0), accent);
 
         // Body: glass over the compositor's blur; a hairline only under the pointer.
         let px = |v: f32| (v * s).round() as usize;
@@ -107,7 +109,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 for (k, hgt) in [0.45f32, 1.0, 0.7, 0.85].iter().enumerate() {
                     let h = 24.0 * hgt;
                     let x = cx - 13.0 + k as f32 * 7.0;
-                    c.rect(x * s, (cy + 12.0 - h) * s, 5.0 * s, h * s, accent);
+                    c.grad(x * s, (cy + 12.0 - h) * s, 5.0 * s, h * s, ab, true);
                 }
             }
             Src::Bt => {
@@ -193,7 +195,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             let w = W - PAD - TX;
             let done = (p.position(v.now) as f32 / p.len as f32).clamp(0.0, 1.0);
             rect(c, TX, 66.0, w, 2.0, col(t.fg, 0.12));
-            rect(c, TX, 66.0, w * done, 2.0, accent);
+            let y = (y0 + 66.0) * s;
+            c.grad(TX * s, y, w * done * s, 2.0 * s, ab, false);
         }
     }
     hits
