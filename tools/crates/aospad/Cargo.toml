@@ -11,7 +11,10 @@ publish.workspace = true
 [dependencies]
 # The mixer module maps aosmix's shared state directly.
 aosmix = { path = "../aosmix" }
-rustix = { version = "1", features = ["event"] }
+# The Bluetooth module: aosblue's D-Bus client and BlueZ model (its library only).
+aosblue = { path = "../aosblue" }
+# poll(2); the task module's kill(2).
+rustix = { version = "1", features = ["event", "process"] }
 
 [lints]
 workspace = true

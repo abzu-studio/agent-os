@@ -40,6 +40,9 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   exit after a quiet minute.
 - **Lightweight tooling.** Prefer small single-purpose tools over large
   frameworks. Avoid Electron and heavy runtimes.
+- **The iPad is part of every feature.** aospad (`tools/crates/aospad`) is the
+  iPad companion: a feature you add or change on the desktop (a module, a
+  setting, a look) lands on its iPad tab in the same PR, or gets one.
 - **Rust first.** Write custom tools, CLIs, daemons and APIs in Rust.
   Use release builds with LTO for anything that ships. Shell is fine for
   short glue scripts.

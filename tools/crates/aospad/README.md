@@ -2,8 +2,8 @@
 
 The Agent OS companion for the iPad: a web app the machine serves on the LAN,
 added to the iPad's home screen so it opens full screen like an app. Each tab
-is a module you switch on or off. The first is **Mixer**: aosmix as a touch
-control surface.
+is a module you switch on or off, one for each desktop module: Mixer, Task,
+Bluetooth, Voice, Desktop and Music.
 
 ## Use it
 
@@ -26,11 +26,29 @@ colours when it is fetched (`icon.png`).
 window. Drag a fader from where your finger lands (several at once), double-tap
 to reset; tap a strip's name for its gate, compressor, pan and EQ. Drag an app
 from **Now playing** onto Game, Chat or Music, or back onto the tray to send it
-straight to the device. Tap a hardware strip's device line for the next
-device. Tap a preset to load it, hold it to save.
+straight to the device. Tap a hardware strip's device line for its
+device list (Default, None, every device, as in the window). Tap a preset to
+load it, hold it to save.
+
+**Task tab** ([aostop](../aostop/README.md)): the four graphs, CPU as LED
+columns, memory as a waffle, GPU as an area and the one power total as bars.
+Tap a graph for its processes, most first; hold a row's End to stop it, and
+again for kill -9. aospad runs `aostop --feed` only while the tab is open, so
+aostop keeps its own access to the power counters.
+
+**Bluetooth tab** ([aosblue](../aosblue/README.md)): power and Scan, your
+devices and the ones nearby. Tap one to connect or disconnect (a new one
+pairs, is trusted, then connects); hold it to forget it. Devices that need a
+code confirmed pair from the desktop panel, which holds the pairing agent.
+
+**Voice tab** ([aosvoice](../aosvoice/README.md)): what voice is doing, the
+conversation, and its settings (voice, hearing, Claude model, spoken or text
+replies), as the aostalk module. **Talk** starts or stops listening, as a tap
+of Super+Space.
 
 **Desktop tab**: workspaces 1-9 as large tiles showing what is on each; tap
-one to go there, or tap **Move to workspace** first to send the focused window
+one to go there (the modules workspace is the wide tile below), or tap
+**Move to workspace** first to send the focused window
 there instead. The focused window's fullscreen and float toggles, and hold to
 close it. Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
@@ -46,6 +64,9 @@ through your likes.
 
 ```
 mixer = on
+task = on
+bluetooth = on
+voice = on
 desktop = on
 music = on
 ```
@@ -82,8 +103,9 @@ iPad ──HTTP/WebSocket──> aospad.socket :7700 ──> aospad ──mmap�
 - **Theme.** The page's colours are the active theme's `colors.toml`, read on
   every page load. Square corners, monospace, like the rest of Agent OS.
 
-Dependencies: `aosmix` (the shared state) and `rustix` (`poll`), both already
-in the workspace.
+Dependencies: `aosmix` (the shared state), `aosblue` (its D-Bus client) and
+`rustix` (`poll`, `kill`), all already in the workspace. Voice settings are
+read and written with aosvoice's own `conf.rs`, included by path.
 
 ## Install
 

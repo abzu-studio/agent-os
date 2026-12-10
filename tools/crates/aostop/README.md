@@ -40,3 +40,5 @@ markers and buttons are the liquid-glass kit's lens (`aosglass`). NVML is
 vendor library and the binary runs on any machine.
 
 `aostop --preview out.ppm` renders this machine's numbers to an image.
+`aostop --feed` prints them as one JSON line a second, for the iPad's task tab
+(aospad runs it only while that tab is open).

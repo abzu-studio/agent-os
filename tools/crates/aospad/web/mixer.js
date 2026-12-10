@@ -59,6 +59,10 @@ const CSS = `
 .sl .tr{position:relative;height:44px;background:var(--background)}
 .sl .tr i{position:absolute;top:0;bottom:0;background:var(--grad)}
 .sl .tr u{top:8px;bottom:8px;width:54px;margin-left:-27px}
+.pk{position:fixed;z-index:8;min-width:220px;max-width:340px;max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;background:color-mix(in srgb,var(--dark_background) 82%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 14px 40px rgb(0 0 0/.4)}
+.pk[hidden]{display:none}
+.pk button{height:48px;padding:0 16px;text-align:left;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--foreground)}
+.pk button.on{background:var(--grad);color:#fff}
 @media (prefers-reduced-motion:reduce){.veil,.sh{transition:none}}
 `
 
@@ -68,7 +72,7 @@ export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
-    if (tag == 'button' && !/^(nm|sub|t$)/.test(cls)) e.classList.add('gl')
+    if (tag == 'button' && !/^(nm|sub|o|t$)/.test(cls)) e.classList.add('gl')
     if (text) e.textContent = text
     parent?.append(e)
     return e
@@ -127,9 +131,9 @@ export default (root, post) => {
     const s = h('div', c == IN ? 'st out0' : 'st', desk), u = { s, flags: [] }
     s.dataset.c = c
     tap(h('button', 'nm', s, name), () => pick(sel == c ? -1 : c))
-    // Hardware strips and buses: tap the device line for the next device.
+    // Hardware strips and buses: tap the device line to pick a device.
     u.sub = h('button', c % 6 < 3 ? 'sub pick' : 'sub', s)
-    if (c % 6 < 3) tap(u.sub, () => send(5, c))
+    if (c % 6 < 3) tap(u.sub, () => list(c))
     const rt = h('div', 'rt', s)
     if (c < IN) for (let b = 0; b < 6; b++) {
       const e = h('button', '', rt, NAMES[IN + b])
@@ -196,12 +200,28 @@ export default (root, post) => {
       val.textContent = fmt(k, v)
     }
   }
+  // The device list for a hardware strip or bus: Default, None, every device.
+  const pk = h('div', 'pk', root)
+  pk.hidden = true
+  let devs = []
+  const list = c => {
+    const d = devs[c < IN ? c : c - 3]
+    if (!d) return
+    const r = strips[c].sub.getBoundingClientRect()
+    pk.replaceChildren()
+    d.slice(1).forEach((name, i) => tap(h('button', i == d[0] ? 'o on' : 'o', pk, name), () => (send(5, c, i), pk.hidden = true)))
+    pk.hidden = false
+    pk.style.left = Math.min(r.left, innerWidth - pk.offsetWidth - 8) + 'px'
+    pk.style.top = Math.min(r.bottom + 4, innerHeight - pk.offsetHeight - 8) + 'px'
+  }
+  root.addEventListener('pointerdown', e => pk.contains(e.target) || e.target.closest?.('.sub') || (pk.hidden = true))
   // Now playing: drag a chip onto Game, Chat or Music, or back to the tray.
   // Updates wait while a chip is held, so the chip under the finger stays.
   let holding = false, later
   const apps = a => {
     if (holding) return later = a
     a.sub.forEach((t, c) => strips[c].sub.textContent = t)
+    devs = a.dev ?? []
     tray.replaceChildren(h('span', '', null, a.apps.length ? 'Now playing' : 'Nothing is playing'))
     for (const [id, name, strip] of a.apps) {
       const chip = h('button', strip == -2 ? 'chip paused' : 'chip', tray, name)

@@ -61,13 +61,14 @@ const SAMPLE: Duration = Duration::from_secs(1);
 const SIZE: (i32, i32) = (1180, 780);
 
 const HELP: &str = "\
-usage: aostop [--preview FILE.ppm | --version]
+usage: aostop [--preview FILE.ppm | --feed | --version]
 
 Agent OS task manager: CPU, memory, GPU and processes.
 Click a graph to list processes by that resource (Esc goes back), a row to
 select it, kill to stop it (again: kill -9).
 Keys: Up/Down select, Delete ends the selected process, Esc closes.
   --preview FILE   render the view to a PPM image (no Wayland needed)
+  --feed           print the numbers as one JSON line a second (aospad's task tab)
 ";
 
 fn main() -> ExitCode {
@@ -75,6 +76,7 @@ fn main() -> ExitCode {
     let r = match args.next().as_deref() {
         None => run(),
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aostop.ppm".into())),
+        Some("--feed") => feed(),
         Some("-V" | "--version") => {
             println!("aostop {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -522,6 +524,91 @@ fn load_font() -> Option<FontVec> {
     ]
     .iter()
     .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+}
+
+/// The numbers aospad's task tab shows, one JSON line a second, until stdout
+/// closes: no window, no font, the same counters (RAPL through the setgid
+/// group, the GPU through NVML or sysfs). Processes: the top 30 by CPU, by
+/// memory and by VRAM, as `[pid, name, cpu, mem, vram]`.
+fn feed() -> Res<()> {
+    use std::io::Write;
+    let (mut sys, mut gpu) = (sys::Sys::new(), gpu::Src::detect());
+    let mut out = std::io::stdout().lock();
+    loop {
+        sys.sample();
+        let mut g = String::from("null");
+        if let Some((src, gg)) = &mut gpu {
+            src.sample(gg);
+            for &(pid, b) in &gg.procs {
+                if let Some(p) = sys.procs.iter_mut().find(|p| p.pid == pid) {
+                    p.gpu = b;
+                }
+            }
+            g = format!(
+                r#"{{"name":{},"util":{:.3},"vram":[{},{}],"temp":{},"w":{}}}"#,
+                js(&gg.name),
+                gg.util,
+                gg.vram.0,
+                gg.vram.1,
+                num(gg.temp),
+                num(gg.watts)
+            );
+        }
+        let gw = gpu.as_ref().and_then(|g| g.1.watts);
+        let w = (sys.watts.is_some() || gw.is_some())
+            .then(|| sys.watts.unwrap_or(0.0) + gw.unwrap_or(0.0));
+        let p = &sys.procs;
+        let mut keep = vec![false; p.len()];
+        let mut o: Vec<usize> = (0..p.len()).collect();
+        for k in 0..3 {
+            o.sort_by(|&a, &b| match k {
+                0 => p[b].cpu.total_cmp(&p[a].cpu),
+                1 => p[b].mem.cmp(&p[a].mem),
+                _ => p[b].gpu.cmp(&p[a].gpu),
+            });
+            for &i in o.iter().take(30).filter(|&&i| k < 2 || p[i].gpu > 0) {
+                keep[i] = true;
+            }
+        }
+        let procs: Vec<String> = (0..p.len())
+            .filter(|&i| keep[i])
+            .map(|i| format!("[{},{},{:.4},{},{}]", p[i].pid, js(&p[i].name), p[i].cpu, p[i].mem, p[i].gpu))
+            .collect();
+        let cores: Vec<String> = sys.cores.iter().map(|c| format!("{c:.3}")).collect();
+        writeln!(
+            out,
+            r#"{{"cpu":{:.3},"cores":[{}],"temp":{},"load":{:.2},"mem":[{},{}],"swap":[{},{}],"gpu":{g},"w":{},"p":[{}]}}"#,
+            sys.cpu,
+            cores.join(","),
+            num(sys.temp),
+            sys.load,
+            sys.mem.0,
+            sys.mem.1,
+            sys.swap.0,
+            sys.swap.1,
+            num(w),
+            procs.join(",")
+        )?;
+        out.flush()?;
+        std::thread::sleep(SAMPLE);
+    }
+}
+
+fn num(v: Option<f32>) -> String {
+    v.map_or("null".into(), |v| format!("{v:.1}"))
+}
+
+/// A JSON string literal.
+fn js(s: &str) -> String {
+    let mut o = String::from('"');
+    for ch in s.chars() {
+        match ch {
+            '"' | '\\' => o.extend(['\\', ch]),
+            c if (c as u32) < 32 => o += &format!("\\u{:04x}", c as u32),
+            c => o.push(c),
+        }
+    }
+    o + "\""
 }
 
 /// Render this machine's live numbers (a minute of samples) to a PPM file, for

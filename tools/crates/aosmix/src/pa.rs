@@ -329,16 +329,6 @@ impl Model {
         }
         v
     }
-
-    /// The choice after the current one (aospad's device button).
-    pub fn next(&self, d: usize) -> Pick {
-        let v = self.choices(d);
-        let i = v
-            .iter()
-            .position(|x| x.0 == self.pick[d])
-            .map_or(0, |i| i + 1);
-        v[i % v.len()].0.clone()
-    }
 }
 
 /// A DEV slot's device: Auto (Mic and A1 follow the default device, the

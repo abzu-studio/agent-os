@@ -3,49 +3,52 @@
 //! To the page: `{"ws":[..],"on":{..},"win":{..}}`, hyprctl's own JSON for
 //! workspaces, the active workspace and the active window, whenever Hyprland
 //! reports a change on its event socket. From the page: `[0, n]` go to
-//! workspace n, `[1, n]` move the window there, `[2]` fullscreen, `[3]` float,
-//! `[4]` close.
+//! workspace n (0: the modules workspace), `[1, n]` move the window there,
+//! `[2]` fullscreen, `[3]` float, `[4]` close.
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 struct Desktop {
-    dir: PathBuf,
     events: UnixStream,
     dirty: bool,
 }
 
-pub fn open() -> io::Result<Box<dyn crate::Module>> {
+/// The running Hyprland's socket directory.
+fn dir() -> io::Result<PathBuf> {
     let rt = crate::runtime().join("hypr");
-    let dir = match std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") {
+    Ok(match std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") {
         Some(s) => rt.join(s),
         None => std::fs::read_dir(&rt)?
             .flatten()
             .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
             .ok_or(io::ErrorKind::NotFound)?
             .path(),
-    };
-    let events = UnixStream::connect(dir.join(".socket2.sock"))?;
+    })
+}
+
+/// One request on Hyprland's IPC socket, and its answer.
+pub fn hypr(cmd: &str) -> io::Result<String> {
+    let mut o = String::new();
+    let mut s = UnixStream::connect(dir()?.join(".socket.sock"))?;
+    s.write_all(cmd.as_bytes())?;
+    s.read_to_string(&mut o)?;
+    Ok(o)
+}
+
+pub fn open() -> io::Result<Box<dyn crate::Module>> {
+    let events = UnixStream::connect(dir()?.join(".socket2.sock"))?;
     events.set_nonblocking(true)?;
     Ok(Box::new(Desktop {
-        dir,
         events,
         dirty: true,
     }))
 }
 
 impl Desktop {
-    fn ask(&self, cmd: &str) -> String {
-        let mut o = String::new();
-        let _ = UnixStream::connect(self.dir.join(".socket.sock")).and_then(|mut s| {
-            s.write_all(cmd.as_bytes())
-                .and_then(|()| s.read_to_string(&mut o))
-        });
-        o
-    }
     fn json(&self, what: &str) -> String {
-        let j = self.ask(&format!("j/{what}"));
+        let j = hypr(&format!("j/{what}")).unwrap_or_default();
         if j.trim_start().starts_with(['{', '[']) {
             j
         } else {
@@ -67,14 +70,20 @@ impl crate::Module for Desktop {
 
     fn msg(&mut self, m: &[u8]) {
         let lua = match *m {
-            [0, n] if (1..=10).contains(&n) => format!("hl.dsp.focus({{ workspace = {n} }})"),
-            [1, n] if (1..=10).contains(&n) => format!("hl.dsp.window.move({{ workspace = {n} }})"),
+            [o @ (0 | 1), n @ 0..=10] => {
+                let ws = if n == 0 { "\"name:modules\"".into() } else { n.to_string() };
+                if o == 0 {
+                    format!("hl.dsp.focus({{ workspace = {ws} }})")
+                } else {
+                    format!("hl.dsp.window.move({{ workspace = {ws} }})")
+                }
+            }
             [2] => r#"hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })"#.into(),
             [3] => r#"hl.dsp.window.float({ action = "toggle" })"#.into(),
             [4] => "hl.dsp.window.close()".into(),
             _ => return,
         };
-        self.ask(&format!("dispatch {lua}"));
+        let _ = hypr(&format!("dispatch {lua}"));
         self.dirty = true;
     }
 

@@ -89,6 +89,7 @@ dependencies = [
 name = "aospad"
 version = "0.1.0"
 dependencies = [
+ "aosblue",
  "aosmix",
  "rustix",
 ]

@@ -10,9 +10,12 @@
 //! starts when the first client opens its tab and stops when the last leaves,
 //! so disabled or unopened tabs cost nothing.
 
+mod blue;
 mod desktop;
 mod mixer;
 mod music;
+mod task;
+mod voice;
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -36,8 +39,11 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 3] = [
+const MODULES: [(&str, Open, &str); 6] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
+    ("task", task::open, include_str!("../web/task.js")),
+    ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
+    ("voice", voice::open, include_str!("../web/voice.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
     ("music", music::open, include_str!("../web/music.js")),
 ];
@@ -469,6 +475,19 @@ fn enabled() -> Vec<usize> {
     (0..MODULES.len())
         .filter(|&m| on.contains(&MODULES[m].0))
         .collect()
+}
+
+/// A JSON string literal.
+pub fn js(s: &str) -> String {
+    let mut o = String::from('"');
+    for ch in s.chars() {
+        match ch {
+            '"' | '\\' => o.extend(['\\', ch]),
+            c if (c as u32) < 32 => o += &format!("\\u{:04x}", c as u32),
+            c => o.push(c),
+        }
+    }
+    o + "\""
 }
 
 pub fn runtime() -> PathBuf {
