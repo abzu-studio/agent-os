@@ -16,7 +16,7 @@ MODULES=(gaming)
 | No mouse acceleration (`accel_profile = "flat"`) | `dotfiles/hypr/gaming.lua` | drop the module |
 | NTSYNC: `ntsync` loaded at boot and `/dev/ntsync` usable, so Proton uses it instead of fsync | `etc/modules-load.d/ntsync.conf`, `etc/udev/rules.d/60-ntsync.rules` | delete both from `/etc` |
 | CPU energy preference `performance` through tmpfiles: a faster clock ramp, no daemon (so no gamemode) | `etc/tmpfiles.d/cpu-epp.conf` | delete it, reboot |
-| Auto game mode: when a game window is fullscreen, the ACPI platform profile goes to `performance`, notifications are held, and the user's `background.slice` is frozen; all of it goes back when the game exits. The companion app's desktop tab shows it. No daemon: Hyprland starts `scripts/gamemode` for the game, and it exits with it | `scripts/gamemode`, `dotfiles/hypr/gaming.lua`, `etc/tmpfiles.d/game-mode.conf` (lets `wheel` set the profile) | drop the module |
+| Auto game mode: when a game window is fullscreen, the ACPI platform profile goes to `performance` and the user's `background.slice` is frozen; all of it goes back when the game exits. The companion app's desktop tab shows it. No daemon: Hyprland starts `scripts/gamemode` for the game, and it exits with it | `scripts/gamemode`, `dotfiles/hypr/gaming.lua`, `etc/tmpfiles.d/game-mode.conf` (lets `wheel` set the profile) | drop the module |
 | Epic Games Launcher entry (the AppImage is downloaded by you to `~/Applications`) | `dotfiles/applications/epic-games.desktop` | drop the module |
 
 On NVIDIA (detected, any module), `dotfiles/hypr/gpu-nvidia.lua` raises the

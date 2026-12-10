@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Auto game mode (module "gaming"): `gamemode <pid> [name]` runs while that game runs.
 # Hyprland starts it when a game window goes fullscreen (dotfiles/hypr/gaming.lua);
-# one runs at a time. While the game runs:
+# one runs at a time. (Notifications already wait while a window is fullscreen.)
+# While the game runs:
 #   - the ACPI platform profile is "performance" (game-mode.conf lets wheel set it)
-#   - notifications are held (dunst paused), and shown when the game exits
 #   - the user's background.slice is frozen (work started with
 #     `systemd-run --user --slice=background.slice`, or by uwsm as background)
 # Everything goes back as it was when the game exits, or this is stopped.
@@ -17,7 +17,6 @@ exec 9>"$state.lock"; flock -n 9 || exit 0
 was=$(cat "$pp" 2>/dev/null)
 undo() {
     [[ -n $was ]] && echo "$was" 2>/dev/null >"$pp"
-    dunstctl set-paused false 2>/dev/null
     systemctl --user thaw background.slice 2>/dev/null
     rm -f "$state"
 }
@@ -25,7 +24,6 @@ trap undo EXIT
 trap 'kill %1 2>/dev/null; exit 0' INT TERM
 echo "${2:-$(cat "/proc/$pid/comm")}" > "$state"
 [[ -n $was ]] && echo performance 2>/dev/null >"$pp"
-dunstctl set-paused true 2>/dev/null
 systemctl --user freeze background.slice 2>/dev/null
 # In the background, so a stop signal runs the trap at once instead of after the game.
 { waitpid "$pid" 2>/dev/null || while [[ -d /proc/$pid ]]; do sleep 5; done; } &
