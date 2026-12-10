@@ -89,7 +89,7 @@ export default (root, post) => {
     b.onpointermove = e => dragging && (set(at(e)), during?.(at(e)))
     b.onpointerup = e => dragging && (dragging = false, b.classList.remove('held'), done(at(e)))
     b.onlostpointercapture = () => (dragging = false, b.classList.remove('held'))
-    const set = f => (fill.style.width = f * 100 + '%', th.style.left = `calc(${f} * (100% - 34px) + 17px)`)
+    const set = f => (fill.style.width = f * 100 + '%', th.style.left = f * 100 + '%')
     return { set: f => dragging || set(f) }
   }
   let st = null, seen = 0

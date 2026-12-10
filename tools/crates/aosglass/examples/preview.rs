@@ -1,6 +1,6 @@
-//! Renders the Switch and Slider at rest, held and moving to a PPM, dark theme.
+//! Renders the Switch and Slider at rest and held to a PPM, dark theme.
 //! cargo run --release -p aosglass --example preview -- out.ppm [scale]
-use aosglass::{Optics, SLIDER, lens, pressed};
+use aosglass::{Optics, SLIDER, lens, pressed, thumb};
 
 const SURFACE: u32 = 0x17181c;
 const TRACK: u32 = 0x34353b;
@@ -62,7 +62,7 @@ fn main() {
         eprintln!("switch {i}: {:?}", t.elapsed());
     }
 
-    // Slider, md: 12 px track (32 units), rest thumb 132 x 68, held lens 245 x 120.
+    // Slider, md: 12 px track (32 units); no thumb at rest, held lens 245 x 120.
     let u = 12.0 / 32.0 * dpr;
     for (i, (f, press)) in [(0.3, 0.0), (0.55, 1.0)].into_iter().enumerate() {
         let (ox, oy) = (40.0 + i as f32 * 260.0, 230.0);
@@ -85,12 +85,12 @@ fn main() {
             ACCENT,
             1.0,
         );
-        let mut l = pressed(press, (132.0, 68.0), (245.0, 120.0), frost, &SLIDER);
-        l.x = tx + len * f;
-        l.y = ty;
-        let t = std::time::Instant::now();
-        lens(&mut b, w, h, u, &l, SURFACE);
-        eprintln!("slider {i}: {:?}", t.elapsed());
+        if let Some(mut l) = thumb(press, (245.0, 120.0)) {
+            (l.x, l.y) = (tx + len * f, ty);
+            let t = std::time::Instant::now();
+            lens(&mut b, w, h, u, &l, SURFACE);
+            eprintln!("slider {i}: {:?}", t.elapsed());
+        }
     }
 
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
