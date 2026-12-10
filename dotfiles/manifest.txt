@@ -29,3 +29,4 @@ copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browse
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
 copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming
 copy  etc/tmpfiles.d/cpu-epp.conf           /etc/tmpfiles.d/cpu-epp.conf                            gaming
+copy  etc/tmpfiles.d/game-mode.conf         /etc/tmpfiles.d/game-mode.conf                          gaming
