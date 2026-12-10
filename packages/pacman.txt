@@ -12,6 +12,7 @@ gnome-keyring
 grim
 htop
 hyprland
+inter-font
 kitty
 limine
 linux
@@ -43,5 +44,6 @@ wl-clipboard
 wofi
 wpa_supplicant
 xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
 xdg-utils
 zram-generator

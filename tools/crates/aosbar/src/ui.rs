@@ -44,10 +44,8 @@ impl Theme {
     }
 }
 
-/// Claude's terracotta, and a lighter tint for hover.
+/// Claude's terracotta.
 const CLAUDE: Rgba = Rgba::hex(0xd97757, 1.0);
-const CLAUDE_HOVER: Rgba = Rgba::hex(0xe48a6c, 1.0);
-const SPARK: Rgba = Rgba::hex(0xfaf6f0, 1.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -150,46 +148,47 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         }
     }
 
-    // Centre: the Claude button.
-    let d = h - 6.0;
-    let cx = w / 2.0;
-    claude_button(c, cx * s, cy, d / 2.0 * s, v.hover == Some(Action::Claude));
+    // Centre: the Claude spark, a hairline, and the iPad companion: a thin
+    // tablet outline whose screen lights in the accent while it is connected.
+    let (r, tw, th) = (8.0, 12.0, 16.0);
+    let gx = w / 2.0 - (2.0 * r + 21.0 + tw) / 2.0;
+    let sx = gx + r;
+    if v.hover == Some(Action::Claude) {
+        c.rect(
+            (sx - h / 2.0 + 3.0) * s,
+            3.0 * s,
+            (h - 6.0) * s,
+            (h - 6.0) * s,
+            hover,
+        );
+    }
+    spark(c, sx * s, cy, r * s, CLAUDE);
     hits.push(Hit {
-        x0: cx - d / 2.0 - 4.0,
-        x1: cx + d / 2.0 + 4.0,
+        x0: sx - h / 2.0 + 3.0,
+        x1: sx + h / 2.0 - 3.0,
         action: Action::Claude,
     });
-
-    // Beside it: the iPad, a tablet whose screen shows the mixer's faders.
-    // Dim outline while away; lit screen while the companion is connected.
-    let (tw, th, l) = (19.0 * s, 13.0 * s, 1.5 * s);
-    let (tx, ty) = ((cx + d / 2.0 + 12.0) * s, cy - th / 2.0);
-    let (frame, screen, fader) = if v.ipad {
-        (
-            Rgba::hex(t.accent, 1.0),
-            Rgba::hex(t.accent, 0.9),
-            Rgba::hex(t.bg, 1.0),
-        )
-    } else {
-        (
-            Rgba::hex(t.dim, 0.7),
-            Rgba::hex(t.dim, 0.0),
-            Rgba::hex(t.dim, 0.7),
-        )
-    };
+    let dx = sx + r + 10.0;
+    c.rect(dx * s, cy - 7.0 * s, s, 14.0 * s, Rgba::hex(t.dim, 0.35));
+    let (tx, ty) = ((dx + 11.0) * s, cy - th / 2.0 * s);
+    let (tw, th) = (tw * s, th * s);
+    let edge = if v.ipad { fg } else { Rgba::hex(t.dim, 0.6) };
     for (x, y, w, h) in [
-        (0.0, 0.0, tw, l),
-        (0.0, th - l, tw, l),
-        (0.0, 0.0, l, th),
-        (tw - l, 0.0, l, th),
+        (0.0, 0.0, tw, s),
+        (0.0, th - s, tw, s),
+        (0.0, 0.0, s, th),
+        (tw - s, 0.0, s, th),
     ] {
-        c.rect(tx + x, ty + y, w, h, frame);
+        c.rect(tx + x, ty + y, w, h, edge);
     }
-    let (sx, sy, sw, sh) = (tx + 2.5 * s, ty + 2.5 * s, tw - 5.0 * s, th - 5.0 * s);
-    c.rect(sx, sy, sw, sh, screen);
-    for (i, f) in [0.45f32, 0.85, 0.6].into_iter().enumerate() {
-        let fx = sx + sw * (0.22 + 0.28 * i as f32) - 0.75 * s;
-        c.rect(fx, sy + sh * (1.0 - f), 1.5 * s, sh * f, fader);
+    if v.ipad {
+        c.rect(
+            tx + 2.0 * s,
+            ty + 2.0 * s,
+            tw - 4.0 * s,
+            th - 4.0 * s,
+            Rgba::hex(t.accent, 1.0),
+        );
     }
 
     // Right: clock, and the fullscreen toggle to its left.
@@ -240,29 +239,15 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     hits
 }
 
-/// A terracotta disc with a cream twelve-ray spark, after the Claude mark.
-fn claude_button(c: &mut Canvas, cx: f32, cy: f32, r: f32, hover: bool) {
-    c.square(cx, cy, r, if hover { CLAUDE_HOVER } else { CLAUDE });
-    let rays = 12;
-    for i in 0..rays {
-        let a = std::f32::consts::TAU * i as f32 / rays as f32 - std::f32::consts::FRAC_PI_2;
-        // Alternate long and short rays with a slight irregularity, like a
-        // hand-drawn spark rather than a perfect asterisk.
-        let len = match i % 3 {
-            0 => 0.66,
-            1 => 0.50,
-            _ => 0.58,
-        } * r;
+/// Claude's twelve-ray spark, after the Claude mark.
+fn spark(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: Rgba) {
+    for i in 0..12 {
+        let a = std::f32::consts::TAU * i as f32 / 12.0 - std::f32::consts::FRAC_PI_2;
+        // Uneven rays, like a hand-drawn spark rather than an asterisk.
+        let len = [1.0, 0.76, 0.88][i % 3] * r;
         let (dx, dy) = (a.cos(), a.sin());
-        let inner = 0.10 * r;
-        c.line(
-            (cx + dx * inner, cy + dy * inner),
-            (cx + dx * len, cy + dy * len),
-            0.065 * r,
-            SPARK,
-        );
+        c.line((cx, cy), (cx + dx * len, cy + dy * len), 0.1 * r, color);
     }
-    c.square(cx, cy, 0.16 * r, SPARK);
 }
 
 /// The Bluetooth rune: a stem with two arrow heads, `half` tall either side.

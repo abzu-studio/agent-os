@@ -1,4 +1,5 @@
-//! A minimal D-Bus client for the system bus: just enough for BlueZ.
+//! A minimal D-Bus client for the system and session buses: just enough
+//! for BlueZ and MPRIS.
 //!
 //! Sync, std `UnixStream`, no unsafe, little-endian only (every message on
 //! x86 and ARM Linux). It parses any signature into [`Val`], writes the few
@@ -117,12 +118,20 @@ impl AsFd for Bus {
 
 impl Bus {
     pub fn system() -> io::Result<Bus> {
-        let addr = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap_or_default();
+        Bus::open("DBUS_SYSTEM_BUS_ADDRESS", "/run/dbus/system_bus_socket".into())
+    }
+
+    /// The user's session bus (MPRIS players live there).
+    pub fn session() -> io::Result<Bus> {
+        let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self")?);
+        Bus::open("DBUS_SESSION_BUS_ADDRESS", format!("/run/user/{uid}/bus"))
+    }
+
+    fn open(env: &str, default: String) -> io::Result<Bus> {
+        let addr = std::env::var(env).unwrap_or_default();
         let path = addr
             .strip_prefix("unix:path=")
-            .map_or("/run/dbus/system_bus_socket", |p| {
-                p.split(',').next().unwrap_or(p)
-            });
+            .map_or(default.as_str(), |p| p.split(',').next().unwrap_or(p));
         let mut s = UnixStream::connect(path)?;
         let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self")?);
         let hex: String = uid

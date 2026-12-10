@@ -18,8 +18,9 @@ but a 404, so don't share it. To pair again from scratch, delete
 address. The address uses the machine's DHCP address, so reserve it in the
 router to keep the home-screen app working.
 
-The top bar's tablet icon, right of the Claude button, lights up while the iPad
-is connected.
+The top bar's tablet outline, right of Claude's spark, lights up while the iPad
+is connected. The home-screen icon is the same tablet, drawn in the theme's
+colours when it is fetched (`icon.png`).
 
 **Mixer tab**: every strip and bus of aosmix, live both ways with the desktop
 window. Drag a fader from where your finger lands (several at once), double-tap

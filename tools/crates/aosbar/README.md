@@ -4,8 +4,8 @@ The Agent OS top bar for Hyprland.
 
 ![aosbar preview](preview.png)
 
-- **Centre:** a round Claude button. Click or tap it to open Claude. Beside
-  it, a small tablet lights up while the iPad companion
+- **Centre:** Claude's spark. Click or tap it to open Claude. Past a hairline,
+  a thin tablet outline whose screen lights in the accent while the iPad companion
   ([aospad](../aospad)) has the iPad connected (an inotify watch on
   `$XDG_RUNTIME_DIR/aospad`, no polling).
 - **Left:** workspaces. Click one to switch to it; hover one for a live
