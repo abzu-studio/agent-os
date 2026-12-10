@@ -14,6 +14,8 @@ const PAD: f32 = 14.0;
 const ART: f32 = 56.0;
 const TX: f32 = PAD + ART + 14.0;
 const BTN: f32 = 28.0;
+/// How much of the tint covers the blurred desktop (the rest shows through).
+const GLASS: f32 = 0.7;
 
 pub type Rect = (f32, f32, f32, f32);
 
@@ -86,19 +88,12 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         };
         let accent = col(if p.playing { t.accent } else { t.dim }, 1.0);
 
-        // Body, hairline border, and the accent edge that marks a live card.
-        rect(c, 0.0, 0.0, W, H, col(t.bg, 0.94));
-        c.ring(
-            0.0,
-            y0 * s,
-            W * s,
-            H * s,
-            s,
-            col(
-                if hover { t.fg } else { t.light },
-                if hover { 0.35 } else { 1.0 },
-            ),
-        );
+        // Body: glass over the compositor's blur; a hairline only under the pointer.
+        let px = |v: f32| (v * s).round() as usize;
+        c.glass(0, px(y0), px(W), px(H), col(t.bg, GLASS), 10.0 * s);
+        if hover {
+            c.ring(0.0, y0 * s, W * s, H * s, s, col(t.fg, 0.35));
+        }
         rect(c, 0.0, 0.0, 3.0, H, accent);
 
         // The tile: equalizer bars for an app, the Bluetooth rune for a phone.
@@ -191,7 +186,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 (W - PAD - tw) * s,
                 (y0 + 20.0) * s,
                 &time,
-                col(t.dim, 1.0),
+                col(t.fg, 0.8),
             );
         }
         let label = format!(
@@ -208,7 +203,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         } else {
             W - PAD - tw - 12.0 - TX
         };
-        line(c, 10.5, 20.0, &label, t.dim, lw);
+        // fg, not dim: the dim colour drowns on glass over a light window.
+        line(c, 10.5, 20.0, &label, t.fg, lw);
         let title = if p.title.is_empty() {
             "Playing"
         } else {
