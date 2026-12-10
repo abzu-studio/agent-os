@@ -469,10 +469,10 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
--- Voice overlay (aosvoice): blur behind its caption card and chip only
+-- Voice overlay (aosvoice): blur behind its caption card and chip (bottom strip only)
 hl.layer_rule({
     name  = "aosvoice-blur",
-    match = { namespace = "^aosvoice$" },
+    match = { namespace = "^aosvoice-panel$" },
     blur = true,
     ignore_alpha = 0.55,
 })

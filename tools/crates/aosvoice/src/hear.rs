@@ -1,6 +1,6 @@
 //! Speech to text, 16 kHz mono f32. Whisper large-v3-turbo on the GPU
 //! (whisper.cpp, Vulkan) normally; Parakeet TDT v3 on the CPU (ONNX Runtime)
-//! while a game runs, so the game keeps the GPU. J's choice.
+//! while a game runs, so the game keeps the GPU.
 
 use ort::session::Session;
 use ort::value::Tensor;
@@ -44,6 +44,10 @@ impl Ear {
                 p.set_print_timestamps(false);
                 p.set_suppress_blank(true);
                 st.full(p, pcm)?;
+                // Only English or Spanish is speech to act on; anything else is room noise.
+                if !matches!(whisper_rs::get_lang_str(st.full_lang_id_from_state()), Some("en" | "es")) {
+                    return Ok(String::new());
+                }
                 Ok(st.as_iter().map(|s| s.to_string()).collect::<String>().trim().to_string())
             }
             Ear::Parakeet(p) => p.text(pcm),

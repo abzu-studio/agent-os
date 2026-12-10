@@ -117,7 +117,7 @@ impl Ui {
         }
         for side in [Side::Top, Side::Right, Side::Bottom, Side::Left] {
             let s = self.compositor.create_surface(qh);
-            let l = self.shell.create_layer_surface(qh, s, Layer::Overlay, Some("aosvoice"), None);
+            let l = self.shell.create_layer_surface(qh, s, Layer::Overlay, Some(if side == Side::Bottom { "aosvoice-panel" } else { "aosvoice" }), None);
             let (a, w, h) = match side {
                 Side::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, 0, EDGE as u32),
                 Side::Bottom => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, PANEL as u32),
@@ -331,7 +331,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
     }
     // Caption: up to two lines in the accent blue (lifted towards white so
     // it reads on the deep tint in either theme), centred on a square glass
-    // card that Hyprland blurs behind (layer rule aosvoice-blur), so it stays
+    // card that Hyprland blurs behind (layer rule aosvoice-blur, bottom surface only), so it stays
     // legible over any window. The chip sits on the card's top edge.
     let mut top = h - 186.0 * s + 32.0 * s;
     if !l.caption.is_empty() {
@@ -345,7 +345,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
         let (x, y) = (cx - cw / 2.0, h - 96.0 * s - ch);
         let a = l.vis * if l.phase == Phase::Speak || l.phase == Phase::Error { 1.0 } else { 0.75 };
         c.glass(x.max(0.0) as usize, y.max(0.0) as usize, cw as usize, ch as usize, Rgba(deep.0, deep.1, deep.2, 0.62 * l.vis), 8.0 * s);
-        let lift = |v: f32| v + (1.0 - v) * 0.4;
+        let lift = |v: f32| v + (1.0 - v) * 0.5;
         let col = if l.phase == Phase::Error { Rgba(text.0, text.1, text.2, a) } else { Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a) };
         for (i, line) in lines.iter().enumerate() {
             c.text(font, size, cx - text_width(font, size, line) / 2.0, y + py + lh * (i as f32 + 0.5), line, col);
