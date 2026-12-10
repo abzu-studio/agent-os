@@ -45,8 +45,6 @@ pub trait Module {
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
 const MODULES: [(&str, Open, &str); 10] = [
-    ),
-const MODULES: [(&str, Open, &str); 7] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
     ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
