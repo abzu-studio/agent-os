@@ -65,7 +65,8 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   (module `gaming`; installed only by `scripts/secureboot`, which owns every
   boot change).
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed,
-  except one whose `layer` file names a layer that is off.
+  except one whose `layer` file names a layer that is off; one deleted or
+  switched off is uninstalled.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.
 - `scripts/drift` shows what differs between the machine and the repo.
