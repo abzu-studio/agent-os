@@ -26,7 +26,7 @@ An Arch-based Linux distro: agentic-AI first, obsessively optimized, installed o
 | `dotfiles/` | Configs; `manifest.txt` says where each one goes |
 | `packages/` | Base lists by source (`pacman`, `cachyos`, `aur`), one list per hardware or module layer, `secureboot` |
 | `hosts/`    | Per-machine choices: time zone, modules, monitor overrides |
-| `tools/`    | Rust workspace: `aosbar` (top bar), `aosmix` (mixer), `aospad` (iPad companion), `keywall` (keybind wallpaper) |
+| `tools/`    | Rust workspace: `aosbar` (top bar), `aosmix` (mixer), `aostop` (task manager), `aospad` (iPad companion), `keywall` (keybind wallpaper) |
 | `themes/`   | Omarchy-format palettes; `scripts/theme` switches (default `tokyo-night`) |
 | `scripts/`  | `secureboot` (boot + Fortnite EAC), `drift`, `theme`, `keybinds`, `fortnite-tune` |
 

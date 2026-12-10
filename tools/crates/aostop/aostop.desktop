@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+GenericName=aostop
+Exec=sh -c "pkill -x aostop || exec aostop"
+TryExec=aostop
+Icon=utilities-system-monitor-symbolic
+Terminal=false
+Categories=System;Monitor;

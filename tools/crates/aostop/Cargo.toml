@@ -1,0 +1,20 @@
+[package]
+name = "aostop"
+description = "Agent OS task manager: CPU, memory, GPU and processes, as a module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same dependency set as aosblue's window, so the workspace builds nothing new.
+# /proc and sysfs are read directly; NVIDIA's NVML is loaded at run time
+# (dlopen), so nothing links against a vendor library.
+[dependencies]
+smithay-client-toolkit = { version = "0.21", default-features = false }
+ab_glyph = "0.2"
+rustix = { version = "1", features = ["event", "process", "param"] }
+# The gliding glass selection, sort marker and buttons (the liquid-glass kit's lens).
+aosglass = { path = "../aosglass" }
+
+[lints]
+workspace = true

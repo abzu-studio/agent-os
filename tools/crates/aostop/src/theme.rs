@@ -1,0 +1,57 @@
+//! Colours from the active theme, `~/.config/agent-os/theme/colors.toml`
+//! (Omarchy's format: `key = "#rrggbb"`). Missing keys keep the defaults.
+
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub accent: u32,
+    /// Where active fills start; they rise to `accent` (`accent_deep`).
+    pub deep: u32,
+    pub yellow: u32,
+    pub red: u32,
+    pub bg: u32,
+    pub fg: u32,
+    pub dim: u32,
+    pub text: u32,
+}
+
+impl Theme {
+    pub fn load() -> Self {
+        let mut t = Theme {
+            accent: 0x8a93ff,
+            deep: 0,
+            yellow: 0xffcc66,
+            red: 0xff5f7a,
+            bg: 0x121a23,
+            fg: 0x9fb3c8,
+            dim: 0x8b98a5,
+            text: 0xe6edf3,
+        };
+        let home = std::env::var_os("HOME").unwrap_or_default();
+        let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
+        for (k, v) in std::fs::read_to_string(file)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once('='))
+        {
+            let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16)
+            else {
+                continue;
+            };
+            *match k.trim() {
+                "accent" => &mut t.accent,
+                "accent_deep" => &mut t.deep,
+                "yellow" => &mut t.yellow,
+                "red" => &mut t.red,
+                "background" => &mut t.bg,
+                "foreground" => &mut t.fg,
+                "dark_foreground" => &mut t.dim,
+                "bright_foreground" => &mut t.text,
+                _ => continue,
+            } = v;
+        }
+        if t.deep == 0 {
+            t.deep = aosglass::deep(t.accent);
+        }
+        t
+    }
+}
