@@ -972,6 +972,7 @@ pub fn preview(out: &str) -> crate::Res<()> {
         reason: String::new(),
         picks: Vec::new(),
         other: Vec::new(),
+        at: std::time::Instant::now(),
     });
     let menu = std::env::var("AOSCLAUDE_MENU").ok();
     let (w, h) = (st.size.0 as usize, st.size.1 as usize);

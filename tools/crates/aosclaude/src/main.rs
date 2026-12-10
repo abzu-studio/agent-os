@@ -874,8 +874,14 @@ impl St {
         self.dirty = true;
     }
 
+    /// The ask, once it has been on screen long enough to have been read: a
+    /// click or key aimed at what was there before never approves it.
+    fn seen(&self, i: usize) -> Option<&chat::Ask> {
+        self.chat.asks.get(i).filter(|a| a.at.elapsed() > Duration::from_millis(600))
+    }
+
     pub fn allow(&mut self, i: usize, always: bool) {
-        let Some(a) = self.chat.asks.get(i) else { return };
+        let Some(a) = self.seen(i) else { return };
         let mut r = json!({"behavior": "allow", "updatedInput": a.input});
         if always && let Some(s) = ui::always(a) {
             if s["type"] == "setMode"
@@ -893,7 +899,7 @@ impl St {
     }
 
     pub fn plan(&mut self, i: usize, mode: Option<&str>) {
-        let Some(a) = self.chat.asks.get(i) else { return };
+        let Some(a) = self.seen(i) else { return };
         let Some(mode) = mode else {
             return self.deny(i, "The user wants to keep planning.", false);
         };
@@ -907,7 +913,7 @@ impl St {
     }
 
     pub fn answer_questions(&mut self, i: usize) {
-        let Some(a) = self.chat.asks.get(i) else { return };
+        let Some(a) = self.seen(i) else { return };
         let mut answers = serde_json::Map::new();
         for (q, qv) in a.input["questions"].as_array().into_iter().flatten().enumerate() {
             let mut picked: Vec<String> = qv["options"]

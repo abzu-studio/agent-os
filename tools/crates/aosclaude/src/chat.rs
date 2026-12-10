@@ -71,6 +71,8 @@ pub struct Ask {
     /// AskUserQuestion: the chosen options per question, and typed answers.
     pub picks: Vec<Vec<bool>>,
     pub other: Vec<String>,
+    /// When it arrived: approvals are ignored until it has been seen.
+    pub at: std::time::Instant,
 }
 
 pub struct Model {
@@ -210,6 +212,7 @@ impl Chat {
                     reason: s(r, "decision_reason").into(),
                     picks,
                     other: vec![String::new(); n],
+                    at: std::time::Instant::now(),
                 });
                 let what = match s(r, "tool_name") {
                     "AskUserQuestion" => "Claude has a question".to_owned(),
