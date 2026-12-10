@@ -179,7 +179,7 @@ tools() {
 
 # Unit state from dotfiles/units.txt: enable, disable, mask, or dbus (D-Bus start only).
 units() {
-    local scope state unit f s a
+    local scope state unit f s a n
     while read -r scope state unit; do
         f=$(uflag "$scope"); s=sudo; [[ $scope == user ]] && s=
         uexists "$f" "$unit" || { warn "$unit not installed, skipped"; continue; }
@@ -189,7 +189,9 @@ units() {
             sudo systemctl disable -q -- "$unit"
             sudo ln -sf -- "$(systemctl show -P FragmentPath -- "$unit")" "/etc/systemd/system/$a"
         else
-            $s systemctl $f "$state" -q -- "$unit"
+            # A user timer or socket turned on starts now, not at the next login.
+            n=; [[ $scope == user && $state == enable && ($unit == *.timer || $unit == *.socket) ]] && n=--now
+            $s systemctl $f "$state" $n -q -- "$unit"
         fi
         ok "$state $unit"
     done < <(unitlist)
