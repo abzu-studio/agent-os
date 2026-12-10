@@ -26,21 +26,29 @@ pub fn session(f: &Path, threads: usize) -> Res<Session> {
         None => {
             let e = ort::init().build().map_err(|e| e.to_string())?;
             ENV.get_or_init(|| e)
-        },
+        }
     };
     // Lean on memory: no CPU arena or memory pattern, so buffers are freed after
     // each run instead of held at their peak for the daemon's life.
     let e = |e: ort::Error<_>| e.to_string();
-    let b = Session::builder(env)?.with_intra_threads(threads).map_err(e)?;
-    let b = b.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()]).map_err(e)?;
+    let b = Session::builder(env)?
+        .with_intra_threads(threads)
+        .map_err(e)?;
+    let b = b
+        .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
+        .map_err(e)?;
     let b = b.with_memory_pattern(false).map_err(e)?;
     // No prepacked weight copies: 0.23 GB less, transcription ~15% slower (0.18 s).
-    let b = b.with_config_entry("session.disable_prepacking", "1").map_err(e)?;
+    let b = b
+        .with_config_entry("session.disable_prepacking", "1")
+        .map_err(e)?;
     Ok({ b }.commit_from_file(f)?)
 }
 
 pub fn cores() -> usize {
-    std::thread::available_parallelism().map_or(4, |n| n.get()).min(8)
+    std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(8)
 }
 
 impl Parakeet {
@@ -53,7 +61,10 @@ impl Parakeet {
             vocab.resize(vocab.len().max(id + 1), String::new());
             vocab[id] = tok.replace('\u{2581}', " ");
         }
-        let blank = vocab.iter().position(|t| t == "<blk>").unwrap_or(vocab.len() - 1);
+        let blank = vocab
+            .iter()
+            .position(|t| t == "<blk>")
+            .unwrap_or(vocab.len() - 1);
         Ok(Parakeet {
             mel: session(&d.join("nemo128.onnx"), 2)?,
             enc: session(&d.join("encoder-model.int8.onnx"), cores())?,
@@ -70,7 +81,10 @@ impl Parakeet {
             "waveforms_lens" => Tensor::from_array(([1usize], vec![n as i64]))?,
         ])?;
         let (shape, feats) = out["features"].try_extract_tensor::<f32>()?;
-        let (fshape, flen) = (shape.to_vec(), out["features_lens"].try_extract_tensor::<i64>()?.1[0]);
+        let (fshape, flen) = (
+            shape.to_vec(),
+            out["features_lens"].try_extract_tensor::<i64>()?.1[0],
+        );
         let feats = feats.to_vec();
         drop(out);
         let out = self.enc.run(ort::inputs![
@@ -84,7 +98,12 @@ impl Parakeet {
         let enc = enc.to_vec();
         drop(out);
 
-        let sdim = |i: usize| self.dec.inputs()[i].dtype().tensor_shape().map_or(640, |s| s[2].max(1) as usize);
+        let sdim = |i: usize| {
+            self.dec.inputs()[i]
+                .dtype()
+                .tensor_shape()
+                .map_or(640, |s| s[2].max(1) as usize)
+        };
         let (h1, h2) = (sdim(3), sdim(4));
         let (mut s1, mut s2) = (vec![0f32; 2 * h1], vec![0f32; 2 * h2]);
         let (mut toks, mut t, mut emitted) = (Vec::new(), 0, 0);
@@ -100,12 +119,22 @@ impl Parakeet {
                 "input_states_2" => Tensor::from_array(([2usize, 1, h2], s2.clone()))?,
             ])?;
             let logits = out["outputs"].try_extract_tensor::<f32>()?.1;
-            let argmax = |v: &[f32]| v.iter().enumerate().fold(0, |b, (i, x)| if *x > v[b] { i } else { b });
+            let argmax = |v: &[f32]| {
+                v.iter()
+                    .enumerate()
+                    .fold(0, |b, (i, x)| if *x > v[b] { i } else { b })
+            };
             let tok = argmax(&logits[..vsize]);
             let step = argmax(&logits[vsize..]);
             if tok != self.blank {
-                s1 = out["output_states_1"].try_extract_tensor::<f32>()?.1.to_vec();
-                s2 = out["output_states_2"].try_extract_tensor::<f32>()?.1.to_vec();
+                s1 = out["output_states_1"]
+                    .try_extract_tensor::<f32>()?
+                    .1
+                    .to_vec();
+                s2 = out["output_states_2"]
+                    .try_extract_tensor::<f32>()?
+                    .1
+                    .to_vec();
                 toks.push(tok);
                 emitted += 1;
             }
@@ -115,6 +144,11 @@ impl Parakeet {
                 (t, emitted) = (t + 1, 0);
             }
         }
-        Ok(toks.iter().map(|&i| self.vocab[i].as_str()).collect::<String>().trim().to_string())
+        Ok(toks
+            .iter()
+            .map(|&i| self.vocab[i].as_str())
+            .collect::<String>()
+            .trim()
+            .to_string())
     }
 }

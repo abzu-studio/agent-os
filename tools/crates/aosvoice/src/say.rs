@@ -19,26 +19,49 @@ pub struct Voice {
 impl Voice {
     pub fn load(dir: &Path) -> Res<Voice> {
         let d = dir.join("kokoro");
-        let tok: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("tokenizer.json"))?)?;
-        let vocab = tok["model"]["vocab"].as_object().ok_or("bad tokenizer.json")?.iter()
+        let tok: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(d.join("tokenizer.json"))?)?;
+        let vocab = tok["model"]["vocab"]
+            .as_object()
+            .ok_or("bad tokenizer.json")?
+            .iter()
             .filter_map(|(k, v)| Some((k.chars().next()?, v.as_i64()?)))
             .collect();
         // fp32: on CPU, ONNX Runtime runs it about 2.4x faster than the int8/fp16 exports.
         let model = crate::hear::session(&d.join("model.fp32.onnx"), crate::hear::cores())?;
-        Ok(Voice { model, vocab, dir: d })
+        Ok(Voice {
+            model,
+            vocab,
+            dir: d,
+        })
     }
 
     /// One sentence (or a few short ones) to samples.
     pub fn say(&mut self, text: &str, speed: f32, voice: &str) -> Res<Vec<f32>> {
         let es = spanish(text);
         let ipa = Command::new("espeak-ng")
-            .args(["-q", "--ipa", "-v", if es { "es-419" } else { "en-us" }, text])
+            .args([
+                "-q",
+                "--ipa",
+                "-v",
+                if es { "es-419" } else { "en-us" },
+                text,
+            ])
             .output()?
             .stdout;
         // espeak breaks lines at commas: keep the pause.
-        let ipa = String::from_utf8_lossy(&ipa).lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
+        let ipa = String::from_utf8_lossy(&ipa)
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
         let mut ids: Vec<i64> = std::iter::once(0)
-            .chain(ipa.chars().filter_map(|c| self.vocab.get(&c).copied()).take(510))
+            .chain(
+                ipa.chars()
+                    .filter_map(|c| self.vocab.get(&c).copied())
+                    .take(510),
+            )
             .chain(std::iter::once(0))
             .collect();
         if ids.len() < 3 {
@@ -67,7 +90,10 @@ impl Voice {
             let w: f32 = w.parse().unwrap_or(1.0);
             let v = std::fs::read(self.dir.join(format!("{name}.bin")))?;
             let row = tokens.min(v.len() / 1024 - 1);
-            for (s, b) in style.iter_mut().zip(v[row * 1024..][..1024].as_chunks::<4>().0.iter()) {
+            for (s, b) in style
+                .iter_mut()
+                .zip(v[row * 1024..][..1024].as_chunks::<4>().0.iter())
+            {
                 *s += w * f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             }
             total += w;
@@ -83,7 +109,9 @@ impl Voice {
 /// Kokoro has no emotion input; pace and the reply's punctuation carry it.
 pub fn mood(t: &str) -> (f32, &str) {
     let t = t.trim_start();
-    let Some((tag, rest)) = t.strip_prefix('[').and_then(|r| r.split_once(']')) else { return (1.0, t) };
+    let Some((tag, rest)) = t.strip_prefix('[').and_then(|r| r.split_once(']')) else {
+        return (1.0, t);
+    };
     let speed = match tag.trim() {
         "calm" => 0.92,
         "warm" => 0.97,
@@ -100,8 +128,20 @@ fn spanish(t: &str) -> bool {
     if l.chars().any(|c| "ñ¿¡áéíóú".contains(c)) {
         return true;
     }
-    let w: Vec<&str> = l.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
-    let hits = w.iter().filter(|w| ["el", "la", "los", "las", "de", "que", "y", "es", "en", "un", "una", "está", "listo", "ya"].contains(w)).count();
+    let w: Vec<&str> = l
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let hits = w
+        .iter()
+        .filter(|w| {
+            [
+                "el", "la", "los", "las", "de", "que", "y", "es", "en", "un", "una", "está",
+                "listo", "ya",
+            ]
+            .contains(w)
+        })
+        .count();
     hits * 4 >= w.len().max(1)
 }
 

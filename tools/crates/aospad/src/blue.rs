@@ -66,29 +66,39 @@ impl crate::Module for Blue {
                 )
             })
             .collect();
-        vec![format!(
-            r#"{{"on":{},"scan":{},"err":{},"devs":[{}]}}"#,
-            a.map_or("null".into(), |a| a.powered.to_string()),
-            a.is_some_and(|a| a.discovering),
-            js(&self.err),
-            devs.join(",")
-        )
-        .into_bytes()]
+        vec![
+            format!(
+                r#"{{"on":{},"scan":{},"err":{},"devs":[{}]}}"#,
+                a.map_or("null".into(), |a| a.powered.to_string()),
+                a.is_some_and(|a| a.discovering),
+                js(&self.err),
+                devs.join(",")
+            )
+            .into_bytes(),
+        ]
     }
 
     fn msg(&mut self, m: &[u8]) {
         let m = std::str::from_utf8(m).unwrap_or_default();
         let (k, path) = m.split_once(' ').unwrap_or((m, ""));
-        let Some(a) = self.bt.adapter.clone() else { return };
+        let Some(a) = self.bt.adapter.clone() else {
+            return;
+        };
         self.err.clear();
         self.dirty = true;
         let r = match k {
             "power" => bluez::set(&mut self.bus, &a.path, ADAPTER, "Powered", !a.powered),
             "scan" => {
-                let f = if a.discovering { "StopDiscovery" } else { "StartDiscovery" };
+                let f = if a.discovering {
+                    "StopDiscovery"
+                } else {
+                    "StartDiscovery"
+                };
                 self.bus.call(BLUEZ, &a.path, ADAPTER, f, &[])
             }
-            "forget" => self.bus.call(BLUEZ, &a.path, ADAPTER, "RemoveDevice", &[Arg::Path(path)]),
+            "forget" => self
+                .bus
+                .call(BLUEZ, &a.path, ADAPTER, "RemoveDevice", &[Arg::Path(path)]),
             "dev" => {
                 if let Some(d) = self.bt.devs.iter().find(|d| d.path == path) {
                     let f = match (d.connected, d.paired) {

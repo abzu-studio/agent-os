@@ -34,7 +34,11 @@ fn stamp() -> Vec<Option<(SystemTime, u64)>> {
     let d = conf::run_dir();
     [d.join("state"), d.join("log"), conf::file()]
         .iter()
-        .map(|p| std::fs::metadata(p).and_then(|m| Ok((m.modified()?, m.len()))).ok())
+        .map(|p| {
+            std::fs::metadata(p)
+                .and_then(|m| Ok((m.modified()?, m.len())))
+                .ok()
+        })
         .collect()
 }
 
@@ -48,20 +52,31 @@ impl crate::Module for Voice {
         let log: Vec<String> = lines[lines.len().saturating_sub(60)..]
             .iter()
             .filter_map(|l| l.split_once('\t'))
-            .map(|(k, t)| format!("[{},{}]", js(k), js(&t.chars().take(600).collect::<String>())))
+            .map(|(k, t)| {
+                format!(
+                    "[{},{}]",
+                    js(k),
+                    js(&t.chars().take(600).collect::<String>())
+                )
+            })
             .collect();
         let c = Conf::load();
         let voices: Vec<String> = VOICES.iter().map(|v| js(v.0)).collect();
-        let voice = VOICES.iter().position(|v| v.1 == c.voice).map_or(-1, |i| i as i32);
-        vec![format!(
-            r#"{{"state":{},"log":[{}],"voices":[{}],"voice":{voice},"model":{},"speak":{}}}"#,
-            js(&st),
-            log.join(","),
-            voices.join(","),
-            js(&c.model),
-            c.speak
-        )
-        .into_bytes()]
+        let voice = VOICES
+            .iter()
+            .position(|v| v.1 == c.voice)
+            .map_or(-1, |i| i as i32);
+        vec![
+            format!(
+                r#"{{"state":{},"log":[{}],"voices":[{}],"voice":{voice},"model":{},"speak":{}}}"#,
+                js(&st),
+                log.join(","),
+                voices.join(","),
+                js(&c.model),
+                c.speak
+            )
+            .into_bytes(),
+        ]
     }
 
     fn msg(&mut self, m: &[u8]) {
@@ -70,15 +85,20 @@ impl crate::Module for Voice {
         };
         let mut c = Conf::load();
         match k {
-            "voice" if let Some(p) = v.parse().ok().and_then(|i: usize| VOICES.get(i)) => c.voice = p.1.into(),
+            "voice" if let Some(p) = v.parse().ok().and_then(|i: usize| VOICES.get(i)) => {
+                c.voice = p.1.into()
+            }
             "model" if MODELS.contains(&v) => c.model = v.into(),
             "speak" => c.speak = v == "on",
             // Run by Hyprland, as Super+Space is, so the daemon gets the
             // desktop's environment and outlives aospad. Down then up is a tap.
             "talk" => {
-                let bin = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/bin/aosvoice");
+                let bin = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
+                    .join(".local/bin/aosvoice");
                 let b = bin.display();
-                let _ = crate::desktop::hypr(&format!("dispatch hl.dsp.exec_cmd(\"{b} down && {b} up\")"));
+                let _ = crate::desktop::hypr(&format!(
+                    "dispatch hl.dsp.exec_cmd(\"{b} down && {b} up\")"
+                ));
                 return;
             }
             _ => return,

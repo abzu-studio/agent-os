@@ -42,7 +42,10 @@ pub fn call(endpoint: &str, body: &str, jar: &Path, visitor: &str) -> Vec<String
     let sep = if endpoint.contains('?') { '&' } else { '?' };
     a.extend([
         "--data".into(),
-        format!("{{\"context\":{{\"client\":{{{client}}}}}{}{body}}}", if body.is_empty() { "" } else { "," }),
+        format!(
+            "{{\"context\":{{\"client\":{{{client}}}}}{}{body}}}",
+            if body.is_empty() { "" } else { "," }
+        ),
         format!("{ORIGIN}/youtubei/v1/{endpoint}{sep}prettyPrint=false"),
     ]);
     a

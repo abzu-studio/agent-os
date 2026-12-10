@@ -67,18 +67,23 @@ impl crate::Module for Desktop {
             self.json("activewindow"),
         );
         let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-        let light = std::fs::read_to_string(home.join(".config/agent-os/theme/colors.toml")).is_ok_and(|t| {
-            t.lines()
-                .filter_map(|l| l.split_once('='))
-                .any(|(k, v)| k.trim() == "mode" && v.trim().trim_matches('"') == "light")
-        });
+        let light = std::fs::read_to_string(home.join(".config/agent-os/theme/colors.toml"))
+            .is_ok_and(|t| {
+                t.lines()
+                    .filter_map(|l| l.split_once('='))
+                    .any(|(k, v)| k.trim() == "mode" && v.trim().trim_matches('"') == "light")
+            });
         vec![format!(r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light}}}"#).into_bytes()]
     }
 
     fn msg(&mut self, m: &[u8]) {
         let lua = match *m {
             [o @ (0 | 1), n @ 0..=10] => {
-                let ws = if n == 0 { "\"name:modules\"".into() } else { n.to_string() };
+                let ws = if n == 0 {
+                    "\"name:modules\"".into()
+                } else {
+                    n.to_string()
+                };
                 if o == 0 {
                     format!("hl.dsp.focus({{ workspace = {ws} }})")
                 } else {
@@ -91,7 +96,10 @@ impl crate::Module for Desktop {
             // Run by Hyprland: daynight restarts aospad, so it must not be our child.
             [5] => {
                 let home = std::env::var_os("HOME").unwrap_or_default();
-                format!(r#"hl.dsp.exec_cmd("{}/.config/agent-os/repo/scripts/daynight toggle")"#, home.display())
+                format!(
+                    r#"hl.dsp.exec_cmd("{}/.config/agent-os/repo/scripts/daynight toggle")"#,
+                    home.display()
+                )
             }
             _ => return,
         };

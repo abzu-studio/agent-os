@@ -97,7 +97,9 @@ fn jar() -> PathBuf {
     data().join("cookies")
 }
 fn now() -> f64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
 }
 
 // ---- client side ----------------------------------------------------------
@@ -137,7 +139,9 @@ fn wofi(prompt: &str, lines: &str) -> io::Result<Option<String>> {
         .stdout(Stdio::piped())
         .spawn()?;
     c.stdin.take().map(|mut i| i.write_all(lines.as_bytes()));
-    let o = String::from_utf8_lossy(&c.wait_with_output()?.stdout).trim().to_owned();
+    let o = String::from_utf8_lossy(&c.wait_with_output()?.stdout)
+        .trim()
+        .to_owned();
     Ok((!o.is_empty()).then_some(o))
 }
 
@@ -148,18 +152,25 @@ fn choose(prompt: &str, items: &[&J]) -> io::Result<Option<Result<String, String
         by => format!("{}  ·  {by}", t.get("title").str()),
     };
     let menu: String = items.iter().map(|t| line(t) + "\n").collect();
-    Ok(wofi(prompt, &menu)?.map(|c| match items.iter().find(|t| line(t) == c) {
-        Some(t) if t.get("open").str().is_empty() => Ok(format!("play {}", t.get("id").str())),
-        Some(t) => Ok(format!("open {}", t.get("open").str())),
-        None => Err(c),
-    }))
+    Ok(
+        wofi(prompt, &menu)?.map(|c| match items.iter().find(|t| line(t) == c) {
+            Some(t) if t.get("open").str().is_empty() => Ok(format!("play {}", t.get("id").str())),
+            Some(t) => Ok(format!("open {}", t.get("open").str())),
+            None => Err(c),
+        }),
+    )
 }
 
 /// Super+Y: your home feed; type to search instead. Albums and playlists open.
 fn pick() -> io::Result<()> {
     let ask = |c: &str| J::parse(&cli(c).ok().flatten().unwrap_or_default()).unwrap_or_default();
     let home = ask("home");
-    let feed: Vec<&J> = home.get("shelves").arr().iter().flat_map(|s| s.get("items").arr()).collect();
+    let feed: Vec<&J> = home
+        .get("shelves")
+        .arr()
+        .iter()
+        .flat_map(|s| s.get("items").arr())
+        .collect();
     let mut pick = choose("YouTube Music", &feed)?;
     if let Some(Err(words)) = &pick {
         let r = ask(&format!("search {words}"));
@@ -168,7 +179,10 @@ fn pick() -> io::Result<()> {
     match pick {
         Some(Ok(c)) if c.starts_with("open ") => {
             let r = ask(&c);
-            if let Some(Ok(p)) = choose(r.get("title").str(), &r.get("items").arr().iter().collect::<Vec<_>>())? {
+            if let Some(Ok(p)) = choose(
+                r.get("title").str(),
+                &r.get("items").arr().iter().collect::<Vec<_>>(),
+            )? {
                 cli(&format!("{p} open"))?;
             }
         }
@@ -181,7 +195,11 @@ fn pick() -> io::Result<()> {
 /// Wayland when there is one: a systemd unit lacks XDG_SESSION_TYPE, so
 /// Brave's own guess would be XWayland.
 fn ozone() -> &'static str {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" }
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        "--ozone-platform=wayland"
+    } else {
+        "--ozone-platform-hint=auto"
+    }
 }
 
 /// Sign in on Google's own page, in a plain Brave window with a throwaway
@@ -194,10 +212,18 @@ fn login() -> io::Result<()> {
     let _ = std::fs::remove_dir_all(&dir);
     let brave = std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| "brave-origin".into());
     // A fixed cookie key, the same for both runs: the profile never leaves $XDG_RUNTIME_DIR.
-    let common = [format!("--user-data-dir={}", dir.display()), "--password-store=basic".into(), "--no-first-run".into()];
+    let common = [
+        format!("--user-data-dir={}", dir.display()),
+        "--password-store=basic".into(),
+        "--no-first-run".into(),
+    ];
     Command::new(&brave)
         .args(&common)
-        .args(["--no-default-browser-check", ozone(), &format!("--app={LOGIN}")])
+        .args([
+            "--no-default-browser-check",
+            ozone(),
+            &format!("--app={LOGIN}"),
+        ])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()?;
@@ -233,7 +259,10 @@ fn login() -> io::Result<()> {
     let _ = kid.wait();
     let _ = std::fs::remove_dir_all(&dir);
     let cookies = reply.get("result").get("cookies").arr();
-    let yt: Vec<&J> = cookies.iter().filter(|c| c.get("domain").str().ends_with("youtube.com")).collect();
+    let yt: Vec<&J> = cookies
+        .iter()
+        .filter(|c| c.get("domain").str().ends_with("youtube.com"))
+        .collect();
     if !yt.iter().any(|c| c.get("name").str() == "SAPISID") {
         return Err(io::Error::other("not signed in"));
     }
@@ -254,7 +283,12 @@ fn login() -> io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::create_dir_all(data())?;
     let _ = std::fs::remove_file(jar());
-    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(jar())?.write_all(f.as_bytes())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(jar())?
+        .write_all(f.as_bytes())?;
     println!("Signed in to YouTube Music.");
     // The daemon picks the account up now.
     cli("account").map(drop)
@@ -354,8 +388,17 @@ fn spawn(job: Job, cmd: &str, args: &[&str]) -> io::Result<Proc> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let out = kid.stdout.take().ok_or_else(|| io::Error::other("no stdout"))?;
-    Ok(Proc { job, kid, out, buf: Vec::new(), jar: None })
+    let out = kid
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    Ok(Proc {
+        job,
+        kid,
+        out,
+        buf: Vec::new(),
+        jar: None,
+    })
 }
 
 /// yt-dlp; with `auth` and an account, as the account (lists only: songs'
@@ -363,9 +406,15 @@ fn spawn(job: Job, cmd: &str, args: &[&str]) -> io::Result<Proc> {
 fn ytdlp(job: Job, args: &[&str], auth: bool) -> io::Result<Proc> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let mut a = vec!["--no-warnings", "--quiet", "--ignore-config"];
-    let copy = scratch().join(format!("jar{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let copy = scratch().join(format!(
+        "jar{}",
+        N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let jar = (auth && std::fs::copy(jar(), &copy).is_ok()).then_some(copy);
-    let j = jar.as_ref().map(|j| j.display().to_string()).unwrap_or_default();
+    let j = jar
+        .as_ref()
+        .map(|j| j.display().to_string())
+        .unwrap_or_default();
     if jar.is_some() {
         a.extend(["--cookies", &j]);
     }
@@ -376,7 +425,11 @@ fn ytdlp(job: Job, args: &[&str], auth: bool) -> io::Result<Proc> {
 /// An InnerTube call (yt.rs) through curl.
 fn api(job: Job, endpoint: &str, body: &str, visitor: &str) -> io::Result<Proc> {
     let a = yt::call(endpoint, body, &jar(), visitor);
-    spawn(job, "curl", &a.iter().map(String::as_str).collect::<Vec<_>>())
+    spawn(
+        job,
+        "curl",
+        &a.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
 }
 
 /// yt-dlp's page for an album, playlist or artist id.
@@ -390,7 +443,9 @@ fn list_url(id: &str) -> String {
 fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             b' ' => "+".into(),
             b => format!("%{b:02X}"),
         })
@@ -398,7 +453,9 @@ fn enc(s: &str) -> String {
 }
 
 fn video_id(s: &str) -> bool {
-    s.len() == 11 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    s.len() == 11
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn clock(s: f64) -> String {
@@ -438,8 +495,15 @@ impl Mpv {
         for _ in 0..150 {
             if let Ok(s) = UnixStream::connect(&ipc) {
                 s.set_nonblocking(true)?;
-                let mut m = Mpv { kid, s, buf: Vec::new() };
-                for (i, p) in ["pause", "volume", "time-pos", "duration"].iter().enumerate() {
+                let mut m = Mpv {
+                    kid,
+                    s,
+                    buf: Vec::new(),
+                };
+                for (i, p) in ["pause", "volume", "time-pos", "duration"]
+                    .iter()
+                    .enumerate()
+                {
                     m.cmd(&format!("[\"observe_property\",{},\"{p}\"]", i + 1));
                 }
                 return Ok(m);
@@ -449,7 +513,9 @@ impl Mpv {
         Err(io::Error::other("mpv didn't start"))
     }
     fn cmd(&mut self, c: &str) {
-        let _ = self.s.write_all(format!("{{\"command\":{c}}}\n").as_bytes());
+        let _ = self
+            .s
+            .write_all(format!("{{\"command\":{c}}}\n").as_bytes());
     }
     fn set(&mut self, p: &str, v: &str) {
         self.cmd(&format!("[\"set_property\",\"{p}\",{v}]"));
@@ -546,14 +612,27 @@ impl Daemon {
             return format!("{{\"account\":{}}}", self.account);
         };
         let s = self.streams.get(&t.id);
-        let or = |a: Option<&String>, b: &str| a.filter(|a| !a.is_empty()).map_or(b, |a| a.as_str()).to_owned();
-        let next: Vec<String> = self.queue.iter().skip(self.at + 1).take(10).map(Track::json).collect();
+        let or = |a: Option<&String>, b: &str| {
+            a.filter(|a| !a.is_empty())
+                .map_or(b, |a| a.as_str())
+                .to_owned()
+        };
+        let next: Vec<String> = self
+            .queue
+            .iter()
+            .skip(self.at + 1)
+            .take(10)
+            .map(Track::json)
+            .collect();
         let liked = self.likes.iter().any(|l| l.id == t.id);
         let on = self.ready && self.loaded.as_deref() == Some(&t.id);
         format!(
             "{{\"id\":{},\"art\":{},\"title\":{},\"by\":{},\"pos\":{:.1},\"dur\":{:.1},\"playing\":{},\"loading\":{},\"vol\":{},\"liked\":{liked},\"account\":{},\"next\":[{}]}}",
             q(&t.id),
-            q(&or(s.map(|s| &s.art), &format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", t.id))),
+            q(&or(
+                s.map(|s| &s.art),
+                &format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", t.id)
+            )),
             q(&or(s.map(|s| &s.title), &t.title)),
             q(&or(s.map(|s| &s.by), &t.by)),
             if on { self.pos } else { 0.0 },
@@ -568,7 +647,9 @@ impl Daemon {
 
     /// Play queue[i]: now if its stream is ready, else once it is.
     fn start(&mut self, i: usize, from: f64) {
-        let Some(id) = self.queue.get(i).map(|t| t.id.clone()) else { return };
+        let Some(id) = self.queue.get(i).map(|t| t.id.clone()) else {
+            return;
+        };
         self.at = i;
         self.from = from;
         self.want = Some(id.clone());
@@ -583,8 +664,14 @@ impl Daemon {
     }
 
     fn resolve(&mut self, id: &str) {
-        if self.streams.get(id).is_some_and(|s| s.got.elapsed() < FRESH)
-            || self.procs.iter().any(|p| matches!(&p.job, Job::Resolve(r) if r == id))
+        if self
+            .streams
+            .get(id)
+            .is_some_and(|s| s.got.elapsed() < FRESH)
+            || self
+                .procs
+                .iter()
+                .any(|p| matches!(&p.job, Job::Resolve(r) if r == id))
         {
             return;
         }
@@ -592,11 +679,24 @@ impl Daemon {
         let p = ytdlp(
             Job::Resolve(id.into()),
             &[
-                "-f", "bestaudio[acodec=opus]/bestaudio", "--no-playlist",
-                "--print", "%(url)s", "--print", "%(available_at|0)s",
-                "--print", "%(http_headers.User-Agent)s", "--print", "%(title)s",
-                "--print", "%(artists.0,artist,uploader)s", "--print", "%(album)s",
-                "--print", "%(thumbnails)j", &url,
+                "-f",
+                "bestaudio[acodec=opus]/bestaudio",
+                "--no-playlist",
+                "--print",
+                "%(url)s",
+                "--print",
+                "%(available_at|0)s",
+                "--print",
+                "%(http_headers.User-Agent)s",
+                "--print",
+                "%(title)s",
+                "--print",
+                "%(artists.0,artist,uploader)s",
+                "--print",
+                "%(album)s",
+                "--print",
+                "%(thumbnails)j",
+                &url,
             ],
             false,
         );
@@ -606,7 +706,9 @@ impl Daemon {
     /// Hand the wanted stream to mpv, if it's resolved and YouTube lets it go.
     fn load(&mut self) {
         let Some(id) = self.want.clone() else { return };
-        let Some(s) = self.streams.get(&id).filter(|s| s.got.elapsed() < FRESH) else { return };
+        let Some(s) = self.streams.get(&id).filter(|s| s.got.elapsed() < FRESH) else {
+            return;
+        };
         if s.at > now() {
             return; // tick() tries again
         }
@@ -656,7 +758,11 @@ impl Daemon {
         {
             let url = format!("{MUSIC}watch?v={id}&list=RDAMVM{id}");
             self.radio_for = id;
-            let p = ytdlp(Job::Radio, &["--flat-playlist", "-J", "--playlist-end", "25", &url], true);
+            let p = ytdlp(
+                Job::Radio,
+                &["--flat-playlist", "-J", "--playlist-end", "25", &url],
+                true,
+            );
             self.run(p);
         }
     }
@@ -676,7 +782,15 @@ impl Daemon {
         let body: String = self
             .likes
             .iter()
-            .map(|t| format!("{}\t{}\t{}\t{}\n", t.id, clean(&t.title), clean(&t.by), t.dur))
+            .map(|t| {
+                format!(
+                    "{}\t{}\t{}\t{}\n",
+                    t.id,
+                    clean(&t.title),
+                    clean(&t.by),
+                    t.dur
+                )
+            })
             .collect();
         let _ = std::fs::write(f, body);
     }
@@ -700,7 +814,11 @@ impl Daemon {
             }
             ("search", _) if !arg.is_empty() => {
                 let url = format!("{MUSIC}search?q={}#songs", enc(arg));
-                let p = ytdlp(Job::Search(who), &["--flat-playlist", "-J", "--playlist-end", "20", &url], false);
+                let p = ytdlp(
+                    Job::Search(who),
+                    &["--flat-playlist", "-J", "--playlist-end", "20", &url],
+                    false,
+                );
                 self.run(p);
             }
             // Signed in, fresh from the account; else the ones kept here.
@@ -718,23 +836,48 @@ impl Daemon {
                 }
             }
             ("library", _) if self.account => {
-                let p = api(Job::Library(who), "browse", r#""browseId":"FEmusic_liked_playlists""#, "");
+                let p = api(
+                    Job::Library(who),
+                    "browse",
+                    r#""browseId":"FEmusic_liked_playlists""#,
+                    "",
+                );
                 self.run(p);
             }
             ("library", _) => self.err("sign in to see your library", Some(who)),
-            ("open", _) if !arg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {}
+            ("open", _)
+                if !arg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {}
             // An artist: their Songs playlist, found on their page.
             ("open", _) if arg.starts_with("UC") => {
-                let p = api(Job::Artist(who), "browse", &format!("\"browseId\":{}", q(arg)), "");
+                let p = api(
+                    Job::Artist(who),
+                    "browse",
+                    &format!("\"browseId\":{}", q(arg)),
+                    "",
+                );
                 self.run(p);
             }
             ("open", _) if !arg.is_empty() => {
-                let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(arg)], true);
+                let p = ytdlp(
+                    Job::Open(who),
+                    &[
+                        "--flat-playlist",
+                        "-J",
+                        "--playlist-end",
+                        "200",
+                        &list_url(arg),
+                    ],
+                    true,
+                );
                 self.run(p);
             }
             // Google's sign-in page on the desktop; `login` reports back.
             ("login", _) if !self.procs.iter().any(|p| matches!(p.job, Job::Login)) => {
-                let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or("aosmusic".into());
+                let me = std::env::current_exe()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or("aosmusic".into());
                 let p = spawn(Job::Login, &me, &["login"]);
                 self.run(p);
             }
@@ -762,7 +905,10 @@ impl Daemon {
                     let find = |l: &[Track]| l.iter().find(|t| t.id == id).cloned();
                     let t = find(&self.search)
                         .or_else(|| find(&self.queue))
-                        .unwrap_or(Track { id: id.into(), ..Track::default() });
+                        .unwrap_or(Track {
+                            id: id.into(),
+                            ..Track::default()
+                        });
                     self.queue = vec![t];
                     self.radio_for.clear();
                 }
@@ -777,7 +923,9 @@ impl Daemon {
                     _ => false,
                 };
                 match &mut self.mpv {
-                    Some(m) if self.loaded.is_some() => m.set("pause", if pause { "true" } else { "false" }),
+                    Some(m) if self.loaded.is_some() => {
+                        m.set("pause", if pause { "true" } else { "false" })
+                    }
                     // mpv quit while idle: pick the song up where it was.
                     _ if !pause && self.want.is_none() => self.start(self.at, self.pos),
                     _ => {}
@@ -807,24 +955,41 @@ impl Daemon {
                 self.publish();
             }
             ("like", _) => {
-                let Some(t) = self.queue.get(self.at).cloned() else { return };
+                let Some(t) = self.queue.get(self.at).cloned() else {
+                    return;
+                };
                 let id = t.id.clone();
                 match self.likes.iter().position(|l| l.id == t.id) {
                     Some(i) => drop(self.likes.remove(i)),
                     None => {
                         let s = self.streams.get(&t.id);
-                        let or = |a: Option<&String>, b: String| a.filter(|a| !a.is_empty()).cloned().unwrap_or(b);
+                        let or = |a: Option<&String>, b: String| {
+                            a.filter(|a| !a.is_empty()).cloned().unwrap_or(b)
+                        };
                         self.likes.push(Track {
                             title: or(s.map(|s| &s.title), t.title),
                             by: or(s.map(|s| &s.by), t.by),
-                            dur: if t.dur.is_empty() && self.dur > 0.0 { clock(self.dur) } else { t.dur.clone() },
+                            dur: if t.dur.is_empty() && self.dur > 0.0 {
+                                clock(self.dur)
+                            } else {
+                                t.dur.clone()
+                            },
                             ..t
                         });
                     }
                 }
                 if self.account {
-                    let ep = if self.likes.iter().any(|l| l.id == id) { "like/like" } else { "like/removelike" };
-                    let p = api(Job::Quiet, ep, &format!("\"target\":{{\"videoId\":{}}}", q(&id)), "");
+                    let ep = if self.likes.iter().any(|l| l.id == id) {
+                        "like/like"
+                    } else {
+                        "like/removelike"
+                    };
+                    let p = api(
+                        Job::Quiet,
+                        ep,
+                        &format!("\"target\":{{\"videoId\":{}}}", q(&id)),
+                        "",
+                    );
                     self.run(p);
                 } else {
                     self.save_likes();
@@ -838,14 +1003,24 @@ impl Daemon {
 
     fn send_likes(&mut self, who: Option<usize>) {
         let items: Vec<String> = self.likes.iter().rev().map(Track::json).collect();
-        self.shout(&format!("{{\"list\":\"likes\",\"items\":[{}]}}", items.join(",")), who);
+        self.shout(
+            &format!("{{\"list\":\"likes\",\"items\":[{}]}}", items.join(",")),
+            who,
+        );
     }
     fn likes_job(&mut self, who: Option<usize>) {
-        let p = ytdlp(Job::Likes(who), &["--flat-playlist", "-J", &list_url("VLLM")], true);
+        let p = ytdlp(
+            Job::Likes(who),
+            &["--flat-playlist", "-J", &list_url("VLLM")],
+            true,
+        );
         self.run(p);
     }
     fn home_msg(&self) -> String {
-        format!("{{\"list\":\"home\",\"shelves\":[{}]}}", self.home.join(","))
+        format!(
+            "{{\"list\":\"home\",\"shelves\":[{}]}}",
+            self.home.join(",")
+        )
     }
     /// Signed in or out (again): likes, feed and library follow the account.
     fn account(&mut self) {
@@ -940,7 +1115,11 @@ impl Daemon {
                 let square = thumbs
                     .arr()
                     .iter()
-                    .filter(|t| t.get("width").num().is_some_and(|w| Some(w) == t.get("height").num()))
+                    .filter(|t| {
+                        t.get("width")
+                            .num()
+                            .is_some_and(|w| Some(w) == t.get("height").num())
+                    })
                     .max_by_key(|t| t.get("width").num().unwrap_or(0.0) as u64);
                 let art = match square.map(|t| t.get("url").str()) {
                     Some(u) if u.contains("googleusercontent.com") => {
@@ -953,7 +1132,13 @@ impl Daemon {
                 if let Ok(c) = curl {
                     self.procs.push(c);
                 }
-                let na = |s: &str| if s == "NA" { String::new() } else { s.to_owned() };
+                let na = |s: &str| {
+                    if s == "NA" {
+                        String::new()
+                    } else {
+                        s.to_owned()
+                    }
+                };
                 self.streams.insert(
                     id,
                     Stream {
@@ -984,7 +1169,10 @@ impl Daemon {
                     })
                     .collect();
                 let items: Vec<String> = self.search.iter().map(Track::json).collect();
-                self.shout(&format!("{{\"list\":\"search\",\"items\":[{}]}}", items.join(",")), Some(who));
+                self.shout(
+                    &format!("{{\"list\":\"search\",\"items\":[{}]}}", items.join(",")),
+                    Some(who),
+                );
             }
             Job::Radio => {
                 for t in tracks(&out) {
@@ -1000,9 +1188,20 @@ impl Daemon {
             Job::Open(who) if !ok => self.err("couldn't open that", Some(who)),
             Job::Open(who) => {
                 self.open = tracks(&out);
-                let title = J::parse(&out).unwrap_or_default().get("title").str().to_owned();
+                let title = J::parse(&out)
+                    .unwrap_or_default()
+                    .get("title")
+                    .str()
+                    .to_owned();
                 let items: Vec<String> = self.open.iter().map(Track::json).collect();
-                self.tell(who, &format!("{{\"list\":\"open\",\"title\":{},\"items\":[{}]}}", q(&title), items.join(",")));
+                self.tell(
+                    who,
+                    &format!(
+                        "{{\"list\":\"open\",\"title\":{},\"items\":[{}]}}",
+                        q(&title),
+                        items.join(",")
+                    ),
+                );
             }
             Job::Likes(who) => {
                 if ok {
@@ -1018,7 +1217,17 @@ impl Daemon {
                 s.iter().for_each(|s| yt::all(s, "browseId", &mut b));
                 match b.iter().map(|b| b.str()).find(|b| b.starts_with("VL")) {
                     Some(l) => {
-                        let p = ytdlp(Job::Open(who), &["--flat-playlist", "-J", "--playlist-end", "200", &list_url(l)], true);
+                        let p = ytdlp(
+                            Job::Open(who),
+                            &[
+                                "--flat-playlist",
+                                "-J",
+                                "--playlist-end",
+                                "200",
+                                &list_url(l),
+                            ],
+                            true,
+                        );
                         self.run(p);
                     }
                     None => self.err("no songs for that artist", Some(who)),
@@ -1056,8 +1265,15 @@ impl Daemon {
             Job::Library(who) => {
                 let (j, mut g) = (J::parse(&out).unwrap_or_default(), Vec::new());
                 yt::all(&j, "gridRenderer", &mut g);
-                let items: Vec<String> = g.iter().flat_map(|g| g.get("items").arr()).filter_map(yt::item).collect();
-                self.tell(who, &format!("{{\"list\":\"library\",\"items\":[{}]}}", items.join(",")));
+                let items: Vec<String> = g
+                    .iter()
+                    .flat_map(|g| g.get("items").arr())
+                    .filter_map(yt::item)
+                    .collect();
+                self.tell(
+                    who,
+                    &format!("{{\"list\":\"library\",\"items\":[{}]}}", items.join(",")),
+                );
             }
             Job::Login if !ok => self.err("Sign-in didn't finish", None),
             Job::Login | Job::Quiet => {}
@@ -1101,7 +1317,12 @@ fn load_likes() -> Vec<Track> {
             let mut f = l.split('\t');
             let id = f.next().filter(|i| video_id(i))?.to_owned();
             let mut g = || f.next().unwrap_or("").to_owned();
-            Some(Track { id, title: g(), by: g(), dur: g() })
+            Some(Track {
+                id,
+                title: g(),
+                by: g(),
+                dur: g(),
+            })
         })
         .collect()
 }
@@ -1144,28 +1365,53 @@ fn serve() -> io::Result<()> {
         let (accept, ready, mpv, done) = {
             let live: Vec<usize> = (0..d.cl.len()).filter(|&i| d.cl[i].is_some()).collect();
             let mut fds = vec![PollFd::new(&ln, PollFlags::IN)];
-            fds.extend(d.cl.iter().flatten().map(|c| PollFd::new(&c.s, PollFlags::IN)));
+            fds.extend(
+                d.cl.iter()
+                    .flatten()
+                    .map(|c| PollFd::new(&c.s, PollFlags::IN)),
+            );
             fds.extend(d.procs.iter().map(|p| PollFd::new(&p.out, PollFlags::IN)));
             if let Some(m) = &d.mpv {
                 fds.push(PollFd::new(&m.s, PollFlags::IN));
             }
             let busy = d.mpv.is_some() || !d.procs.is_empty() || d.want.is_some();
-            let wait = if busy { Duration::from_millis(250) } else { LINGER.saturating_sub(d.active.elapsed()) };
-            let t = Timespec::try_from(wait).unwrap_or(Timespec { tv_sec: 1, tv_nsec: 0 });
+            let wait = if busy {
+                Duration::from_millis(250)
+            } else {
+                LINGER.saturating_sub(d.active.elapsed())
+            };
+            let t = Timespec::try_from(wait).unwrap_or(Timespec {
+                tv_sec: 1,
+                tv_nsec: 0,
+            });
             match poll(&mut fds, Some(&t)) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
             let r = |f: &PollFd| !f.revents().is_empty();
             let n = live.len();
-            let ready: Vec<usize> = live.iter().zip(&fds[1..]).filter(|(_, f)| r(f)).map(|(&i, _)| i).collect();
+            let ready: Vec<usize> = live
+                .iter()
+                .zip(&fds[1..])
+                .filter(|(_, f)| r(f))
+                .map(|(&i, _)| i)
+                .collect();
             let done: Vec<usize> = (0..d.procs.len()).filter(|&i| r(&fds[1 + n + i])).collect();
-            (r(&fds[0]), ready, d.mpv.is_some() && fds.last().is_some_and(r), done)
+            (
+                r(&fds[0]),
+                ready,
+                d.mpv.is_some() && fds.last().is_some_and(r),
+                done,
+            )
         };
         if accept {
             while let Ok((s, _)) = ln.accept() {
                 let _ = s.set_nonblocking(true);
-                let c = Some(Client { s, buf: Vec::new(), watch: false });
+                let c = Some(Client {
+                    s,
+                    buf: Vec::new(),
+                    watch: false,
+                });
                 match d.cl.iter().position(Option::is_none) {
                     Some(i) => d.cl[i] = c,
                     None => d.cl.push(c),
@@ -1218,7 +1464,11 @@ fn serve() -> io::Result<()> {
             }
         }
         d.tick();
-        if d.mpv.is_none() && d.procs.is_empty() && d.cl.iter().all(Option::is_none) && d.active.elapsed() >= LINGER {
+        if d.mpv.is_none()
+            && d.procs.is_empty()
+            && d.cl.iter().all(Option::is_none)
+            && d.active.elapsed() >= LINGER
+        {
             let _ = std::fs::remove_dir_all(scratch());
             // Bound by hand (no systemd): leave no socket file behind.
             if std::env::var_os("LISTEN_FDS").is_none() {

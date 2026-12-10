@@ -24,7 +24,13 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()?;
-    rustix::io::ioctl_fionbio(feed.stdout.as_ref().ok_or(io::ErrorKind::BrokenPipe)?.as_fd(), true)?;
+    rustix::io::ioctl_fionbio(
+        feed.stdout
+            .as_ref()
+            .ok_or(io::ErrorKind::BrokenPipe)?
+            .as_fd(),
+        true,
+    )?;
     Ok(Box::new(Task {
         feed,
         buf: Vec::new(),
@@ -34,7 +40,10 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
 
 impl crate::Module for Task {
     fn hello(&mut self) -> Vec<Vec<u8>> {
-        [self.last.clone()].into_iter().filter(|l| !l.is_empty()).collect()
+        [self.last.clone()]
+            .into_iter()
+            .filter(|l| !l.is_empty())
+            .collect()
     }
 
     fn msg(&mut self, m: &[u8]) {

@@ -5,10 +5,10 @@
 //! shared-memory buffer, then sleeps in poll(2) until Hyprland reports
 //! `configreloaded`; it redraws only if the binds actually changed.
 
+mod binds;
 #[allow(dead_code)]
 #[path = "../../aosbar/src/draw.rs"]
 mod draw;
-mod binds;
 mod paint;
 mod theme;
 
@@ -21,7 +21,8 @@ use std::process::{Command, ExitCode};
 use ab_glyph::FontVec;
 use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::reexports::client::{
-    Connection, QueueHandle, backend::WaylandError,
+    Connection, QueueHandle,
+    backend::WaylandError,
     globals::registry_queue_init,
     protocol::{wl_output, wl_shm, wl_surface},
 };
@@ -58,7 +59,9 @@ fn main() -> ExitCode {
             }),
         ),
         Some(_) => {
-            print!("usage: keywall [--preview FILE.ppm [WxH]]\n\nWallpaper listing the live Hyprland keybinds.\n");
+            print!(
+                "usage: keywall [--preview FILE.ppm [WxH]]\n\nWallpaper listing the live Hyprland keybinds.\n"
+            );
             Ok(())
         }
     };
@@ -75,7 +78,11 @@ fn hypr_dir() -> Option<PathBuf> {
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let rt = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
     let d = PathBuf::from(rt).join("hypr").join(&sig);
-    Some(if d.exists() { d } else { PathBuf::from("/tmp/hypr").join(sig) })
+    Some(if d.exists() {
+        d
+    } else {
+        PathBuf::from("/tmp/hypr").join(sig)
+    })
 }
 
 fn read_binds(dir: &std::path::Path) -> Vec<binds::Group> {
@@ -104,10 +111,16 @@ fn font(pattern: &str, fallback: &str) -> Option<FontVec> {
 
 fn fonts() -> Res<paint::Fonts> {
     Ok(paint::Fonts {
-        sans: font("sans-serif:medium", "/usr/share/fonts/noto/NotoSans-Medium.ttf")
-            .ok_or("no sans-serif font found")?,
-        mono: font("monospace:bold", "/usr/share/fonts/noto/NotoSansMono-Bold.ttf")
-            .ok_or("no monospace font found")?,
+        sans: font(
+            "sans-serif:medium",
+            "/usr/share/fonts/noto/NotoSans-Medium.ttf",
+        )
+        .ok_or("no sans-serif font found")?,
+        mono: font(
+            "monospace:bold",
+            "/usr/share/fonts/noto/NotoSansMono-Bold.ttf",
+        )
+        .ok_or("no monospace font found")?,
     })
 }
 
@@ -116,9 +129,24 @@ fn preview(out: &str, size: Option<(usize, usize)>) -> Res<()> {
     let (w, h) = size.unwrap_or((3440, 1440));
     let groups = hypr_dir().map(|d| read_binds(&d)).unwrap_or_default();
     let mut buf = vec![0u8; w * h * 4];
-    paint::paint(&mut draw::Canvas { buf: &mut buf, w, h }, &fonts()?, &theme::Theme::load(), &groups, BAR * h as f32 / 1440.0);
+    paint::paint(
+        &mut draw::Canvas {
+            buf: &mut buf,
+            w,
+            h,
+        },
+        &fonts()?,
+        &theme::Theme::load(),
+        &groups,
+        BAR * h as f32 / 1440.0,
+    );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
-    ppm.extend(buf.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
+    ppm.extend(
+        buf.as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[2], p[1], p[0]]),
+    );
     Ok(std::fs::write(out, ppm)?)
 }
 
@@ -183,10 +211,15 @@ fn run() -> Res<()> {
             w.draw()?;
         }
         queue.flush()?;
-        let Some(guard) = queue.prepare_read() else { continue };
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
         let (wl, hy) = {
             let (fd, efd) = (guard.connection_fd(), events.as_fd());
-            let mut fds = [PollFd::new(&fd, PollFlags::IN), PollFd::new(&efd, PollFlags::IN)];
+            let mut fds = [
+                PollFd::new(&fd, PollFlags::IN),
+                PollFd::new(&efd, PollFlags::IN),
+            ];
             match poll(&mut fds, None) {
                 Ok(_) => (!fds[0].revents().is_empty(), !fds[1].revents().is_empty()),
                 Err(rustix::io::Errno::INTR) => (false, false),
@@ -213,7 +246,9 @@ fn run() -> Res<()> {
                     Err(e) => return Err(e.into()),
                 }
             }
-            let reloaded = ev.split(|&c| c == b'\n').any(|l| l.starts_with(b"configreloaded>>"));
+            let reloaded = ev
+                .split(|&c| c == b'\n')
+                .any(|l| l.starts_with(b"configreloaded>>"));
             ev.drain(..ev.iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1));
             if reloaded {
                 let (g, t) = (read_binds(&dir), theme::Theme::load());
@@ -240,7 +275,11 @@ impl Wall {
         };
         let (buffer, buf) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Xrgb8888)?;
         paint::paint(
-            &mut draw::Canvas { buf, w: pw as usize, h: ph as usize },
+            &mut draw::Canvas {
+                buf,
+                w: pw as usize,
+                h: ph as usize,
+            },
             &self.fonts,
             &self.theme,
             &self.groups,
@@ -260,16 +299,43 @@ impl Wall {
 }
 
 impl CompositorHandler for Wall {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, f: i32) {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        f: i32,
+    ) {
         if self.scale != f {
             self.scale = f;
             self.dirty = self.size.0 > 0;
         }
     }
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for Wall {
@@ -285,7 +351,14 @@ impl LayerShellHandler for Wall {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
         self.exit = true;
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface, cfg: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &LayerSurface,
+        cfg: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         let size = (cfg.new_size.0.max(1), cfg.new_size.1.max(1));
         if size != self.size {
             self.size = size;

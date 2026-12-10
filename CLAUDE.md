@@ -90,7 +90,7 @@ The repo is public and every change ships to strangers. Follow
 - `.github/workflows/release.yml` cuts a `vYYYY.MM.DD` GitHub release every
   Monday 13:00 UTC with notes from merged PRs, sorted by label
   (`.github/release.yml`); skips weeks with no new commits.
-- `.github/workflows/ci.yml` runs clippy (`-D warnings`), tests, shellcheck,
+- `.github/workflows/ci.yml` runs `cargo fmt --check`, clippy (`-D warnings`), tests, shellcheck,
   a Lua syntax check and a manifest check on every PR. Keep it green.
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
   failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
