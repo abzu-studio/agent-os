@@ -150,19 +150,18 @@ impl P<'_, '_> {
         let w = self.width(11.0, label) + 20.0;
         let r = (right - w, cy - 13.0, w, 26.0);
         let hover = hit.is_some_and(|h| self.hovered(h));
-        // The liquid-glass kit's Button, square: clear glass, tinted when on.
-        let tint = if on {
-            (col, if hit.is_some() { 0.85 } else { 0.35 })
-        } else {
-            (t.text, if hover { 0.12 } else { 0.05 })
-        };
-        self.glass(r, hover, tint);
+        // The liquid-glass kit's Button, square. Minimal: a quiet button is just
+        // its label until the pointer is on it; then the glass swells in.
+        if on {
+            self.glass(r, hover, (col, if hit.is_some() { 0.85 } else { 0.35 }));
+        } else if hover {
+            self.glass(r, true, (t.text, aosglass::SELECTED));
+        }
         let fg = match (on, hit.is_some()) {
             (true, _) => t.dark,
             (false, false) => t.dim,
-            (false, true) if col == t.red => t.red,
             _ if hover => t.text,
-            _ => t.fg,
+            _ => col,
         };
         self.text(r.0 + 10.0, cy, 11.0, label, fg, 1.0);
         if let Some(h) = hit {
@@ -172,8 +171,8 @@ impl P<'_, '_> {
     }
     fn label(&mut self, y: &mut f32, s: &str) {
         let t = self.v.t;
-        self.text(MARGIN + PAD, *y + 8.0, 10.0, s, t.dim, 0.85);
-        *y += 22.0;
+        self.text(MARGIN + PAD, *y + 8.0, 11.0, s, t.dim, 1.0);
+        *y += 20.0;
     }
     fn note(&mut self, y: &mut f32, s: &str, col: u32) {
         self.text(MARGIN + PAD, *y + 10.0, 12.0, s, col, 1.0);
@@ -186,36 +185,33 @@ impl P<'_, '_> {
         let busy = v.busy.iter().find(|b| b.0 == d.path).map(|b| b.1);
         let (x0, cy) = (MARGIN + PAD, *y + ROW / 2.0);
         let right = W - MARGIN - PAD;
-        if v.hover
-            .is_some_and(|h| matches!(h, Hit::Dev(j, _) if j == i))
-        {
+        let row = v
+            .hover
+            .is_some_and(|h| matches!(h, Hit::Dev(j, _) if j == i));
+        if row {
             self.rect(
-                (MARGIN + 6.0, *y + 2.0, W - 2.0 * MARGIN - 12.0, ROW - 4.0),
-                Rgba::hex(t.text, 0.03),
+                (MARGIN, *y, W - 2.0 * MARGIN, ROW),
+                Rgba::hex(t.text, aosglass::HOVER * 0.6),
             );
         }
-        // Buttons, right to left.
-        let mut bx = right;
+        // Buttons, right to left: the one that matters, and the rest only on hover.
+        let mut bx = right + 8.0;
         let act = |a: Act| busy.is_none().then_some(Hit::Dev(i, a));
         if d.paired {
             bx = if d.connected {
-                self.button(bx, cy, "Disconnect", false, t.accent, act(Act::Disconnect))
+                self.button(bx, cy, "Disconnect", false, t.fg, act(Act::Disconnect))
             } else {
-                self.button(bx, cy, "Connect", true, t.accent, act(Act::Connect))
-            } - 6.0;
-            let trust = if d.trusted { "Trusted" } else { "Trust" };
-            bx = self.button(bx, cy, trust, false, t.accent, act(Act::Trust)) - 6.0;
-            bx = self.button(bx, cy, "Forget", false, t.red, act(Act::Forget)) - 6.0;
+                self.button(bx, cy, "Connect", false, t.accent, act(Act::Connect))
+            } - 2.0;
+            if row {
+                let trust = if d.trusted { "Trusted" } else { "Trust" };
+                bx = self.button(bx, cy, trust, false, t.dim, act(Act::Trust)) - 2.0;
+                bx = self.button(bx, cy, "Forget", false, t.red, act(Act::Forget)) - 2.0;
+            }
         } else {
-            bx = self.button(bx, cy, "Pair", true, t.accent, act(Act::Pair)) - 6.0;
+            bx = self.button(bx, cy, "Pair", false, t.accent, act(Act::Pair)) - 2.0;
         }
-        // State mark, name and the line under it.
-        let mark = if d.connected { t.green } else { t.dim };
-        self.rect(
-            (x0, cy - 3.5, 7.0, 7.0),
-            Rgba::hex(mark, if d.connected { 1.0 } else { 0.4 }),
-        );
-        let tx = x0 + 17.0;
+        let tx = x0;
         let name = self.fit(13.0, d.label(), bx - tx - 8.0);
         self.text(tx, cy - 8.0, 13.0, &name, t.text, 1.0);
         let mut sub = kind(d).to_owned();
@@ -235,14 +231,12 @@ impl P<'_, '_> {
             };
         }
         let sub = self.fit(11.0, &sub, bx - tx - 8.0);
-        self.text(
-            tx,
-            cy + 9.0,
-            11.0,
-            &sub,
-            if busy.is_some() { t.accent } else { t.dim },
-            1.0,
-        );
+        let col = if busy.is_some() || d.connected {
+            t.accent
+        } else {
+            t.dim
+        };
+        self.text(tx, cy + 9.0, 11.0, &sub, col, 1.0);
         *y += ROW;
     }
 }
@@ -267,7 +261,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         MARGIN * s,
         Rgba::hex(0, 0.45),
     );
-    // Glass over the compositor's blur (aoslive's look; the rim replaces the hairline).
+    // Glass over the compositor's blur; denser than the cards (0.7) so the
+    // panel's small text stays clear of whatever is behind it.
     let sc = v.scale;
     let px = |q: f32| (q * sc).round() as usize;
     p.c.glass(
@@ -275,7 +270,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         px(MARGIN),
         px(pw),
         px(ph),
-        Rgba::hex(t.bg, 0.7),
+        Rgba::hex(t.bg, 0.86),
         10.0 * sc,
     );
 
@@ -283,37 +278,21 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     let (x0, right) = (MARGIN + PAD, W - MARGIN - PAD);
     let mut y = MARGIN + PAD;
     let hy = y + 14.0;
-    p.text(x0, hy, 20.0, "Bluetooth", t.text, 1.0);
+    // Minimal header: the name and the power switch. No close button: Esc,
+    // the bar's Bluetooth icon or a click elsewhere closes the panel.
+    p.text(x0, hy, 15.0, "Bluetooth", t.text, 1.0);
     let a = v.bt.adapter.as_ref();
-    if let Some(a) = a {
-        let tw = p.width(20.0, "Bluetooth");
-        let sub = if a.discoverable {
-            format!("Visible as {}", a.name)
-        } else {
-            a.name.clone()
-        };
-        let col = if a.discoverable { t.accent } else { t.dim };
-        p.text(x0 + tw + 12.0, hy + 1.0, 12.0, &sub, col, 1.0);
+    if let Some(a) = a.filter(|a| a.discoverable) {
+        let tw = p.width(15.0, "Bluetooth");
+        let sub = format!("Visible as {}", a.name);
+        p.text(x0 + tw + 10.0, hy + 1.0, 11.0, &sub, t.dim, 1.0);
     }
-    let close = (right - 28.0, hy - 14.0, 28.0, 28.0);
-    let hov = p.hovered(Hit::Close);
-    p.glass(close, hov, (t.text, if hov { 0.12 } else { 0.05 }));
-    let (cx, cy, d) = (close.0 + 14.0, close.1 + 14.0, 4.5);
-    for k in [-1.0, 1.0] {
-        p.c.line(
-            ((cx - d) * s, (cy - d * k) * s),
-            ((cx + d) * s, (cy + d * k) * s),
-            0.9 * s,
-            Rgba::hex(t.text, 0.9),
-        );
-    }
-    p.hits.push((close, Hit::Close));
     if a.is_some() {
         // Power: the liquid-glass kit's Switch, square. A track in design units of
         // 137 x 60 with a frosted 81 x 51 knob that swells 1.55x into a clear lens
         // while held or crossing (controls/Switch.tsx).
         let u = 22.0 / 60.0;
-        let sw = (close.0 - 12.0 - 137.0 * u, hy - 11.0, 137.0 * u, 22.0);
+        let sw = (right - 137.0 * u, hy - 11.0, 137.0 * u, 22.0);
         let hov = p.hovered(Hit::Power);
         let (pos, press) = v.knob;
         p.rect(sw, Rgba::hex(t.text, if hov { 0.16 } else { 0.1 }));
@@ -337,7 +316,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         aosglass::lens(p.c.buf, cw, ch, dev, &l, t.bg);
         p.hits.push((sw, Hit::Power));
     }
-    y += 28.0 + 16.0;
+    y += 28.0 + 12.0;
 
     match a {
         None => {
@@ -379,7 +358,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
                 p.note(&mut y, &st, t.yellow);
             }
             let (mine, near) = lists(v.bt);
-            p.label(&mut y, "MY DEVICES");
             if mine.is_empty() {
                 p.note(&mut y, "No paired devices yet.", t.dim);
             }
@@ -388,7 +366,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             }
             if a.discovering {
                 y += 6.0;
-                p.label(&mut y, "NEARBY");
+                p.label(&mut y, "Nearby");
                 if near.is_empty() {
                     p.note(&mut y, "Searching…", t.dim);
                 }
@@ -396,35 +374,27 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
                     p.device(&mut y, i);
                 }
             }
-            y += 10.0;
-            let r = (x0, y, right - x0, 34.0);
+            y += 8.0;
+            let r = (MARGIN, y, W - 2.0 * MARGIN, 34.0);
             let on = a.discovering;
-            let hov = p.hovered(Hit::Scan);
-            p.glass(
-                r,
-                hov,
-                if on {
-                    (t.accent, if hov { 0.3 } else { 0.2 })
-                } else {
-                    (t.text, if hov { 0.12 } else { 0.05 })
-                },
-            );
+            if p.hovered(Hit::Scan) {
+                p.glass(r, true, (t.text, aosglass::HOVER));
+            }
             let label = if on {
                 "Stop searching"
             } else {
                 "Search for devices"
             };
-            let w = p.width(12.0, label);
             p.text(
-                r.0 + (r.2 - w) / 2.0,
+                x0,
                 r.1 + 17.0,
                 12.0,
                 label,
-                if on { t.accent } else { t.text },
+                if on { t.accent } else { t.dim },
                 1.0,
             );
             p.hits.push((r, Hit::Scan));
-            y += 34.0;
+            y += 34.0 - PAD + 4.0;
         }
     }
     (p.hits, y + PAD + MARGIN)

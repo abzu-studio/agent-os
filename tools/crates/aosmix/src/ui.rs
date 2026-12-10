@@ -19,7 +19,6 @@ const FT: f32 = 198.0;
 const FB: f32 = 394.0;
 const ROW: f32 = 58.0;
 const TRAY: f32 = 70.0;
-const SEGS: usize = 28;
 
 /// Strips sit in four groups: hardware in, virtual in, hardware out, virtual out.
 const fn card_x(c: usize) -> f32 {
@@ -31,17 +30,16 @@ pub const H: f32 = TOP_Y + CH + 14.0 + TRAY + PAD + MARGIN;
 
 /// Knob rows: (param, label). Buses have no gate.
 const KNOBS: [(usize, &str); 6] = [
-    (GATE, "GATE"),
-    (COMP, "COMP"),
-    (LOW, "LOW"),
-    (MID, "MID"),
-    (HIGH, "HIGH"),
-    (PAN, "PAN"),
+    (GATE, "Gate"),
+    (COMP, "Comp"),
+    (LOW, "Low"),
+    (MID, "Mid"),
+    (HIGH, "High"),
+    (PAN, "Pan"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hit {
-    Close,
     Fader(usize),
     Knob(usize, usize),
     Device(usize),
@@ -165,19 +163,19 @@ impl P<'_, '_> {
     /// A square button; `on` fills it with `col`.
     fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
-        // The liquid-glass kit's Button, square: clear glass, tinted when on.
-        let tint = if on {
-            (col, 0.85)
-        } else {
-            (t.text, if hover { 0.12 } else { 0.05 })
-        };
-        self.glass(r, hover, tint);
+        // The liquid-glass kit's Button, square. Minimal: off is just its label;
+        // the glass swells in under the pointer, and fills with `col` when on.
+        if on {
+            self.glass(r, hover, (col, 0.85));
+        } else if hover {
+            self.glass(r, true, (t.text, aosglass::SELECTED));
+        }
         let fg = if on {
             t.dark
         } else if hover {
             t.text
         } else {
-            t.fg
+            t.dim
         };
         // The label fits inside with room each side, shrinking if it must.
         let size = 10.0 * ((r.2 - 6.0) / self.width(10.0, label)).min(1.0);
@@ -201,7 +199,8 @@ pub fn background(c: &mut Canvas, v: &View) {
         MARGIN,
         Rgba::hex(0x000000, 0.45),
     );
-    // Glass over the compositor's blur (aoslive's look; the rim replaces the hairline).
+    // Glass over the compositor's blur; denser than the cards (0.7) so the
+    // panel's small text stays clear of whatever is behind it.
     let (t, sc) = (v.t, v.scale);
     let px = |q: f32| (q * sc).round() as usize;
     p.c.glass(
@@ -209,7 +208,7 @@ pub fn background(c: &mut Canvas, v: &View) {
         px(MARGIN),
         px(pw),
         px(ph),
-        Rgba::hex(t.bg, 0.7),
+        Rgba::hex(t.bg, 0.86),
         10.0 * sc,
     );
 }
@@ -227,35 +226,18 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     let mut p = P { c, v };
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
 
-    // Header: title, engine state, presets, close.
+    // Header: the title, and the presets on the right. The engine state shows
+    // only when something is wrong; Esc or Super+Shift+M closes the mixer.
     let (x0, hy) = (MARGIN + PAD, MARGIN + PAD + 14.0);
-    p.text(x0, hy, 22.0, "Mixer", Rgba::hex(t.text, 1.0));
-    let tw = p.width(22.0, "Mixer");
-    let live = m.virt.iter().all(Option::is_some);
-    let (dot, state) = if live {
-        (t.green, "Agent OS audio")
-    } else {
-        (t.red, "Engine off: systemctl --user start aosmix")
-    };
-    p.rect((x0 + tw + 11.0, hy - 3.5, 7.0, 7.0), Rgba::hex(dot, 1.0));
-    p.text(x0 + tw + 24.0, hy + 1.0, 12.0, state, Rgba::hex(t.dim, 1.0));
-    let close = (W - MARGIN - PAD - 28.0, hy - 14.0, 28.0, 28.0);
-    let hov = hover(Hit::Close);
-    p.glass(close, hov, (t.text, if hov { 0.12 } else { 0.05 }));
-    let (cx, cy, d, s) = (close.0 + 14.0, close.1 + 14.0, 4.5, v.scale);
-    for k in [-1.0, 1.0] {
-        p.c.line(
-            ((cx - d) * s, (cy - d * k) * s),
-            ((cx + d) * s, (cy + d * k) * s),
-            0.9 * s,
-            Rgba::hex(t.text, 0.9),
-        );
+    p.text(x0, hy, 15.0, "Mixer", Rgba::hex(t.text, 1.0));
+    if !m.virt.iter().all(Option::is_some) {
+        let tw = p.width(15.0, "Mixer");
+        let off = "Engine off: systemctl --user start aosmix";
+        p.text(x0 + tw + 12.0, hy + 1.0, 12.0, off, Rgba::hex(t.red, 1.0));
     }
-    hits.push((close, Hit::Close));
-    let px = close.0 - 16.0 - 4.0 * 32.0;
-    p.text(px - 52.0, hy + 1.0, 10.0, "PRESETS", Rgba::hex(t.dim, 0.9));
+    let px = W - MARGIN - PAD - 4.0 * 28.0 + 2.0;
     for (i, &saved) in v.presets.iter().enumerate() {
-        let r = (px + i as f32 * 32.0, hy - 13.0, 26.0, 26.0);
+        let r = (px + i as f32 * 28.0, hy - 13.0, 26.0, 26.0);
         p.button(
             r,
             &(i + 1).to_string(),
@@ -265,29 +247,25 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
         );
         if saved {
             p.rect(
-                (r.0 + 9.0, r.1 + r.3 - 4.0, 8.0, 2.0),
+                (r.0 + 10.0, r.1 + r.3 - 4.0, 6.0, 2.0),
                 Rgba::hex(t.accent, 1.0),
             );
         }
         hits.push((r, Hit::Preset(i)));
     }
 
-    for (g, label) in ["HARDWARE IN", "VIRTUAL IN", "HARDWARE OUT", "VIRTUAL OUT"]
+    for (g, label) in ["Hardware in", "Virtual in", "Hardware out", "Virtual out"]
         .iter()
         .enumerate()
     {
         p.text(
             card_x(3 * g),
             TOP_Y - 14.0,
-            10.0,
+            11.0,
             label,
-            Rgba::hex(t.dim, 0.8),
+            Rgba::hex(t.dim, 1.0),
         );
     }
-    p.rect(
-        (card_x(IN) - 34.0, TOP_Y + 12.0, 1.0, CH - 24.0),
-        Rgba::hex(t.text, 0.08),
-    );
 
     let drop = match v.drag {
         Some(Drag::App(_, x, y)) => drop_strip(x, y),
@@ -301,19 +279,18 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     // Now playing tray: one chip per app, drag onto a virtual input to route it.
     let ty = TOP_Y + CH + 14.0;
     let tray = (x0, ty, pw - 2.0 * PAD, TRAY);
-    p.rect(tray, Rgba::hex(t.dark, 0.7));
     let hint = match v.hover {
         Some(Hit::Preset(i)) => format!(
-            "PRESET {}  ·  click to load, right-click to save the current mix",
+            "Preset {}  ·  click to load, right-click to save the current mix",
             i + 1
         ),
-        Some(Hit::Rec(_)) => "RECORD  ·  saves this bus to ~/Music/aosmix as FLAC".into(),
-        Some(Hit::Knob(..) | Hit::Fader(_)) => "drag or scroll  ·  right-click resets".into(),
-        _ if m.apps.is_empty() => "NOTHING PLAYING".into(),
-        _ => "NOW PLAYING  ·  drag an app onto Game, Chat or Music".into(),
+        Some(Hit::Rec(_)) => "Record  ·  saves this bus to ~/Music/aosmix as FLAC".into(),
+        Some(Hit::Knob(..) | Hit::Fader(_)) => "Drag or scroll  ·  right-click resets".into(),
+        _ if m.apps.is_empty() => "Nothing playing".into(),
+        _ => "Playing  ·  drag an app onto Game, Chat or Music".into(),
     };
-    p.text(tray.0 + 14.0, ty + 15.0, 10.0, &hint, Rgba::hex(t.dim, 0.9));
-    let mut cx = tray.0 + 10.0;
+    p.text(tray.0, ty + 15.0, 11.0, &hint, Rgba::hex(t.dim, 1.0));
+    let mut cx = tray.0;
     let mut floating = None;
     for (n, a) in m.apps.iter().enumerate() {
         let to = match (a.gone, a.strip) {
@@ -357,6 +334,16 @@ pub fn paint(c: &mut Canvas, v: &View, bg: Option<&[u8]>) -> Vec<(Rect, Hit)> {
     hits
 }
 
+/// The strip a hit belongs to.
+fn strip_of(h: Hit) -> Option<usize> {
+    match h {
+        Hit::Fader(c) | Hit::Knob(c, _) | Hit::Device(c) | Hit::Route(c, _) => Some(c),
+        Hit::Flag(c, _) | Hit::Card(c) => Some(c),
+        Hit::Rec(b) => Some(IN + b),
+        _ => None,
+    }
+}
+
 fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     let t = p.v.t;
     // A glass chip, as the kit's Button; the accent tints it under the pointer.
@@ -384,31 +371,25 @@ fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     );
 }
 
-/// Draw the stereo level meters (post-fader peaks, -60..0 dB) over a clean background.
+/// Draw the stereo level meters (post-fader peaks, -60..0 dB) over a clean
+/// background: two thin continuous bars, green, then yellow and red near the top.
 pub fn meters(c: &mut Canvas, t: &Theme, s: f32, peaks: &[[f32; 2]; N]) {
     for (i, pk) in peaks.iter().enumerate() {
         let (x, y, _, h) = meter_rect(i);
-        let seg = (h - (SEGS - 1) as f32 * 2.0) / SEGS as f32;
         for (side, &v) in pk.iter().enumerate() {
             let lit = ((20.0 * v.max(1e-6).log10() + 60.0) / 60.0).clamp(0.0, 1.0);
-            for k in 0..SEGS {
-                let f = (k as f32 + 0.5) / SEGS as f32;
-                let sy = y + h - (k + 1) as f32 * seg - k as f32 * 2.0;
-                let col = if f > 0.9 {
-                    t.red
-                } else if f > 0.75 {
-                    t.yellow
-                } else {
-                    t.green
-                };
-                let a = if f <= lit { 1.0 } else { 0.08 };
-                c.rect(
-                    (x + side as f32 * 6.0) * s,
-                    sy * s,
-                    5.0 * s,
-                    seg * s,
-                    Rgba::hex(col, a),
-                );
+            let mx = (x + 2.0 + side as f32 * 5.0) * s;
+            c.rect(mx, y * s, 3.0 * s, h * s, Rgba::hex(t.text, 0.06));
+            for (lo, hi, col) in [
+                (0.0, 0.75, t.green),
+                (0.75, 0.9, t.yellow),
+                (0.9, 1.0, t.red),
+            ] {
+                let top = lit.min(hi);
+                if top > lo {
+                    let (y0, y1) = (y + h * (1.0 - top), y + h * (1.0 - lo));
+                    c.rect(mx, y0 * s, 3.0 * s, (y1 - y0) * s, Rgba::hex(col, 0.9));
+                }
             }
         }
     }
@@ -432,7 +413,11 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let hover = |h: Hit| v.hover == Some(h) && v.drag.is_none();
     let (x, y, f) = (card_x(c), TOP_Y, sh.flags(c));
     let card = (x, y, CW, CH);
-    p.rect(card, Rgba::hex(t.light, if c >= IN { 0.7 } else { 1.0 }));
+    // No card: strips stand on the glass, set apart by space. A faint tint
+    // follows the pointer.
+    if v.hover.is_some_and(|h| strip_of(h) == Some(c)) && v.drag.is_none() {
+        p.rect(card, Rgba::hex(t.text, aosglass::HOVER * 0.5));
+    }
     if drop == Some(c) {
         p.glow(card, 14.0, Rgba::hex(t.accent, 0.45));
         p.rect(card, Rgba::hex(t.accent, 0.12));
@@ -544,14 +529,9 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
             if muted { 0.5 } else { 1.0 },
         ),
     );
-    for db in [12.0, 0.0, -12.0, -24.0, -36.0, -48.0, -60.0] {
-        let ty = fb - (db - FLOOR) / (TOP - FLOOR) * (fb - ft);
-        let (w, a) = if db == 0.0 { (10.0, 0.5) } else { (6.0, 0.18) };
-        p.rect(
-            (tx - 14.0 - w + 6.0, ty - 0.5, w, 1.0),
-            Rgba::hex(t.text, a),
-        );
-    }
+    // One mark: 0 dB.
+    let zy = fb - (0.0 - FLOOR) / (TOP - FLOOR) * (fb - ft);
+    p.rect((tx - 18.0, zy - 0.5, 8.0, 1.0), Rgba::hex(t.text, 0.4));
     let press = v.press[c].max(if active { 0.15 } else { 0.0 });
     let mut l = aosglass::pressed(
         press,
@@ -568,7 +548,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         Hit::Fader(c),
     ));
     let db = if f & MUTE != 0 {
-        "MUTED".to_owned()
+        "Muted".to_owned()
     } else if g <= FLOOR {
         "-inf dB".to_owned()
     } else {
@@ -605,17 +585,17 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     } else {
         let r = (x + 12.0, y + 430.0, CW - 24.0, 20.0);
         let on = v.rec[c - IN];
-        p.button(r, "REC", on, hover(Hit::Rec(c - IN)), t.red);
+        p.button(r, "Rec", on, hover(Hit::Rec(c - IN)), t.red);
         hits.push((r, Hit::Rec(c - IN)));
     }
     let flags: &[(u32, &str, u32)] = if c < IN {
         &[
-            (MONO, "MONO", t.accent),
-            (SOLO, "SOLO", t.yellow),
-            (MUTE, "MUTE", t.red),
+            (MONO, "Mono", t.accent),
+            (SOLO, "Solo", t.yellow),
+            (MUTE, "Mute", t.red),
         ]
     } else {
-        &[(MONO, "MONO", t.accent), (MUTE, "MUTE", t.red)]
+        &[(MONO, "Mono", t.accent), (MUTE, "Mute", t.red)]
     };
     let w = (CW - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
     for (n, &(fl, label, col)) in flags.iter().enumerate() {

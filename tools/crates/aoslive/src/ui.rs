@@ -57,11 +57,6 @@ pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
         .map(|h| h.1)
 }
 
-fn mmss(us: u64) -> String {
-    let s = us / 1_000_000;
-    format!("{}:{:02}", s / 60, s % 60)
-}
-
 /// `text` cut to `w` pixels with an ellipsis.
 fn fit(font: &FontVec, size: f32, text: &str, w: f32) -> String {
     if text_width(font, size, text) <= w {
@@ -93,13 +88,14 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         c.glass(0, px(y0), px(W), px(H), col(t.bg, GLASS), 10.0 * s);
         if hover {
             // Hovered: a lighter pane, no outline.
-            c.rect(0.0, y0 * s, W * s, H * s, col(t.fg, 0.06));
+            c.rect(0.0, y0 * s, W * s, H * s, col(t.fg, aosglass::HOVER));
         }
-        rect(c, 0.0, 0.0, 3.0, H, accent);
 
-        // The tile: equalizer bars for an app, the Bluetooth rune for a phone.
-        rect(c, PAD, PAD, ART, ART, col(t.dark, 1.0));
+        // The tile: the cover, or equalizer bars for an app, the Bluetooth rune for a phone.
         let (cx, cy) = (PAD + ART / 2.0, y0 + PAD + ART / 2.0);
+        if v.arts.get(&p.art).is_none() {
+            rect(c, PAD, PAD, ART, ART, col(t.fg, 0.06));
+        }
         match p.src {
             _ if let Some(a) = v.arts.get(&p.art) => {
                 c.image(PAD * s, (y0 + PAD) * s, ART * s, a);
@@ -145,15 +141,12 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 let on = v
                     .pointer
                     .is_some_and(|q| hit(&[(r, h)], q.0, q.1).is_some());
-                // The liquid-glass kit's Button, square; tinted under the pointer.
-                let l = aosglass::button(
-                    r,
-                    on as u8 as f32,
-                    0.0,
-                    (t.light, if on { 0.8 } else { 0.25 }),
-                );
-                let (cw, ch) = (c.w, c.h);
-                aosglass::lens(c.buf, cw, ch, s, &l, t.bg);
+                // The liquid-glass kit's Button, square: only under the pointer.
+                if on {
+                    let l = aosglass::button(r, 1.0, 0.0, (t.light, 0.8));
+                    let (cw, ch) = (c.w, c.h);
+                    aosglass::lens(c.buf, cw, ch, s, &l, t.bg);
+                }
                 icon(
                     c,
                     h,
@@ -180,52 +173,27 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 col(k, 1.0),
             );
         };
-        let time = if p.len > 0 {
-            format!("{} / {}", mmss(p.position(v.now)), mmss(p.len))
-        } else {
-            String::new()
-        };
-        let tw = text_width(f, 10.5 * s, &time) / s;
-        if !hover {
-            c.text(
-                f,
-                10.5 * s,
-                (W - PAD - tw) * s,
-                (y0 + 20.0) * s,
-                &time,
-                col(t.fg, 0.8),
-            );
-        }
-        let label = format!(
-            "{}{}",
-            p.source.to_uppercase(),
-            if p.src == Src::Bt {
-                "  ·  BLUETOOTH"
-            } else {
-                ""
-            }
-        );
-        let lw = if hover {
-            right - TX
-        } else {
-            W - PAD - tw - 12.0 - TX
-        };
-        // fg, not dim: the dim colour drowns on glass over a light window.
-        line(c, 10.5, 20.0, &label, t.fg, lw);
+        // Content only: the title, then who and where. Progress says the time.
         let title = if p.title.is_empty() {
             "Playing"
         } else {
             &p.title
         };
-        line(c, 15.0, 41.0, title, t.text, right - TX);
-        line(c, 12.0, 59.0, &p.artist, t.fg, right - TX);
+        line(c, 15.0, 33.0, title, t.text, right - TX);
+        let sub = match (p.artist.is_empty(), p.source.is_empty()) {
+            (true, _) => p.source.clone(),
+            (_, true) => p.artist.clone(),
+            _ => format!("{}  ·  {}", p.artist, p.source),
+        };
+        // fg, not dim: the dim colour drowns on glass over a light window.
+        line(c, 12.0, 52.0, &sub, t.fg, right - TX);
 
         // Progress along the bottom of the text column.
         if p.len > 0 {
             let w = W - PAD - TX;
             let done = (p.position(v.now) as f32 / p.len as f32).clamp(0.0, 1.0);
-            rect(c, TX, 71.0, w, 2.0, col(t.light, 1.0));
-            rect(c, TX, 71.0, w * done, 2.0, accent);
+            rect(c, TX, 66.0, w, 2.0, col(t.fg, 0.12));
+            rect(c, TX, 66.0, w * done, 2.0, accent);
         }
     }
     hits

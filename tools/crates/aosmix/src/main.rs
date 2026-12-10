@@ -1,7 +1,7 @@
 //! `aosmix`: the Agent OS mixer.
 //!
 //! A centred layer-shell panel over the desktop, opened on demand and closed
-//! with Esc or its close button. Single-threaded: it blocks in poll(2) on the
+//! with Esc or Super+Shift+M. Single-threaded: it blocks in poll(2) on the
 //! Wayland socket and a PulseAudio connection (devices and apps). The mix
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
 //! Meters repaint only their own rectangles, at most 30 times a second.
@@ -497,7 +497,6 @@ impl Mixer {
             (BTN_RIGHT, Hit::Knob(c, k)) => self.param(c, k, 0.0),
             (BTN_RIGHT, Hit::Preset(i)) => self.preset(i, true),
             (BTN_LEFT, Hit::Preset(i)) => self.preset(i, false),
-            (BTN_LEFT, Hit::Close) => self.exit = true,
             (BTN_LEFT, Hit::Fader(c)) => {
                 self.drag = Some(Drag::Fader(c));
                 self.param(c, GAIN, ui::fader_value(y));
