@@ -46,7 +46,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 const TABS = [/*TABS*/], main = document.querySelector('main'), dot = document.querySelector('nav i')
 const status = up => dot.classList.toggle('up', up)
 const mark = b => b && (document.querySelector('nav s').style.cssText = `--x:${b.offsetLeft}px;--w:${b.offsetWidth}px`)
-// One socket per open tab, while the iPad is awake; it reconnects after drops.
+// One socket per open tab, while the companion app is awake; it reconnects after drops.
 // What a tab sends while it starts up waits for the first connect.
 const link = (url, onmsg) => {
   let ws, live = true, early = []

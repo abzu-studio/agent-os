@@ -9,32 +9,52 @@ optimized. One command turns a clean Arch install into a fast, minimal
 Hyprland desktop where Claude is a first-class part of the system, and
 everything the desktop needs is a small Rust tool, not a framework.
 
-![The Agent OS mixer](tools/crates/aosmix/preview.png)
+![Agent OS: the task manager and Bluetooth panel tiled under the top bar](docs/media/desktop.png)
 
 ## Highlights
 
 - **Agent-first.** Claude Code is installed and kept current. Hold
-  **Super+Space** and talk: `aosvoice` hears you on your own GPU, acts on the
-  desktop through an MCP server, and answers aloud.
+  **Super+Space** and talk: `aosvoice` transcribes on your own machine, acts on
+  the desktop through an MCP server, and answers aloud.
 - **Lean by design.** No idle services: everything starts on demand and exits
   when idle. The top bar idles at about 4 MB and wakes once a minute.
 - **A desktop of small Rust tools.** Bar, mixer, Bluetooth, task manager,
   now-playing cards and a keybind wallpaper, each software-rendered with no
   toolkit, sharing one liquid-glass design language.
-- **An iPad companion.** `aospad` turns an iPad into a touch control surface
-  for every desktop module, served from your machine over the LAN.
+- **A companion app.** `aospad` turns any phone, tablet or browser into a
+  touch control surface for every desktop module, served from your machine
+  over the LAN.
 - **Hardware-aware.** GPU and CPU drivers are detected and installed;
   optional modules add gaming, 1Password and more.
 - **Reproducible.** The repo is the source of truth. `scripts/drift` shows
   anything on the machine that differs from it.
 
-## The desktop
+## Tour
+
+**Talk to it.** Light runs along the screen's edges while Agent OS listens,
+thinks and acts, with the reply as a caption.
+
+![Voice control: listening, thinking, acting and answering](docs/media/voice.gif)
+
+**Light and dark.** Every tool, the terminal, GTK and Qt apps, browsers and the
+companion app follow the theme, on a schedule or with Super+Shift+T.
+
+![The desktop switching between the light and dark themes](docs/media/light-dark.gif)
+
+**A real mixer.** Virtual strips and buses on PipeWire, with noise
+suppression, EQ and per-app routing.
+
+![aosmix, the mixer](tools/crates/aosmix/preview.png)
+
+**The companion app.** Every desktop module as a touch surface, here the mixer
+on a tablet.
+
+![The companion app's mixer tab on a tablet](docs/media/companion.png)
 
 | | |
 |---|---|
-| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Task manager](tools/crates/aostop/preview.png) **aostop**, the task manager |
-| ![Bluetooth](tools/crates/aosblue/preview.png) **aosblue**, Bluetooth | ![Now playing](tools/crates/aoslive/preview.png) **aoslive**, now-playing cards |
-| ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, voice control | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper |
+| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Now playing](tools/crates/aoslive/preview.png) **aoslive**, now-playing cards |
+| ![Task manager](tools/crates/aostop/preview.png) **aostop**, the task manager | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper |
 
 Every tool is documented in [`tools/`](tools/README.md).
 
@@ -52,8 +72,8 @@ reboot
 ```
 
 Log in at the ly screen. **Super+H** shows every keybind; **Super+R** opens the
-launcher; **Super+Space** talks to Agent OS. To pair an iPad, run `aospad url`
-and open the address in Safari.
+launcher; **Super+Space** talks to Agent OS. To pair the companion app, run
+`aospad url` and open the address on your phone or tablet.
 
 `install.sh` is safe to re-run at any time. Update with
 `git -C ~/agent-os pull && ~/agent-os/install.sh`.
@@ -76,7 +96,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 |---|---|
 | `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
-| `music` | YouTube Music without a browser (`aosmusic`, Super+Y, iPad tab) |
+| `music` | YouTube Music without a browser (`aosmusic`, Super+Y, companion tab) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
 A host can also override monitors in `hosts/<name>/hypr.lua`; see
@@ -110,6 +130,8 @@ pull requests. See [Releases](https://github.com/abzu-studio/agent-os/releases).
 Issues and pull requests are welcome. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md);
 report security issues as described in [SECURITY.md](SECURITY.md).
+
+Screenshots are rendered from each tool's `--preview` mode with demo data.
 
 ## License
 

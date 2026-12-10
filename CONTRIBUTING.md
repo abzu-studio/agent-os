@@ -14,7 +14,7 @@ so it has to work on machines that aren't yours. Read
   `dotfiles/units.txt`, never `systemctl enable` by hand.
 - **Rust for custom tools**, shell for short glue. No Electron or heavy runtimes.
 - **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`.
-- **The iPad is part of every feature.** A desktop feature lands on its
+- **The companion app is part of every feature.** A desktop feature lands on its
   `aospad` tab in the same pull request, or gets one.
 - **No leftovers.** Whatever a change replaces (code, packages, configs, units,
   binaries) is removed in the same pull request.
@@ -51,7 +51,7 @@ config and a manifest check on every pull request.
   is a crate, `hypr`, `install`, `themes`, `docs`, `ci` and so on.
 - **Description:** what changes for someone running Agent OS and why, written
   for a reader who wasn't in the discussion. Fill in the template.
-- **Labels** sort the release notes: `feature`, `fix`, `performance`, `ipad`;
+- **Labels** sort the release notes: `feature`, `fix`, `performance`, `companion`;
   `skip-changelog` leaves a pull request out.
 - One focused change per pull request. Squash-merge keeps `main` linear.
 

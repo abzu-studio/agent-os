@@ -23,7 +23,7 @@ Wallpaper that lists every Hyprland keybind, read live from `hyprctl binds`.
 
 ```sh
 cargo build --release -p keywall
-keywall --preview out.ppm [3440x1440]   # render without Wayland
+keywall --preview out.ppm [2560x1440]   # render without Wayland
 ```
 
 Started from `hyprland.lua` (`hyprland.start`), and Hyprland's own default

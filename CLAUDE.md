@@ -41,9 +41,10 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
   exit after a quiet minute.
 - **Lightweight tooling.** Prefer small single-purpose tools over large
   frameworks. Avoid Electron and heavy runtimes.
-- **The iPad is part of every feature.** aospad (`tools/crates/aospad`) is the
-  iPad companion: a feature you add or change on the desktop (a module, a
-  setting, a look) lands on its iPad tab in the same PR, or gets one.
+- **The companion app is part of every feature.** aospad (`tools/crates/aospad`)
+  is the companion app (any phone, tablet or browser): a feature you add or
+  change on the desktop (a module, a setting, a look) lands on its companion
+  tab in the same PR, or gets one.
 - **Rust first.** Write custom tools, CLIs, daemons and APIs in Rust.
   Use release builds with LTO for anything that ships. Shell is fine for
   short glue scripts.
@@ -63,7 +64,7 @@ The repo is public and every change ships to strangers. Follow
   one game), and put one machine's choices only in `hosts/`.
 - PR titles `area: what changes`; descriptions written for a public reader
   (what changes for users and why), from the PR template; label each PR
-  `feature`, `fix`, `performance` or `ipad`.
+  `feature`, `fix`, `performance` or `companion`.
 - No personal names, hardware, notes or session logs in code, comments,
   docs or commit messages.
 

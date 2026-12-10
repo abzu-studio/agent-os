@@ -39,6 +39,7 @@ markers and buttons are the liquid-glass kit's lens (`aosglass`). NVML is
 `dlopen`ed from the driver's `libnvidia-ml.so.1`, so nothing links against a
 vendor library and the binary runs on any machine.
 
-`aostop --preview out.ppm` renders this machine's numbers to an image.
-`aostop --feed` prints them as one JSON line a second, for the iPad's task tab
+`aostop --preview out.ppm` renders a demo machine to an image
+(`AOSTOP_SIZE=WxH` for another tile shape). `aostop --feed` prints this
+machine's numbers as one JSON line a second, for the companion app's task tab
 (aospad runs it only while that tab is open).

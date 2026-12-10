@@ -10,7 +10,7 @@ changelog:
       labels: [fix]
     - title: Performance
       labels: [performance]
-    - title: iPad companion
-      labels: [ipad]
+    - title: Companion app
+      labels: [companion]
     - title: Other changes
       labels: ['*']

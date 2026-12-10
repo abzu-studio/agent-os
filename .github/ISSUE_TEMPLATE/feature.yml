@@ -12,7 +12,7 @@ body:
     id: idea
     attributes:
       label: Proposal
-      description: How it could work on the desktop and on the iPad companion. Note any new package, daemon or service and its cost.
+      description: How it could work on the desktop and on the companion app. Note any new package, daemon or service and its cost.
     validations: {required: true}
   - type: dropdown
     id: layer

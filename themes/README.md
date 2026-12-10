@@ -36,7 +36,7 @@ is a oneshot: nothing stays running.
   the theme for its mode (`~/.config/agent-os/theme-light`, `theme-dark`).
   Defaults: `agent-os-light` by day, `agent-os` at night.
 - `scripts/daynight light|dark|toggle` switches now (the bar's sun/moon,
-  Super+Shift+T and the iPad's Desktop tab run `toggle`). A switch by hand holds
+  Super+Shift+T and the companion app's Desktop tab run `toggle`). A switch by hand holds
   until the next scheduled one, logins included (`~/.config/agent-os/daynight-hold`);
   with no argument it goes by the clock.
 - Every Agent OS window (bar, mixer, task manager, Bluetooth, voice, music)
@@ -47,5 +47,5 @@ is a oneshot: nothing stays running.
 What follows: everything in the table above, plus Brave, Chromium, Firefox and
 Electron apps, which read `color-scheme` from the Settings portal
 (`xdg-desktop-portal-gtk`; Brave's theme must be "Same as device"), and the
-aospad page on the iPad, which reconnects and recolours after each switch.
+companion app (aospad), which reconnects and recolours after each switch.
 aosmix and aosblue take the theme when they open; aostop also when it is shown again.

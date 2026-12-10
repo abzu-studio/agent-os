@@ -15,13 +15,13 @@ it.
   connect on its own) and Forget.
 - **Search for devices** lists named devices nearby, strongest signal
   first, each with **Pair**. While searching, the PC is also visible and
-  pairable as its hostname, so a phone or iPad can find it.
+  pairable as its hostname, so a phone or tablet can find it.
 - **Pairing requests** from a phone show the code to compare, with Pair and
   Reject. Keyboards get the code to type in the status line.
 - Anything paired while the panel is open is trusted, so it reconnects
   later, with the panel closed.
 
-## Phone and iPad audio
+## Phone and tablet audio
 
 The PC is an A2DP receiver out of the box: BlueZ plus PipeWire's Bluetooth
 plugin (in `pipewire-audio`) register the audio sink role, nothing to

@@ -60,5 +60,5 @@ t=$(readlink -f "$cfg/theme-$m" 2>/dev/null || true)
 [[ -f $t/colors.toml ]] || { t=LIGHT_THEME; [[ $m == dark ]] && t=DARK_THEME; t=$repo/themes/${!t}; }
 reload=; hyprctl version &>/dev/null || reload=--no-reload
 "$repo/scripts/theme" $reload "${t##*/}"
-# aospad: drop the iPad's socket; the page reconnects and takes the new colours.
+# aospad: drop the companion app's sockets; the page reconnects and takes the new colours.
 systemctl --user stop aospad.service 2>/dev/null || true

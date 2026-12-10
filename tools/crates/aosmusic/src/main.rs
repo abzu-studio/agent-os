@@ -3,7 +3,7 @@
 //! yt-dlp finds a song's audio stream and mpv plays it (audio only, ~75 MB).
 //! aosmusic keeps the queue, resolves the next song while the current one
 //! plays (YouTube holds a fresh stream back a few seconds), and serves a Unix
-//! socket: one text command per line in, JSON lines out. The iPad tab
+//! socket: one text command per line in, JSON lines out. The companion tab
 //! (aospad), the Super+Y picker and the CLI are clients. mpv-mpris publishes
 //! MPRIS as "YouTube Music" with title, artist, album and art.
 //!

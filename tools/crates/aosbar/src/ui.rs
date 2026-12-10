@@ -85,8 +85,8 @@ pub struct View<'a> {
     pub active: i32,
     pub fullscreen: bool,
     pub clock: Option<&'a str>,
-    /// The iPad companion (aospad) has a client connected.
-    pub ipad: bool,
+    /// The companion app (aospad) has a client connected.
+    pub companion: bool,
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
@@ -161,7 +161,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         }
     }
 
-    // Centre: the Claude spark, and beside it the iPad companion, a small
+    // Centre: the Claude spark, and beside it the companion app, a small
     // lit tablet, only while one is connected.
     let (r, tw, th) = (8.0, 12.0, 16.0);
     let sx = w / 2.0;
@@ -174,7 +174,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         x1: sx + h / 2.0 - 3.0,
         action: Action::Claude,
     });
-    if v.ipad {
+    if v.companion {
         let (tx, ty) = ((sx + r + 12.0) * s, cy - th / 2.0 * s);
         c.rect(tx, ty, tw * s, th * s, Rgba::hex(t.fg, 0.85));
         c.rect(

@@ -2,7 +2,7 @@
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket, the Hyprland event socket, an inotify watch for the
-//! iPad companion's marker (`$XDG_RUNTIME_DIR/aospad`) and BlueZ's signals on
+//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`) and BlueZ's signals on
 //! the system bus (the Bluetooth icon), and wakes on its own only
 //! once a minute for the clock. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
@@ -112,9 +112,9 @@ struct Bar {
     clock: String,
     hypr: Option<hypr::Hypr>,
     hs: hypr::State,
-    /// Watches for aospad's marker; `ipad` is whether the iPad is connected.
+    /// Watches for aospad's marker; `companion` is whether the companion app is connected.
     watch: Option<rustix::fd::OwnedFd>,
-    ipad: bool,
+    companion: bool,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
 
@@ -185,8 +185,8 @@ fn run() -> Res<()> {
         clock,
         hypr,
         hs,
-        watch: ipad_watch(),
-        ipad: ipad_marker().exists(),
+        watch: companion_watch(),
+        companion: companion_marker().exists(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
@@ -269,9 +269,9 @@ fn run() -> Res<()> {
                     .as_ref()
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
-                let on = ipad_marker().exists();
-                bar.dirty |= on != bar.ipad;
-                bar.ipad = on;
+                let on = companion_marker().exists();
+                bar.dirty |= on != bar.companion;
+                bar.companion = on;
             }
             (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
         };
@@ -361,7 +361,7 @@ impl Bar {
             active: self.hs.active,
             fullscreen: self.hs.fullscreen,
             clock: self.cfg.clock.then_some(self.clock.as_str()),
-            ipad: self.ipad,
+            companion: self.companion,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
@@ -478,17 +478,17 @@ impl Bar {
 
 /// Run a shell command fully detached. `setsid -f` forks and exits at once,
 /// so waiting on it reaps it immediately and no zombie is left behind.
-fn ipad_marker() -> std::path::PathBuf {
+fn companion_marker() -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map_or_else(std::env::temp_dir, Into::into)
         .join("aospad")
 }
 
 /// inotify on the runtime dir: aospad creates and removes its marker there.
-fn ipad_watch() -> Option<rustix::fd::OwnedFd> {
+fn companion_watch() -> Option<rustix::fd::OwnedFd> {
     use rustix::fs::inotify::{CreateFlags, WatchFlags, add_watch, init};
     let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).ok()?;
-    let dir = ipad_marker();
+    let dir = companion_marker();
     add_watch(&fd, dir.parent()?, WatchFlags::CREATE | WatchFlags::DELETE).ok()?;
     Some(fd)
 }
@@ -557,7 +557,7 @@ fn preview(out: &str) -> ExitCode {
             active: 2,
             fullscreen: false,
             clock: Some(&clock),
-            ipad: true,
+            companion: true,
             bluetooth: Some((true, 1)),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {

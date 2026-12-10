@@ -1,6 +1,6 @@
-# Started by aospad.socket on demand. The marker is aosbar's "iPad connected".
+# Started by aospad.socket on demand. The marker is aosbar's "companion connected".
 [Unit]
-Description=aospad iPad companion
+Description=aospad companion app
 Requires=aospad.socket
 
 [Service]

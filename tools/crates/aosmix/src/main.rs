@@ -661,8 +661,8 @@ fn preview(out: &str) -> Res<()> {
         ..Default::default()
     };
     for (i, d) in [
-        "HyperX QuadCast S",
-        "Bose QC Headphones",
+        "Studio Mic USB",
+        "Wireless Headphones",
         "HDMI / DisplayPort",
     ]
     .iter()
@@ -674,15 +674,15 @@ fn preview(out: &str) -> Res<()> {
             desc: (*d).into(),
         });
     }
-    m.pick[3] = pa::Pick::Dev("out0".into(), "HyperX QuadCast S".into());
+    m.pick[3] = pa::Pick::Dev("out0".into(), "Studio Mic USB".into());
     m.sub = [
-        "HyperX QuadCast S",
+        "Studio Mic USB",
         "No device",
         "No device",
         "2 apps",
         "1 app",
         "1 app",
-        "HyperX QuadCast S",
+        "Studio Mic USB",
         "HDMI / DisplayPort",
         "No device",
         "Agent OS Mic",
@@ -691,10 +691,10 @@ fn preview(out: &str) -> Res<()> {
     ]
     .map(Into::into);
     for (n, (name, strip)) in [
-        ("Fortnite", Some(3)),
+        ("Starfall", Some(3)),
         ("Brave", Some(3)),
-        ("Discord", Some(4)),
-        ("Spotify", Some(5)),
+        ("Voice Chat", Some(4)),
+        ("YouTube Music", Some(5)),
         ("Claude", None),
     ]
     .iter()

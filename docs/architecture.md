@@ -42,7 +42,7 @@ theme and the Hyprland layer list.
 Nothing runs that isn't needed. What is needed starts on demand and exits when
 idle:
 
-- **Socket-activated:** `aospad` (per iPad connection), `aosmusic` (per command).
+- **Socket-activated:** `aospad` (per companion connection), `aosmusic` (per command).
   Both exit after a quiet minute.
 - **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ.
 - **Session clients:** the bar, wallpaper and live cards are Wayland
@@ -70,10 +70,10 @@ aosglass ── liquid-glass controls (lens, springs), no dependencies
   └─ aosvoice   voice control     ── whisper.cpp / ONNX Runtime, Claude Code, MCP
 keywall         keybind wallpaper ── hyprctl binds
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
-aospad          iPad companion    ── one web app; a tab per desktop module
+aospad          companion app     ── one web app; a tab per desktop module
 ```
 
-## The iPad companion
+## The companion app
 
 `aospad` serves a touch web app on the LAN, paired by a secret token in its URL.
 Each desktop module has a tab that drives the same state as the desktop window

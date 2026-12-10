@@ -629,26 +629,57 @@ fn js(s: &str) -> String {
     o + "\""
 }
 
-/// Render this machine's live numbers (a minute of samples) to a PPM file, for
-/// checking the look. With no GPU found, a sample one stands in.
+/// Render a demo machine (fixed sample numbers and processes) to a PPM file,
+/// for checking the look and for the docs.
 fn preview(out: &str) -> Res<()> {
     let mut s = State::new()?;
-    for _ in 0..sys::HIST {
-        std::thread::sleep(Duration::from_millis(50));
-        s.sample();
-        if s.gpu.is_none() {
-            let k = s.gpu_hist.iter().count() as f32;
-            s.gpu_hist.push(0.55 + 0.3 * (k / 5.0).sin());
-            s.power_hist
-                .push(0.5 + 0.25 * (k / 3.0).sin() + 0.1 * (k * 1.7).sin());
-        }
+    s.gpu = None;
+    let wave =
+        |k: f32, a: f32, b: f32| (a + b * (k / 5.0).sin() + 0.06 * (k * 1.3).sin()).clamp(0.0, 1.0);
+    for k in 0..sys::HIST {
+        let k = k as f32;
+        s.sys.cpu_hist.push(wave(k, 0.38, 0.16));
+        s.sys.mem_hist.push(0.33 + 0.0015 * k);
+        s.gpu_hist.push(wave(k + 2.0, 0.62, 0.22));
+        s.power_hist.push(wave(k + 4.0, 0.5, 0.2));
     }
+    let x = &mut s.sys;
+    x.cpu = 0.41;
+    x.cores = (0..16).map(|i| wave(i as f32 * 3.0, 0.4, 0.3)).collect();
+    (x.temp, x.watts, x.load, x.uptime) = (Some(58.0), Some(74.0), 3.2, 3 * 3600 + 1260);
+    (x.mem, x.swap) = ((11_400 << 20, 32 << 30), (0, 8 << 30));
+    x.rapl = ["package"]
+        .into_iter()
+        .filter_map(sys::Zone::named)
+        .collect();
+    x.procs = [
+        ("starfall", 0.31, 6_200, 5_300),
+        ("brave", 0.06, 1_900, 320),
+        ("claude", 0.02, 350, 0),
+        ("Hyprland", 0.02, 180, 140),
+        ("mpv", 0.01, 120, 0),
+        ("kitty", 0.01, 90, 60),
+        ("pipewire", 0.01, 40, 0),
+        ("wireplumber", 0.002, 30, 0),
+        ("aosmix", 0.005, 12, 0),
+        ("aosbar", 0.001, 5, 0),
+    ]
+    .iter()
+    .zip(2_000..)
+    .map(|(&(name, cpu, mem, gpu), pid)| sys::Proc {
+        pid,
+        name: name.into(),
+        cpu,
+        mem: mem << 20,
+        gpu: gpu << 20,
+    })
+    .collect();
     let g = gpu::Gpu {
-        name: "RTX 3070".into(),
-        util: 0.62,
-        vram: (3_300 << 20, 8 << 30),
+        name: "RTX 4070".into(),
+        util: 0.64,
+        vram: (5_800 << 20, 12 << 30),
         temp: Some(61.0),
-        watts: Some(142.0),
+        watts: Some(168.0),
         procs: Vec::new(),
     };
     let s2 = 2.0;

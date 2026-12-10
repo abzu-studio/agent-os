@@ -580,15 +580,15 @@ fn preview(out: &str) -> Res<()> {
     let bt = Bt {
         adapter: Some(Adapter {
             path: "/org/bluez/hci0".into(),
-            name: "archlinux".into(),
+            name: "agent-os".into(),
             powered: true,
             discovering: true,
             discoverable: true,
         }),
         devs: vec![
-            dev("iPad", "computer", true, true, None, None),
+            dev("Tablet", "computer", true, true, None, None),
             dev(
-                "WH-1000XM5",
+                "Wireless Headphones",
                 "audio-headphones",
                 true,
                 false,
@@ -596,19 +596,29 @@ fn preview(out: &str) -> Res<()> {
                 Some(80),
             ),
             dev(
-                "Xbox Wireless Controller",
+                "Game Controller",
                 "input-gaming",
                 true,
                 true,
                 None,
                 Some(55),
             ),
-            dev("iPhone", "phone", false, false, Some(-52), None),
-            dev("LE-Bose Flex", "audio-card", false, false, Some(-84), None),
+            dev("Phone", "phone", false, false, Some(-52), None),
+            dev(
+                "Bluetooth Speaker",
+                "audio-card",
+                false,
+                false,
+                Some(-84),
+                None,
+            ),
         ],
     };
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
-    let busy = [("/org/bluez/hci0/dev_WH-1000XM5".to_owned(), Act::Connect)];
+    let busy = [(
+        "/org/bluez/hci0/dev_Wireless Headphones".to_owned(),
+        Act::Connect,
+    )];
     let v = ui::View {
         bt: &bt,
         t: &t,
@@ -617,7 +627,7 @@ fn preview(out: &str) -> Res<()> {
         w: ui::W,
         hover: Some(Hit::Dev(0, Act::Disconnect)),
         busy: &busy,
-        prompt: Some(("iPhone", Some(482_913))),
+        prompt: Some(("Phone", Some(482_913))),
         status: "",
         // AOSBLUE_KNOB="0.5,1": the switch mid-way and held, to see the lens.
         knob: std::env::var("AOSBLUE_KNOB")

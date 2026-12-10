@@ -49,6 +49,18 @@ pub struct Zone {
 }
 
 impl Zone {
+    /// A stand-in with no counter behind it, for previews.
+    pub fn named(name: &str) -> Option<Self> {
+        let file = std::fs::File::open("/dev/null").ok()?;
+        let (name, last, at) = (name.into(), 0, std::time::Instant::now());
+        Some(Zone {
+            name,
+            file,
+            last,
+            at,
+        })
+    }
+
     fn watts(&mut self) -> Option<f32> {
         let mut b = [0; 24];
         let n = std::os::unix::fs::FileExt::read_at(&self.file, &mut b, 0).ok()?;

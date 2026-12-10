@@ -18,7 +18,7 @@ installs from a git checkout, so updating is `git pull && ./install.sh`.
 In scope: everything in this repository, including the Rust tools, the
 install and boot scripts, and the configs they install. Notably:
 
-- `aospad` serves the iPad companion on the local network. Only run it on
+- `aospad` serves the companion app on the local network. Only run it on
   networks you trust.
 - The `nopasswd` module gives your user sudo without a password, for
   unattended agents. It is off unless your host file turns it on.

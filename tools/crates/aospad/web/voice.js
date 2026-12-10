@@ -1,4 +1,4 @@
-// The voice tab: aosvoice on the iPad, as the aostalk module. Wire format:
+// The voice tab: aosvoice in the companion app, as the aostalk module. Wire format:
 // src/voice.rs (JSON in, text commands out). What voice is doing and Talk
 // (a tap of Super+Space) on top, the conversation, and its settings.
 const CSS = `
