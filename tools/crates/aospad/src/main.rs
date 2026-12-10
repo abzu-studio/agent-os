@@ -1,10 +1,11 @@
-//! `aospad`: the Agent OS companion for the iPad, a web app served on the LAN.
+//! `aospad`: the Agent OS companion app, a web app served on the LAN for any
+//! phone, tablet or browser.
 //!
 //! systemd holds the port (`aospad.socket`) and starts this on the first
 //! connection; it exits after a minute without clients. Single-threaded: it
 //! blocks in poll(2) on the listener and the clients. Every page and the
 //! WebSocket live under `/<token>/`, so the URL is the pairing: open it once
-//! on the iPad and add it to the home screen.
+//! in a phone or tablet browser and add it to the home screen.
 //!
 //! Each tab is a module, switched on in `~/.config/aospad/config`. A module
 //! starts when the first client opens its tab and stops when the last leaves,
@@ -61,7 +62,7 @@ fn main() -> ExitCode {
         None => serve(),
         Some("url") => token().map(|t| println!("http://{}:{PORT}/{t}/", lan_ip())),
         Some(_) => {
-            println!("usage: aospad [url]\n  url   print the address to open on the iPad");
+            println!("usage: aospad [url]\n  url   print the address to open on a phone or tablet");
             Ok(())
         }
     };
@@ -166,7 +167,7 @@ fn serve() -> io::Result<()> {
         if !clients.is_empty() {
             quiet = Instant::now();
         }
-        // The marker aosbar watches: present while the iPad is connected.
+        // The marker aosbar watches: present while the companion app is connected.
         let any = clients.iter().any(|c| c.m.is_some());
         if any != marked {
             marked = any;
@@ -207,7 +208,7 @@ fn http(
         Some("") => ("text/html; charset=utf-8", page(on).into()),
         Some("manifest.json") => ("application/manifest+json", MANIFEST.into()),
         Some("icon.png") => ("image/png", icon()),
-        // The system UI font (inter-font), so the iPad matches the desktop.
+        // The system UI font (inter-font), so the companion app matches the desktop.
         Some("inter.ttf") if let Ok(f) = fs::read("/usr/share/fonts/inter/InterVariable.ttf") => {
             c.s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: font/ttf\r\nContent-Length: {}\r\nCache-Control: max-age=31536000\r\nConnection: close\r\n\r\n", f.len()).as_bytes())?;
             c.s.write_all(&f)?;
@@ -419,7 +420,7 @@ fn lan(ip: IpAddr) -> bool {
     }
 }
 
-/// The address the iPad reaches this machine on (a UDP connect sends nothing).
+/// The address the companion app reaches this machine on (a UDP connect sends nothing).
 fn lan_ip() -> IpAddr {
     std::net::UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| s.connect("192.0.2.1:9").and(s.local_addr()))

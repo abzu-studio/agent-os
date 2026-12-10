@@ -3,7 +3,7 @@
 YouTube Music for Agent OS (module `music`), without a browser. yt-dlp finds a
 song's audio stream and mpv plays it, audio only. aosmusic is the small
 daemon in between: queue, radio, home feed, library, likes, and a socket the
-iPad tab, the Super+Y picker and the CLI talk to.
+companion tab, the Super+Y picker and the CLI talk to.
 
 **Terms.** YouTube Music has no public API, and playing its streams outside
 YouTube's own player breaks YouTube's terms of service. The risk is YouTube
@@ -26,7 +26,7 @@ aosmusic quit          # stop and close the player now
 ## How it works
 
 ```
-iPad tab ─ aospad ─┐                                              ┌─ yt-dlp (search, radio, stream URL)
+app tab ─ aospad ─┐                                              ┌─ yt-dlp (search, radio, stream URL)
 Super+Y picker ────┼─ $XDG_RUNTIME_DIR/aosmusic.sock ─ aosmusic ─┤
 aosmusic <cmd> ────┘                                              └─ mpv --no-video (JSON IPC) ─ MPRIS "YouTube Music"
 ```
@@ -59,7 +59,7 @@ aosmusic <cmd> ────┘                                              └�
   curl: `FEmusic_home` and its next two pages (cached ten minutes) and
   `FEmusic_liked_playlists`. An artist opens to their Songs playlist; an
   album or playlist opens through yt-dlp's listing.
-- **Sign-in.** `aosmusic login` (or Sign in on the iPad) opens Google's own
+- **Sign-in.** `aosmusic login` (or Sign in in the companion app) opens Google's own
   sign-in page in a plain Brave window with a throwaway profile in
   `$XDG_RUNTIME_DIR`. You type your password there, never anywhere else, and
   close the window once YouTube Music shows. (Google refuses to sign in a

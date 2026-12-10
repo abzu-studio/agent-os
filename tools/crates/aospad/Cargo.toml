@@ -1,6 +1,6 @@
 [package]
 name = "aospad"
-description = "Agent OS iPad companion: a touch control surface served over the LAN"
+description = "Agent OS companion app: a touch control surface for any phone, tablet or browser, served over the LAN"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

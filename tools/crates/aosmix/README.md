@@ -53,7 +53,7 @@ nothing clicks. It does about 10 µs of work per quantum and adds no latency:
 no buffering, no lookahead, nothing between the strips and the buses but
 arithmetic.
 
-The window, the engine and [aospad](../aospad) (the iPad companion) share one
+The window, the engine and [aospad](../aospad) (the companion app) share one
 580-byte memory page (`$XDG_RUNTIME_DIR/aosmix`, `src/mix.rs`): the window and
 aospad write parameters, the engine writes meter peaks into a copy for each
 reader, all as relaxed atomics. A knob takes effect on the

@@ -1,6 +1,6 @@
-# aospad: the iPad companion's tabs. Linked to ~/.config/aospad/config.
+# aospad: the companion app's tabs. Linked to ~/.config/aospad/config.
 # Each module is on or off. An off module serves nothing and runs nothing;
-# an on module starts only while the iPad has its tab open.
+# an on module starts only while the companion app has its tab open.
 # Takes effect on the next connection (aospad exits a minute after the last).
 
 mixer = on

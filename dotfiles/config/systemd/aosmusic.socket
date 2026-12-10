@@ -1,6 +1,6 @@
 # aosmusic: YouTube Music for Agent OS (tools/crates/aosmusic), module "music".
 # systemd holds the socket and starts aosmusic.service on the first command
-# (iPad tab, SUPER+Y, `aosmusic ...`). mpv behind it starts on the first song
+# (companion tab, SUPER+Y, `aosmusic ...`). mpv behind it starts on the first song
 # and quits after ten idle minutes; then the service exits.
 [Unit]
 Description=aosmusic YouTube Music control socket

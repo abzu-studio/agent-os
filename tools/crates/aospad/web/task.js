@@ -1,4 +1,4 @@
-// The task tab: aostop on the iPad. Wire format: src/task.rs (aostop --feed
+// The task tab: aostop in the companion app. Wire format: src/task.rs (aostop --feed
 // JSON, once a second). Graphs first, each its own kind as on the desktop:
 // CPU as LED columns, memory as a waffle, GPU as an area, power as thin bars.
 // Tap a graph for its processes; hold a row's End to stop it, again to kill.

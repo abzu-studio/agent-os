@@ -14,7 +14,7 @@ smithay-client-toolkit = { version = "0.21", default-features = false }
 # Font rasterizer for the clock and workspace numbers.
 ab_glyph = "0.2"
 # Already pulled in by smithay-client-toolkit; used directly for poll(2)
-# and inotify (the iPad companion's marker).
+# and inotify (the companion app's marker).
 rustix = { version = "1", features = ["event", "fs"] }
 wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
 # The Bluetooth indicator: aosblue's small D-Bus client and BlueZ model.

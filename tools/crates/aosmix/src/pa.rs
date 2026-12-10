@@ -137,7 +137,7 @@ pub struct App {
     /// Strip the app plays into, or None when it goes straight to a device.
     pub strip: Option<usize>,
     /// When its stream went away. Kept for HOLD, so a stream that pauses
-    /// and comes back (an iPad over Bluetooth between songs) does not flicker.
+    /// and comes back (a phone over Bluetooth between songs) does not flicker.
     pub gone: Option<Instant>,
 }
 

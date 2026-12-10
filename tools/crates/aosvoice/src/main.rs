@@ -791,13 +791,17 @@ fn preview(out: &str, phase: &str) -> Res<()> {
         "error" => Phase::Error,
         _ => Phase::Speak,
     };
-    let (w, h) = (3440usize, 1440usize);
+    let (w, h) = (2560usize, 1440usize);
     let wave: Vec<f32> = (0..48)
         .map(|i| 0.55 + 0.4 * (i as f32 * 0.7).sin().abs())
         .collect();
     let look = Look {
         phase,
-        t: 0.9,
+        // AOSVOICE_T: the animation clock, in seconds, for frame sequences.
+        t: std::env::var("AOSVOICE_T")
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(0.9),
         level: 0.7,
         wave: &wave,
         chip: if phase == Phase::Act {
@@ -806,8 +810,8 @@ fn preview(out: &str, phase: &str) -> Res<()> {
             ""
         },
         caption: match phase {
-            Phase::Speak => "Volume's at forty percent and Spotify is on workspace three.",
-            Phase::Think | Phase::Act => "turn the volume down to forty and move spotify to three",
+            Phase::Speak => "Volume's at forty percent and Brave is on workspace three.",
+            Phase::Think | Phase::Act => "turn the volume down to forty and move brave to three",
             _ => "",
         },
         vis: 1.0,

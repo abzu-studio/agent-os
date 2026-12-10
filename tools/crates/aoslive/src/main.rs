@@ -591,21 +591,13 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
     let a = p(
         Src::Mpris,
         "YouTube Music",
-        "Midnight Drive (Extended Mix)",
-        "Kaytranada, Sango",
+        "Neon Harbor (Extended Mix)",
+        "Lumen Coast",
         true,
         84,
         247,
     );
-    let b = p(
-        Src::Bt,
-        "iPhone",
-        "Pink + White",
-        "Frank Ocean",
-        false,
-        61,
-        184,
-    );
+    let b = p(Src::Bt, "Phone", "Afterglow", "Mira Vale", false, 61, 184);
     let mut a = a;
     let mut arts = art::Arts::new()?;
     if let Some(f) = art {

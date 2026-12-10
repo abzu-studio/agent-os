@@ -7,7 +7,7 @@ hide while the focused window is fullscreen and come back when it isn't.
 ![aoslive preview](preview.png)
 
 - **What shows:** every MPRIS player on the session bus (aosmusic's YouTube
-  Music, browsers, mpv) and a phone or iPad streaming to this PC over
+  Music, browsers, mpv) and a phone or tablet streaming to this PC over
   Bluetooth (BlueZ's AVRCP player: title, artist, length, position). Up to
   three cards, in order of arrival so a card never jumps under the pointer.
   A paused player stays for 5 minutes so it can be resumed, then its card
@@ -78,7 +78,7 @@ python3 crates/aoslive/test/fake-player.py 30 &   # a fake MPRIS player (python-
 cargo run -p aoslive                              # a card appears; hover and click
 ```
 
-Checked live on Hyprland 0.57: an iPad streaming over Bluetooth (device
+Checked live on Hyprland 0.57: a tablet streaming over Bluetooth (device
 name, track, artist, time), the fake player and a browser tab together,
 `play-pause`/`next` from the command line, album art over https, and fullscreen both ways (the
 card leaves when a window goes fullscreen, a player that starts during

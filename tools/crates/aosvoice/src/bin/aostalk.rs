@@ -109,7 +109,7 @@ fn main() -> ExitCode {
             let font = font().expect("font");
             let (w, h) = (660usize, 900usize);
             let mut buf = vec![0u8; w * h * 4];
-            let log = "you\tturn the volume down to forty and move brave to three\nact\tvolume · output 40\nact\twindow · move brave 3\nsay\tDone, volume's at forty and Brave is on workspace three.\nyou\twhat's using my CPU\nact\tsystem\nsay\tMostly Fortnite, around forty percent, the rest is quiet.";
+            let log = "you\tturn the volume down to forty and move brave to three\nact\tvolume · output 40\nact\twindow · move brave 3\nsay\tDone, volume's at forty and Brave is on workspace three.\nyou\twhat's using my CPU\nact\tsystem\nsay\tMostly Starfall, around forty percent, the rest is quiet.";
             paint(
                 &mut Canvas {
                     buf: &mut buf,

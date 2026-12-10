@@ -1,6 +1,6 @@
 //! The task tab: aostop's numbers, from `aostop --feed` (one JSON line a
 //! second) run only while the tab is open, so the counters keep aostop's
-//! setgid access to RAPL and nothing samples while the iPad is elsewhere.
+//! setgid access to RAPL and nothing samples while the companion app is elsewhere.
 //!
 //! To the page: aostop's JSON lines as they come. From the page: `[0, pid
 //! u32]` end a process (SIGTERM), `[1, pid u32]` kill it (SIGKILL).

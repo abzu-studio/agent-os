@@ -1,7 +1,7 @@
 //! The mixer's live state: every strip and bus parameter plus the peak
 //! meters, in one small shared-memory page (`$XDG_RUNTIME_DIR/aosmix`).
 //! The engine (inside PipeWire) reads the parameters and writes the meters;
-//! the window and aospad (the iPad companion) do the opposite, each reading
+//! the window and aospad (the companion app) do the opposite, each reading
 //! its own copy of the meters. Everything is a relaxed atomic, so neither
 //! side ever locks or waits, and the audio thread never makes a syscall.
 

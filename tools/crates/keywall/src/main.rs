@@ -126,7 +126,7 @@ fn fonts() -> Res<paint::Fonts> {
 
 /// Render to a binary PPM without Wayland, for checking the look.
 fn preview(out: &str, size: Option<(usize, usize)>) -> Res<()> {
-    let (w, h) = size.unwrap_or((3440, 1440));
+    let (w, h) = size.unwrap_or((2560, 1440));
     let groups = hypr_dir().map(|d| read_binds(&d)).unwrap_or_default();
     let mut buf = vec![0u8; w * h * 4];
     paint::paint(

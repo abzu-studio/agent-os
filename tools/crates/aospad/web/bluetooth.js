@@ -1,4 +1,4 @@
-// The Bluetooth tab: aosblue on the iPad. Wire format: src/blue.rs (JSON in,
+// The Bluetooth tab: aosblue in the companion app. Wire format: src/blue.rs (JSON in,
 // text commands out). The power switch and Scan on top; your devices, then
 // the ones nearby. Tap a device to connect or disconnect (new ones pair
 // first); hold it to forget it.

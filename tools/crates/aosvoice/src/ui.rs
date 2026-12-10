@@ -648,14 +648,32 @@ pub fn preview(
 ) -> Vec<u8> {
     let light = Light::new(look, w as f32, h as f32, accent);
     let mut out = vec![0u8; w * h * 4];
-    for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        // Light on the left half, dark on the right: the caption must read on both.
-        let v = if i % w < w / 2 {
-            236.0
-        } else {
-            18.0 + 10.0 * (i / w) as f32 / h as f32
-        };
-        p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);
+    // AOSVOICE_BG=FILE.ppm (binary P6, w x h): draw over that screen instead.
+    let bg = std::env::var("AOSVOICE_BG")
+        .ok()
+        .and_then(|f| std::fs::read(f).ok());
+    if let Some(px) = bg
+        .as_ref()
+        .and_then(|b| b.get(b.len().checked_sub(w * h * 3)?..))
+    {
+        for (p, s) in out
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(px.as_chunks::<3>().0)
+        {
+            *p = [s[2], s[1], s[0], 255];
+        }
+    } else {
+        for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            // Light on the left half, dark on the right: the caption must read on both.
+            let v = if i % w < w / 2 {
+                236.0
+            } else {
+                18.0 + 10.0 * (i / w) as f32 / h as f32
+            };
+            p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);
+        }
     }
     let (e, pn) = (EDGE as usize, PANEL as usize);
     for (side, x, y, sw, sh) in [

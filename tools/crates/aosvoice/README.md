@@ -47,6 +47,7 @@ with inotify, so it idles at zero CPU.
 - `aosvoice down|up|cancel`: key events (Hyprland binds), starting the daemon if needed.
 - `aosvoice mcp`: the MCP server (stdio).
 - `aosvoice speak TEXT`: say a line in the configured voice.
-- `--preview FILE.ppm PHASE`, `--tts FILE TEXT`, `--stt FILE`: checks.
+- `--preview FILE.ppm PHASE`, `--tts FILE TEXT`, `--stt FILE`: checks. The
+  preview draws over `AOSVOICE_BG` (a P6 PPM screenshot) at clock `AOSVOICE_T`.
 - Models (1 GB) come from the `fetch` list into `~/.local/share/aosvoice/` (install.sh).
 - Packages: onnxruntime-cpu, espeak-ng.

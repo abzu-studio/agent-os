@@ -574,7 +574,7 @@ mod tests {
         let mut p = Player::new(
             Src::Bt,
             "/org/bluez/hci0/dev_X/avrcp/player0",
-            "iPad".into(),
+            "Tablet".into(),
         );
         p.avrcp(&dict(vec![
             ("Status", s("playing")),
