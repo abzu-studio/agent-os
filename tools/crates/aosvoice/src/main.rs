@@ -161,9 +161,10 @@ fn worker(jobs: Receiver<Job>, done: Sender<Done>, mut wake: UnixStream) {
             ),
             Job::Say(text) => {
                 if voice.is_none() {
-                    voice = say::Voice::load(&data()).ok();
+                    voice = say::Voice::load(&data()).map_err(|e| eprintln!("aosvoice: voice: {e}")).ok();
                 }
-                Done::Said(voice.as_mut().and_then(|v| v.say(&text).ok()).unwrap_or_default())
+                let pcm = voice.as_mut().map(|v| v.say(&text).map_err(|e| eprintln!("aosvoice: say: {e}")));
+                Done::Said(pcm.and_then(Result::ok).unwrap_or_default())
             }
         };
         if done.send(out).is_err() || wake.write_all(b".").is_err() {
@@ -181,16 +182,33 @@ struct Mic {
 }
 
 fn spawn_pw(cmd: &str, rate: u32) -> std::io::Result<Child> {
-    Command::new(cmd)
-        .args(["--rate", &rate.to_string(), "--channels", "1", "--format", "f32", "--container", "raw", "-"])
+    let mut c = Command::new(cmd);
+    c.args(["--raw", "--rate", &rate.to_string(), "--channels", "1", "--format", "f32"]);
+    if cmd == "pw-play" {
+        // Its own named stream, so the mixer lists it and can move it to any
+        // strip; WirePlumber remembers that choice. Until there is one, the
+        // mixer's Chat strip (falling back to the default output without aosmix).
+        c.args(["-P", "{ application.name = \"Agent OS voice\" node.description = \"Agent OS voice\" }"]);
+        let home = std::env::var_os("HOME").unwrap_or_default();
+        let saved = std::fs::read_to_string(std::path::Path::new(&home).join(".local/state/wireplumber/restore-stream"))
+            .is_ok_and(|s| s.contains("Agent OS voice"));
+        if !saved {
+            c.args(["--target", "aos.chat"]);
+        }
+    }
+    c.arg("-")
         .stdin(if cmd == "pw-play" { Stdio::piped() } else { Stdio::null() })
         .stdout(if cmd == "pw-record" { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::null())
         .spawn()
 }
 
+/// One pw-play for the whole session: the stream stays in the mixer between
+/// replies (silent), so it can be rerouted any time.
 struct Player {
     child: Child,
+    /// A reply is playing.
+    talking: bool,
     stdin: Option<ChildStdin>,
     /// Everything queued for this reply, and how much has gone to pw-play.
     pcm: Vec<f32>,
@@ -319,6 +337,10 @@ impl D {
             Done::Said(pcm) => {
                 self.saying = self.saying.saturating_sub(1);
                 if pcm.is_empty() {
+                    // Nothing to say aloud: leave the caption up as an error, never hang.
+                    if self.saying == 0 && !self.talking() {
+                        self.fail(&format!("(no voice) {}", self.caption));
+                    }
                     return;
                 }
                 if self.player.is_none() {
@@ -327,12 +349,15 @@ impl D {
                     if let Some(s) = &stdin {
                         let _ = rustix::io::ioctl_fionbio(s, true);
                     }
-                    self.player = Some(Player { child: c, stdin, pcm: Vec::new(), sent: 0, start: Instant::now() });
+                    self.player = Some(Player { child: c, talking: false, stdin, pcm: Vec::new(), sent: 0, start: Instant::now() });
+                }
+                let Some(p) = self.player.as_mut().filter(|p| p.talking) else { return };
+                if !p.talking {
+                    (p.talking, p.sent, p.start) = (true, 0, Instant::now());
+                    p.pcm.clear();
                     self.set(Some(Phase::Speak));
                 }
-                if let Some(p) = &mut self.player {
-                    p.pcm.extend(pcm);
-                }
+                p.pcm.extend(pcm);
             }
         }
     }
@@ -369,7 +394,7 @@ impl D {
 
     /// Feed pw-play, follow the voice's envelope, end the reply when it's over.
     fn play(&mut self) {
-        let Some(p) = &mut self.player else { return };
+        let Some(p) = self.player.as_mut().filter(|p| p.talking) else { return };
         if let Some(s) = &mut p.stdin {
             let bytes: Vec<u8> = p.pcm[p.sent..].iter().take(8192).flat_map(|x| x.to_le_bytes()).collect();
             if let Ok(n) = s.write(&bytes) {
@@ -382,9 +407,15 @@ impl D {
         let target = (rms * 5.0).sqrt().min(1.0);
         self.level += (target - self.level) * 0.5;
         if pos > p.pcm.len() + say::RATE as usize / 4 && self.saying == 0 {
-            self.player = None;
+            p.talking = false;
             self.set(None);
         }
+    }
+}
+
+impl D {
+    fn talking(&self) -> bool {
+        self.player.as_ref().is_some_and(|p| p.talking)
     }
 }
 
@@ -448,7 +479,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
         } else if !moving && ui.shown() {
             ui.hide();
         }
-        if d.phase != Some(Phase::Listen) && d.player.is_none() {
+        if d.phase != Some(Phase::Listen) && !d.talking() {
             d.level *= 0.9;
         }
         if ui.shown() && ui.frame {
@@ -475,7 +506,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
         }
 
         let Some(guard) = queue.prepare_read() else { continue };
-        let busy = d.mic.is_some() || d.player.is_some();
+        let busy = d.mic.is_some() || d.talking();
         let timeout = Timespec { tv_sec: 0, tv_nsec: if busy { 15_000_000 } else { 250_000_000 } };
         let (wl, li, wk, br) = {
             let wfd = guard.connection_fd();
