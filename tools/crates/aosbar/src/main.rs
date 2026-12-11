@@ -106,6 +106,8 @@ struct Bar {
     pool: SlotPool,
     layer: LayerSurface,
     layer_shell: LayerShell,
+    /// The bar closed with no screen to move to: open it when one comes.
+    lost: bool,
     export: Option<HyprlandToplevelExportManagerV1>,
     preview: Option<preview::Preview>,
     pointer: Option<ThemedPointer>,
@@ -150,7 +152,6 @@ struct Bar {
     moving: bool,
     tick: Instant,
     hits: Vec<ui::Hit>,
-    exit: bool,
     /// The last full frame, and the trace of agents at work: between redraws only
     /// it moves, drawn into that frame again once the compositor lets it go.
     last: Option<smithay_client_toolkit::shm::slot::Buffer>,
@@ -177,13 +178,7 @@ fn run() -> Res<()> {
     let layer_shell = LayerShell::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
 
-    let surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Top, Some("aosbar"), None);
-    layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
-    layer.set_size(0, cfg.height);
-    layer.set_exclusive_zone(cfg.height as i32);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-    layer.commit();
+    let layer = new_layer(&compositor, &layer_shell, &qh, cfg.height);
 
     let font = aoskit::font(&cfg.font);
     if font.is_none() {
@@ -204,6 +199,7 @@ fn run() -> Res<()> {
         layer,
         export: globals.bind(&qh, 1..=2, preview::Cap).ok(),
         layer_shell,
+        lost: false,
         preview: None,
         pointer: None,
         touch: None,
@@ -241,7 +237,6 @@ fn run() -> Res<()> {
         moving: false,
         tick: Instant::now(),
         hits: Vec::new(),
-        exit: false,
         last: None,
         trace: None,
         beat: Instant::now(),
@@ -249,7 +244,7 @@ fn run() -> Res<()> {
         steps: 0,
     };
 
-    while !bar.exit {
+    loop {
         queue.dispatch_pending(&mut bar)?;
         bar.animate();
         if bar.dirty {
@@ -392,7 +387,6 @@ fn run() -> Res<()> {
             }
         }
     }
-    Ok(())
 }
 
 impl Bar {
@@ -766,17 +760,50 @@ impl OutputHandler for Bar {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.output
     }
-    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: wl_output::WlOutput) {
+        if self.lost {
+            self.reopen(qh);
+        }
+    }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
+/// The bar's layer: along the top, its height kept clear of windows.
+fn new_layer(
+    c: &CompositorState,
+    shell: &LayerShell,
+    qh: &QueueHandle<Bar>,
+    h: u32,
+) -> LayerSurface {
+    let layer =
+        shell.create_layer_surface(qh, c.create_surface(qh), Layer::Top, Some("aosbar"), None);
+    layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
+    layer.set_size(0, h);
+    layer.set_exclusive_zone(h as i32);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+    layer.commit();
+    layer
+}
+
+impl Bar {
+    /// Open the bar again after its screen went away (unplugged, or woken from
+    /// sleep and re-added): on another screen now, or on the next one to appear.
+    fn reopen(&mut self, qh: &QueueHandle<Self>) {
+        self.lost = self.output.outputs().next().is_none();
+        if !self.lost {
+            self.layer = new_layer(&self.compositor, &self.layer_shell, qh, self.cfg.height);
+            (self.configured, self.last, self.shown) = (false, None, true);
+        }
+    }
+}
+
 impl LayerShellHandler for Bar {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface) {
+    fn closed(&mut self, _: &Connection, qh: &QueueHandle<Self>, l: &LayerSurface) {
         if self.preview.as_ref().is_some_and(|p| &p.layer == l) {
             self.preview = None;
         } else {
-            self.exit = true;
+            self.reopen(qh);
         }
     }
 
