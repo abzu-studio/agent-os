@@ -1,0 +1,18 @@
+[package]
+name = "aoscast"
+description = "Agent OS Cast: screen recording and live streaming on the GPU encoder, driven by you or your agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# GStreamer (LGPL, linked dynamically) does capture, hardware encode, muxing and
+# RTMP/SRT: its zero-copy NVENC and VA-API paths and muxers are years of work a
+# rewrite would only make slower. gio (same GLib GStreamer already loads) talks
+# to the screen-cast portal. Everything else is this crate.
+[dependencies]
+gst = { package = "gstreamer", version = "0.24", default-features = false }
+gio = { version = "0.21", default-features = false }
+
+[lints]
+workspace = true

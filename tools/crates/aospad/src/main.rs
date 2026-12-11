@@ -17,8 +17,8 @@ mod clip;
 mod desktop;
 mod drop;
 mod home;
+mod line;
 mod mixer;
-mod music;
 mod palette;
 mod settings;
 mod snap;
@@ -46,7 +46,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 14] = [
+const MODULES: [(&str, Open, &str); 15] = [
     // The first-run setup: the settings tab's page and module, shown as steps.
     ("setup", settings::open, include_str!("../web/settings.js")),
     ("home", home::open, include_str!("../web/home.js")),
@@ -55,7 +55,11 @@ const MODULES: [(&str, Open, &str); 14] = [
     ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
     ("voice", voice::open, include_str!("../web/voice.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
-    ("music", music::open, include_str!("../web/music.js")),
+    (
+        "music",
+        || line::open("aosmusic.sock"),
+        include_str!("../web/music.js"),
+    ),
     ("clipboard", clip::open, include_str!("../web/clipboard.js")),
     ("palette", palette::open, include_str!("../web/palette.js")),
     (
@@ -70,6 +74,11 @@ const MODULES: [(&str, Open, &str); 14] = [
     ),
     ("snapshots", snap::open, include_str!("../web/snapshots.js")),
     ("airdrop", drop::open, include_str!("../web/airdrop.js")),
+    (
+        "cast",
+        || line::open("aoscast.sock"),
+        include_str!("../web/cast.js"),
+    ),
 ];
 
 struct Client {
@@ -753,7 +762,11 @@ fn enabled() -> Vec<usize> {
 }
 
 /// Tabs of opt-in modules, and the program each module installs.
-const NEEDS: [(&str, &str); 2] = [("music", "aosmusic"), ("airdrop", "aosdrop")];
+const NEEDS: [(&str, &str); 3] = [
+    ("music", "aosmusic"),
+    ("airdrop", "aosdrop"),
+    ("cast", "aoscast"),
+];
 
 /// A JSON string literal.
 pub fn js(s: &str) -> String {

@@ -1,0 +1,14 @@
+# aoscast: Cast, recording and live streaming (tools/crates/aoscast), module "cast".
+# systemd holds the socket and starts aoscast.service on the first command
+# (keys, bar, companion tab, `aoscast ...`). It exits a minute after the last
+# recording or stream ends, so it costs nothing while you aren't casting.
+[Unit]
+Description=Cast control socket
+
+[Socket]
+ListenStream=%t/aoscast.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

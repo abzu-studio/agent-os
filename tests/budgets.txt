@@ -73,6 +73,7 @@ aosagent    size    448
 aosbar      size    1280
 aosblue     size    1216
 aosclip     size    512
+aoscast     size    704
 aosdrop     size    640
 aoslive     size    1792
 aosmix      size    1408

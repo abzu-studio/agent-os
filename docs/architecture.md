@@ -44,8 +44,8 @@ theme and the Hyprland layer list.
 Nothing runs that isn't needed. What is needed starts on demand and exits when
 idle:
 
-- **Socket-activated:** `aospad` (per companion connection), `aosmusic` and
-  `aosdrop` (per command). They exit when quiet.
+- **Socket-activated:** `aospad` (per companion connection), `aosmusic`,
+  `aosdrop` and `aoscast` (per command). They exit when quiet.
 - **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ.
 - **Session clients:** the bar, wallpaper and live cards are Wayland
   layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
@@ -91,6 +91,7 @@ aosagent        agent registry    ── dotfiles/agents.txt; `aosagent open|ask
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aosdrop         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module airdrop)
+aoscast         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module cast)
 aospad          companion app     ── one web app; a tab per desktop module
 ```
 

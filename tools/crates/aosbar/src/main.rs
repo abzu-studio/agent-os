@@ -126,6 +126,8 @@ struct Bar {
     power: Option<u8>,
     /// scripts/update's state, when it has something to show.
     update: Option<ui::Upd>,
+    /// Module cast: recording 1, live 2.
+    cast: u8,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
     /// The system battery, the kernel's power events and when the charge was
@@ -216,6 +218,7 @@ fn run() -> Res<()> {
         live: live(),
         power: power(),
         update: update(),
+        cast: cast(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             // The bar only watches: bluetoothd starts when something uses it.
             b.start = false;
@@ -317,10 +320,13 @@ fn run() -> Res<()> {
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
                 let on = companion_marker().exists();
-                let (l, p, u) = (live(), power(), update());
-                bar.dirty |=
-                    on != bar.companion || l != bar.live || p != bar.power || u != bar.update;
-                (bar.companion, bar.live, bar.power, bar.update) = (on, l, p, u);
+                let (l, p, u, k) = (live(), power(), update(), cast());
+                bar.dirty |= on != bar.companion
+                    || l != bar.live
+                    || p != bar.power
+                    || u != bar.update
+                    || k != bar.cast;
+                (bar.companion, bar.live, bar.power, bar.update, bar.cast) = (on, l, p, u, k);
             }
             (ready(Some(0)), ready(ev), ready(bt), ready(bat))
         };
@@ -429,6 +435,7 @@ impl Bar {
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             battery: self.bat.as_ref().map(|b| b.0),
             update: self.update,
+            cast: self.cast,
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
             font: self.font.as_ref(),
@@ -551,6 +558,7 @@ impl Bar {
             Action::Power => spawn("~/.config/agent-os/repo/scripts/power next"),
             Action::Center => spawn("~/.local/bin/aoslive center"),
             Action::Update => spawn("~/.local/bin/aosset updates"),
+            Action::Cast => spawn("~/.local/bin/aoscast stop"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);
@@ -621,6 +629,13 @@ fn live() -> (usize, usize, usize) {
     )
 }
 
+/// aoscast's runtime file (module `cast`): `rec`, `live` or both while on.
+fn cast() -> u8 {
+    let s =
+        std::fs::read_to_string(companion_marker().with_file_name("aoscast")).unwrap_or_default();
+    s.contains("rec") as u8 | (s.contains("live") as u8) << 1
+}
+
 /// scripts/update's state (module `updates`; absent without it).
 fn update() -> Option<ui::Upd> {
     let p = std::path::Path::new(&std::env::var_os("HOME")?).join(".config/agent-os/update.state");
@@ -686,6 +701,7 @@ fn preview(out: &str) -> ExitCode {
             bluetooth: Some((true, 1)),
             battery: aosset::battery::battery(),
             update: Some(ui::Upd::Ready),
+            cast: 3,
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {
                 let t = ui::slots(f, cfg.font_size, s as f32, h as f32, &ws)[1];

@@ -1,31 +1,34 @@
-//! The music tab: aosmusic (YouTube Music) over its Unix socket.
+//! Tabs whose desktop program speaks lines on its Unix socket: music
+//! (aosmusic) and cast (aoscast).
 //!
 //! Lines both ways. The page's commands go through as they are (`next`,
-//! `search daft punk`, `play <id> LM`); aosmusic's JSON lines (`{"state":..}`,
-//! `{"list":..}`) come back as frames. Opening the tab starts aosmusic by
-//! socket activation, but not the player: that waits for the first command.
+//! `search daft punk`, `record`); the program's JSON lines (`{"state":..}`,
+//! `{"list":..}`) come back as frames. Opening the tab starts the program by
+//! socket activation; it does nothing heavy until the first command.
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 
-struct Music {
+struct Line {
+    sock: &'static str,
     s: UnixStream,
     buf: Vec<u8>,
     /// The last state and the last list of each kind, for clients that join.
     last: Vec<Vec<u8>>,
 }
 
-pub fn open() -> io::Result<Box<dyn crate::Module>> {
-    Ok(Box::new(Music {
-        s: watch()?,
+pub fn open(sock: &'static str) -> io::Result<Box<dyn crate::Module>> {
+    Ok(Box::new(Line {
+        sock,
+        s: watch(sock)?,
         buf: Vec::new(),
         last: Vec::new(),
     }))
 }
 
-/// A watcher's connection to aosmusic (socket activation starts it).
-fn watch() -> io::Result<UnixStream> {
-    let mut s = UnixStream::connect(crate::runtime().join("aosmusic.sock"))?;
+/// A watcher's connection to the program (socket activation starts it).
+fn watch(sock: &str) -> io::Result<UnixStream> {
+    let mut s = UnixStream::connect(crate::runtime().join(sock))?;
     s.write_all(b"watch\n")?;
     s.set_nonblocking(true)?;
     Ok(s)
@@ -43,7 +46,7 @@ fn kind(l: &[u8]) -> Option<&[u8]> {
     }
 }
 
-impl crate::Module for Music {
+impl crate::Module for Line {
     fn hello(&mut self) -> Vec<Vec<u8>> {
         self.last.clone()
     }
@@ -59,8 +62,8 @@ impl crate::Module for Music {
         loop {
             match self.s.read(&mut b) {
                 Ok(n @ 1..) => self.buf.extend_from_slice(&b[..n]),
-                // aosmusic restarted (an update, or it quit): watch the new one.
-                Ok(0) => match watch() {
+                // It restarted (an update, or it quit idle): watch the new one.
+                Ok(0) => match watch(self.sock) {
                     Ok(s) => (self.s, self.buf) = (s, Vec::new()),
                     Err(_) => break,
                 },

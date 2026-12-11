@@ -1,0 +1,8 @@
+# Started by aoscast.socket on demand; capture, encode and upload run in here.
+[Unit]
+Description=Cast recording and streaming
+Requires=aoscast.socket
+
+[Service]
+ExecStart=%h/.local/bin/aoscast serve
+Slice=app.slice

@@ -27,3 +27,5 @@ activity = on
 snapshots = on
 # AirDrop with iPhones, iPads and Macs; needs the "airdrop" module (aosdrop)
 airdrop = on
+# Recording and streaming; needs the "cast" module (aoscast)
+cast = on
