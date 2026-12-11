@@ -78,3 +78,15 @@ Dependencies: `rustix` (`poll`), already in the workspace. JSON is read by
 hand (`src/json.rs`), SHA-1 for the sign-in header too (`src/yt.rs`).
 Packages: `packages/music.txt` (mpv, mpv-mpris, yt-dlp); curl (pacman's own) and Brave are
 in the base.
+
+## macOS
+
+YouTube Music as a macOS app (macOS 26, Apple silicon or Intel), in Liquid
+Glass: what's playing with seek, transport, like and volume, and beside it
+search, your home feed, library, likes, opened albums and Up next. It is one
+more client of this same daemon, bundled inside the app and started by it
+when needed; the app watches only while its window shows, and the music
+plays on without it. The media keys and Control Center's Now Playing control
+it. Playback needs mpv and yt-dlp from [Homebrew](https://brew.sh)
+(`brew install mpv yt-dlp`; the app says so when they are missing). Sign-in
+opens Google's page in Brave, Chrome or Edge, whichever is installed.
