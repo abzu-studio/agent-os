@@ -12,8 +12,8 @@ pub struct Theme {
     pub fg: u32,
     pub dim: u32,
     pub accent: u32,
-    /// An agent session waiting for an answer.
-    pub yellow: u32,
+    /// The theme's `signal` (else `yellow`): an agent waiting for an answer, trouble.
+    pub signal: u32,
     /// `mode = "light"`: the day theme is on.
     pub light: bool,
 }
@@ -25,11 +25,12 @@ impl Theme {
             fg: 0xe8e6e3,
             dim: 0x8a8784,
             accent: 0x8a93ff,
-            yellow: 0xffcc66,
+            signal: 0xffcc66,
             light: false,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
         let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
+        let mut signal = None;
         for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -46,10 +47,12 @@ impl Theme {
                 "bright_foreground" => t.fg = v,
                 "dark_foreground" => t.dim = v,
                 "accent" => t.accent = v,
-                "yellow" => t.yellow = v,
+                "yellow" => t.signal = v,
+                "signal" => signal = Some(v),
                 _ => {}
             }
         }
+        t.signal = signal.unwrap_or(t.signal);
         t
     }
 }
@@ -221,7 +224,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
         action: Action::Agent,
     });
     // Left of it, the agent sessions at work: a scope trace (heartbeat while they work, a
-    // square wave in yellow while one waits for an answer) and how many. Only the
+    // square wave in the signal colour while one waits for an answer) and how many. Only the
     // heartbeat moves, its own pixels alone (main.rs). A click opens their cards;
     // a right click shows or hides them.
     let (_, working, asking) = v.live;
@@ -235,7 +238,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
             chip(c, x, lw, f);
         }
         let (k, kind) = if asking > 0 {
-            (t.yellow, aoskit::Trace::Wait)
+            (t.signal, aoskit::Trace::Wait)
         } else {
             (t.accent, aoskit::Trace::Run)
         };
@@ -281,12 +284,12 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
         right -= 10.0;
     }
     // Left of it, on a laptop: the charge, in the accent while charging, in
-    // yellow when low on battery.
+    // the signal colour when low on battery.
     if let (Some(font), Some(bat)) = (v.font, v.battery) {
         let col = Rgba::hex(
             match bat {
                 _ if bat.charging => t.accent,
-                _ if !bat.plugged && bat.pct <= 15 => t.yellow,
+                _ if !bat.plugged && bat.pct <= 15 => t.signal,
                 _ => t.fg,
             },
             1.0,
@@ -338,7 +341,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
     }
 
     // Then the update arrow, only while there is something to see: an
-    // update ready (accent dot), a restart due (accent), trouble (yellow).
+    // update ready (accent dot), a restart due (accent), trouble (signal).
     if let Some(u) = v.update {
         bx -= 4.0 + b;
         if let Some(f) = hover_on(Action::Update) {
@@ -347,7 +350,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
         let col = match u {
             Upd::Ready => fg,
             Upd::Restart => Rgba::hex(t.accent, 1.0),
-            Upd::Trouble => Rgba::hex(t.yellow, 1.0),
+            Upd::Trouble => Rgba::hex(t.signal, 1.0),
         };
         update_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, col);
         if u == Upd::Ready {

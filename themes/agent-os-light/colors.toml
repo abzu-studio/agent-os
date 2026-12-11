@@ -1,9 +1,11 @@
 # Agent OS light theme (day), Instrument: the same instrument on paper (scripts/daynight).
 # Cool paper with a faint blue grid; the accent deepens to ink ultramarine so text in
-# it keeps contrast, and lit meter segments run from accent_deep up to accent.
+# it keeps contrast, lit meter segments run from accent_deep up to accent, and signal darkens to match.
 mode = "light"
 accent = "#2b39c0"
 accent_deep = "#1a248f"
+# The colour beside the accent: agents' own load, agents waiting on you, warnings.
+signal = "#a42a8f"
 green = "#3e7a50"
 background = "#f8f9fb"
 dark_background = "#eef0f4"

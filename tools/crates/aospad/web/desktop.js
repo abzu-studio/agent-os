@@ -33,7 +33,7 @@ const CSS = `
 .bt{display:flex;align-items:baseline;gap:10px;margin:0 0 18px;color:var(--foreground)}
 .bt b{font-size:28px;font-weight:300;color:var(--bright_foreground)}
 .bt.chg b{color:var(--accent)}
-.bt.low b{color:var(--yellow)}
+.bt.low b{color:var(--signal)}
 .gm span{display:block;margin-top:4px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `
 
@@ -68,7 +68,7 @@ export default (root, post) => {
   const lk = h('button', 't', grid)
   lk.classList.add('lk'), h('b', '', lk, 'Lock'), h('span', '', lk, 'Password at the desktop')
   lk.onclick = () => send(6)
-  // A laptop's battery, as in the bar: the accent while charging, yellow when low.
+  // A laptop's battery, as in the bar: the accent while charging, the signal colour when low.
   const bt = h('div', 'bt', side), btPct = h('b', '', bt), btSt = h('span', '', bt)
   // Auto game mode (gaming module): shown while a fullscreen game holds it.
   const gm = h('div', 'gm', side), gmName = h('span', '', null)

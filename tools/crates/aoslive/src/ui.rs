@@ -225,7 +225,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, Vec<LiveTrace>) {
             p.rect(0.0, y0, W, H, Rgba::hex(t.fg, aoskit::HOVER));
         }
         let k = match card {
-            Card::Agent(a) if a.ask.is_some() || a.state == State::Waiting => t.yellow,
+            Card::Agent(a) if a.ask.is_some() || a.state == State::Waiting => t.signal,
             Card::Note(n) if n.critical => t.red,
             _ if hover => t.accent,
             _ => t.dim,
@@ -386,7 +386,7 @@ fn note(p: &mut P, n: &Note, i: usize, y0: f32, hover: bool) {
 fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
     let (t, s) = (p.v.t, p.v.scale);
     let (k, kind, chip) = match (a.state, &a.ask) {
-        (_, Some(_)) | (State::Waiting, _) => (t.yellow, aoskit::Trace::Wait, "Hold"),
+        (_, Some(_)) | (State::Waiting, _) => (t.signal, aoskit::Trace::Wait, "Hold"),
         (State::Working, _) => (t.accent, aoskit::Trace::Run, "Run"),
         _ => (t.green, aoskit::Trace::Flat, "Done"),
     };

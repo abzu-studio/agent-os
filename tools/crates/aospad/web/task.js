@@ -2,7 +2,7 @@
 // JSON, once a second). Graphs first, each its own kind as on the desktop:
 // CPU as LED columns, memory as a waffle, GPU as an area, power as thin bars.
 // Tap a graph for its processes; hold a row's End to stop it, again to kill.
-// CPU, memory and GPU carry a second series in yellow, with its own number:
+// CPU, memory and GPU carry a second series in the signal colour, with its own number:
 // what AI agents (any agent in the registry, and all they started) use.
 const HIST = 60
 const CSS = `
@@ -11,8 +11,8 @@ const CSS = `
 .g header{display:flex;align-items:baseline;gap:12px}
 .g h3{font-size:14px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
 .g big{margin-left:auto;font-size:34px;font-weight:300;color:var(--bright_foreground)}
-.g em{font-style:normal;font-size:15px;color:var(--yellow)}
-.r b.ag{color:var(--yellow)}
+.g em{font-style:normal;font-size:15px;color:var(--signal)}
+.r b.ag{color:var(--signal)}
 .g p{margin:4px 0 10px;font-size:14px;color:var(--dark_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g canvas{flex:1;min-height:0;width:100%}
 .g.off{opacity:.35}
@@ -75,7 +75,7 @@ export default (root, post) => {
     cv.width = r.width * s, cv.height = r.height * s
     const x = cv.getContext('2d')
     x.scale(s, s)
-    f(x, r.width, r.height, css('--accent'), css('--deep') || css('--accent'), css('--muted'), css('--yellow'))
+    f(x, r.width, r.height, css('--accent'), css('--deep') || css('--accent'), css('--muted'), css('--signal'))
   }
   const grad = (x, H, a, deep) => {
     const g = x.createLinearGradient(0, H, 0, 0)

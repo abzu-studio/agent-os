@@ -48,7 +48,7 @@ const CSS = `
 `
 const GB = b => (b / 1e9).toFixed(1)
 const STATE = { working: 'Working', waiting: 'Your turn', done: 'Done', ask: 'Asks' }
-const TINT = { working: 'var(--accent)', waiting: 'var(--yellow)', ask: 'var(--yellow)', done: 'var(--dark_foreground)' }
+const TINT = { working: 'var(--accent)', waiting: 'var(--signal)', ask: 'var(--signal)', done: 'var(--dark_foreground)' }
 export default (root, post, os) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
