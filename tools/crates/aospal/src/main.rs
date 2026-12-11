@@ -1,9 +1,11 @@
 //! `aospal`: the Agent OS command palette (Super+K; Super+R opens it on apps).
 //!
-//! One box for apps, open windows, settings, keybinds, files and "ask
-//! your agent". An overlay near the top of the focused screen that takes the
-//! keyboard until it runs something or Esc closes it; nothing stays running.
-//! Single-threaded: it blocks in poll(2) on the Wayland socket.
+//! One box for apps, windows, settings, keybinds, files, the clipboard, sums
+//! and your AI agent. An overlay near the top of the focused screen that takes
+//! the keyboard until it runs something or Esc closes it; nothing stays
+//! running. The selected result shows large beside the list. Ctrl+Enter makes
+//! any result the subject of a question for your agent. Single-threaded: it
+//! blocks in poll(2) on the Wayland socket.
 //!
 //! Keybinds run by being pressed: after the palette closes, a short-lived
 //! virtual keyboard sends the combo, so Hyprland runs the bind as if typed.
@@ -11,8 +13,9 @@
 #[allow(dead_code)]
 #[path = "../../keywall/src/binds.rs"]
 mod binds;
-use aoskit::draw;
+mod calc;
 mod items;
+mod paint;
 use aoskit::theme;
 
 use std::fs::File;
@@ -23,8 +26,9 @@ use std::time::{Duration, Instant};
 
 use ab_glyph::FontVec;
 use aoskit::Spring;
-use draw::{Canvas, Rgba, caps_width, text_width};
-use items::{Item, Kind, TABS};
+use aoskit::draw::Canvas;
+use items::{Detail, Item, Kind, TABS};
+use paint::{FOOT, H, LIST, ROW, ROWS, TOP, Thumb, View, W};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
@@ -60,25 +64,25 @@ use xkbcommon::xkb::{self, Keysym};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aospal [apps | --list | --run ID | --pick TITLE [EMPTY] | --preview FILE.ppm | --version]
+usage: aospal [apps | --list | --detail ID | --run ID [QUERY]
+              | --pick TITLE [EMPTY] | --preview FILE.ppm | --version]
 
-Agent OS command palette: apps, windows, settings, keybinds, files, and ask
-your AI agent. Type to search, Enter runs, Tab switches the filter, Esc closes.
+Agent OS command palette: apps, windows, settings, keybinds, files, the
+clipboard, sums and your AI agent. Type to search, Enter runs, Ctrl+Enter asks
+your agent about the selection, Alt+Enter its other action, Tab switches the
+filter, Esc closes.
   apps            open on the Apps filter (the app launcher)
   --list          print every item as JSON lines (for the companion app)
-  --run ID        run one item by its id from --list
+  --detail ID     print one item's preview as JSON
+  --run ID        run one item by its id from --list or --detail
   --pick TITLE    choose one of the lines on stdin (`id<TAB>title<TAB>sub<TAB>hint`,
                   read as they arrive) and print its id; EMPTY shows until one does
   --preview FILE  render the palette with sample items to a PPM image
+                  (AOSPAL_QUERY, AOSPAL_SEL, AOSPAL_OPEN, AOSPAL_ASK pick the scene)
 ";
 
-/// Layout, in logical pixels: width, the search row, a result row, rows shown.
-const W: f32 = 760.0;
-const TOP: f32 = 64.0;
-const ROW: f32 = 48.0;
-const ROWS: usize = 9;
-const PAD: f32 = 12.0;
-const H: f32 = TOP + ROW * ROWS as f32 + PAD;
+/// How long the hand-off to your agent plays before the palette is gone.
+const SEND: Duration = Duration::from_millis(260);
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -93,7 +97,11 @@ fn main() -> ExitCode {
             print!("{}", items::json(&v));
             Ok(())
         }
-        Some("--run") => run_id(&args.next().unwrap_or_default()),
+        Some("--detail") => detail(&args.next().unwrap_or_default()),
+        Some("--run") => {
+            let id = args.next().unwrap_or_default();
+            run_id(&id, &args.next().unwrap_or_default())
+        }
         Some("--pick") => {
             let title = args.next().unwrap_or_default();
             run_pick(title, args.next().unwrap_or_default())
@@ -117,9 +125,22 @@ fn main() -> ExitCode {
     }
 }
 
+/// `--detail ID`: one item's preview, for the companion app.
+fn detail(id: &str) -> Res<()> {
+    let mut v = items::all();
+    v.extend(items::files(""));
+    if let Some(p) = id.strip_prefix("f:") {
+        v.extend(items::files(p));
+    }
+    let it = v.into_iter().find(|i| i.id == id).ok_or("no such item")?;
+    let d = items::detail(&it, &items::History::load());
+    println!("{}", items::detail_json(&it, &d));
+    Ok(())
+}
+
 /// `--run ID`: what the companion app sends. A keybind still needs Wayland.
-fn run_id(id: &str) -> Res<()> {
-    let Some((mods, key)) = items::run(id)? else {
+fn run_id(id: &str, q: &str) -> Res<()> {
+    let Some((mods, key)) = items::run(id, q)? else {
         return Ok(());
     };
     let (mut app, mut queue, _) = App::new(None)?;
@@ -159,14 +180,27 @@ struct App {
     used: items::History,
     query: String,
     tab: usize,
-    /// The shown results, as copies (files and "ask" are built per query).
+    /// The shown results, as copies (files, sums and "ask" are built per query).
     found: Vec<Item>,
     sel: usize,
     top: usize,
-    /// The selection's and the filter marker's glide (the kit's MOVE spring).
+    /// How long the last search took, in ms.
+    took: f32,
+    /// The selection's preview (by id), and its picture once decoded.
+    detail: Option<(String, Detail)>,
+    thumb: Option<(std::path::PathBuf, Thumb)>,
+    /// What a question is about: Ctrl+Enter on a result.
+    ctx: Option<(Item, Detail)>,
+    /// Your agent's name and colour.
+    agent: Option<(String, u32)>,
+    /// Glides: the selection, the filter marker, unfolding, the preview fading in.
     sel_at: Spring,
     tab_at: Spring,
+    open: Spring,
+    fade: Spring,
     tick: Instant,
+    /// Handing a question to your agent: since when (the palette folds away).
+    sending: Option<Instant>,
 
     theme: theme::Theme,
     font: FontVec,
@@ -217,12 +251,20 @@ impl App {
             found: Vec::new(),
             sel: 0,
             top: 0,
+            took: 0.0,
+            detail: None,
+            thumb: None,
+            ctx: None,
+            agent: None,
             sel_at: Spring::default(),
             tab_at: Spring {
                 x: tab as f32,
                 v: 0.0,
             },
+            open: Spring::default(),
+            fade: Spring::default(),
             tick: Instant::now(),
+            sending: None,
             theme: theme::Theme::load(),
             font: aoskit::font("").ok_or("no font found")?,
             scale: 1,
@@ -238,34 +280,84 @@ impl App {
 
     /// Rebuild the results for the query and filter.
     fn refresh(&mut self) {
+        let t0 = Instant::now();
         let (kind, q) = (TABS[self.tab].0, self.query.trim());
-        let path = self.pick.is_none() && q.starts_with(['/', '~']);
-        let mut pool: Vec<Item> = Vec::new();
-        if !path {
-            pool.extend(self.items.iter().cloned());
-        }
-        if self.pick.is_none() && matches!(kind, None | Some(Kind::File)) {
-            if path {
-                pool.extend(items::files(q));
+        if let Some((it, d)) = &self.ctx {
+            // A question about something: one row, the question.
+            self.found = items::ask(q).into_iter().collect();
+            if let Some(a) = self.found.first_mut() {
+                a.id = items::ask_about(it, d, q);
+                a.sub = if q.is_empty() {
+                    "Type your question".into()
+                } else {
+                    q.into()
+                };
+            }
+        } else {
+            let path = self.pick.is_none() && q.starts_with(['/', '~']);
+            let mut pool: Vec<Item> = Vec::new();
+            if !path {
+                pool.extend(self.items.iter().cloned());
+            }
+            if self.pick.is_none() && matches!(kind, None | Some(Kind::File)) {
+                if path {
+                    pool.extend(items::files(q));
+                } else {
+                    pool.extend(self.recent.iter().cloned());
+                }
+            }
+            // A typed path lists its folder as is, not ranked by name.
+            let q = if path {
+                q.rsplit('/').next().unwrap_or("")
             } else {
-                pool.extend(self.recent.iter().cloned());
+                q
+            };
+            self.found = items::search(&pool, q, kind, &self.used);
+            let q = self.query.trim();
+            if self.pick.is_none() && kind.is_none() && !q.is_empty() {
+                // A sum leads; your agent closes the list.
+                if let Some(c) = calc::eval(q) {
+                    let it = items::item(
+                        Kind::Calc,
+                        format!("= {}", c.value),
+                        c.expr,
+                        String::new(),
+                        format!("=:{}", c.value),
+                    );
+                    self.found.insert(0, it);
+                }
+                self.found.extend(items::ask(q));
             }
         }
-        // A typed path lists its folder as is, not ranked by name.
-        let q = if path {
-            q.rsplit('/').next().unwrap_or("")
-        } else {
-            q
-        };
-        self.found = items::search(&pool, q, kind, &self.used)
-            .into_iter()
-            .cloned()
-            .collect();
-        if self.pick.is_none() && kind.is_none() && !self.query.trim().is_empty() {
-            self.found.extend(items::ask(self.query.trim()));
-        }
+        self.took = t0.elapsed().as_secs_f32() * 1000.0;
         self.sel = 0;
         self.top = 0;
+        self.dirty = true;
+        self.preview();
+    }
+
+    /// Point the preview at the selection (its picture follows once it rests).
+    fn preview(&mut self) {
+        if self.pick.is_some() {
+            return;
+        }
+        let Some(it) = self.found.get(self.sel) else {
+            self.detail = None;
+            return;
+        };
+        if self.detail.as_ref().is_some_and(|d| d.0 == it.id) {
+            return;
+        }
+        // A question shows what it is about.
+        let d = match (&self.ctx, it.kind) {
+            (Some(_), _) => Detail {
+                verb: "Ask",
+                ..Detail::default()
+            },
+            _ => items::detail(it, &self.used),
+        };
+        self.detail = Some((it.id.clone(), d));
+        self.fade = Spring::default();
         self.dirty = true;
     }
 
@@ -281,41 +373,84 @@ impl App {
             self.top = self.sel + 1 - ROWS;
         }
         self.dirty = true;
+        self.preview();
     }
 
-    fn activate(&mut self, i: usize) {
+    /// Run the result at `i`: its own action, or with Alt its other one.
+    fn activate(&mut self, i: usize, alt: bool) {
         let Some(it) = self.found.get(i) else { return };
         if self.pick.is_some() {
             println!("{}", it.id);
             self.exit = true;
             return;
         }
-        match items::run(&it.id) {
+        let id = match (&self.detail, alt) {
+            (Some((_, d)), true) => match &d.alt {
+                Some(a) => a.1.clone(),
+                None => return,
+            },
+            _ => it.id.clone(),
+        };
+        match items::run(&id, &self.query) {
             Ok(k) => self.then_press = k,
             Err(e) => eprintln!("aospal: {}: {e}", it.title),
         }
-        self.exit = true;
+        // A question plays its hand-off: the trace runs as the palette folds.
+        if it.kind == Kind::Agent && !alt {
+            self.sending = Some(Instant::now());
+            self.dirty = true;
+        } else {
+            self.exit = true;
+        }
+    }
+
+    /// Ctrl+Enter: make the selection the subject of a question.
+    fn about(&mut self) {
+        let Some(it) = self.found.get(self.sel).cloned() else {
+            return;
+        };
+        if it.kind == Kind::Agent || self.ctx.is_some() || self.agent.is_none() {
+            return self.activate(self.sel, false);
+        }
+        let d = items::detail(&it, &self.used);
+        self.ctx = Some((it, d));
+        self.query.clear();
+        self.refresh();
     }
 
     fn key(&mut self, kc: xkb::Keycode) {
         let Some((_, _, st)) = &self.keymap else {
             return;
         };
+        if self.sending.is_some() {
+            return;
+        }
         let sym = st.key_get_one_sym(kc);
-        let ctrl = st.mod_name_is_active(xkb::MOD_NAME_CTRL, xkb::STATE_MODS_EFFECTIVE);
+        let on = |m| st.mod_name_is_active(m, xkb::STATE_MODS_EFFECTIVE);
+        let (ctrl, alt) = (on(xkb::MOD_NAME_CTRL), on(xkb::MOD_NAME_ALT));
         let text = st.key_get_utf8(kc);
         let page = ROWS as isize - 1;
         let s = self.sel as isize;
         match sym {
+            Keysym::Escape if self.ctx.is_some() => {
+                self.ctx = None;
+                self.query.clear();
+                self.refresh();
+            }
             Keysym::Escape => self.exit = true,
-            Keysym::Return | Keysym::KP_Enter => self.activate(self.sel),
+            Keysym::Return | Keysym::KP_Enter if ctrl && self.pick.is_none() => self.about(),
+            Keysym::Return | Keysym::KP_Enter => self.activate(self.sel, alt),
             Keysym::Up | Keysym::KP_Up => self.select(s - 1),
             Keysym::Down | Keysym::KP_Down => self.select(s + 1),
             Keysym::Page_Up => self.select(s - page),
             Keysym::Page_Down => self.select(s + page),
-            Keysym::Tab | Keysym::ISO_Left_Tab if self.pick.is_none() => {
+            Keysym::Tab | Keysym::ISO_Left_Tab if self.pick.is_none() && self.ctx.is_none() => {
                 let back = sym == Keysym::ISO_Left_Tab;
                 self.tab = (self.tab + if back { TABS.len() - 1 } else { 1 }) % TABS.len();
+                self.refresh();
+            }
+            Keysym::BackSpace if self.query.is_empty() && self.ctx.is_some() => {
+                self.ctx = None;
                 self.refresh();
             }
             Keysym::BackSpace if ctrl => self.word(),
@@ -330,7 +465,7 @@ impl App {
                 self.query.clear();
                 self.refresh();
             }
-            _ if !ctrl && !text.is_empty() && !text.chars().any(char::is_control) => {
+            _ if !ctrl && !alt && !text.is_empty() && !text.chars().any(char::is_control) => {
                 self.query.push_str(&text);
                 self.refresh();
             }
@@ -346,16 +481,57 @@ impl App {
         self.refresh();
     }
 
-    /// Glide the selection and filter marker. True while either moves.
+    /// Glide the selection, filter marker, unfolding and preview. True while
+    /// anything moves.
     fn step(&mut self) -> bool {
         let now = Instant::now();
         let dt = (now - self.tick).as_secs_f32().min(0.05);
         self.tick = now;
         let (o, z) = aoskit::MOVE;
-        let a = self.sel_at.step((self.sel - self.top) as f32, o, z, dt);
-        let b = self.tab_at.step(self.tab as f32, o, z, dt);
-        self.dirty |= a || b;
-        a || b
+        let (fo, fz) = aoskit::FADE;
+        let target = if self.sending.is_some() { 0.0 } else { 1.0 };
+        let moved = [
+            self.sel_at.step((self.sel - self.top) as f32, o, z, dt),
+            self.tab_at.step(self.tab as f32, o, z, dt),
+            self.open.step(target, o * 0.8, z, dt),
+            self.fade.step(1.0, fo, fz, dt),
+        ]
+        .contains(&true);
+        if self.sending.is_some_and(|t| t.elapsed() >= SEND) {
+            self.exit = true;
+        }
+        self.dirty |= moved;
+        moved
+    }
+
+    /// The agent row's trace beats while it is selected, and while sending.
+    fn beating(&self) -> bool {
+        self.sending.is_some()
+            || self
+                .found
+                .get(self.sel)
+                .is_some_and(|i| i.kind == Kind::Agent)
+    }
+
+    /// Decode the selection's picture, once it has come to rest on one.
+    fn picture(&mut self) {
+        let want = self.detail.as_ref().and_then(|d| d.1.image.clone());
+        if want.as_ref() == self.thumb.as_ref().map(|t| &t.0) {
+            return;
+        }
+        self.thumb = None;
+        let Some(p) = want else { return };
+        let k = self.scale.max(1) as usize;
+        let (mw, mh) = (((W - LIST - 56.0) as usize) * k, 200 * k);
+        // Huge files would stall typing: leave them to their app.
+        let data = std::fs::metadata(&p)
+            .ok()
+            .filter(|m| m.len() < 24 << 20)
+            .and_then(|_| std::fs::read(&p).ok());
+        if let Some(t) = data.and_then(|d| paint::thumb(&d, mw, mh, self.theme.dark)) {
+            self.thumb = Some((p, t));
+            self.dirty = true;
+        }
     }
 
     /// Press `mods` + `key` on a virtual keyboard with the compositor's keymap.
@@ -402,18 +578,33 @@ impl App {
             w: w as usize,
             h: h as usize,
         };
-        paint(
+        let top = self.top.min(self.found.len());
+        paint::paint(
             &mut c,
             &View {
                 t: &self.theme,
                 font: &self.font,
                 k: s as f32,
                 query: &self.query,
-                found: &self.found[self.top.min(self.found.len())..],
+                found: &self.found[top..],
+                sel: self.sel - top,
                 sel_at: self.sel_at.x,
                 tab_at: self.tab_at.x,
                 tab: self.tab,
                 pick: self.pick.as_ref().map(|p| (p.0.as_str(), p.1.as_str())),
+                detail: match &self.ctx {
+                    Some(c) => Some(&c.1),
+                    None => self.detail.as_ref().map(|d| &d.1),
+                },
+                thumb: self.thumb.as_ref().map(|t| &t.1),
+                ctx: self.ctx.as_ref().map(|c| &c.0),
+                open: self.open.x,
+                fade: self.fade.x,
+                count: self.found.len(),
+                took: self.took,
+                agent: self.agent.as_ref().map(|a| (a.0.as_str(), a.1)),
+                beat: aoskit::pulse(),
+                sending: self.sending.is_some(),
             },
         );
         self.dirty = false;
@@ -440,14 +631,9 @@ fn pick_item(l: &str) -> Option<Item> {
     let mut f = l.split('\t');
     let id = f.next().filter(|s| !s.is_empty())?.to_string();
     let title = f.next().unwrap_or(&id).to_string();
-    Some(Item {
-        kind: Kind::App,
-        sub: f.next().unwrap_or_default().into(),
-        hint: f.next().unwrap_or_default().into(),
-        extra: String::new(),
-        title,
-        id,
-    })
+    let sub = f.next().unwrap_or_default().into();
+    let hint = f.next().unwrap_or_default().into();
+    Some(items::item(Kind::App, title, sub, hint, id))
 }
 
 fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
@@ -474,6 +660,9 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
         app.items = items::all();
         app.recent = items::files("");
         app.used = items::History::load();
+        app.agent = aosagent::active()
+            .filter(|a| a.installed())
+            .map(|a| (a.label.clone(), a.color));
     }
     app.refresh();
     // Picking: items arrive on stdin while the palette is open.
@@ -488,15 +677,24 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
             break;
         }
         let moving = app.step();
-        if app.dirty {
+        if !moving {
+            app.picture();
+        }
+        let beating = app.beating();
+        if app.dirty || beating {
             app.draw();
         }
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        // Wake for the next animation frame, or the next key repeat.
-        let mut wait = moving.then_some(Duration::from_millis(6));
+        // Wake for the next animation frame, the trace's next beat, or the
+        // next key repeat.
+        let mut wait = if moving {
+            Some(Duration::from_millis(6))
+        } else {
+            beating.then_some(aoskit::PULSE_FRAME)
+        };
         if let Some((_, at)) = app.held {
             let r = at.saturating_duration_since(Instant::now());
             wait = Some(wait.map_or(r, |w| w.min(r)));
@@ -578,201 +776,195 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     Ok(())
 }
 
-/// What one frame shows.
-struct View<'a> {
-    t: &'a theme::Theme,
-    font: &'a FontVec,
-    /// Pixels per logical pixel.
-    k: f32,
-    query: &'a str,
-    /// The results from the first shown row on.
-    found: &'a [Item],
-    sel_at: f32,
-    tab_at: f32,
-    tab: usize,
-    /// Picking: the title in place of the search hint, and the empty text.
-    pick: Option<(&'a str, &'a str)>,
-}
-
-/// Fit `s` into `max` logical px at `size`, ending in "…" when cut.
-fn fit(font: &FontVec, size: f32, s: &str, max: f32) -> String {
-    if text_width(font, size, s) <= max {
-        return s.into();
-    }
-    let mut o: String = s.into();
-    while o.pop().is_some() && text_width(font, size, &(o.clone() + "…")) > max {}
-    o + "…"
-}
-
-/// Paint the palette: flat ink ticked at its corners, the prompt with its filters,
-/// the results under a gliding selection. Square everywhere, no borders.
-fn paint(c: &mut Canvas, v: &View) {
-    let (t, k, f) = (v.t, v.k, v.font);
-    c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.accent, 1.0), k);
-    let text = |c: &mut Canvas, size: f32, x: f32, cy: f32, s: &str, col: u32, a: f32| {
-        c.text(f, size * k, x * k, cy * k, s, Rgba::hex(col, a))
-    };
-
-    // Filters in spaced capitals, right-aligned, on a solid accent marker that
-    // slides to the active one.
-    let fs = 11.0;
-    let widths: Vec<f32> = TABS.iter().map(|t| caps_width(f, fs, t.1) + 20.0).collect();
-    let mut x = W - PAD - widths.iter().sum::<f32>();
-    // Picking has no filters: the title takes the row.
-    let filters = if v.pick.is_some() { W - PAD } else { x };
-    let at = |i: f32| -> (f32, f32) {
-        let i0 = (i.floor() as usize).min(TABS.len() - 1);
-        let i1 = (i0 + 1).min(TABS.len() - 1);
-        let fr = i - i0 as f32;
-        let x0: f32 = filters + widths[..i0].iter().sum::<f32>();
-        let x1: f32 = filters + widths[..i1].iter().sum::<f32>();
-        (
-            x0 + (x1 - x0) * fr,
-            widths[i0] + (widths[i1] - widths[i0]) * fr,
-        )
-    };
-    let (mx, mw) = at(v.tab_at.clamp(0.0, (TABS.len() - 1) as f32));
-    if v.pick.is_none() {
-        c.solid(
-            mx * k,
-            (TOP / 2.0 - 13.0) * k,
-            mw * k,
-            26.0 * k,
-            Rgba::hex(t.accent, 1.0),
-        );
-    }
-    for (i, tb) in TABS.iter().enumerate().filter(|_| v.pick.is_none()) {
-        let col = if i == v.tab { t.bg } else { t.dim };
-        c.caps(
-            f,
-            fs * k,
-            (x + 10.0) * k,
-            TOP / 2.0 * k,
-            tb.1,
-            Rgba::hex(col, 1.0),
-        );
-        x += widths[i];
-    }
-
-    // The prompt, then the query or what to type.
-    text(c, 20.0, PAD + 10.0, TOP / 2.0, ">", t.accent, 1.0);
-    let qx = PAD + 10.0 + text_width(f, 20.0, "> ");
-    let room = filters - qx - 16.0;
-    if v.query.is_empty() {
-        let hint = fit(
-            f,
-            20.0,
-            v.pick.map_or("Search, or ask your agent", |p| p.0),
-            room,
-        );
-        text(c, 20.0, qx, TOP / 2.0, &hint, t.dim, 0.8);
-        c.rect(
-            qx * k,
-            (TOP / 2.0 - 13.0) * k,
-            2.0 * k,
-            26.0 * k,
-            Rgba::hex(t.accent, 1.0),
-        );
-    } else {
-        // Long queries show their end, where the typing is.
-        let mut q = v.query;
-        while text_width(f, 20.0, q) > room {
-            let mut it = q.chars();
-            it.next();
-            q = it.as_str();
-        }
-        text(c, 20.0, qx, TOP / 2.0, q, t.text, 1.0);
-        let cx = qx + text_width(f, 20.0, q) + 2.0;
-        c.rect(
-            cx * k,
-            (TOP / 2.0 - 13.0) * k,
-            2.0 * k,
-            26.0 * k,
-            Rgba::hex(t.accent, 1.0),
-        );
-    }
-
-    if v.found.is_empty() {
-        let none = match v.pick {
-            Some((_, e)) if v.query.is_empty() && !e.is_empty() => e,
-            _ => "Nothing matches",
-        };
-        text(c, 15.0, qx, TOP + ROW / 2.0, none, t.dim, 1.0);
-        return;
-    }
-    // The selection: an accent wash with a marker on its left edge.
-    let sy = TOP + v.sel_at.clamp(0.0, (ROWS - 1) as f32) * ROW;
-    let sel = (PAD * k, sy * k, (W - 2.0 * PAD) * k, ROW * k);
-    c.solid(sel.0, sel.1, sel.2, sel.3, Rgba::hex(t.accent, 0.14));
-    c.solid(sel.0, sel.1, 2.0 * k, sel.3, Rgba::hex(t.accent, 1.0));
-
-    for (r, it) in v.found.iter().take(ROWS).enumerate() {
-        let cy = TOP + r as f32 * ROW + ROW / 2.0;
-        // Right: a keybind's combo, or what kind of thing this is.
-        let right = if it.hint.is_empty() {
-            it.kind.name()
-        } else {
-            &it.hint
-        };
-        let rs = 12.5;
-        let rw = text_width(f, rs, right);
-        let accent = matches!(it.kind, Kind::Agent);
-        text(
-            c,
-            rs,
-            W - PAD - 14.0 - rw,
-            cy,
-            right,
-            if accent { t.accent } else { t.dim },
-            0.9,
-        );
-        let max = W - 2.0 * PAD - 44.0 - rw;
-        let title = fit(f, 16.0, &it.title, max * 0.7);
-        text(c, 16.0, qx, cy, &title, t.text, 1.0);
-        let tw = text_width(f, 16.0, &title) + 12.0;
-        if !it.sub.is_empty() && tw < max - 40.0 {
-            let sub = fit(f, 13.5, &it.sub, max - tw);
-            text(c, 13.5, qx + tw, cy + 1.0, &sub, t.dim, 0.85);
-        }
-    }
-}
-
-/// Render the palette with sample results to a PPM file, for checking the look.
+/// Render the palette with sample results to a PPM file, for checking the look
+/// (and the README's pictures). The scene comes from the environment:
+/// AOSPAL_QUERY (default "te"), AOSPAL_SEL (row, may be fractional mid-glide),
+/// AOSPAL_OPEN and AOSPAL_FADE (0..1), AOSPAL_ASK=1 (asking about a
+/// file), AOSPAL_SEND=1 (handing it over), AOSPAL_BEAT (the trace's phase), AOSPAL_PICK=1 (the `--pick` chooser).
 fn preview(out: &str) -> Res<()> {
-    let it = |kind, t: &str, s: &str, h: &str| Item {
-        kind,
-        title: t.into(),
-        sub: s.into(),
-        extra: String::new(),
-        hint: h.into(),
-        id: String::new(),
+    let env = |k: &str| std::env::var(k).ok();
+    let num = |k: &str, d: f32| env(k).and_then(|s| s.parse().ok()).unwrap_or(d);
+    let it = |kind, t: &str, s: &str, h: &str, id: &str| {
+        items::item(kind, t.into(), s.into(), h.into(), id.into())
     };
-    // AOSPAL_PICK=1: the picker (`--pick`), as `aosdrop send` shows it.
-    let pick = std::env::var_os("AOSPAL_PICK").is_some();
-    let devices = [
-        it(Kind::App, "Alex's iPhone", "", "AirDrop"),
-        it(Kind::App, "Studio MacBook Air", "", "AirDrop"),
-        it(Kind::App, "Living Room iPad", "", "AirDrop"),
-    ];
-    let found = [
-        it(Kind::App, "Terminal", "Use the command line", ""),
-        it(
-            Kind::Window,
-            "README.md — agent-os",
-            "kitty · workspace 2",
-            "",
-        ),
-        it(Kind::Setting, "Theme: tokyo night", "Theme", ""),
-        it(Kind::Key, "Open terminal", "", "Super + Q"),
-        it(
-            Kind::App,
-            "Task Manager",
-            "CPU, memory, GPU and processes",
-            "",
-        ),
-        it(Kind::File, "notes.md", "~/Documents", ""),
-        it(Kind::Agent, "Ask Claude", "te", "Claude"),
-    ];
+    let pick = env("AOSPAL_PICK").is_some();
+    let sample = if pick {
+        vec![
+            it(Kind::App, "Studio iPhone", "", "AirDrop", "1"),
+            it(Kind::App, "Studio MacBook Air", "", "AirDrop", "2"),
+            it(Kind::App, "Living Room iPad", "", "AirDrop", "3"),
+        ]
+    } else {
+        vec![
+            it(Kind::App, "Terminal", "Use the command line", "", "a:kitty"),
+            it(
+                Kind::Window,
+                "README.md — atlas",
+                "kitty · workspace 2",
+                "",
+                "w:1",
+            ),
+            it(
+                Kind::Setting,
+                "Theme: tokyo night",
+                "Theme",
+                "",
+                "theme tokyo-night",
+            ),
+            it(
+                Kind::Key,
+                "Open terminal",
+                "",
+                "Super + Return",
+                "k:64:Return",
+            ),
+            it(
+                Kind::App,
+                "Task Manager",
+                "CPU, memory, GPU and processes",
+                "",
+                "a:aostop",
+            ),
+            it(
+                Kind::File,
+                "roadmap-notes.md",
+                "~/Documents/atlas",
+                "",
+                "f:1",
+            ),
+            it(
+                Kind::Clip,
+                "cargo build --release -p atlas-server",
+                "2 min ago · 38 B",
+                "",
+                "p:1",
+            ),
+            it(
+                Kind::Setting,
+                "Module: gaming",
+                "Low-latency game rules",
+                "ON",
+                "m:gaming",
+            ),
+            it(Kind::Setting, "Text size", "Display", "", "a:2"),
+        ]
+    };
+    let q = env("AOSPAL_QUERY").unwrap_or_else(|| if pick { String::new() } else { "te".into() });
+    let ask = env("AOSPAL_ASK").is_some();
+    let mut found = items::search(&sample, &q, None, &items::History::default());
+    if !pick && !q.is_empty() && !ask {
+        if let Some(c) = calc::eval(&q) {
+            found.insert(
+                0,
+                it(Kind::Calc, &format!("= {}", c.value), &c.expr, "", "=:"),
+            );
+        }
+        found.push(it(Kind::Agent, "Ask Claude", &q, "Claude", "c:"));
+    }
+    let sel = num("AOSPAL_SEL", 0.0);
+    let si = (sel.round() as usize).min(found.len().saturating_sub(1));
+    // Sample previews, as the real ones would read on a demo machine.
+    let detail = |i: &Item| -> Detail {
+        let mut d = Detail {
+            verb: "Open",
+            ..Detail::default()
+        };
+        let f = |a: &[(&'static str, &str)]| a.iter().map(|x| (x.0, x.1.to_string())).collect();
+        match i.kind {
+            Kind::App => {
+                d.verb = "Launch";
+                d.body = vec![i.sub.clone()];
+                d.facts = f(&[("Command", "kitty"), ("Runs", "214"), ("Last", "3 min ago")]);
+            }
+            Kind::Window => {
+                d.verb = "Focus";
+                d.alt = Some(("Close", String::new()));
+                d.map = vec![
+                    ([0.0, 0.0, 0.5, 1.0], true),
+                    ([0.5, 0.0, 0.5, 0.5], false),
+                    ([0.5, 0.5, 0.5, 0.5], false),
+                ];
+                d.facts = f(&[
+                    ("App", "kitty"),
+                    ("Workspace", "2"),
+                    ("Size", "1712 × 1392"),
+                    ("Memory", "96.4 MB"),
+                ]);
+            }
+            Kind::Setting if i.hint == "ON" => {
+                d.verb = "Settings";
+                d.facts = f(&[("Module", "gaming"), ("State", "ON")]);
+                d.body = vec![i.sub.clone()];
+            }
+            Kind::Setting => {
+                d.verb = "Apply";
+                d.swatch = vec![
+                    0x1a1b26, 0x24283b, 0x565f89, 0xa9b1d6, 0xc0caf5, 0x3d59a1, 0x7aa2f7, 0x7dcfff,
+                    0x9ece6a, 0xe0af68, 0xf7768e, 0xbb9af7,
+                ];
+                d.body = vec!["Night blues with neon accents.".into()];
+                d.facts = f(&[("Runs", "6"), ("Last", "2 d ago")]);
+            }
+            Kind::Key => {
+                d.verb = "Press";
+                d.keys = i.hint.split(" + ").map(str::to_owned).collect();
+            }
+            Kind::File => {
+                d.alt = Some(("Folder", String::new()));
+                d.facts = f(&[("Size", "2.4 KB"), ("Modified", "18 min ago")]);
+                d.body = [
+                    "# Atlas: roadmap notes",
+                    "",
+                    "## This week",
+                    "- ship the sync engine behind a flag",
+                    "- profile cold start (target < 120 ms)",
+                    "- review the onboarding copy with design",
+                    "",
+                    "## Next",
+                    "- offline mode: conflict resolution",
+                    "- metrics dashboard for the beta cohort",
+                ]
+                .map(String::from)
+                .to_vec();
+            }
+            Kind::Clip => {
+                d.verb = "Copy";
+                d.alt = Some(("Forget", String::new()));
+                d.facts = f(&[("Copied", "2 min ago · 38 B")]);
+                d.body = vec![i.title.clone()];
+            }
+            Kind::Calc => {
+                d.verb = "Copy";
+                if let Some(c) = calc::eval(&q) {
+                    d.big = c.value;
+                    d.facts = c.table.into_iter().map(|(x, u)| (u, x)).collect();
+                }
+            }
+            Kind::Agent => {
+                d.verb = "Ask";
+                d.body = vec![if ask {
+                    "Summarise this week's notes into three bullets".into()
+                } else {
+                    q.clone()
+                }];
+            }
+        }
+        d
+    };
+    // Asking: about the sample file.
+    let ctx = ask
+        .then(|| sample.iter().find(|i| i.kind == Kind::File).cloned())
+        .flatten();
+    let ctx_detail = ctx.as_ref().map(&detail);
+    if ctx.is_some() {
+        let sub = if q.is_empty() {
+            "Type your question"
+        } else {
+            &q
+        };
+        found = vec![it(Kind::Agent, "Ask Claude", sub, "Claude", "c:")];
+    }
+    let sel_detail = found.get(if ask { 0 } else { si }).map(&detail);
     let (t, font, k) = (
         theme::Theme::load(),
         aoskit::font("").ok_or("no font")?,
@@ -780,11 +972,7 @@ fn preview(out: &str) -> Res<()> {
     );
     let (w, h) = ((W * k) as usize, (H * k) as usize);
     let mut buf = vec![0u8; w * h * 4];
-    let sel = std::env::var("AOSPAL_SEL")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0.0);
-    paint(
+    paint::paint(
         &mut Canvas {
             buf: &mut buf,
             w,
@@ -794,12 +982,27 @@ fn preview(out: &str) -> Res<()> {
             t: &t,
             font: &font,
             k,
-            query: if pick { "" } else { "te" },
-            found: if pick { &devices } else { &found },
-            sel_at: sel,
+            query: &q,
+            found: &found,
+            sel: if ask { 0 } else { si },
+            sel_at: if ask { 0.0 } else { sel },
             tab_at: 0.0,
             tab: 0,
             pick: pick.then_some(("AirDrop photo.jpg", "")),
+            detail: if pick {
+                None
+            } else {
+                ctx_detail.as_ref().or(sel_detail.as_ref())
+            },
+            thumb: None,
+            ctx: ctx.as_ref(),
+            open: num("AOSPAL_OPEN", 1.0),
+            fade: num("AOSPAL_FADE", 1.0),
+            count: found.len(),
+            took: if pick { 0.0 } else { 0.4 },
+            agent: (!pick).then_some(("Claude", 0xd97757)),
+            beat: num("AOSPAL_BEAT", 0.3),
+            sending: env("AOSPAL_SEND").is_some(),
         },
     );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
@@ -1033,9 +1236,10 @@ impl PointerHandler for App {
         for ev in events {
             self.pos = (ev.position.0 as f32, ev.position.1 as f32);
             let row = ((self.pos.1 - TOP) / ROW).floor();
-            let hit = (self.pos.1 >= TOP && (row as usize) < ROWS)
+            let list = if self.detail.is_some() { LIST } else { W };
+            let hit = (self.pos.1 >= TOP && self.pos.1 < H - FOOT && self.pos.0 < list)
                 .then(|| self.top + row as usize)
-                .filter(|&i| i < self.found.len());
+                .filter(|&i| i < self.found.len() && row >= 0.0 && (row as usize) < ROWS);
             match ev.kind {
                 PointerEventKind::Motion { .. } => {
                     if let Some(i) = hit {
@@ -1046,7 +1250,7 @@ impl PointerHandler for App {
                     button: BTN_LEFT, ..
                 } => {
                     if let Some(i) = hit {
-                        self.activate(i);
+                        self.activate(i, false);
                     }
                 }
                 PointerEventKind::Axis { vertical, .. } => {
