@@ -34,6 +34,11 @@ packages() {
         sudo pacman-key --lsign-key F3B607488DB35A47
         printf '\n[cachyos]\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' | sudo tee -a /etc/pacman.conf >/dev/null
     fi
+    # NVIDIA driver 580 (gpu-nvidia-legacy) pulls in its 32-bit libraries: Arch's
+    # [multilib], commented out in the stock pacman.conf. Undo: comment it out again.
+    if on gpu-nvidia-legacy && ! grep -qx '\[multilib\]' /etc/pacman.conf; then
+        sudo sed -i '/^#\[multilib\]$/,/^#Include/ s/^#//' /etc/pacman.conf
+    fi
     sudo pacman -Syu --needed --noconfirm $(list pacman) $(list cachyos)
 
     if ! command -v yay >/dev/null; then

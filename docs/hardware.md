@@ -18,7 +18,7 @@ scripts/hardware --packages  # the packages, for an installer that adds drivers 
 | Layer | Found by | Brings |
 |---|---|---|
 | `gpu-nvidia-open` | NVIDIA, Turing or newer (RTX 20 and later, GTX 16): PCI device id 0x1e00 and up | `nvidia-open`, the open kernel modules built for the stock kernel |
-| `gpu-nvidia-legacy` | NVIDIA Maxwell, Pascal or Volta (GTX 750 to GTX 10, Titan V): 0x1340 to 0x1dff | `nvidia-580xx-dkms` (AUR) and `linux-headers`: driver 580, the last for these cards; Arch's own driver dropped them at 590 |
+| `gpu-nvidia-legacy` | NVIDIA Maxwell, Pascal or Volta (GTX 750 to GTX 10, Titan V): 0x1340 to 0x1dff | `nvidia-580xx-dkms` (AUR) and `linux-headers`: driver 580, the last for these cards; Arch's own driver dropped them at 590. Its utilities need 32-bit libraries, so `install.sh` turns on Arch's `[multilib]` repo |
 | `gpu-nvidia` | either of the two above | `libva-nvidia-driver`; when NVIDIA drives the screens, `LIBVA_DRIVER_NAME` and `__GLX_VENDOR_LIBRARY_NAME`; game settings ([gaming](gaming.md)) |
 | `gpu-nouveau` | NVIDIA Kepler and older | `vulkan-nouveau`; no NVIDIA driver supports them anymore |
 | `gpu-hybrid` | NVIDIA beside an Intel or AMD GPU (most gaming laptops) | `nvidia-prime`. The integrated GPU drives the screens and decodes video; `prime-run <app>` (or `prime-run %command%` in Steam) runs one app on NVIDIA, which otherwise sleeps |
