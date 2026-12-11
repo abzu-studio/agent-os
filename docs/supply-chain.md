@@ -52,6 +52,12 @@ files, README and license), `SHA256SUMS` and `SHA256SUMS.sig`, signed with
 the same release key. Check one as above, with `<tool>-x86_64.tar.gz` in
 `SHA256SUMS`.
 
+A tool with a macOS app (`tools/crates/<tool>/macos`) also gets
+`<tool>-macos.dmg` in the same signed `SHA256SUMS`, built on GitHub's macOS
+runner by [`scripts/macos-app`](https://github.com/abzu-studio/agent-os/blob/main/scripts/macos-app). The
+apps are ad-hoc signed, not notarized: the release key is what vouches for
+them, and macOS asks once before the first launch.
+
 The workflow (`.github/workflows/mini-releases.yml`) pushes with the secret
 `MIRROR_TOKEN`: a fine-grained token of `abzu-studio` for all repositories
 with Administration and Contents read and write, the least that can create a

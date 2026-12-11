@@ -10,7 +10,8 @@
 #                                           mirror whose tool changed since <last> (or has none)
 #
 # Needs GH_TOKEN (a token that may create and push abzu-studio's repositories) and,
-# for release, KEY (the release signing key) and a release build in tools/target.
+# for release, KEY (the release signing key) and a release build in tools/target;
+# MACOS, a folder of <tool>-macos.dmg (scripts/macos-app), adds the macOS apps.
 set -euo pipefail
 shopt -s nullglob inherit_errexit
 OWNER=abzu-studio MAIN=https://github.com/abzu-studio/agent-os
@@ -21,6 +22,9 @@ tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs &
 # The tool's sources and the workspace crates it links (aoskit, aosblue...).
 paths() {
     echo "tools/crates/$1" tools/Cargo.lock
+    [[ ! -d tools/crates/$1/macos ]] || echo tools/macos   # the macOS app's shared kit
+    # The agent list built into the registry.
+    [[ $1 != aosagent ]] && ! grep -q '^aosagent' "tools/crates/$1/Cargo.toml" || echo dotfiles/agents.txt
     grep -oP '^\s*\K[\w-]+(?=\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true)' "tools/crates/$1/Cargo.toml" |
         while read -r d; do [[ -d tools/crates/$d ]] && echo "tools/crates/$d"; done
 }
@@ -63,9 +67,24 @@ the Agent OS release key, and put it on your \`PATH\`.
 u=$m/releases/latest/download
 curl -fLO \$u/$c-x86_64.tar.gz -fLO \$u/SHA256SUMS -fLO \$u/SHA256SUMS.sig
 curl -fLo release-signers https://raw.githubusercontent.com/$OWNER/agent-os/main/.github/release-signers
-ssh-keygen -Y verify -f release-signers -I release@agent-os -n file -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c SHA256SUMS
+ssh-keygen -Y verify -f release-signers -I release@agent-os -n file -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
 tar xf $c-x86_64.tar.gz && install -Dm755 -t ~/.local/bin $c/$c
 \`\`\`
+EOF
+    [[ ! -f tools/crates/$c/macos/App.swift ]] || cat <<EOF
+
+### macOS
+
+A full macOS app in Liquid Glass, for macOS 26 or later on Apple silicon or
+Intel. Download [\`$c-macos.dmg\`]($m/releases/latest/download/$c-macos.dmg)
+with \`SHA256SUMS\` and its signature, check them the same way (\`shasum -a 256
+-c --ignore-missing SHA256SUMS\` after \`ssh-keygen -Y verify\`), open it and
+drag $c to Applications. The app is open source and not notarized by Apple, so
+macOS refuses it the first time: choose **Open Anyway** in System Settings,
+Privacy & Security, or run \`xattr -dr com.apple.quarantine /Applications/$c.app\`
+once.
+EOF
+    cat <<EOF
 
 ## Source
 
@@ -124,11 +143,13 @@ release() {
         for b in tools/crates/"$c"/src/bin/*.rs; do b=${b##*/}; cp "tools/target/release/${b%.rs}" "$d/$c/"; done
         [[ ! -f tools/target/release/lib$c.so ]] || cp "tools/target/release/lib$c.so" "$d/$c/"
         cp "tools/target/release/$c" LICENSE "tools/crates/$c/README.md" tools/crates/"$c"/*.desktop "$d/$c/"
-        (cd "$d" && tar czf "$c-x86_64.tar.gz" "$c" && sha256sum "$c-x86_64.tar.gz" >SHA256SUMS &&
+        # The macOS app, where the tool has one (built by the workflow's macos job).
+        mac=(); [[ ! -f ${MACOS-}/$c-macos.dmg ]] || { cp "$MACOS/$c-macos.dmg" "$d/"; mac=("$c-macos.dmg"); }
+        (cd "$d" && tar czf "$c-x86_64.tar.gz" "$c" && sha256sum "$c-x86_64.tar.gz" "${mac[@]}" >SHA256SUMS &&
             ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS)
         git push -q "$(mirror "$c")" "$(mirror_commit "$c"):refs/tags/$tag"
         gh release create "$tag" -R "$OWNER/mini-releases-$c" --verify-tag -t "$c $tag" -F "$d.notes" \
-            "$d/$c-x86_64.tar.gz" "$d/SHA256SUMS" "$d/SHA256SUMS.sig"
+            "$d/$c-x86_64.tar.gz" "${mac[@]/#/$d/}" "$d/SHA256SUMS" "$d/SHA256SUMS.sig"
         echo "released $c $tag"
     done
 }

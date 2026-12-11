@@ -7,8 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 # No dependencies. The history is a folder of files (the library, shared with
-# aospad); capture, OCR and the clipboard itself are the system's grim, slurp,
-# tesseract and wl-clipboard, run only while a command runs.
+# aospad and the macOS app); capture, OCR and the clipboard itself are the
+# system's grim, slurp, tesseract and wl-clipboard (on macOS the app's own),
+# run only while a command runs.
 [dependencies]
 # Which agent a capture is asked about (aosagent, no dependencies of its own).
 aosagent.workspace = true

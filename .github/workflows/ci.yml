@@ -23,6 +23,39 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo deny --locked check  # advisories, licenses, sources (tools/deny.toml)
+  macos:
+    # The tools' macOS apps (scripts/macos-app) on a real Mac: the Rust code for
+    # macOS passes clippy, each app builds into a .dmg, and its engine works
+    # there (aostop reads this machine, aosclip keeps a copy). The .dmg files
+    # are kept for a week, to try a PR.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with: {workspaces: tools}
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin && swiftc --version
+      - name: clippy for macOS
+        working-directory: tools
+        run: |
+          for c in $(../scripts/macos-app list); do
+            RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo clippy --locked -p "$c" --all-targets -- -D warnings
+            RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo test --locked -p "$c"
+          done
+      - name: build the apps
+        run: for c in $(scripts/macos-app list); do scripts/macos-app "$c" 0 dist; done
+      - name: the engines on this Mac
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/aostop dist/aostop-macos.dmg
+          /tmp/aostop/aostop.app/Contents/Helpers/aostop --feed | head -2 | tail -1 >feed.json || true
+          hdiutil detach -quiet /tmp/aostop
+          python3 -c 'import json; j = json.load(open("feed.json")); assert j["cores"] and j["mem"][0] > 0 and len(j["p"]) > 3, j; print(len(j["cores"]), "cores,", len(j["p"]), "processes, cpu", j["cpu"])'
+          hdiutil attach -quiet -mountpoint /tmp/aosclip dist/aosclip-macos.dmg
+          c=/tmp/aosclip/aosclip.app/Contents/Helpers/aosclip
+          export XDG_STATE_HOME=$RUNNER_TEMP/state
+          printf 'copied on a Mac' | $c store && $c list | grep -q 'copied on a Mac' && $c get "$($c list | cut -f1)" | grep -q Mac
+          hdiutil detach -quiet /tmp/aosclip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: macos-apps, path: dist/*.dmg, retention-days: 7}
   lint:
     runs-on: ubuntu-latest
     container: archlinux:latest

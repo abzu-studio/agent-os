@@ -8,7 +8,8 @@ instead of naming one.
 - **Known agents** are listed in [`dotfiles/agents.txt`](../../../dotfiles/agents.txt):
   id, label, process names, how each takes a first prompt, and a
   desktop app if it has one. Add or change one in `~/.config/agent-os/agents.txt`
-  (same format; the same id replaces the repo's line).
+  (same format; the same id replaces the repo's line). A tool installed on
+  its own, without Agent OS, uses the list it was built with.
 - **Yours** is the id in `~/.config/agent-os/agent`; unset, the first one
   installed, in the list's order.
 - **Which process is an agent:** `aosagent::of(exe, arg1)` matches the

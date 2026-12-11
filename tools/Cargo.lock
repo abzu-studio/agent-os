@@ -175,6 +175,7 @@ dependencies = [
  "ab_glyph",
  "aosagent",
  "aoskit",
+ "libc",
  "rustix",
  "smithay-client-toolkit",
 ]
