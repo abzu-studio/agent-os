@@ -1,6 +1,6 @@
-//! The two wallpapers. Depth: the theme's accent as two deep glows of
-//! pigment in glass, nothing else. Keybinds: the keybind groups over a dark
-//! gradient. Everything is sized from the output (unit `u` = height / 1440),
+//! The two wallpapers. Depth: the theme's accent as two deep glows under the
+//! Instrument grid, nothing else. Keybinds: the keybind groups over a dark
+//! gradient and the same grid. Everything is sized from the output (unit `u` = height / 1440),
 //! so it scales to any resolution; columns wrap to two rows on narrow screens.
 
 use ab_glyph::FontVec;
@@ -12,6 +12,20 @@ use crate::theme::{Theme, rgb};
 pub struct Fonts {
     pub sans: FontVec,
     pub mono: FontVec,
+}
+
+/// The Instrument grid: accent hairlines every 1/48 of the height (30 px at 1440),
+/// faint enough to read as texture, so panels on it look like an instrument face.
+fn grid(c: &mut Canvas, th: &Theme) {
+    let (w, h) = (c.w as f32, c.h as f32);
+    let step = (h / 48.0).round().max(8.0);
+    let a = if th.light { 0.07 } else { 0.05 };
+    c.grid(
+        (0.0, 0.0, w, h),
+        step,
+        (h / 1440.0).round().max(1.0),
+        Rgba::hex(th.a1, a),
+    );
 }
 
 /// Cheap ordered noise (+-0.5) to break up gradient bands.
@@ -44,10 +58,11 @@ fn depth(c: &mut Canvas, th: &Theme) {
             mix(th.a1, white, 0.72),
         )
     } else {
+        // Ink first: the glows stay low so the grid and the panels lead.
         (
             rgb(th.bottom),
-            rgb(th.a2),
-            mix(th.a2, (0.0, 0.0, 0.0), 0.45),
+            mix(th.a2, (0.0, 0.0, 0.0), 0.5),
+            mix(th.a2, (0.0, 0.0, 0.0), 0.72),
         )
     };
     let glow = |fx: f32, fy: f32, share: f32, col| {
@@ -81,6 +96,7 @@ fn depth(c: &mut Canvas, th: &Theme) {
             ];
         }
     }
+    grid(c, th);
 }
 
 /// Opaque background: vertical gradient and the accent gradient as two faint glows,
@@ -125,6 +141,7 @@ fn background(c: &mut Canvas, th: &Theme) {
             px[3] = 255;
         }
     }
+    grid(c, th);
 }
 
 struct Metrics {
@@ -186,7 +203,7 @@ pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset:
     let u = c.h as f32 / 1440.0;
     background(c, th);
     let (text_c, dim) = (Rgba::hex(th.text, 0.92), Rgba::hex(th.dim, 1.0));
-    // Chips are glass tints, no outlines: modifiers quiet, the key a little brighter.
+    // Chips are flat tints, no outlines: modifiers quiet, the key a little brighter.
     let mod_text = Rgba::hex(th.mods, 0.9);
     let (chip_fill, key_fill) = (Rgba::hex(th.text, 0.04), Rgba::hex(th.text, 0.09));
     let m = Metrics::new(u);

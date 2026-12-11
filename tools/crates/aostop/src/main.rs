@@ -7,18 +7,18 @@
 //! the compositor sends none to a hidden window, so hidden it sleeps in poll
 //! with no timer at all. Animations are paced by the same callbacks.
 
-use aosglass::draw;
+use aoskit::draw;
 mod gpu;
 mod plot;
 mod sys;
-use aosglass::theme;
+use aoskit::theme;
 mod ui;
 
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use ab_glyph::FontVec;
-use aosglass::Spring;
+use aoskit::Spring;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, Signal, kill_process};
 use smithay_client_toolkit::reexports::client::{
@@ -132,7 +132,7 @@ impl State {
             ending: None,
             status: String::new(),
             theme: theme::Theme::load(),
-            font: load_font().ok_or("no font found (fc-match monospace)")?,
+            font: aoskit::font("").ok_or("no font found")?,
         };
         s.sample();
         Ok(s)
@@ -250,7 +250,6 @@ struct App {
     pool: SlotPool,
     window: Window,
     bufs: [Option<Buffer>; 2],
-    cache: ui::Cache,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -269,7 +268,7 @@ struct App {
     hover: Option<Hit>,
     pos: (f32, f32),
     rows: usize,
-    /// Glass markers: the selection's row (NaN while there is none) and the
+    /// Markers: the selection's row (NaN while there is none) and the
     /// row it wants to be on.
     sel_at: Spring,
     want: Option<f32>,
@@ -302,7 +301,6 @@ fn run() -> Res<()> {
         shm,
         window,
         bufs: [None, None],
-        cache: Default::default(),
         pointer: None,
         keyboard: None,
         s,
@@ -326,7 +324,7 @@ fn run() -> Res<()> {
         tick: now,
     };
 
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     while !app.exit {
         queue.dispatch_pending(&mut app)?;
         let now = Instant::now();
@@ -386,7 +384,7 @@ impl App {
         let now = Instant::now();
         let dt = (now - self.tick).as_secs_f32().min(0.05);
         self.tick = now;
-        let (o, z) = aosglass::MOVE;
+        let (o, z) = aoskit::MOVE;
         let mut moving = false;
         if let Some(t) = self.want {
             moving |= self.sel_at.step(t, o, z, dt);
@@ -443,11 +441,10 @@ impl App {
                 h: h as usize,
             },
             &v,
-            &mut self.cache,
         );
         self.hits = l.hits;
         self.rows = l.rows;
-        // The glass lands without gliding where a selection appears.
+        // The marker lands without gliding where a selection appears.
         if l.sel.is_none() || self.sel_at.x.is_nan() {
             self.sel_at = Spring {
                 x: l.sel.unwrap_or(f32::NAN),
@@ -542,23 +539,6 @@ impl App {
             }
         }
     }
-}
-
-fn load_font() -> Option<FontVec> {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", "monospace:medium"])
-        .output()
-        .ok();
-    let fc = fc
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    [
-        fc.as_str(),
-        "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf",
-        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-    ]
-    .iter()
-    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
 }
 
 /// The numbers aospad's task tab shows, one JSON line a second, until stdout
@@ -757,7 +737,6 @@ fn preview(out: &str) -> Res<()> {
             h,
         },
         &v,
-        &mut ui::Cache::default(),
     );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     for px in buf.as_chunks::<4>().0 {

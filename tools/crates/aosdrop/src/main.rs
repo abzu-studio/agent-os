@@ -6,7 +6,7 @@
 //! AirDrop as JSON Lines. This is the glue around it: one small daemon that
 //! holds the radio only while it is needed (visible for a while, or
 //! sending), asks before each incoming transfer (a notification with Accept
-//! and Decline, or the companion app), and shows a glass device picker.
+//! and Decline, or the companion app), and shows a device picker (aospal).
 //!
 //! systemd holds `$XDG_RUNTIME_DIR/aosdrop.sock` (`aosdrop.socket`) and
 //! starts the daemon on the first command; it exits half a minute after the

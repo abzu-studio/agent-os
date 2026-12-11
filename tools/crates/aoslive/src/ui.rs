@@ -21,8 +21,8 @@ const PAD: f32 = 14.0;
 const ART: f32 = 56.0;
 const TX: f32 = PAD + ART + 14.0;
 const BTN: f32 = 28.0;
-/// How much of the tint covers the blurred desktop (the rest shows through).
-const GLASS: f32 = 0.7;
+/// How opaque a card's ink is over the desktop.
+const INK: f32 = 0.95;
 
 pub type Rect = (f32, f32, f32, f32);
 
@@ -121,34 +121,54 @@ impl P<'_, '_, '_> {
         self.c
             .text(f, size * s, x * s, cy * s, &t, Rgba::hex(k, 1.0));
     }
-    /// The kit's glass Button under the pointer, and a hit for it.
+    /// The kit's flat button, ticked under the pointer, and a hit for it. `tint`
+    /// fills it solid (the main answer).
     fn button(&mut self, r: Rect, h: Hit, tint: Option<u32>) -> bool {
         let (t, s) = (self.v.t, self.v.scale);
         let on = self.on(r);
-        if let Some(k) = tint {
-            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(k, 1.0));
-            self.c.grad(r.0 * s, r.1 * s, r.2 * s, r.3 * s, ab, false);
-        }
-        if on {
-            let l = aosglass::button(r, 1.0, 0.0, (tint.unwrap_or(t.light), 0.8));
-            let (cw, ch) = (self.c.w, self.c.h);
-            aosglass::lens(self.c.buf, cw, ch, s, &l, t.bg);
-        }
+        let fill = match tint {
+            Some(k) => Rgba::hex(k, 1.0),
+            None => Rgba::hex(t.fg, 0.07),
+        };
+        let tick = on.then(|| Rgba::hex(tint.map_or(t.accent, |_| t.text), 1.0));
+        self.c.button(
+            (r.0 * s, r.1 * s, r.2 * s, r.3 * s),
+            fill,
+            on as u8 as f32,
+            tick,
+        );
         self.hits.push((r, h));
         on
     }
-    /// A labelled button, `w` wide, right edge at `x1`. Returns its left edge.
+    /// A labelled button in spaced capitals, right edge at `x1`. Returns its left edge.
     fn label(&mut self, x1: f32, y: f32, text: &str, h: Hit, tint: Option<u32>) -> f32 {
-        let s = self.v.scale;
-        let w = text_width(self.v.font, 13.0 * s, text) / s + 24.0;
+        let (s, t) = (self.v.scale, self.v.t);
+        let w = aoskit::draw::caps_width(self.v.font, 11.0 * s, text) / s + 28.0;
         let on = self.button((x1 - w, y, w, BTN), h, tint);
-        let k = if tint.is_some() || on {
-            self.v.t.text
-        } else {
-            self.v.t.fg
+        let k = match (tint, on) {
+            (Some(_), _) => t.bg,
+            (_, true) => t.text,
+            _ => t.fg,
         };
-        self.text(13.0, x1 - w + 12.0, y + BTN / 2.0, text, k, w);
+        self.caps(11.0, x1 - w + 14.0, y + BTN / 2.0, text, k);
         x1 - w
+    }
+    /// A label in spaced capitals. Returns its width.
+    fn caps(&mut self, size: f32, x: f32, cy: f32, text: &str, k: u32) -> f32 {
+        let (s, f) = (self.v.scale, self.v.font);
+        self.c
+            .caps(f, size * s, x * s, cy * s, text, Rgba::hex(k, 1.0))
+            / s
+    }
+    /// A status chip in capitals, right edge at `x1`: `k` text on a tint of itself,
+    /// or the card colour on solid `k` when `solid`.
+    fn chip(&mut self, x1: f32, cy: f32, text: &str, k: u32, solid: bool) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let w = aoskit::draw::caps_width(self.v.font, 10.0 * s, text) / s + 12.0;
+        let fill = Rgba::hex(k, if solid { 1.0 } else { 0.14 });
+        self.c
+            .solid((x1 - w) * s, (cy - 8.0) * s, w * s, 16.0 * s, fill);
+        self.caps(10.0, x1 - w + 6.0, cy, text, if solid { t.bg } else { k });
     }
     /// The close cross, centred in `r`.
     fn cross(&mut self, r: Rect, h: Hit) {
@@ -170,26 +190,43 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     };
     let (t, s) = (v.t, v.scale);
     let px = |v: f32| (v * s).round() as usize;
+    let tick = |p: &mut P, y: f32, h: f32, k: u32| {
+        p.c.ticks(
+            (0.0, y * s, W * s, h * s),
+            (10.0 * s).round(),
+            s.round().max(1.0),
+            Rgba::hex(k, 1.0),
+        );
+    };
     if v.center {
-        p.c.glass(0, 0, px(W), px(HEAD), Rgba::hex(t.bg, GLASS), 10.0 * s);
+        p.c.panel(0, 0, px(W), px(HEAD), Rgba::hex(t.bg, INK));
+        tick(&mut p, 0.0, HEAD, t.dim);
         let title = if v.notes || !v.cards.is_empty() {
-            "Notifications"
+            "Telemetry"
         } else {
-            "No notifications"
+            "All quiet"
         };
-        p.text(15.0, PAD, HEAD / 2.0, title, t.text, W - 2.0 * PAD);
+        p.caps(11.0, PAD, HEAD / 2.0, title, t.dim);
         if v.notes {
-            p.label(W - 8.0, (HEAD - BTN) / 2.0, "Clear all", Hit::Clear, None);
+            p.label(W - 8.0, (HEAD - BTN) / 2.0, "Clear", Hit::Clear, None);
         }
     }
     for (i, card) in v.cards.iter().enumerate() {
         let y0 = top(v.center) + i as f32 * (H + GAP);
         let hover = v.pointer.is_some_and(|q| q.1 >= y0 && q.1 < y0 + H);
-        // Body: glass over the compositor's blur; a lighter pane under the pointer.
-        p.c.glass(0, px(y0), px(W), px(H), Rgba::hex(t.bg, GLASS), 10.0 * s);
+        // Body: flat ink with corner ticks, lit in the card's signal colour (an agent
+        // asking, a critical note) or the accent under the pointer.
+        p.c.panel(0, px(y0), px(W), px(H), Rgba::hex(t.bg, INK));
         if hover {
-            p.rect(0.0, y0, W, H, Rgba::hex(t.fg, aosglass::HOVER));
+            p.rect(0.0, y0, W, H, Rgba::hex(t.fg, aoskit::HOVER));
         }
+        let k = match card {
+            Card::Agent(a) if a.ask.is_some() || a.state == State::Waiting => t.yellow,
+            Card::Note(n) if n.critical => t.red,
+            _ if hover => t.accent,
+            _ => t.dim,
+        };
+        tick(&mut p, y0, H, k);
         match card {
             Card::Play(pl) => player(&mut p, pl, i, y0, hover),
             Card::Note(n) => note(&mut p, n, i, y0, hover),
@@ -218,10 +255,11 @@ fn player(p: &mut P, pl: &Player, i: usize, y0: f32, hover: bool) {
         }
         (None, Src::Mpris) => {
             p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
+            let off = Rgba::hex(t.fg, 0.08);
             for (k, hgt) in [0.45f32, 1.0, 0.7, 0.85].iter().enumerate() {
-                let h = 24.0 * hgt;
                 let x = cx - 13.0 + k as f32 * 7.0;
-                p.c.grad(x * s, (cy + 12.0 - h) * s, 5.0 * s, h * s, ab, true);
+                let r = (x * s, (cy - 12.0) * s, 5.0 * s, 24.0 * s);
+                p.c.meter(r, *hgt, ab, off, true, 2.0 * s, 1.0 * s);
             }
         }
         (None, Src::Bt) => {
@@ -281,14 +319,14 @@ fn player(p: &mut P, pl: &Player, i: usize, y0: f32, hover: bool) {
         (_, true) => pl.artist.clone(),
         _ => format!("{}  ·  {}", pl.artist, pl.source),
     };
-    // fg, not dim: the dim colour drowns on glass over a light window.
+    // fg, not dim: the dim colour drowns on ink over a light window.
     p.text(12.0, TX, y0 + 52.0, &sub, t.fg, right - TX);
     // Progress along the bottom of the text column.
     if pl.len > 0 {
         let w = W - PAD - TX;
         let done = (pl.position(v.now) as f32 / pl.len as f32).clamp(0.0, 1.0);
-        p.rect(TX, y0 + 66.0, w, 2.0, Rgba::hex(t.fg, 0.12));
-        p.c.grad(TX * s, (y0 + 66.0) * s, w * done * s, 2.0 * s, ab, false);
+        let r = (TX * s, (y0 + 63.0) * s, w * s, 5.0 * s);
+        p.c.meter(r, done, ab, Rgba::hex(t.fg, 0.10), false, 3.0 * s, 2.0 * s);
     }
 }
 
@@ -298,8 +336,7 @@ fn note(p: &mut P, n: &Note, i: usize, y0: f32, hover: bool) {
     match n.image.as_ref().or_else(|| p.v.arts.get(&n.icon)) {
         Some(a) => p.c.image(PAD * s, (y0 + PAD) * s, ART * s, a),
         None => {
-            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
-            p.c.grad(PAD * s, (y0 + PAD) * s, ART * s, ART * s, ab, true);
+            p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.accent, 1.0));
             let name = if n.app.is_empty() { &n.summary } else { &n.app };
             let l: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
             let w = text_width(p.v.font, 22.0 * s, &l) / s;
@@ -308,13 +345,10 @@ fn note(p: &mut P, n: &Note, i: usize, y0: f32, hover: bool) {
                 PAD + (ART - w) / 2.0,
                 y0 + PAD + ART / 2.0,
                 &l,
-                0xffffff,
+                t.bg,
                 ART,
             );
         }
-    }
-    if n.critical {
-        p.rect(0.0, y0, 3.0, H, Rgba::hex(t.red, 1.0));
     }
     let mut right = W - PAD;
     if hover {
@@ -347,58 +381,50 @@ fn note(p: &mut P, n: &Note, i: usize, y0: f32, hover: bool) {
 
 fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
     let (t, s) = (p.v.t, p.v.scale);
-    let k = match (a.state, &a.ask) {
-        (_, Some(_)) | (State::Waiting, _) => t.yellow,
-        (State::Working, _) => t.accent,
-        _ => t.dim,
+    let (k, kind, chip) = match (a.state, &a.ask) {
+        (_, Some(_)) | (State::Waiting, _) => (t.yellow, aoskit::Trace::Wait, "Hold"),
+        (State::Working, _) => (t.accent, aoskit::Trace::Run, "Run"),
+        _ => (t.green, aoskit::Trace::Flat, "Done"),
     };
-    // The tile: the agent mark, in the state's colour.
+    // The tile: the session's channel, its scope trace on a dark screen.
     p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
-    let (cx, cy) = ((PAD + ART / 2.0) * s, (y0 + PAD + ART / 2.0) * s);
-    for r in 0..6 {
-        let ang = r as f32 * std::f32::consts::PI / 6.0;
-        let (dx, dy) = (ang.cos() * 13.0 * s, ang.sin() * 13.0 * s);
-        p.c.line(
-            (cx - dx, cy - dy),
-            (cx + dx, cy + dy),
-            1.1 * s,
-            Rgba::hex(k, 1.0),
-        );
-    }
+    let r = (
+        (PAD + 6.0) * s,
+        (y0 + PAD + 14.0) * s,
+        (ART - 12.0) * s,
+        28.0 * s,
+    );
+    p.c.trace(r, kind, 0.3, 1.3 * s, Rgba::hex(k, 1.0));
     let project = if a.project.is_empty() {
         a.label()
     } else {
         &a.project
     };
+    // The status chip, solid while it waits on you.
+    p.chip(W - PAD, y0 + 24.0, chip, k, kind == aoskit::Trace::Wait);
+    let cw = aoskit::draw::caps_width(p.v.font, 10.0 * s, chip) / s + 20.0;
     let Some(ask) = &a.ask else {
         let state = match a.state {
             State::Working => "Working",
             State::Waiting => "Waiting for you",
             _ => "Done",
         };
-        p.text(15.0, TX, y0 + 30.0, project, t.text, W - PAD - TX);
+        p.text(15.0, TX, y0 + 24.0, project, t.text, W - PAD - TX - cw);
         let sub = if a.what.is_empty() {
             format!("{}  ·  {state}", a.label())
         } else {
             format!("{}  ·  {state}  ·  {}", a.label(), a.what)
         };
-        p.text(12.0, TX, y0 + 52.0, &sub, t.fg, W - PAD - TX);
-        // Working: an accent line along the text column, the live edge.
+        p.text(12.0, TX, y0 + 44.0, &sub, t.fg, W - PAD - TX);
+        // The live edge: a long trace along the text column while it works.
         if a.state == State::Working {
-            let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
-            p.c.grad(
-                TX * s,
-                (y0 + 66.0) * s,
-                (W - PAD - TX) * s,
-                2.0 * s,
-                ab,
-                false,
-            );
+            let r = (TX * s, (y0 + 58.0) * s, (W - PAD - TX) * s, 14.0 * s);
+            p.c.trace(r, kind, 0.0, 1.1 * s, Rgba::hex(k, 1.0));
         }
         return;
     };
     // A permission request: what it wants, and the answers, always shown.
-    p.text(15.0, TX, y0 + 24.0, project, t.text, W - PAD - TX);
+    p.text(15.0, TX, y0 + 24.0, project, t.text, W - PAD - TX - cw);
     p.text(
         12.0,
         TX,

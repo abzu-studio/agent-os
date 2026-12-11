@@ -8,7 +8,7 @@
 #[allow(dead_code)]
 #[path = "../conf.rs"]
 mod conf;
-use aosglass::draw;
+use aoskit::draw;
 
 use ab_glyph::FontVec;
 use conf::Conf;
@@ -60,7 +60,6 @@ enum Hit {
 
 struct Theme {
     accent: Rgba,
-    deep: Rgba,
     bg: Rgba,
     text: Rgba,
     dim: Rgba,
@@ -86,7 +85,6 @@ fn theme() -> Theme {
     let accent = get("accent", 0x7d87f5);
     Theme {
         accent: Rgba::hex(accent, 1.0),
-        deep: Rgba::hex(get("accent_deep", aosglass::deep(accent)), 1.0),
         bg: Rgba::hex(get("background", 0x121a23), 1.0),
         text: Rgba::hex(get("bright_foreground", 0xe6edf3), 1.0),
         dim: Rgba::hex(get("dark_foreground", 0x8b98a5), 1.0),
@@ -104,7 +102,7 @@ fn main() -> ExitCode {
             |()| ExitCode::SUCCESS,
         ),
         Some("--preview") => {
-            let font = font().expect("font");
+            let font = aoskit::font("").expect("font");
             let (w, h) = (660usize, 900usize);
             let mut buf = vec![0u8; w * h * 4];
             let log = "you\tturn the volume down to forty and move brave to three\nact\tvolume · output 40\nact\twindow · move brave 3\nsay\tDone, volume's at forty and Brave is on workspace three.\nyou\twhat's using my CPU\nact\tsystem\nsay\tMostly Starfall, around forty percent, the rest is quiet.";
@@ -141,16 +139,6 @@ fn main() -> ExitCode {
     }
 }
 
-fn font() -> Option<FontVec> {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
-        .output()
-        .ok()?;
-    let fc = String::from_utf8_lossy(&fc.stdout).into_owned();
-    let (f, i) = fc.split_once('\n')?;
-    FontVec::try_from_vec_and_index(std::fs::read(f).ok()?, i.parse().unwrap_or(0)).ok()
-}
-
 /// Lay out and draw the panel at `z` device pixels per design unit; returns
 /// the buttons (device-pixel rects).
 #[allow(clippy::too_many_arguments)]
@@ -166,7 +154,7 @@ fn paint(
 ) -> Vec<((f32, f32, f32, f32), Hit)> {
     let (w, h) = (c.w as f32, c.h as f32);
     let pad = 22.0 * z;
-    c.glass(0, 0, c.w, c.h, Rgba(t.bg.0, t.bg.1, t.bg.2, 0.78), 10.0 * z);
+    c.sheet(Rgba(t.bg.0, t.bg.1, t.bg.2, 0.97), t.dim, z);
     let mut hits = Vec::new();
     let phase = state;
     let live = !phase.is_empty() && phase != "idle";
@@ -195,7 +183,8 @@ fn paint(
         t.dim,
     );
 
-    // Settings: a label and a row of square glass buttons per setting.
+    // Settings: a label and a row of square buttons per setting; the chosen one
+    // solid accent, the one under the pointer ticked.
     y += 38.0 * z;
     let label_w = 86.0 * z;
     let bh = 32.0 * z;
@@ -211,29 +200,13 @@ fn paint(
                 *y + (i / per) as f32 * (bh + gap),
             );
             let hov = hover == Some(*hit);
-            let tint = if *on { t.deep } else { t.bg };
-            c.glass(
-                bx as usize,
-                by as usize,
-                bw as usize,
-                bh as usize,
-                Rgba(
-                    tint.0,
-                    tint.1,
-                    tint.2,
-                    if *on {
-                        0.85
-                    } else if hov {
-                        0.7
-                    } else {
-                        0.45
-                    },
-                ),
-                6.0 * z,
-            );
-            if *on {
-                c.rect(bx, by + bh - 2.0 * z, bw, 2.0 * z, t.accent);
-            }
+            let fill = if *on {
+                t.accent
+            } else {
+                Rgba(t.text.0, t.text.1, t.text.2, 0.06)
+            };
+            let tick = hov.then_some(if *on { t.text } else { t.accent });
+            c.button((bx, by, bw, bh), fill, hov as u8 as f32, tick);
             let tw = text_width(font, 14.0 * z, name);
             c.text(
                 font,
@@ -241,7 +214,13 @@ fn paint(
                 bx + (bw - tw) / 2.0,
                 by + bh / 2.0,
                 name,
-                if *on || hov { t.text } else { t.dim },
+                if *on {
+                    t.bg
+                } else if hov {
+                    t.text
+                } else {
+                    t.dim
+                },
             );
             hits.push(((bx, by, bw, bh), *hit));
         }
@@ -492,7 +471,7 @@ fn run() -> Res<()> {
         tile: None,
         pointer: None,
         keyboard: None,
-        font: font().ok_or("no font found (fc-match sans-serif)")?,
+        font: aoskit::font("").ok_or("no font found")?,
         theme: theme(),
         conf: Conf::load(),
         state: String::new(),

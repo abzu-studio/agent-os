@@ -2,8 +2,9 @@
 
 The Agent OS wallpaper, in two looks:
 
-- **Depth** (the default): the theme's accent as two glows of pigment in
-  glass, bright from the top right and pooling deep at the bottom left. Drawn
+- **Depth** (the default): the theme's accent as two glows, bright from the
+  top right and pooling deep at the bottom left, under the faint hairline grid
+  of the Instrument design. Drawn
   from `colors.toml` at the output's exact size, so it fits any resolution and
   aspect, and every theme and light/dark mode gets its own.
 - **Keybinds:** every Hyprland keybind, read live from `hyprctl binds`.
@@ -33,7 +34,7 @@ companion app's Settings tab. The choice is one word, `depth` or `keys`, in
 - Colours come from the active theme (`themes/`, Omarchy's colors.toml
   format) and redraw on `scripts/theme`. Layout
   scales with output height and wraps to two lines on narrow screens.
-- Draws with the shared renderer in `aosglass::draw`, like every panel.
+- Draws with the shared renderer in `aoskit::draw`, like every panel.
 
 ```sh
 cargo build --release -p keywall

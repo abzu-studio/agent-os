@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
-aosglass.workspace = true
+aoskit.workspace = true
 rustix = { workspace = true, features = ["event", "fs"] }
 
 [lints]

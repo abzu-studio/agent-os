@@ -3,7 +3,7 @@
 The Agent OS task manager: graphs first. One graph per resource (CPU, memory,
 GPU, power), each its own kind, filling the tile in a grid that follows its
 shape. Click a graph and it opens into the processes, from most to least of
-that resource. A retro htop/btop look in liquid glass, monospace.
+that resource. A retro htop/btop look in the Instrument design, monospace.
 
 ![aostop preview](preview.png)
 
@@ -42,8 +42,8 @@ on a workspace that is not shown, so away from it it sleeps with no timer and no
 The same callbacks pace the markers' springs.
 
 Drawn on the CPU into one reused shared-memory buffer (same stack as aosblue,
-no toolkit, no GPU): the glass background is computed one row at a time, the
-markers and buttons are the liquid-glass kit's lens (`aosglass`). NVML is
+no toolkit, no GPU) with the Instrument kit (`aoskit`): flat ink, corner
+ticks, an accent wash for the selection, flat buttons. NVML is
 `dlopen`ed from the driver's `libnvidia-ml.so.1`, so nothing links against a
 vendor library and the binary runs on any machine.
 

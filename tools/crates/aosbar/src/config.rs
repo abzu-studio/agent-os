@@ -5,7 +5,7 @@ use std::path::PathBuf;
 pub struct Config {
     /// Bar height in logical pixels.
     pub height: u32,
-    /// Font file; empty = ask fontconfig for a sans-serif font.
+    /// Font file; empty = the kit's monospace (JetBrains Mono).
     pub font: String,
     pub font_size: f32,
     pub clock: bool,

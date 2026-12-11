@@ -21,7 +21,7 @@ const CSS = `
 .sd textarea{height:180px;resize:none;padding:14px 16px;font-size:17px;line-height:1.35;background:var(--dark_background);color:var(--bright_foreground);user-select:text;-webkit-user-select:text;touch-action:auto}
 .sd textarea::placeholder{color:var(--muted)}
 .sd button{height:56px;padding:0 18px;text-align:left;font-size:16px;color:var(--foreground)}
-.sd .go{background:var(--grad);color:#fff;font-weight:600}
+.sd .go{background:var(--accent);color:var(--background);font-weight:600}
 .sd .go:disabled{opacity:.35}
 .sd .clr{margin-top:auto;color:var(--red)}
 .sd .clr.armed{background:var(--red);color:var(--background)}

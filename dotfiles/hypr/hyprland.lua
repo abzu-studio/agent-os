@@ -133,12 +133,9 @@ hl.config({
             color_inactive = 0x00000000,
         },
 
-        blur = {
-            enabled   = true,
-            size      = 3,
-            passes    = 1,
-            vibrancy  = 0.1696,
-        },
+        -- No blur anywhere (Instrument design: flat ink surfaces). Nothing is
+        -- sampled from behind a window, so no blur pass on any frame.
+        blur = { enabled = false },
     },
 
     animations = {
@@ -155,26 +152,26 @@ hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1} 
 
 -- Default springs
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
--- Liquid glass: a quick spring with a little bounce (damping ratio ~0.8), the
--- feel of the aosglass controls (aosglass::MOVE), for everything that opens or moves.
-hl.curve("glass",          { type = "spring", mass = 1, stiffness = 420,      damping = 33 })
+-- Instrument: a quick, critically damped spring (no overshoot), the feel of the
+-- aoskit controls (aoskit::MOVE), for everything that opens or moves.
+hl.curve("instrument",     { type = "spring", mass = 1, stiffness = 420,      damping = 41 })
 
--- Open and close swell like glass (popin + spring); moves and resizes keep
--- Hyprland's default curve (no overshoot); nothing lingers.
+-- Open and close snap in and settle (a slight popin, no bounce); moves and resizes
+-- keep Hyprland's default curve; workspaces slide like a chart scrolling. Nothing lingers.
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
 hl.animation({ leaf = "border",        enabled = false })
 hl.animation({ leaf = "windows",       enabled = true,  speed = 4.79, bezier = "easeOutQuint" })
-hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 5,    spring = "glass",        style = "popin 92%" })
+hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 5,    spring = "instrument",   style = "popin 96%" })
 hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 96%" })
 hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.8,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "fade",          enabled = true,  speed = 3.03, bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true,  speed = 5,    spring = "glass" })
-hl.animation({ leaf = "layersIn",      enabled = true,  speed = 5,    spring = "glass",        style = "popin 94%" })
+hl.animation({ leaf = "layers",        enabled = true,  speed = 5,    spring = "instrument" })
+hl.animation({ leaf = "layersIn",      enabled = true,  speed = 5,    spring = "instrument",   style = "popin 97%" })
 hl.animation({ leaf = "layersOut",     enabled = true,  speed = 2.2,  bezier = "easeOutQuint", style = "popin 97%" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 1.8,  bezier = "easeOutQuint" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 5,    spring = "glass",        style = "slidefade 6%" })
+hl.animation({ leaf = "workspaces",    enabled = true,  speed = 5,    spring = "instrument",   style = "slide" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "quick" })
 
 
@@ -493,31 +490,6 @@ hl.window_rule({
 
     no_focus = true,
 })
-
--- The bar (aosbar): glass needs the blur behind it too
-hl.layer_rule({
-    name  = "aosbar-blur",
-    match = { namespace = "^aosbar$" },
-    blur = true,
-    ignore_alpha = 0.5,
-})
-
--- Live activity cards (aoslive: now playing, notifications, agent sessions): blur behind them
-hl.layer_rule({
-    name  = "aoslive-blur",
-    match = { namespace = "^aoslive$" },
-    blur = true,
-    ignore_alpha = 0.5,
-})
-
--- The palette and wofi menus are glass too
-hl.layer_rule({
-    name  = "menu-blur",
-    match = { namespace = "^(aospal|wofi)$" },
-    blur = true,
-    ignore_alpha = 0.3,
-})
-
 
 ------------------
 ----- LAYERS -----

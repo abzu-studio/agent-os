@@ -138,9 +138,9 @@ pub struct View<'a> {
     pub menu: Option<usize>,
     pub rec: [bool; BUS],
     pub presets: [bool; 4],
-    /// How pressed each fader's glass cap is (0 rest, 1 held; springs overshoot).
+    /// How pressed each fader's knob is (0 rest, 1 held).
     pub press: [f32; N],
-    /// The knob row whose glass thumb was last held, and how pressed it is.
+    /// The knob row whose thumb was last held, and how pressed it is.
     pub kpress: (Option<(usize, usize)>, f32),
 }
 
@@ -156,7 +156,7 @@ impl Geo {
     /// Knob value for pointer x on strip `c`.
     pub fn knob_value(&self, c: usize, k: usize, x: f32) -> f32 {
         let (lo, hi) = range(k);
-        // The glass thumb's middle runs 8.25 px in from each end of the track.
+        // The knob's middle runs 8.25 px in from each end of the track.
         let x0 = self.card_x(c) + 44.0 + 8.25;
         lo + (hi - lo) * ((x - x0) / (self.cw - 54.0 - 16.5)).clamp(0.0, 1.0)
     }
@@ -218,11 +218,12 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
-    /// The accent gradient over `r`: deep to bright, left to right or bottom to top.
+    /// Lit meter segments over `r`: deep to bright, left to right or bottom to top.
     fn grad(&mut self, (x, y, w, h): Rect, up: bool) {
         let (s, t) = (self.v.scale, self.v.t);
         let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
-        self.c.grad(x * s, y * s, w * s, h * s, ab, up);
+        let r = (x * s, y * s, w * s, h * s);
+        self.c.meter(r, 1.0, ab, ab.0, up, 3.0 * s, 2.0 * s);
     }
     fn glow(&mut self, (x, y, w, h): Rect, blur: f32, col: Rgba) {
         let s = self.v.scale;
@@ -250,47 +251,34 @@ impl P<'_, '_> {
         }
         out
     }
-    /// The liquid-glass kit's Button surface, square: clear glass with a tint.
-    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let t = self.v.t;
-        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
-        // The accent is never flat: it rises from deep to bright through the glass.
-        if tint.0 == t.accent {
-            (l.tint.0, l.tint_to) = (t.deep, t.accent);
-        }
-        let (w, h) = (self.c.w, self.c.h);
-        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
+    /// The kit's flat button: `tint` (colour, alpha), ticked under the pointer.
+    fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let tick = hover.then(|| Rgba::hex(t.accent, 1.0));
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c
+            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
     }
-    /// A Slider's lens over the bar `r`, centred on the value at `(x, y)`.
+    /// A Slider's knob across the bar `r` at the value `(x, y)`, thicker while held.
     fn thumb(&mut self, press: f32, (x, y): (f32, f32), r: Rect, vertical: bool) {
-        // Along the bar the lens is three thicknesses long.
-        let size = if vertical {
-            (r.2, r.2 * 3.0)
-        } else {
-            (r.3 * 3.0, r.3)
-        };
-        if let Some(mut l) = aosglass::thumb(press, size, vertical) {
-            (l.x, l.y) = if vertical {
-                (r.0 + r.2 / 2.0, y)
-            } else {
-                (x, r.1 + r.3 / 2.0)
-            };
-            let (w, h) = (self.c.w, self.c.h);
-            aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
-        }
+        let (s, t) = (self.v.scale, self.v.t);
+        let at = if vertical { y } else { x } * s;
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c
+            .knob(r, at, vertical, press, s, Rgba::hex(t.text, 1.0));
     }
     /// A square button; `on` fills it with `col`.
     fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
-        // The liquid-glass kit's Button, square. Minimal: off is just its label;
-        // the glass swells in under the pointer, and fills with `col` when on.
+        // The kit's flat button. Minimal: off is just its label; it fills and
+        // ticks under the pointer, and fills solid with `col` when on.
         if on {
-            self.glass(r, hover, (col, 0.85));
+            self.slab(r, hover, (col, 1.0));
         } else if hover {
-            self.glass(r, true, (t.text, aosglass::SELECTED));
+            self.slab(r, true, (t.text, aoskit::SELECTED));
         }
         let fg = if on && col == t.accent {
-            0xffffff
+            t.bg
         } else if on {
             t.dark
         } else if hover {
@@ -310,13 +298,9 @@ impl P<'_, '_> {
     }
 }
 
-/// The window's glass, with nothing on it: cached, since it only changes with the size.
+/// The window's ink, with nothing on it: cached, since it only changes with the size.
 pub fn background(c: &mut Canvas, v: &View) {
-    // Glass over the compositor's blur; denser than the cards (0.7) so the
-    // small text stays clear of whatever is behind it.
-    let (w, h) = (c.w, c.h);
-    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
-    c.glass(0, 0, w, h, Rgba::hex(v.t.bg, 0.86), 10.0 * v.scale);
+    c.sheet(Rgba::hex(v.t.bg, 0.97), Rgba::hex(v.t.dim, 1.0), v.scale);
 }
 
 /// Everything on the panel, over `bg` (the panel from `background`), or over a
@@ -467,15 +451,21 @@ fn menu(p: &mut P, (c, d): (usize, usize)) -> Vec<(Rect, Hit)> {
     let y = v.g.card_y(c) + 52.0;
     let r = (x, y, w, ch.len() as f32 * 26.0 + 8.0);
     p.glow((r.0, r.1 + 6.0, r.2, r.3), 20.0, Rgba::hex(0x000000, 0.5));
-    // Dense enough to read over the strips below, then the kit's glass.
-    p.rect(r, Rgba::hex(t.bg, 0.94));
-    p.glass(r, false, (t.light, 0.4));
+    // Solid over the strips below, ticked in the accent.
+    p.rect(r, Rgba::hex(t.light, 1.0));
+    let s = p.v.scale;
+    p.c.ticks(
+        (r.0 * s, r.1 * s, r.2 * s, r.3 * s),
+        (8.0 * s).round(),
+        s.round().max(1.0),
+        Rgba::hex(t.accent, 1.0),
+    );
     let mut hits = Vec::new();
     for (i, (pick, label)) in ch.iter().enumerate() {
         let row = (x + 4.0, y + 4.0 + i as f32 * 26.0, w - 8.0, 26.0);
         let hover = p.v.hover == Some(Hit::Pick(d, i));
         if hover {
-            p.glass(row, true, (t.text, aosglass::SELECTED));
+            p.slab(row, true, (t.text, aoskit::SELECTED));
         }
         let on = *pick == v.m.pick[d];
         if on {
@@ -511,8 +501,8 @@ fn strip_of(h: Hit) -> Option<usize> {
 
 fn chip(p: &mut P, r: Rect, name: &str, to: &str, routed: bool, hover: bool) {
     let t = p.v.t;
-    // A glass chip, as the kit's Button; the accent tints it under the pointer.
-    p.glass(
+    // A chip, as the kit's button; the accent tints it under the pointer.
+    p.slab(
         r,
         hover,
         if hover {
@@ -574,10 +564,10 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let (g, f) = (v.g, sh.flags(c));
     let (x, y, cw, ch) = (g.card_x(c), g.card_y(c), g.cw, g.ch);
     let card = (x, y, cw, ch);
-    // No card: strips stand on the glass, set apart by space. A faint tint
+    // No card: strips stand on the ink, set apart by space. A faint tint
     // follows the pointer.
     if v.hover.is_some_and(|h| strip_of(h) == Some(c)) && v.drag.is_none() {
-        p.rect(card, Rgba::hex(t.text, aosglass::HOVER * 0.5));
+        p.rect(card, Rgba::hex(t.text, aoskit::HOVER * 0.5));
     }
     if drop == Some(c) {
         p.glow(card, 14.0, Rgba::hex(t.accent, 0.45));
@@ -640,7 +630,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
             &txt,
             Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
         );
-        // A minimal Slider: track and fill; a clear lens on hover and hold.
+        // A minimal Slider: track and lit segments; a hairline knob on hover and hold.
         let bar = (bx, ry + 8.0, bw, 4.0);
         p.rect(bar, Rgba::hex(t.text, 0.1));
         let z = bx + bw * (0f32.clamp(lo, hi) - lo) / (hi - lo);
@@ -660,16 +650,18 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let g = sh.get(c, GAIN);
     let ky = fb - (g - FLOOR) / (TOP - FLOOR) * (fb - ft);
     let muted = f & MUTE != 0 || (c < IN && solo && f & SOLO == 0);
-    // A minimal Slider, upright: track and fill; a clear lens on hover and hold.
+    // A minimal Slider, upright: track and lit segments; a hairline knob, thicker held.
     let tw = 8.0;
     let bar = (tx - tw / 2.0, ft, tw, fb - ft);
-    p.rect(bar, Rgba::hex(t.text, 0.1));
-    let fill = (tx - tw / 2.0, ky, tw, fb - ky);
-    if muted {
-        p.rect(fill, Rgba::hex(t.dim, 0.5));
+    let ab = if muted {
+        (Rgba::hex(t.dim, 0.5), Rgba::hex(t.dim, 0.5))
     } else {
-        p.grad(fill, true);
-    }
+        (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0))
+    };
+    let k = p.v.scale;
+    let r = (bar.0 * k, bar.1 * k, bar.2 * k, bar.3 * k);
+    let off = Rgba::hex(t.text, 0.08);
+    p.c.meter(r, (fb - ky) / (fb - ft), ab, off, true, 3.0 * k, 2.0 * k);
     // One mark: 0 dB.
     let zy = fb - (0.0 - FLOOR) / (TOP - FLOOR) * (fb - ft);
     p.rect((tx - 18.0, zy - 0.5, 8.0, 1.0), Rgba::hex(t.text, 0.4));

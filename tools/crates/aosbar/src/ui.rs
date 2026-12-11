@@ -132,7 +132,7 @@ pub struct View<'a> {
     pub update: Option<Upd>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
     pub hover: Option<(Action, f32)>,
-    /// The glass marker under the active workspace: x and width, logical
+    /// The accent marker under the active workspace: x and width, logical
     /// pixels. It glides between workspaces on a spring (main.rs).
     pub marker: (f32, f32),
     pub font: Option<&'a FontVec>,
@@ -150,23 +150,24 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     let t = v.theme;
     let fg = Rgba::hex(t.fg, 1.0);
 
-    // Glass over the compositor's blur, a thin sheen. No edge line.
+    // A flat ink strip: nothing behind it is blurred or read back.
     let (bw, bh) = (c.w, c.h);
-    c.glass(0, 0, bw, bh, Rgba::hex(t.bg, 0.7), 6.0 * s);
+    c.panel(0, 0, bw, bh, Rgba::hex(t.bg, 0.94));
     let tint = |a: f32| Rgba::hex(t.fg, a);
     let hover_on = |act: Action| match v.hover {
-        Some((h, a)) if h == act => Some(tint(aosglass::HOVER * a)),
+        Some((h, a)) if h == act => Some(tint(aoskit::HOVER * a)),
         _ => None,
     };
     let chip = |c: &mut Canvas, x: f32, w: f32, fill: Rgba| {
         c.rect(x * s, 5.0 * s, w * s, (h - 10.0) * s, fill)
     };
 
-    // Left: workspace numbers; the active one sits on a gliding glass marker.
+    // Left: workspace numbers; the active one sits on a solid accent marker that
+    // slides between them.
     if let Some(font) = v.font {
         let (mx, mw) = v.marker;
         if mw > 0.0 {
-            chip(c, mx, mw, tint(aosglass::SELECTED));
+            chip(c, mx, mw, Rgba::hex(t.accent, 1.0));
         }
         for (ws, x, pw) in slots(font, v.font_size, s, h, v.workspaces) {
             let action = Action::Workspace(ws);
@@ -176,7 +177,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
                 chip(c, x, pw, f);
             }
             let color = if ws == v.active {
-                fg
+                Rgba::hex(t.bg, 1.0)
             } else {
                 Rgba::hex(t.dim, 1.0)
             };
@@ -215,24 +216,39 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         x1: sx + h / 2.0 - 3.0,
         action: Action::Agent,
     });
-    // Left of it, how many agent sessions are at work: yellow while one
-    // waits for an answer. A click opens their cards in the center.
+    // Left of it, the agent sessions at work: a scope trace (heartbeat while they work, a
+    // square wave in yellow while one waits for an answer) and how many. A still
+    // frame: the bar never redraws on a timer. A click opens their cards.
     let (_, working, asking) = v.live;
     if let (Some(font), n @ 1..) = (v.font, working + asking) {
         let label = n.to_string();
-        let lw = text_width(font, v.font_size * s, &label) / s + 16.0;
+        let tw = text_width(font, v.font_size * s, &label) / s;
+        let sw = 56.0;
+        let lw = sw + 8.0 + tw + 16.0;
         let x = sx - h / 2.0 + 3.0 - lw;
         if let Some(f) = hover_on(Action::Center) {
             chip(c, x, lw, f);
         }
-        let k = if asking > 0 { t.yellow } else { t.accent };
+        let (k, kind) = if asking > 0 {
+            (t.yellow, aoskit::Trace::Wait)
+        } else {
+            (t.accent, aoskit::Trace::Run)
+        };
+        let col = Rgba::hex(k, 1.0);
+        c.trace(
+            ((x + 8.0) * s, cy - 7.0 * s, sw * s, 14.0 * s),
+            kind,
+            0.0,
+            1.2 * s,
+            col,
+        );
         c.text(
             font,
             v.font_size * s,
-            (x + 8.0) * s,
+            (x + 8.0 + sw + 8.0) * s,
             cy,
             &label,
-            Rgba::hex(k, 1.0),
+            col,
         );
         hits.push(Hit {
             x0: x,

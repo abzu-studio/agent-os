@@ -233,8 +233,10 @@ fn http(
         Some("") => ("text/html; charset=utf-8", page(on).into()),
         Some("manifest.json") => ("application/manifest+json", MANIFEST.into()),
         Some("icon.png") => ("image/png", icon()),
-        // The system UI font (inter-font), so the companion app matches the desktop.
-        Some("inter.ttf") if let Ok(f) = fs::read("/usr/share/fonts/inter/InterVariable.ttf") => {
+        // The desktop's monospace (ttf-jetbrains-mono-nerd), so the companion app matches it.
+        Some("mono.ttf")
+            if let Ok(f) = fs::read("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf") =>
+        {
             c.s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: font/ttf\r\nContent-Length: {}\r\nCache-Control: max-age=31536000\r\nConnection: close\r\n\r\n", f.len()).as_bytes())?;
             c.s.write_all(&f)?;
             return Ok(false);

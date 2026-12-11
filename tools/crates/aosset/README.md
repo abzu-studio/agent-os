@@ -1,6 +1,6 @@
 # aosset
 
-Agent OS Settings: display, sound, network, theme, session, backups, your AI agent and modules in one glass
+Agent OS Settings: display, sound, network, theme, session, backups, your AI agent and modules in one
 window, instead of editing config files.
 
 ![aosset preview](preview.png)

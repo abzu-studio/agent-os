@@ -1,7 +1,7 @@
 //! The task manager's own drawing on top of the shared renderer
-//! (`aosglass::draw`): area graphs, bars, LED meters and integer fills.
+//! (`aoskit::draw`): area graphs, bars, LED meters and integer fills.
 
-use aosglass::draw::{Canvas, Rgba};
+use aoskit::draw::{Canvas, Rgba};
 
 pub trait Plot {
     /// An area graph of `vals` (0..1, oldest first) over `(x, y, w, h)`: the accent

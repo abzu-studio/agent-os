@@ -12,7 +12,7 @@
 
 mod clock;
 mod config;
-use aosglass::draw;
+use aoskit::draw;
 mod hypr;
 mod preview;
 mod ui;
@@ -138,9 +138,9 @@ struct Bar {
     configured: bool,
     dirty: bool,
     hover: Option<Action>,
-    /// Glass motion: the workspace marker's x and width, and the hover tint's
+    /// Motion: the workspace marker's x and width, and the hover tint's
     /// strength for `tinted`. They step only while moving; at rest nothing wakes.
-    glide: [aosglass::Spring; 3],
+    glide: [aoskit::Spring; 3],
     tinted: Option<Action>,
     moving: bool,
     tick: Instant,
@@ -169,7 +169,7 @@ fn run() -> Res<()> {
     layer.set_keyboard_interactivity(KeyboardInteractivity::None);
     layer.commit();
 
-    let font = load_font(&cfg.font);
+    let font = aoskit::font(&cfg.font);
     if font.is_none() {
         eprintln!("aosbar: no font found; set `font = /path/to/font.ttf` in the config");
     }
@@ -442,8 +442,8 @@ impl Bar {
         let (tx, tw) = target.map_or((0.0, 0.0), |t| (t.1, t.2));
         if self.glide[1].x == 0.0 || tw == 0.0 {
             // First sight (or no workspaces): appear in place, no glide.
-            self.glide[0] = aosglass::Spring { x: tx, v: 0.0 };
-            self.glide[1] = aosglass::Spring { x: tw, v: 0.0 };
+            self.glide[0] = aoskit::Spring { x: tx, v: 0.0 };
+            self.glide[1] = aoskit::Spring { x: tw, v: 0.0 };
         }
         if self.hover.is_some() {
             self.tinted = self.hover;
@@ -458,14 +458,14 @@ impl Bar {
             0.006
         };
         self.tick = now;
-        let (mo, mz) = aosglass::MOVE;
-        let (fo, fz) = aosglass::FADE;
+        let (mo, mz) = aoskit::MOVE;
+        let (fo, fz) = aoskit::FADE;
         // Settled once within a fraction of a pixel (or 1% of the tint): stop
         // drawing frames nobody can tell apart.
         let mut go = |i: usize, t: f32, (o, z): (f32, f32), eps: f32| {
             let sp = &mut self.glide[i];
             sp.step(t, o, z, dt) && ((sp.x - t).abs() > eps || sp.v.abs() > eps * 20.0) || {
-                *sp = aosglass::Spring { x: t, v: 0.0 };
+                *sp = aoskit::Spring { x: t, v: 0.0 };
                 false
             }
         };
@@ -590,38 +590,10 @@ fn spawn(cmd: &str) {
     }
 }
 
-fn load_font(configured: &str) -> Option<FontVec> {
-    // (file, face index): a collection such as Inter.ttc holds every weight.
-    let mut candidates: Vec<(String, u32)> = Vec::new();
-    if !configured.is_empty() {
-        candidates.push((configured.to_owned(), 0));
-    }
-    // One fontconfig lookup at startup; never again.
-    if let Ok(out) = Command::new("fc-match")
-        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
-        .output()
-        && let Ok(p) = String::from_utf8(out.stdout)
-        && let Some((f, i)) = p.split_once('\n')
-    {
-        candidates.push((f.into(), i.parse().unwrap_or(0)));
-    }
-    candidates.extend(
-        [
-            ("/usr/share/fonts/inter/Inter.ttc", 10), // Inter Medium
-            ("/usr/share/fonts/noto/NotoSans-Medium.ttf", 0),
-            ("/usr/share/fonts/TTF/DejaVuSans.ttf", 0),
-        ]
-        .map(|(p, i)| (p.into(), i)),
-    );
-    candidates
-        .iter()
-        .find_map(|(p, i)| FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, *i).ok())
-}
-
 /// Render the bar to a binary PPM without Wayland, for checking the look.
 fn preview(out: &str) -> ExitCode {
     let cfg = Config::load();
-    let font = load_font(&cfg.font);
+    let font = aoskit::font(&cfg.font);
     let zone = clock::Zone::load();
     let clock = clock::format(&zone, clock::now());
     let (w, h, s) = (1280u32, cfg.height, 2i32);

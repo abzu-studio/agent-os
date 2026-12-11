@@ -9,7 +9,7 @@
 mod brain;
 #[allow(dead_code)]
 mod conf;
-use aosglass::draw;
+use aoskit::draw;
 mod hear;
 mod hypr;
 mod mcp;
@@ -155,22 +155,14 @@ fn theme() -> (draw::Rgba, draw::Rgba, draw::Rgba) {
     let accent = get("accent").unwrap_or(0x7d87f5);
     let c = |v| draw::Rgba::hex(v, 1.0);
     (
-        c(get("accent_deep").unwrap_or_else(|| aosglass::deep(accent))),
+        c(get("accent_deep").unwrap_or_else(|| aoskit::deep(accent))),
         c(accent),
         c(get("red").unwrap_or(0xff5f7a)),
     )
 }
 
 fn font() -> Res<ab_glyph::FontVec> {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
-        .output()?;
-    let fc = String::from_utf8_lossy(&fc.stdout);
-    let (f, i) = fc.split_once('\n').unwrap_or_default();
-    Ok(ab_glyph::FontVec::try_from_vec_and_index(
-        std::fs::read(f)?,
-        i.parse().unwrap_or(0),
-    )?)
+    Ok(aoskit::font("").ok_or("no font found")?)
 }
 
 // ---- The worker: model loading and inference off the drawing thread. ----
@@ -320,7 +312,7 @@ struct D {
     player: Option<Player>,
     jobs: Sender<Job>,
     conf: conf::Conf,
-    vis: aosglass::Spring,
+    vis: aoskit::Spring,
     last: Instant,
 }
 
@@ -649,7 +641,7 @@ fn serve(lis: &UnixListener) -> Res<()> {
         player: None,
         jobs,
         conf: conf::Conf::load(),
-        vis: aosglass::Spring::default(),
+        vis: aoskit::Spring::default(),
         last: now,
     };
     let mut tick = Instant::now();

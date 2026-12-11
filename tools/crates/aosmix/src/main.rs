@@ -6,11 +6,11 @@
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
 //! Meters repaint only their own rectangles, at most 30 times a second.
 
-use aosglass::draw;
-use aosglass::theme;
+use aoskit::draw;
+use aoskit::theme;
 mod ui;
 
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const METER_FRAME: Duration = Duration::from_millis(33);
@@ -142,9 +142,9 @@ struct Mixer {
     /// Displayed meter levels, which fall back smoothly between readings.
     level: [[f32; 2]; N],
     tick: Instant,
-    /// Each fader cap's glass press spring, and when they last stepped.
-    press: [aosglass::Spring; N],
-    kpress: (Option<(usize, usize)>, aosglass::Spring),
+    /// Each fader knob's press spring, and when they last stepped.
+    press: [aoskit::Spring; N],
+    kpress: (Option<(usize, usize)>, aoskit::Spring),
     stepped: Instant,
 }
 
@@ -183,7 +183,7 @@ fn run() -> Res<()> {
         presets: mix::presets(),
         model,
         theme: theme::Theme::load(),
-        font: load_font().ok_or("no font found (fc-match sans-serif)")?,
+        font: aoskit::font("").ok_or("no font found")?,
         scale: 1,
         tile: (ui::W as i32, ui::H as i32),
         zoom: 1.0,
@@ -213,7 +213,7 @@ fn run() -> Res<()> {
         stepped: Instant::now(),
     };
 
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     while !mx.exit {
         queue.dispatch_pending(&mut mx)?;
         if mx.pa.changed {
@@ -224,7 +224,7 @@ fn run() -> Res<()> {
             mx.save = false;
             mx.mix.save("live");
         }
-        // Glass caps: swell while held, settle after; a frame each while they move.
+        // Knobs: thicken while held, settle after; a frame each while they move.
         let moving = mx.step_press();
         // Meters: read the engine's peaks once a frame, fall smoothly between.
         // Timed from the last read, not the last draw: quiet meters draw nothing,
@@ -271,7 +271,7 @@ fn run() -> Res<()> {
         };
         if th && watch.fired() {
             mx.theme = theme::Theme::load();
-            mx.bg.clear(); // the cached empty glass is in the old colours
+            mx.bg.clear(); // the cached empty panel is in the old colours
             mx.dirty = true;
         }
         if wl {
@@ -296,14 +296,14 @@ fn run() -> Res<()> {
 }
 
 impl Mixer {
-    /// Step each slider lens's spring: drawn out halfway on hover, fully while
-    /// dragged, back in otherwise. One knob lens at a time: it draws back in before
+    /// Step each slider knob's spring: half thick on hover, fully while dragged,
+    /// back to a hairline otherwise. One knob at a time: it settles before
     /// moving to another knob. True while any moves.
     fn step_press(&mut self) -> bool {
         let now = Instant::now();
         let dt = (now - self.stepped).as_secs_f32().min(0.05);
         self.stepped = now;
-        let (o, z) = aosglass::PRESS;
+        let (o, z) = aoskit::PRESS;
         let goal = |held: bool, hover: bool| {
             if held {
                 1.0
@@ -645,24 +645,6 @@ impl Mixer {
 /// just gets more room.
 const MAX_ZOOM: f32 = 1.5;
 
-fn load_font() -> Option<FontVec> {
-    // (file, face index): a collection such as Inter.ttc holds every weight.
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}\n%{index}", "sans-serif:medium"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    let (f, i) = fc.split_once('\n').unwrap_or_default();
-    [
-        (f, i.parse().unwrap_or(0)),
-        ("/usr/share/fonts/inter/Inter.ttc", 10),
-        ("/usr/share/fonts/noto/NotoSans-Medium.ttf", 0),
-    ]
-    .iter()
-    .find_map(|&(p, i)| FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, i).ok())
-}
-
 /// Render the mixer with sample data to a PPM file, for checking the look.
 fn preview(out: &str) -> Res<()> {
     let mut m = Model {
@@ -740,7 +722,11 @@ fn preview(out: &str) -> Res<()> {
     }
     sh.toggle(5, mix::MUTE);
     sh.toggle(3, mix::route(3));
-    let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
+    let (t, font, s) = (
+        theme::Theme::load(),
+        aoskit::font("").ok_or("no font")?,
+        2.0,
+    );
     let (w, h) = ((ui::W * s) as usize, (ui::H * s) as usize);
     let mut buf = vec![0u8; w * h * 4];
     let mut c = draw::Canvas {

@@ -15,7 +15,7 @@ smithay-client-toolkit = { version = "0.21", default-features = false }
 ab_glyph = "0.2"
 rustix = "1"
 serde_json = "1"
-aosglass = { path = "crates/aosglass" }
+aoskit = { path = "crates/aoskit" }
 aosblue = { path = "crates/aosblue" }
 aosmix = { path = "crates/aosmix" }
 aosclip = { path = "crates/aosclip" }

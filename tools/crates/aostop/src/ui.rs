@@ -77,23 +77,15 @@ pub struct View<'a> {
     pub order: &'a [usize],
     pub scroll: usize,
     pub sel: Option<i32>,
-    /// Where the selection's glass is now (its spring), in rows from the first shown.
+    /// Where the selection is now (its spring), in rows from the first shown.
     pub sel_at: f32,
     /// A process sent SIGTERM that has not exited yet: its button forces it.
     pub ending: Option<i32>,
     pub status: &'a str,
 }
 
-/// The selection's glass, rendered once per size and theme and then copied to
-/// whichever row it sits on: a full-width lens is the costliest thing drawn.
-#[derive(Default)]
-pub struct Cache {
-    key: (usize, usize, u32, u32),
-    strip: Vec<u8>,
-}
-
 /// What `paint` laid out: the hit regions, how many rows fit, and the row the
-/// selection's glass wants to be on.
+/// selection wants to be on.
 pub struct Layout {
     pub hits: Vec<(Rect, Hit)>,
     pub rows: usize,
@@ -129,15 +121,13 @@ impl P<'_, '_> {
         while out.pop().is_some() && f(&(out.clone() + "…")) > max {}
         out + "…"
     }
-    /// The liquid-glass kit's Button, square; the accent rises deep to bright.
-    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let t = self.v.t;
-        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
-        if tint.0 == t.accent {
-            (l.tint.0, l.tint_to) = (t.deep, t.accent);
-        }
-        let (w, h) = (self.c.w, self.c.h);
-        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, t.bg);
+    /// The kit's flat button: `tint` (colour, alpha), ticked under the pointer.
+    fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let tick = hover.then(|| Rgba::hex(t.text, 1.0));
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c
+            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
     }
     /// The accent LED cells over `r` (logical px): `vals` as columns.
     fn cells(&mut self, r: Rect, vals: &[f32], cell: f32) {
@@ -174,7 +164,7 @@ impl P<'_, '_> {
         self.text(x, y + 74.0, 42.0, &g.big, t.text);
         // The agents' part: its own number, in their colour, beside the total.
         let agent = (
-            Rgba::hex(aosglass::mix(t.yellow, 0, 0.3), 1.0),
+            Rgba::hex(aoskit::mix(t.yellow, 0, 0.3), 1.0),
             Rgba::hex(t.yellow, 1.0),
         );
         let mut taken = x;
@@ -403,13 +393,11 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
 }
 
 /// Paint the view into `c` (physical pixels).
-pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
+pub fn paint(c: &mut Canvas, v: &View) -> Layout {
     let (t, sys) = (v.t, v.sys);
     let mut p = P { c, v };
-    // Nearly opaque: the compositor's blur is light, and small text must not
-    // compete with what is behind.
-    let (w, h) = (p.c.w, p.c.h);
-    p.c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.97), 10.0 * v.scale);
+    // Flat ink, ticked at the window's corners.
+    p.c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
     let mut hits = Vec::new();
     let (x0, right) = (PAD, v.w - PAD);
     let gs = graphs(v);
@@ -499,37 +487,22 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         .sel
         .and_then(|s| shown.iter().position(|&i| sys.procs[i].pid == s))
         .map(|i| i as f32);
-    // The selection's glass gliding between rows (from the cache), hover over it.
+    // The selection: an accent wash with a marker, gliding between rows; hover over it.
     if let Some(sr) = sel {
         let at = if v.sel_at.is_nan() { sr } else { v.sel_at };
-        let s = v.scale;
-        let (w, sh) = (p.c.w, (1.5 * ROW * s).round() as usize);
-        let top = ((y + (at - 0.25) * ROW) * s).round() as isize;
-        let key = (w, sh, t.accent, t.bg);
-        if cache.key != key {
-            // Under the glass sits only the panel's glass: take it from here.
-            let from = top.clamp(0, p.c.h.saturating_sub(sh) as isize) as usize * w * 4;
-            let mut strip = p.c.buf[from..from + w * sh * 4].to_vec();
-            let mut l =
-                aosglass::button((x0, ROW / 4.0, right - x0, ROW), 0.0, 0.0, (t.accent, 0.22));
-            (l.tint.0, l.tint_to) = (t.deep, t.accent);
-            aosglass::lens(&mut strip, w, sh, s, &l, t.bg);
-            *cache = Cache { key, strip };
-        }
-        for (r, row) in cache.strip.chunks_exact(w * 4).enumerate() {
-            let ty = top + r as isize;
-            if (0..p.c.h as isize).contains(&ty) {
-                let i = ty as usize * w * 4;
-                p.c.buf[i..i + w * 4].copy_from_slice(row);
-            }
-        }
+        let ry = y + at * ROW;
+        p.rect(
+            (x0, ry, right - x0, ROW),
+            Rgba::hex(t.accent, aoskit::SELECTED),
+        );
+        p.rect((x0, ry, 2.0, ROW), Rgba::hex(t.accent, 1.0));
     }
     for (k, &i) in shown.iter().enumerate() {
         let pid = sys.procs[i].pid;
         if matches!(v.hover, Some(Hit::Row(p) | Hit::End(p)) if p == pid) {
             p.rect(
                 (x0, y + k as f32 * ROW, right - x0, ROW),
-                Rgba::hex(t.text, aosglass::HOVER * 0.6),
+                Rgba::hex(t.text, aoskit::HOVER * 0.6),
             );
         }
     }
@@ -559,7 +532,7 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         p.rtext(c_val, cy, 14.0, &val, if lit > 0 { t.text } else { t.dim });
         hits.push(((x0, ry, right - x0, ROW), Hit::Row(pr.pid)));
         // End: on the hovered or selected row only. A quiet red label that
-        // swells into glass under the pointer.
+        // fills solid red under the pointer.
         let hov = matches!(v.hover, Some(Hit::Row(p) | Hit::End(p)) if p == pr.pid);
         if hov || on {
             let label = if v.ending == Some(pr.pid) {
@@ -571,7 +544,7 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
             let r = (right - w - 4.0, ry + 4.0, w, ROW - 8.0);
             let over = v.hover == Some(Hit::End(pr.pid));
             if over {
-                p.glass(r, true, (t.red, 0.85));
+                p.slab(r, true, (t.red, 1.0));
             }
             p.text(
                 r.0 + 10.0,

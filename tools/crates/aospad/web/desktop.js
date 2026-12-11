@@ -18,7 +18,7 @@ const CSS = `
 .win h2{font-size:24px;font-weight:600;line-height:1.15;color:var(--bright_foreground);max-height:3.45em;overflow:hidden}
 .win .app{color:var(--accent)}
 .win button{height:56px;padding:0 18px;text-align:left;font-size:16px;background:var(--dark_background);color:var(--foreground)}
-.win button.on{background:var(--grad);color:#fff}
+.win button.on{background:var(--accent);color:var(--background)}
 .card{padding:14px 16px 16px;margin:0 -16px 22px;touch-action:none}
 .card .app{margin:6px 0 0}
 .card small{display:block;margin-top:12px;color:var(--dark_foreground)}
@@ -28,7 +28,7 @@ const CSS = `
 .win .close{margin-top:auto;color:var(--red)}
 .win .close.armed{background:var(--red);color:var(--background)}
 .win.none button{opacity:.3;pointer-events:none}
-.gm{margin:0 -16px 22px;padding:14px 16px;background:var(--grad);color:#fff}
+.gm{margin:0 -16px 22px;padding:14px 16px;background:var(--accent);color:var(--background)}
 .gm b{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
 .bt{display:flex;align-items:baseline;gap:10px;margin:0 0 18px;color:var(--foreground)}
 .bt b{font-size:28px;font-weight:300;color:var(--bright_foreground)}

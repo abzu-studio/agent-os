@@ -13,8 +13,8 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "process", "param", "thread"] }
-# The gliding glass selection, sort marker and buttons (the liquid-glass kit's lens).
-aosglass.workspace = true
+# The Instrument kit: renderer, theme, font, selection, sort marker and buttons.
+aoskit.workspace = true
 # The shared agent registry: which processes are AI agents.
 aosagent.workspace = true
 
