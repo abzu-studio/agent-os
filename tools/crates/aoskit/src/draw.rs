@@ -283,6 +283,9 @@ impl Canvas<'_> {
         hover: bool,
         t: &crate::theme::Theme,
     ) {
+        if fill.1 >= 0.5 && crate::reader::recording() {
+            crate::reader::mark(r, crate::reader::Mark::Chosen);
+        }
         let tick = if fill.1 >= 0.5 { t.bg } else { t.accent };
         let tick = hover.then(|| Rgba::hex(tick, 1.0));
         self.button(r, Rgba::hex(fill.0, fill.1), hover as u8 as f32, tick);
@@ -315,6 +318,9 @@ impl Canvas<'_> {
         on_text: Rgba,
         off: Rgba,
     ) {
+        if crate::reader::recording() {
+            crate::reader::mark((x, y, w, h), crate::reader::Mark::Toggle(on));
+        }
         self.solid(x, y, w, h, track);
         let half = (w / 2.0).round();
         let size = h * 0.5;
