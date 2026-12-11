@@ -152,6 +152,9 @@ struct Bar {
     trace: Option<aoskit::draw::LiveTrace>,
     /// When the trace last moved.
     beat: Instant,
+    /// The compositor showed the last trace step: false while a step waits unseen
+    /// (locked or hidden), so the trace stops until the bar is on screen again.
+    shown: bool,
 }
 
 /// Frame interval while something glides (~165 Hz).
@@ -233,6 +236,7 @@ fn run() -> Res<()> {
         last: None,
         trace: None,
         beat: Instant::now(),
+        shown: true,
     };
 
     while !bar.exit {
@@ -241,7 +245,7 @@ fn run() -> Res<()> {
         if bar.dirty {
             bar.draw();
         }
-        bar.pulse();
+        bar.pulse(&qh);
         if bar.preview.as_ref().is_some_and(|p| p.dirty) {
             bar.preview_draw();
         }
@@ -438,14 +442,15 @@ impl Bar {
         self.last = Some(buffer);
     }
 
-    /// An agent works and the bar can be seen (no fullscreen window over it).
+    /// An agent works and the bar can be seen (no fullscreen window over it, and
+    /// the last step was shown).
     fn beating(&self) -> bool {
-        self.trace.is_some() && !self.hs.fullscreen
+        self.trace.is_some() && !self.hs.fullscreen && self.shown
     }
 
     /// Step the agents' trace when due: only its pixels are drawn and sent. If the
     /// compositor still holds the last frame, draw it all.
-    fn pulse(&mut self) {
+    fn pulse(&mut self, qh: &QueueHandle<Self>) {
         if !self.beating() || self.dirty || self.beat.elapsed() < aoskit::PULSE_FRAME {
             return;
         }
@@ -462,6 +467,11 @@ impl Bar {
         let surface = self.layer.wl_surface();
         let (x, y, w, h) = l.px;
         surface.damage_buffer(x as i32, y as i32, w as i32, h as i32);
+        surface.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
+        );
+        self.shown = false;
         if b.attach_to(surface).is_ok() {
             self.layer.commit();
         }
@@ -718,7 +728,9 @@ impl CompositorHandler for Bar {
         _: wl_output::Transform,
     ) {
     }
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        self.shown = true;
+    }
     fn surface_enter(
         &mut self,
         _: &Connection,
