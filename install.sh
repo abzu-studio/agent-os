@@ -40,6 +40,8 @@ packages() {
         sudo sed -i '/^#\[multilib\]$/,/^#Include/ s/^#//' /etc/pacman.conf
     fi
     sudo pacman -Syu --needed --noconfirm $(list pacman) $(list cachyos)
+    # A Rust toolchain before the AUR: Rust packages (owly) and the tools step build with it.
+    rustup default stable >/dev/null
 
     # 1Password's signing key, from https://support.1password.com/install-linux/
     on 1password && ! gpg -k 3FEF9748469ADBE15DA7CA80AC2D62742012EA22 &>/dev/null &&
@@ -131,7 +133,6 @@ aur() {
 }
 
 tools() {
-    rustup default stable >/dev/null
     mkdir -p ~/.local/share/applications
     local c d n
     for c in "$REPO"/tools/crates/*/; do

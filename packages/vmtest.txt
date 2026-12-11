@@ -1,0 +1,5 @@
+# scripts/vmtest only: a fresh install in a VM (QEMU with KVM, virtio GPU).
+qemu-base
+qemu-hw-display-virtio-gpu
+qemu-hw-display-virtio-vga
+openssh

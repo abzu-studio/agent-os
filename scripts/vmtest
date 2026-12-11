@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Prove a fresh install works end to end, in a VM: boot Arch's stock VM image (QEMU,
+# KVM), run install.sh twice as its user, then scripts/check (drift, lean services,
+# failed units, Hyprland config), scripts/lean wakeups and systemd-analyze verify on
+# every shipped unit.
+# Then reboot, log in at the login screen like a person, and check the desktop came
+# up: Hyprland, the bar, no failed units. Prints only problems; exit 0 = it all works.
+#
+#   scripts/vmtest [module...|all]   install with these modules on (default: none)
+#   scripts/vmtest desktop           only the desktop check, on the VM a run left up
+#
+# AOS_VM: work folder (default ~/.cache/agent-os/vm): stock image, disk, log, screens/.
+# AOS_VM_CACHE: a tar of the VM's Rust build and crate downloads, reused when present
+#   and rewritten after the install (CI keeps it between runs).
+# AOS_VM_KEEP=1: leave the VM running at the end (ssh: see $AOS_VM/ssh).
+# Needs KVM, packages/vmtest.txt, ~30 GB free and network. Tests the working tree's
+# tracked files (committed or not).
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+d=${AOS_VM:-${XDG_CACHE_HOME:-~/.cache}/agent-os/vm} port=${AOS_VM_PORT:-2222}
+img=$d/Arch-Linux-x86_64-basic.qcow2 log=$d/log
+url=https://geo.mirror.pkgbuild.com/images/latest/${img##*/}
+mkdir -p "$d/screens"
+
+# ssh to the VM: root (key from a systemd credential) or arch (the image's user).
+s() { ssh -q -p "$port" -i "$d/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+          -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 "$1@127.0.0.1" "${@:2}"; }
+# QEMU monitor (FIFO pair, no socat needed); the reader drains its output into mon.log.
+mon() { printf '%s\n' "$*" > "$d/mon.in"; }
+# A screenshot, and the console's text where it is one (tty1: ly), for reading in logs.
+shot() { mon "screendump $d/screens/$1.png -f png"; sleep 1
+    s root 'c=$(stty -F /dev/tty1 size | cut -d" " -f2); fold -w "$c" /dev/vcs1 | sed "s/ *$//" | grep .' > "$d/screens/$1.txt" 2>/dev/null || true; }
+# Type like a person at the login screen: lowercase letters, digits and named keys.
+keys() { local k; for k; do mon "sendkey $k"; sleep 0.15; done; }
+typetext() { local i; for (( i = 0; i < ${#1}; i++ )); do keys "${1:i:1}"; done; }
+wait_ssh() { local i; for (( i = 0; i < ${2:-180}; i++ )); do s "$1" true 2>/dev/null && return; sleep 1; done; return 1; }
+alive() { [[ -s $d/pid ]] && kill -0 "$(<"$d/pid")" 2>/dev/null; }
+stop() { alive || return 0; s root systemctl poweroff 2>/dev/null || true
+    local i; for (( i = 0; i < 60; i++ )); do alive || return 0; sleep 1; done; kill "$(<"$d/pid")"; }
+boot() {
+    rm -f "$d/mon.in" "$d/mon.out"; mkfifo "$d/mon.in" "$d/mon.out"
+    cat "$d/mon.out" >> "$d/mon.log" &
+    # Software-rendered virtio GPU: Hyprland gets a DRM device as on real hardware.
+    qemu-system-x86_64 -enable-kvm -cpu host -smp "$(nproc)" -m "${AOS_VM_MEM:-8G}" \
+        -drive "file=$d/disk.qcow2,if=virtio,cache=unsafe,discard=unmap" \
+        -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$port-:22" \
+        -vga virtio -display none -monitor "pipe:$d/mon" -chardev "file,id=s,path=$d/serial.log,append=on" -serial chardev:s \
+        -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 -w0 "$d/key.pub")" \
+        -daemonize -pidfile "$d/pid"
+    wait_ssh root || die "the VM did not come up (see $d/serial.log)"
+}
+
+# The desktop: reboot, log in at ly, wait for Hyprland and the bar.
+desktop() {
+    local i fail=0 u=arch r sig t
+    s root 'systemctl is-enabled -q ly@tty1' || die "ly is not enabled"
+    # The firewall drops ssh, as it should: this VM alone lets the test's ssh in.
+    s root 'mkdir -p /etc/systemd/system/nftables.service.d && printf "[Service]\nExecStartPost=/usr/bin/nft add rule inet agent_os input tcp dport 22 accept\n" > /etc/systemd/system/nftables.service.d/vmtest.conf'
+    stop; boot
+    for (( i = 0; i < 60; i++ )); do s root 'systemctl is-active -q ly@tty1' && break; sleep 1; done
+    sleep 3; shot 1-login
+    # ly starts on the login field: user, Tab, password, Enter.
+    typetext $u; keys tab; typetext $u; keys ret; t=$SECONDS
+    for (( i = 0; i < 90; i++ )); do
+        sig=$(s $u 'ls "$XDG_RUNTIME_DIR"/hypr/ 2>/dev/null | head -1') && [[ -n $sig ]] && break
+        sleep 1
+    done
+    [[ -n $sig ]] || { shot 2-no-desktop; echo "no Hyprland session after logging in at ly. The login screen, then after:"
+        cat "$d"/screens/{1-login,2-no-desktop}.txt; s root 'loginctl; journalctl -b -q --no-pager -u ly@tty1 | tail -20; journalctl -b -q --no-pager -p warning | tail -30'; return 1; }
+    sleep 10; shot 2-desktop
+    echo "desktop: Hyprland up $(( SECONDS - t )) s after logging in" >>"$log"
+    # What the session runs, asked through Hyprland itself.
+    h() { s $u "HYPRLAND_INSTANCE_SIGNATURE=$sig hyprctl $*"; }
+    grep -q '^Monitor ' <<<"$(h monitors)" || { echo "Hyprland has no monitor"; fail=1; }
+    r=$(h layers | grep -o 'namespace: [^,]*' | sed 's/^namespace: //' | sort -u | xargs)
+    echo "desktop: layers on screen: $r" >>"$log"
+    [[ " $r " == *" aosbar "* ]] || { echo "the bar (aosbar) is not on screen"; fail=1; }
+    r=$(s $u 'systemctl --user --failed --no-legend --plain; sudo systemctl --failed --no-legend --plain')
+    [[ -z $r ]] || { echo "failed units after login:"; echo "$r"; fail=1; }
+    r=$(s $u 'journalctl -b --user -p err --no-pager -q | tail -20') || true
+    [[ -z $r ]] || echo "errors in the session journal (informational):"$'\n'"$r"
+    return $fail
+}
+
+[[ ${1-} == desktop ]] && { desktop; exit; }
+
+# The modules to test, as a throwaway host only the VM's copy of the repo has.
+mods=("$@"); [[ ${1-} != all ]] || mapfile -t mods < <(awk '!/^#/ && NF {print $1}' "$DOTFILES/modules.txt")
+for m in "${mods[@]}"; do grep -q "^$m " "$DOTFILES/modules.txt" || die "unknown module: $m"; done
+[[ -w /dev/kvm ]] || die "no KVM (/dev/kvm)"
+command -v qemu-system-x86_64 >/dev/null || sudo pacman -S --needed --noconfirm $(list vmtest)
+
+stop; rm -f "$d"/disk.qcow2 "$d"/key "$d"/key.pub "$d"/mon.log "$d"/serial.log "$d"/screens/*
+: > "$log"
+# The stock image, refreshed when the mirror has a newer one (Arch rebuilds it every two weeks).
+curl -fsSL -z "$img" -o "$img" "$url" 2>>"$log" || [[ -s $img ]] || die "could not download $url"
+qemu-img create -q -f qcow2 -b "$img" -F qcow2 "$d/disk.qcow2"
+ssh-keygen -q -t ed25519 -N '' -f "$d/key"
+echo "ssh -p $port -i $d/key arch@127.0.0.1" > "$d/ssh"
+trap '[[ ${AOS_VM_KEEP-} ]] || stop' EXIT
+boot
+s root 'install -d -o arch -g arch -m700 ~arch/.ssh && install -o arch -m600 .ssh/authorized_keys ~arch/.ssh/'
+wait_ssh arch
+# What the stock image installs and turns on itself (its bootloader, network, sshd for
+# this test) is not install.sh's: scripts/check lines about those are left out.
+image=$(s root 'pacman -Qqe | sed "s/^/+ /"; systemctl list-unit-files --state=enabled --no-legend | awk "{print \": \" \$1}"')
+
+# The repo as it is on disk (tracked files, edits included), plus the test host.
+ref=$(git -C "$REPO" stash create); git -C "$REPO" archive --prefix=agent-os/ "${ref:-HEAD}" | s arch 'tar -x'
+host=
+if (( ${#mods[@]} )); then host=vmtest; s arch "mkdir -p agent-os/hosts/vmtest && echo 'MODULES=(${mods[*]})' > agent-os/hosts/vmtest/host.conf"; fi
+[[ -z ${AOS_VM_CACHE-} || ! -s $AOS_VM_CACHE ]] || s arch 'tar -x --zstd' < "$AOS_VM_CACHE"
+
+fail=0
+for pass in 1 2; do
+    t=$SECONDS b=$(s arch 'ls -a ~ ~/.config ~/.ssh 2>/dev/null | grep -c "\.bak\." || true')
+    s arch "cd agent-os && AOS_HOST=$host ./install.sh" >>"$log" 2>&1 || { echo "install.sh run $pass failed:"
+        grep -iE '(^|[^a-z_-])(error|fatal)[]:[ ]' "$log" | tail -25; echo ...; tail -15 "$log"; exit 1; }
+    echo "install.sh run $pass: $(( SECONDS - t )) s" >>"$log"
+done
+[[ -z ${AOS_VM_CACHE-} ]] || s arch 'tar -c --zstd agent-os/tools/target .cargo/registry' > "$AOS_VM_CACHE"
+# The second run must change nothing: no new backups, one [cachyos] block.
+[[ $(s arch 'ls -a ~ ~/.config ~/.ssh 2>/dev/null | grep -c "\.bak\." || true') == "$b" ]] || { echo "second run backed up files"; fail=1; }
+[[ $(s arch 'grep -cx "\[cachyos\]" /etc/pacman.conf') == 1 ]] || { echo "[cachyos] added twice"; fail=1; }
+r=$(s arch 'agent-os/scripts/check' 2>&1) || true
+r=$(grep -vxF -f <(grep '^+' <<<"$image") <<<"$r" | grep -vF -f <(grep '^:' <<<"$image") || true)
+[[ -z $r ]] || { echo "scripts/check after a clean install${host:+ (modules: ${mods[*]})}:"; echo "$r"; fail=1; }
+# Every unit the repo ships must load cleanly where install.sh put it.
+r=$(s arch 'cd agent-os && source scripts/lib.sh && manifest | while read -r _ _ u; do
+        case $u in *.service|*.socket|*.timer|*.path) f=; [[ $u == "$HOME"/* ]] && f=--user
+            systemd-analyze $f verify --man=no "$u" 2>&1 | grep -F "${u##*/}" ;; esac
+    done' || true)
+[[ -z $r ]] || { echo "systemd-analyze verify:"; echo "$r"; fail=1; }
+# Nothing awake on the idle, freshly installed system (scripts/check ran scripts/lean).
+r=$(s arch agent-os/scripts/lean wakeups 2>&1) || { echo "not lean after a clean install:"; echo "$r"; fail=1; }
+desktop || fail=1
+# Nothing crashed, from the first install to the desktop.
+r=$(s root 'coredumpctl list --no-legend --no-pager 2>/dev/null; coredumpctl info --no-pager 2>/dev/null | grep -E "^ +(Command Line|Executable|Signal):|^#[0-9]+ " | head -40') || true
+[[ -z $r ]] || { echo "crashes (coredumpctl):"; echo "$r"; fail=1; }
+exit $fail

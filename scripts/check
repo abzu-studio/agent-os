@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Health check of this machine against the repo. Prints only problems; exit 0 = all good.
 #   scripts/check           drift, lean services (scripts/lean), failed units, Hyprland config
-#   scripts/check --clean   also a clean install in a container (scripts/cleantest; slow)
+#   scripts/check --clean   also a fresh install of this tree with this host's modules, booted
+#                           to the desktop in a VM (scripts/vmtest; slow)
 # Skips (exit 0, silent) while a game runs: nothing here should cost a frame.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,6 +16,6 @@ out=$(
     done
     v=$(Hyprland --verify-config -c ~/.config/hypr/hyprland.lua 2>&1) || true
     grep -q 'config ok' <<<"$v" || echo "x hyprland.lua: $(tail -1 <<<"$v")"
-    [[ ${1:-} != --clean ]] || "$REPO/scripts/cleantest" origin/main "$HOST" 2>&1
+    [[ ${1:-} != --clean ]] || "$REPO/scripts/vmtest" ${MODULES[@]+"${MODULES[@]}"} 2>&1
 )
 [[ -z $out ]] || { echo "$out"; exit 1; }

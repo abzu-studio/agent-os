@@ -211,8 +211,9 @@ Not automated: downloading the Epic Games Launcher AppImage to
 - **Drift.** `scripts/drift` lists every package or config that differs from
   the repo. No output means the machine matches.
 - **Health.** `scripts/check` adds service and config checks and prints only
-  problems (`scripts/lean` holds every service to the on-demand rule); `scripts/check --clean` also proves a clean install in an Arch
-  container.
+  problems (`scripts/lean` holds every service to the on-demand rule);
+  `scripts/check --clean` also installs this tree into a fresh Arch VM and boots
+  it to the desktop (`scripts/vmtest`), as CI does on every change.
 - **Updates.** `agent-os update`, or Settings, Updates. `agent-os update
   rollback` puts the earlier versions back. See [Updates](docs/updates.md).
 - **Rollback.** Restart and pick a snapshot under *Snapshots* in the boot menu.

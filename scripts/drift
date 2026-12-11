@@ -5,7 +5,9 @@
 #   ~ unit not in the state dotfiles/units.txt gives it
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 snap=; [[ -x /usr/bin/snapper ]] && snap=1   # scripts/snapshots ran
-diff <({ for l in pacman cachyos; do list "$l"; done; layerpkgs; ! on gaming || list secureboot; [[ -z $snap ]] || list snapshots; } | sort -u) <(pacman -Qqe | sort) |
+sb=; on gaming && [[ -x /usr/bin/sbctl ]] && sb=1    # scripts/secureboot ran (optional)
+vm=; pacman -Qqe qemu-base &>/dev/null && vm=1       # scripts/vmtest ran
+diff <({ for l in pacman cachyos; do list "$l"; done; layerpkgs; [[ -z $sb ]] || list secureboot; [[ -z $snap ]] || list snapshots; [[ -z $vm ]] || list vmtest; } | sort -u) <(pacman -Qqe | sort) |
     sed -n 's/^> /+ /p; s/^< /- /p'
 while read -r kind src dst; do ours "$kind" "$src" "$dst" || echo "! $dst"; done < <(manifest)
 while read -r kind src dst; do ! ours "$kind" "$src" "$dst" || echo "! $dst (layer off)"; done < <(manifest off)
