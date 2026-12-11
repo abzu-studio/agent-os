@@ -83,7 +83,8 @@ desktop() {
     # Module "welcome": the first-run setup opened at this first login. Closed before the idle measure.
     if s $u 'grep -qw welcome ~/.config/agent-os/layers'; then
         grep -q 'class: aosset' <<<"$(h clients)" || { echo "the first-run setup (aosset welcome) is not on screen"; fail=1; }
-        s $u 'pkill -x aosset' || true
+        # Its `nmcli monitor` child outlives a kill (Esc closes both).
+        s $u 'pkill -x aosset; pkill -f "^nmcli monitor"' || true
     fi
     r=$(s $u 'systemctl --user --failed --no-legend --plain; sudo systemctl --failed --no-legend --plain')
     [[ -z $r ]] || { echo "failed units after login:"; echo "$r"; fail=1; }
