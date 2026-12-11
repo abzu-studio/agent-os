@@ -269,6 +269,8 @@ struct App {
 
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
+    /// The screen reader's view (module a11y, screen reader on).
+    reader: Option<aoskit::reader::Reader>,
     pos: (f32, f32),
     rows: usize,
     /// Markers: the selection's row (NaN while there is none) and the
@@ -318,6 +320,7 @@ fn run() -> Res<()> {
         next: now + SAMPLE,
         hits: Vec::new(),
         hover: None,
+        reader: aoskit::reader::Reader::new("Task manager"),
         pos: (0.0, 0.0),
         rows: 0,
         sel_at: Spring {
@@ -347,12 +350,15 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let th = {
+        let (th, rd) = {
             let fd = guard.connection_fd();
-            let mut fds = [
+            let mut fds = vec![
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
+            if let Some(r) = &app.reader {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+            }
             // On screen and idle: wake for the next sample. Waiting for a frame
             // (animating, or hidden): only the compositor wakes us.
             let wait = (app.shown && !app.dirty).then(|| {
@@ -366,10 +372,15 @@ fn run() -> Res<()> {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            !fds[1].revents().is_empty()
+            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
+            (r(1), r(2))
         };
+        if rd {
+            app.ask();
+        }
         if th && watch.fired() {
             app.s.theme = theme::Theme::load();
+            aoskit::reader::sync(&mut app.reader, "Task manager");
             app.dirty = true;
         }
         if let Err(e) = guard.read() {
@@ -438,6 +449,9 @@ impl App {
         // 1.5x), so it stays readable full-width on a big screen.
         let (lw, lh) = (self.size.0 as f32 / z, self.size.1 as f32 / z);
         let v = self.s.view((lw, lh), s as f32 * z, rows);
+        if self.reader.is_some() {
+            aoskit::reader::record();
+        }
         let l = ui::paint(
             &mut draw::Canvas {
                 buf: canvas,
@@ -448,6 +462,9 @@ impl App {
         );
         self.hits = l.hits;
         self.rows = l.rows;
+        if let Some(r) = &mut self.reader {
+            r.show(&self.hits, s as f32 * z, self.hover);
+        }
         // The marker lands without gliding where a selection appears.
         if l.sel.is_none() || self.sel_at.x.is_nan() {
             self.sel_at = Spring {
@@ -512,6 +529,22 @@ impl App {
         (self.s.open, self.s.scroll, self.s.sel) = (r, 0, None);
         self.s.reorder();
         self.dirty = true;
+    }
+
+    /// Do what the screen reader asked: move the focus to a control, or press it.
+    fn ask(&mut self) {
+        for (h, press) in self
+            .reader
+            .as_mut()
+            .map(|r| r.asks(&self.hits))
+            .unwrap_or_default()
+        {
+            (self.hover, self.dirty) = (Some(h), true);
+            if let Some(r) = self.hits.iter().find(|x| x.1 == h).filter(|_| press) {
+                self.pos = aoskit::keys::centre(r.0);
+                self.press();
+            }
+        }
     }
 
     fn press(&mut self) {
@@ -889,8 +922,17 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
         _: &Connection,
         _: &QueueHandle<App>,
     ) {
-        if let wl_keyboard::Event::Modifiers { mods_depressed, .. } = ev {
-            app.shift = aoskit::keys::shift(mods_depressed);
+        match ev {
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
+                app.shift = aoskit::keys::shift(mods_depressed);
+            }
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Leave { .. } => {
+                let on = matches!(ev, wl_keyboard::Event::Enter { .. });
+                if let Some(r) = &mut app.reader {
+                    r.focus(on);
+                }
+            }
+            _ => {}
         }
         let wl_keyboard::Event::Key {
             key,

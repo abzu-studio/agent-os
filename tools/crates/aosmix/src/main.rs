@@ -139,6 +139,8 @@ struct Mixer {
     img: Vec<u8>,
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
+    /// The screen reader's view (module a11y, screen reader on).
+    reader: Option<aoskit::reader::Reader>,
     drag: Option<Drag>,
     /// The strip whose device list is open.
     menu: Option<usize>,
@@ -208,6 +210,7 @@ fn run() -> Res<()> {
         img: Vec::new(),
         hits: Vec::new(),
         hover: None,
+        reader: aoskit::reader::Reader::new("Mixer"),
         drag: None,
         menu: None,
         pos: (0.0, 0.0),
@@ -262,22 +265,29 @@ fn run() -> Res<()> {
             wait
         };
         let ts = mx.pool.wait(wait.map(|w| w.max(Duration::from_millis(1))));
-        let (wl, ctl, th) = {
+        let (wl, ctl, th, rd) = {
             let wl_fd = guard.connection_fd();
-            let mut fds = [
+            let mut fds = vec![
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(mx.pa.fd(), PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
+            if let Some(r) = &mx.reader {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+            }
             match poll(&mut fds, ts.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            let r = |i: usize| !fds[i].revents().is_empty();
-            (r(0), r(1), r(2))
+            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
+            (r(0), r(1), r(2), r(3))
         };
+        if rd {
+            mx.ask();
+        }
         if th && watch.fired() {
             mx.theme = theme::Theme::load();
+            aoskit::reader::sync(&mut mx.reader, "Mixer");
             mx.bg.clear(); // the cached empty panel is in the old colours
             mx.dirty = true;
         }
@@ -427,6 +437,9 @@ impl Mixer {
                     &self.view(),
                 );
             }
+            if self.reader.is_some() {
+                aoskit::reader::record();
+            }
             self.hits = ui::paint(
                 &mut draw::Canvas {
                     buf: &mut base,
@@ -436,6 +449,9 @@ impl Mixer {
                 &self.view(),
                 Some(&bg),
             );
+            if let Some(r) = &mut self.reader {
+                r.show(&self.hits, px, self.hover);
+            }
             self.bg = bg;
             self.base = base;
             self.img.clone_from(&self.base);
@@ -669,6 +685,21 @@ impl Mixer {
             }
         }
         self.dirty = true;
+    }
+
+    /// Do what the screen reader asked: move the focus to a control, or press it.
+    fn ask(&mut self) {
+        for (h, press) in self
+            .reader
+            .as_mut()
+            .map(|r| r.asks(&self.hits))
+            .unwrap_or_default()
+        {
+            (self.hover, self.dirty) = (Some(h), true);
+            if press {
+                self.key(aoskit::keys::Key::Go);
+            }
+        }
     }
 
     fn motion(&mut self, conn: &Connection) {
@@ -972,6 +1003,12 @@ impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Keys {
             } => {
                 if let Some(k) = aoskit::keys::key(key, mx.shift) {
                     mx.key(k);
+                }
+            }
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Leave { .. } => {
+                let on = matches!(ev, wl_keyboard::Event::Enter { .. });
+                if let Some(r) = &mut mx.reader {
+                    r.focus(on);
                 }
             }
             _ => {}

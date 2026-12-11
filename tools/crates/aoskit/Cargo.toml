@@ -13,7 +13,13 @@ rustix = { workspace = true, features = ["fs"] }
 # Feature "shm": the Wayland clients' pool that frees itself while still (src/shm.rs).
 smithay-client-toolkit = { workspace = true, optional = true }
 
+# Feature "reader": the AT-SPI tree for screen readers (src/reader.rs), built only
+# while the a11y module is on. accesskit_unix talks D-Bus (zbus) on its own thread.
+accesskit = { version = "0.25", optional = true }
+accesskit_unix = { version = "0.24", optional = true }
+
 [features]
+reader = ["dep:accesskit", "dep:accesskit_unix", "rustix/pipe"]
 shm = ["dep:smithay-client-toolkit", "rustix/event"]
 
 [lints]

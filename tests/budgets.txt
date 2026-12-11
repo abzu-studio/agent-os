@@ -74,19 +74,24 @@ dbus-broker@at-spi-dbus-bus mem 2
 dbus-broker-lau@at-spi-dbus-bus mem 2
 at-spi2-registr mem 2
 
-# Tool binaries (release, LTO, stripped), KB
+# Tool binaries (release, LTO, stripped), KB. With module a11y (the every-module run) the
+# kit tools carry the screen reader's view (AccessKit and its D-Bus stack): about 2.3 MB more.
 aosagent    size    448
 aosbar      size    1280
 aosblue     size    1216
+aosblue:all size    4160
 aosclip     size    512
 aoscast     size    704
 aosdrop     size    640
 aoslive     size    1792
 aosmix      size    1408
+aosmix:all  size    4352
 aosmusic    size    640
 aospad      size    1408
 aospal      size    1870
 aosset      size    1728
+aosset:all  size    4608
 aostop      size    1280
+aostop:all  size    4224
 aosvoice    size    1536
 keywall     size    1024

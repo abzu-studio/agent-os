@@ -315,6 +315,8 @@ struct App {
     log: String,
     hits: Vec<((f32, f32, f32, f32), Hit)>,
     hover: Option<Hit>,
+    /// The screen reader's view (module a11y, screen reader on).
+    reader: Option<aoskit::reader::Reader>,
     pos: (f32, f32),
     scale: i32,
     configured: bool,
@@ -348,6 +350,9 @@ impl App {
         let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             return;
         };
+        if self.reader.is_some() {
+            aoskit::reader::record();
+        }
         self.hits = paint(
             &mut Canvas {
                 buf,
@@ -362,6 +367,9 @@ impl App {
             self.hover,
             z,
         );
+        if let Some(r) = &mut self.reader {
+            r.show(&self.hits, 1.0, self.hover);
+        }
         self.dirty = false;
         let surface = self.window.wl_surface();
         surface.set_buffer_scale(s);
@@ -402,6 +410,21 @@ impl App {
                 }
             }
             Key::Left | Key::Right => {}
+        }
+    }
+
+    /// Do what the screen reader asked: move the focus to a control, or press it.
+    fn ask(&mut self) {
+        for (h, press) in self
+            .reader
+            .as_mut()
+            .map(|r| r.asks(&self.hits))
+            .unwrap_or_default()
+        {
+            (self.hover, self.dirty) = (Some(h), true);
+            if press {
+                self.key(aoskit::keys::Key::Go);
+            }
         }
     }
 
@@ -488,6 +511,7 @@ fn run() -> Res<()> {
         log: String::new(),
         hits: Vec::new(),
         hover: None,
+        reader: aoskit::reader::Reader::new("Voice"),
         pos: (0.0, 0.0),
         scale: 1,
         configured: false,
@@ -505,18 +529,25 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let (wl, changed) = {
+        let (wl, changed, rd) = {
             let fd = guard.connection_fd();
-            let mut fds = [
+            let mut fds = vec![
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&ino, PollFlags::IN),
             ];
+            if let Some(r) = &app.reader {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+            }
             match poll(&mut fds, app.pool.wait(None).as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            (!fds[0].revents().is_empty(), !fds[1].revents().is_empty())
+            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
+            (r(0), r(1), r(2))
         };
+        if rd {
+            app.ask();
+        }
         if wl {
             if let Err(e) = guard.read() {
                 use smithay_client_toolkit::reexports::client::backend::WaylandError;
@@ -532,6 +563,7 @@ fn run() -> Res<()> {
             let mut buf = [0u8; 4096];
             while rustix::io::read(&ino, &mut buf).is_ok_and(|n| n > 0) {}
             app.theme = theme();
+            aoskit::reader::sync(&mut app.reader, "Voice");
             app.reload();
         }
     }
@@ -681,6 +713,12 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
             } => {
                 if let Some(k) = aoskit::keys::key(key, app.shift) {
                     app.key(k);
+                }
+            }
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Leave { .. } => {
+                let on = matches!(ev, wl_keyboard::Event::Enter { .. });
+                if let Some(r) = &mut app.reader {
+                    r.focus(on);
                 }
             }
             _ => {}
