@@ -7,7 +7,7 @@
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"agents":[[label,command,in use],..],"mods":
-//! [[name,about,on],..],"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
+//! [[name,about,on],..],"picks":[[label,about],..],"picked":i or -1,"setup":bool,"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
 //! release,[change,..],[[name,from,to],..],undo,signed],"profiles":[names],
 //! "sleeps":[names],"pair":address,"devices":[[name,paired,id],..],"busy":bool,"err":".."}` (backup: module installed, destination
@@ -22,8 +22,10 @@
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
 //! `wall 0|1` (1 keybinds), `agent i`, `module i`, `install`, `rescan`, `session 0|1`, `cards 0|1`, `backup`,
 //! `backup setup`, `profile i`, `sleep i`, `suspend`, `update check`,
-//! `update run`, `update rollback`, `restart`, `forget id`:
-//! [`aosset::Act`], same indexes.
+//! `update run`, `update rollback`, `restart`, `forget id`,
+//! `pick i` (-1: no agent), `finish 0|1` (1: install what changed first):
+//! [`aosset::Act`], same indexes. The setup tab (module `welcome`) is this
+//! module too; `picks` are the agent modules its first step offers.
 
 use std::io::{self, Read};
 use std::os::fd::AsFd;
@@ -135,6 +137,11 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
+        let picks = list(
+            st.picks
+                .iter()
+                .map(|(i, l)| format!("[{},{}]", js(l), js(&st.catalog[*i].about))),
+        );
         let hw = list(st.hw.iter().map(|(_, about)| js(about)));
         let has = |m: &str, l: &[String]| l.iter().any(|x| x == m);
         let ready = |m: &str| has(m, &st.on) && has(m, &st.applied);
@@ -177,7 +184,7 @@ impl Settings {
                 .map(|d| format!("[{},{},\"{:016x}\"]", js(&d.name), d.when, d.id())),
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"picks":{picks},"picked":{},"setup":{},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,
@@ -190,6 +197,8 @@ impl Settings {
             js(&st.current),
             st.auto,
             st.wall,
+            st.picked().map_or(-1, |k| k as i64),
+            st.setup,
             st.pending(),
             st.session.0,
             st.session.1,
@@ -257,6 +266,8 @@ impl crate::Module for Settings {
                 _ => return,
             },
             "restart" => Act::Restart,
+            "pick" => Act::Pick(w.next().and_then(|x| x.parse().ok()).unwrap_or(usize::MAX)),
+            "finish" => Act::Finish(n() == Some(1)),
             "forget" => match m
                 .split(' ')
                 .nth(1)

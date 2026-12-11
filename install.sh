@@ -240,6 +240,11 @@ units() {
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
+# Module "welcome": the first-run setup shows at the first login after a fresh install.
+# A machine installed before the module existed was set up already: mark it done.
+if (( $# == 4 )) && on welcome && [[ -s $AOS/layers && " $(<"$AOS/layers") " != *" welcome "* ]]; then
+    touch "$AOS/welcome-done"
+fi
 # What a full run applied, so Settings can tell a module change still waiting for it.
 (( $# < 4 )) || echo "$LAYERS" > "$AOS/layers"
 (( $# < 4 )) || ok "Agent OS is installed. Reboot and log in; Super+H lists every keybind."

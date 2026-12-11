@@ -1,7 +1,8 @@
 // The settings tab: Agent OS Settings (aosset) in the companion app. Wire format:
 // src/settings.rs (JSON in, text commands out). Sections on the left as on the
 // desktop; the open one on the right. Joining a new secured network asks for its
-// password on the desktop, never here.
+// password on the desktop, never here. Served as the setup tab too (module welcome):
+// the first-run setup, a few sections as numbered steps with Back, Next and Skip.
 const CSS = `
 .st{flex:1;min-height:0;display:flex;gap:28px;padding:4px 20px 20px}
 .st .rl{display:flex;flex-direction:column;gap:3px;width:190px;flex:none}
@@ -27,6 +28,12 @@ const CSS = `
 .st .go{margin-top:12px;height:52px;padding:0 22px;font-size:16px}
 .st .none{color:var(--dark_foreground);padding:16px 0}
 .st .hw{font-size:16px;color:var(--foreground);padding:6px 0}
+.st .rl em{font-style:normal;color:var(--dark_foreground);margin-right:12px}
+.st .rl .past em{color:var(--accent)}
+.st .rl h3{margin:6px 18px 14px;color:var(--accent)}
+.st .ft{position:sticky;bottom:-20px;display:flex;gap:3px;margin-top:24px;padding:12px 0 20px;background:var(--background);box-shadow:0 -1px color-mix(in srgb,var(--dark_foreground) 30%,transparent)}
+.st .ft button{height:52px;padding:0 24px;font-size:16px}
+.st .ft .gl:first-child{margin-right:auto}
 .st .sl h3{display:flex;justify-content:space-between}
 .st .sl h3 span{color:var(--bright_foreground);letter-spacing:0;text-transform:none;font-size:16px}
 .st .sk{position:relative;height:44px;touch-action:none}
@@ -35,12 +42,14 @@ const CSS = `
 .st .sk u{top:16px;width:2px;height:12px;margin-left:-1px}
 `
 const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Companion', 'Agent', 'Modules']
+const STEPS = ['Network', 'Agent', 'Modules', 'Theme', 'Companion', 'Backups']
 const ago = t => {
   const s = Date.now() / 1000 - t
   return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
 }
 
-export default (root, post) => {
+export default (root, post, os) => {
+  const setup = os?.tab == 'setup', list = setup ? STEPS : SECS, key = setup ? 'setup' : 'settings'
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
@@ -51,10 +60,14 @@ export default (root, post) => {
   const send = t => post(new TextEncoder().encode(t))
   root.replaceChildren(h('style', '', null, CSS))
   const st = h('div', 'st', root), nav = h('div', 'rl', st), pg = h('div', 'pg', st)
-  let sec = SECS.includes(localStorage.settings) ? localStorage.settings : SECS[0], s
-  const tabs = SECS.map(n => {
-    const b = h('button', '', nav, n)
-    b.onclick = () => (sec = localStorage.settings = n, n == 'Network' && send('rescan'), paint())
+  let sec = list.includes(localStorage[key]) ? localStorage[key] : list[0], s
+  const open = n => (sec = localStorage[key] = n, n == 'Network' && send('rescan'), paint())
+  if (setup) h('h3', '', nav, 'Welcome')
+  const tabs = list.map((n, i) => {
+    const b = h('button', '', nav)
+    if (setup) h('em', '', b, i + 1)
+    b.append(n)
+    b.onclick = () => open(n)
     return b
   })
   // A row of choices; the one in use filled.
@@ -167,7 +180,12 @@ export default (root, post) => {
       h('p', 'none', p, s.cards ? 'Players and agents show as cards on the desktop. Super+Shift+N hides them.' : 'Hidden on the desktop: they stay in the bar and the notification center. Permission requests still show.')
     },
     Backups(p) {
-      const [ready, set, last, state, why] = s.backup
+      const [ready, set, last, state, why] = s.backup, b = s.mods.findIndex(m => m[0] == 'backup')
+      if (setup && !s.mods[b]?.[2]) {
+        h('p', 'none', p, 'Encrypted daily backups to a drive, a server or the cloud.')
+        return b >= 0 && (h('button', 'go gl on', p, 'Turn on').onclick = () => send(`module ${b}`))
+      }
+      if (setup && !ready) return h('p', 'none', p, 'On: it installs when you finish. Choose where backups go in Settings then.')
       if (!ready) return h('p', 'none', p, 'Turn on the backup module in Modules, then install it.')
       if (!set) {
         h('p', 'none', p, 'Choose where backups go: a drive, a server or the cloud. You set it on the desktop, so the password is never typed here.')
@@ -221,6 +239,13 @@ export default (root, post) => {
       h('p', 'none', p, "A snapshot comes first. The update runs on the desktop, where it can ask for your password. If the desktop doesn't start after it, the third restart puts the earlier versions back by itself.")
     },
     Agent(p) {
+      if (setup) {
+        // An agent module, or none; it installs when the setup finishes.
+        const ls = h('div', 'ls', p)
+        s.picks.forEach(([label, about], i) => item(ls, label, about, i == s.picked, `pick ${i}`))
+        item(ls, 'None', 'No AI agent for now', s.picked < 0, 'pick -1')
+        return h('p', 'none', p, 'It installs when you finish. Super+A opens it on the desktop.')
+      }
       if (!s.agents.length) return h('p', 'none', p, 'No AI agent is installed. Turn one on in Modules (claude, codex, gemini), then install it.')
       const ls = h('div', 'ls', p)
       s.agents.forEach(([label, cmd, on], i) => item(ls, label, cmd, on, `agent ${i}`))
@@ -240,14 +265,23 @@ export default (root, post) => {
     },
   }
   const paint = () => {
-    tabs.forEach(b => b.classList.toggle('on', b.textContent == sec))
+    const at = list.indexOf(sec)
+    tabs.forEach((b, i) => (b.classList.toggle('on', i == at), b.classList.toggle('past', i < at)))
     // Not under a held slider: the next change repaints.
     if (!s || held) return
     const top = pg.scrollTop
     pg.replaceChildren()
+    if (setup && !s.setup) return h('h2', '', pg, 'Setup is finished. Change anything later in Settings.')
+    if (setup) h('h3', '', pg, `Step ${at + 1} of ${list.length}`)
     h('h2', '', pg, sec)
     h('p', 'err', pg, s.err)
     page[sec](pg)
+    if (setup) {
+      const ft = h('div', 'ft', pg), last = at == list.length - 1
+      h('button', 'gl', ft, 'Skip setup').onclick = () => send('finish 0')
+      if (at) h('button', 'gl', ft, 'Back').onclick = () => open(list[at - 1])
+      h('button', 'gl on', ft, last ? 'Finish' : 'Next').onclick = () => last ? send('finish 1') : open(list[at + 1])
+    }
     pg.scrollTop = top
   }
   paint()

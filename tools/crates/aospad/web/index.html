@@ -68,7 +68,7 @@ body.off main{opacity:.45;filter:grayscale(1)}
 <script type=module>
 // Tabs are modules: a tab's script loads, and its server side starts, only when it is opened.
 // A tab is `default(root, send, os)`, returning what to do with each frame; `os` is the shell:
-// it may carry `stop()`, called when the tab closes. `go(name)` opens a tab, `tap(name, fn)` follows another module's frames, `buzz()` ticks the
+// it may carry `stop()`, called when the tab closes. `tab` is the tab's name (one script can serve two tabs). `go(name)` opens a tab, `tap(name, fn)` follows another module's frames, `buzz()` ticks the
 // finger, `trace(state, w, h)` draws an aoskit scope trace.
 const TABS = [/*TABS*/], $ = s => document.querySelector(s)
 const tabs = $('#tabs'), mark = $('#tabs s'), stage = $('#stage'), dot = $('#link'), peek = $('#peek')
@@ -149,7 +149,7 @@ const go = async (n, dir) => {
   } else old.remove()
   let onmsg
   const l = link(n, d => onmsg(d), status)
-  onmsg = mod.default(fresh, l.send, os)
+  onmsg = mod.default(fresh, l.send, { ...os, tab: n })
   stop = () => (l.close(), onmsg.stop?.())
 }
 for (const n of TABS) {

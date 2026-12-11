@@ -64,9 +64,7 @@ pub fn ensure() -> io::Result<String> {
     let c = d.join("host.conf");
     if !c.is_file() {
         // It starts with what the last install applied (the distro defaults, on a new machine).
-        let cat = catalog();
-        let mut on = applied();
-        on.retain(|m| cat.iter().any(|c| c.name == *m));
+        let on = modules();
         fs::write(
             &c,
             format!(
@@ -88,12 +86,18 @@ fn parse(conf: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The modules the host opts into.
+/// The modules the host opts into; without a host, what the last install applied
+/// (the distro defaults).
 pub fn modules() -> Vec<String> {
     conf()
         .and_then(|c| fs::read_to_string(c).ok())
         .map(|c| parse(&c))
-        .unwrap_or_default()
+        .unwrap_or_else(|| {
+            let cat = catalog();
+            let mut on = applied();
+            on.retain(|m| cat.iter().any(|c| c.name == *m));
+            on
+        })
 }
 
 /// This machine's hardware layers and what was found, from

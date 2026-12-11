@@ -46,7 +46,9 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 13] = [
+const MODULES: [(&str, Open, &str); 14] = [
+    // The first-run setup: the settings tab's page and module, shown as steps.
+    ("setup", settings::open, include_str!("../web/settings.js")),
     ("home", home::open, include_str!("../web/home.js")),
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
@@ -736,12 +738,14 @@ fn enabled() -> Vec<usize> {
         .filter(|(_, v)| matches!(v.trim(), "on" | "true" | "yes" | "1"))
         .map(|(k, _)| k.trim())
         .collect();
-    // A tab of an opt-in module shows only where that module is installed.
-    let has = |m: &str| {
-        NEEDS
+    // A tab of an opt-in module shows only where that module is installed;
+    // the setup's only until it is finished.
+    let has = |m: &str| match m {
+        "setup" => aosset::welcome::open(),
+        _ => NEEDS
             .iter()
             .find(|n| n.0 == m)
-            .is_none_or(|n| home.join(".local/bin").join(n.1).exists())
+            .is_none_or(|n| home.join(".local/bin").join(n.1).exists()),
     };
     (0..MODULES.len())
         .filter(|&m| on.contains(&MODULES[m].0) && has(MODULES[m].0))

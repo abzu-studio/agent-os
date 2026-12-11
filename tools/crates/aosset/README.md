@@ -64,6 +64,19 @@ machine (`hosts/<hostname>/`) and remembers it, as `AOS_HOST` would.
 The companion app's **settings** tab shows the same sections from the same
 library (`aosset::State`).
 
+## First-run setup
+
+Module `welcome` (on by default): at the first login after a fresh install,
+`aosset welcome` opens as a guided walk through what a new machine needs, six
+numbered steps over the same sections: Network (Wi-Fi), Agent (Claude, Codex,
+Gemini or none, as modules), Modules, Theme (light or dark), Companion
+(pairing) and Backups (where they go). Back, Next and Skip setup sit under
+each step. Finish runs the installer in a terminal when a module changed, then
+writes `~/.config/agent-os/welcome-done`; Skip writes it too. From then on
+`dotfiles/hypr/welcome.lua` only checks for that file at login, so nothing
+starts. The companion app shows the same steps as its Setup tab until then.
+Turning the module off removes it; delete `welcome-done` to see it again.
+
 ## Cost
 
 Single-threaded, CPU-rendered like the other modules. It blocks in poll(2)

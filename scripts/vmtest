@@ -80,6 +80,11 @@ desktop() {
     r=$(h layers | grep -o 'namespace: [^,]*' | sed 's/^namespace: //' | sort -u | xargs)
     echo "desktop: layers on screen: $r" >>"$log"
     [[ " $r " == *" aosbar "* ]] || { echo "the bar (aosbar) is not on screen"; fail=1; }
+    # Module "welcome": the first-run setup opened at this first login. Closed before the idle measure.
+    if s $u 'grep -qw welcome ~/.config/agent-os/layers'; then
+        grep -q 'class: aosset' <<<"$(h clients)" || { echo "the first-run setup (aosset welcome) is not on screen"; fail=1; }
+        s $u 'pkill -x aosset' || true
+    fi
     r=$(s $u 'systemctl --user --failed --no-legend --plain; sudo systemctl --failed --no-legend --plain')
     [[ -z $r ]] || { echo "failed units after login:"; echo "$r"; fail=1; }
     r=$(s $u 'journalctl -b --user -p err --no-pager -q | tail -20') || true

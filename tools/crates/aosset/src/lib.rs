@@ -9,7 +9,8 @@
 //! restore is Hyprland's own config (see `session`), backups are
 //! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`),
 //! updates `scripts/update`'s (see `update`), paired companion
-//! devices aospad's (see `companion`).
+//! devices aospad's (see `companion`). The first-run setup (module
+//! `welcome`) walks a few of the sections one step at a time (see `welcome`).
 
 pub mod backup;
 pub mod battery;
@@ -24,6 +25,7 @@ pub mod session;
 pub mod sound;
 pub mod themes;
 pub mod update;
+pub mod welcome;
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -193,6 +195,11 @@ pub enum Act {
     Restart,
     /// Unpair a companion device, by [`companion::Device::id`].
     Forget(u64),
+    /// First-run setup: make this agent module of [`State::picks`] the one
+    /// installed and in use (`usize::MAX`: none).
+    Pick(usize),
+    /// Finish the first-run setup (true: install what changed first).
+    Finish(bool),
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -210,6 +217,10 @@ pub struct State {
     pub agents: Vec<(String, String, String)>,
     /// The id of the one in use.
     pub agent: String,
+    /// Agents that come as modules: their index in `catalog`, and label.
+    pub picks: Vec<(usize, String)>,
+    /// The first-run setup is waiting ([`welcome::open`]).
+    pub setup: bool,
     pub catalog: Vec<host::Module>,
     pub on: Vec<String>,
     pub applied: Vec<String>,
@@ -241,6 +252,8 @@ impl State {
             wall: false,
             agents: Vec::new(),
             agent: String::new(),
+            picks: Vec::new(),
+            setup: false,
             catalog: host::catalog(),
             on: Vec::new(),
             applied: Vec::new(),
@@ -254,6 +267,18 @@ impl State {
             power: power::load(),
             jobs: Jobs::default(),
         };
+        s.picks = (s.catalog.iter().enumerate())
+            .filter_map(|(i, m)| {
+                Some((
+                    i,
+                    aosagent::all()
+                        .iter()
+                        .find(|a| a.id == m.name)?
+                        .label
+                        .clone(),
+                ))
+            })
+            .collect();
         s.agent_os();
         s
     }
@@ -277,8 +302,16 @@ impl State {
         self.backup = backup::status();
         self.update = update::status();
         self.devices = companion::list();
+        self.setup = welcome::open();
         self.night = night::load();
         self.power = power::load();
+    }
+
+    /// The agent module picked in the first-run setup: index into `picks`.
+    pub fn picked(&self) -> Option<usize> {
+        self.picks
+            .iter()
+            .position(|(i, _)| self.on.contains(&self.catalog[*i].name))
     }
 
     pub fn light(&self) -> bool {
@@ -394,6 +427,14 @@ impl State {
             Act::Update(undo) => update::run(undo).map_err(e),
             Act::Restart => update::restart().map_err(e),
             Act::Forget(i) => companion::forget(i).map_err(e),
+            Act::Pick(p) => self.pick(p).map_err(e),
+            Act::Finish(install) => (if install && self.pending() {
+                host::apply()
+            } else {
+                Ok(())
+            })
+            .and_then(|()| std::fs::write(welcome::done(), ""))
+            .map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {
@@ -408,6 +449,8 @@ impl State {
             | Act::Cards(_)
             | Act::Backup
             | Act::Forget(_)
+            | Act::Pick(_)
+            | Act::Finish(_)
             | Act::Night(_)
             | Act::Warm(_)
             | Act::Profile(_)
@@ -415,6 +458,20 @@ impl State {
             _ => {}
         }
         r
+    }
+
+    fn pick(&self, p: usize) -> io::Result<()> {
+        for (k, (i, _)) in self.picks.iter().enumerate() {
+            host::set(&self.catalog[*i].name, k == p)?;
+        }
+        let f = aos().join("agent");
+        match self.picks.get(p) {
+            Some((i, _)) => std::fs::write(f, format!("{}\n", self.catalog[*i].name)),
+            None => std::fs::remove_file(f).or_else(|e| match e.kind() {
+                io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            }),
+        }
     }
 
     /// Reap finished commands; true if any did (read the networks again).

@@ -51,13 +51,16 @@ use ui::{Hit, Sec};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
+usage: aosset [SECTION | welcome | --preview SECTION FILE.ppm [welcome] | --version]
 
 Agent OS Settings: display, sound, network, power, theme, session, backups,
 updates, companion, agent and modules. Esc closes it.
   SECTION          open at display, sound, network, power, theme, session, backups,
                    updates, companion, agent or modules
-  --preview        render a section to a PPM image (no Wayland needed)
+  welcome          the first-run setup: network, agent, modules, theme, companion
+                   and backups, one step at a time (module welcome)
+  --preview        render a section to a PPM image (no Wayland needed); with
+                   welcome, as a step of the first-run setup
 ";
 
 /// The most a big window enlarges text and controls.
@@ -78,19 +81,21 @@ fn section(s: &str) -> Option<Sec> {
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
-        None => run(Sec::Display),
+        None => run(Sec::Display, false),
+        Some("welcome") => run(ui::STEPS[0], true),
         Some("--preview") => {
             let s = args
                 .next()
                 .and_then(|s| section(&s))
                 .unwrap_or(Sec::Display);
-            preview(s, &args.next().unwrap_or_else(|| "aosset.ppm".into()))
+            let out = args.next().unwrap_or_else(|| "aosset.ppm".into());
+            preview(s, &out, args.next().as_deref() == Some("welcome"))
         }
         Some("-V" | "--version") => {
             println!("aosset {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some(s) if let Some(sec) = section(s) => run(sec),
+        Some(s) if let Some(sec) = section(s) => run(sec, false),
         Some(_) => {
             print!("{HELP}");
             Ok(())
@@ -120,6 +125,8 @@ struct App {
 
     st: aosset::State,
     sec: Sec,
+    /// The first-run setup, not Settings.
+    welcome: bool,
     scroll: f32,
     /// The open section's height and the window's, in layout units.
     need: f32,
@@ -140,7 +147,7 @@ struct App {
     sent: Instant,
 }
 
-fn run(sec: Sec) -> Res<()> {
+fn run(sec: Sec, welcome: bool) -> Res<()> {
     let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland display: {e}"))?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
     let qh = queue.handle();
@@ -152,7 +159,7 @@ fn run(sec: Sec) -> Res<()> {
         &qh,
     );
     window.set_app_id("aosset");
-    window.set_title("Settings");
+    window.set_title(if welcome { "Welcome" } else { "Settings" });
     window.commit();
 
     let mut app = App {
@@ -169,6 +176,7 @@ fn run(sec: Sec) -> Res<()> {
         keyboard: None,
         st: aosset::State::load("aosset"),
         sec,
+        welcome,
         scroll: 0.0,
         need: 0.0,
         view_h: 0.0,
@@ -229,6 +237,8 @@ fn run(sec: Sec) -> Res<()> {
             app.theme = theme::Theme::load();
             app.st.agent_os();
             app.dirty = true;
+            // The setup was finished elsewhere (the companion app).
+            app.exit |= app.welcome && aosset::welcome::done().exists();
         }
         if r[0] {
             if let Err(e) = guard.read() {
@@ -294,6 +304,8 @@ impl App {
                     Sec::Display => self.st.mons = display::monitors(),
                     Sec::Network => net::rescan(&mut self.st.jobs),
                     Sec::Companion => self.st.devices = aosset::companion::list(),
+                    // An install may have finished since (the setup's backup step).
+                    Sec::Backups => self.st.agent_os(),
                     _ => {}
                 }
                 Ok(())
@@ -301,6 +313,7 @@ impl App {
             Hit::Tab(_) => Ok(()),
             Hit::Do(a) => self.st.act(a),
         };
+        self.exit |= r.is_ok() && matches!(h, Hit::Do(aosset::Act::Finish(_)));
         if let Err(e) = r {
             self.status = e;
         }
@@ -346,6 +359,9 @@ impl App {
             wall: st.wall,
             agents: &st.agents,
             agent: &st.agent,
+            welcome: self.welcome,
+            picks: &st.picks,
+            picked: st.picked(),
             catalog: &st.catalog,
             on: &st.on,
             applied: &st.applied,
@@ -433,7 +449,7 @@ impl App {
 }
 
 /// Render a section with sample data to a PPM file, for checking the look.
-fn preview(sec: Sec, out: &str) -> Res<()> {
+fn preview(sec: Sec, out: &str, welcome: bool) -> Res<()> {
     let mons = vec![display::Monitor {
         name: "DP-1".into(),
         about: "Ultrawide 34\"".into(),
@@ -478,6 +494,12 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         ("1password", "1Password app, CLI and SSH agent"),
         ("music", "YouTube Music without a browser"),
         ("nopasswd", "sudo without a password, for unattended agents"),
+        (
+            "claude",
+            "Claude Code and the Claude app, their sessions on live cards",
+        ),
+        ("codex", "OpenAI Codex CLI, its sessions on live cards"),
+        ("gemini", "Google Gemini CLI, its sessions on live cards"),
     ]
     .iter()
     .map(|(n, a)| host::Module {
@@ -558,6 +580,13 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             ("codex".into(), "Codex".into(), "codex".into()),
         ],
         agent: "claude",
+        welcome,
+        picks: &[
+            (4, "Claude".into()),
+            (5, "Codex".into()),
+            (6, "Gemini".into()),
+        ],
+        picked: Some(0),
         catalog: &catalog,
         on: &on,
         applied: &applied,
