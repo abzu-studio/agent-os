@@ -1,0 +1,84 @@
+# Performance budgets: what an idle Agent OS desktop may cost. scripts/vmtest measures a
+# fresh install in a VM (CI job "install": distro defaults, then every module on) with
+# scripts/perf, and fails when a value goes over its line here or a program runs in the
+# session without one. A new resident program needs a line, and a reason (CLAUDE.md).
+#
+#   <what>[:all] <metric> <max>    ":all" lines apply to the every-module run and win there
+#
+# what   system (the whole VM), a program by process name, or a tool's binary
+# metric boot ms   kernel + initrd + userspace     login ms  Enter at ly to the bar on screen
+#        mem MB    system: used; program: PSS      cpu %     of one core, idle, 30 s
+#        wake /s   context switches                size KB   installed release binary
+# The VM renders in software (no GPU), which inflates Hyprland's CPU and memory.
+#
+# Set from the first measured runs with headroom (memory about 1.5x, sizes about 1.25x,
+# a 2 MB floor). Lower a line when a change makes it cheaper; raise one only with a
+# reason in the PR.
+
+# The whole machine. The stock VM image's own boot (wait for network, growfs) is most of it.
+system      boot    60000
+system      login   4000
+system      mem     1000
+system:all  mem     1300
+system      cpu     2
+system      wake    150
+system:all  wake    200
+
+# Agent OS's own programs
+aosbar      mem     8
+aosbar      cpu     0.5
+aosbar      wake    2
+aoslive     mem     3
+aoslive     cpu     0.5
+aoslive     wake    2
+keywall     mem     12
+keywall     cpu     0.5
+keywall     wake    2
+aostalk     mem     20
+aostalk     cpu     0.5
+aostalk     wake    2
+
+# The desktop they run on
+Hyprland    mem     320
+Hyprland    cpu     1
+Hyprland    wake    10
+start-hyprland mem  2
+hypridle    mem     3
+hypridle    cpu     0.5
+hypridle    wake    2
+Xwayland    mem     50
+pipewire    mem     45
+pipewire-pulse mem  4
+wireplumber mem     17
+xdg-desktop-por mem 50
+xdg-document-po mem 3
+xdg-permission- mem 2
+gnome-keyring-d mem 6
+dbus-broker mem     2
+dbus-broker-lau mem 2
+dconf-service mem   2
+wl-paste    mem     2
+
+# Module 1password: the app stays open in the tray for its SSH agent
+1password   mem     400
+1password   cpu     0.5
+1password   wake    10
+1Password-Crash mem 4
+1Password-Crash wake 8
+chrome_crashpad mem 3
+
+# Tool binaries (release, LTO, stripped), KB
+aosagent    size    448
+aosbar      size    1280
+aosblue     size    1216
+aosclip     size    512
+aosdrop     size    640
+aoslive     size    1792
+aosmix      size    1408
+aosmusic    size    640
+aospad      size    1408
+aospal      size    1216
+aosset      size    1728
+aostop      size    1280
+aosvoice    size    1536
+keywall     size    1024

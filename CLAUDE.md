@@ -105,7 +105,9 @@ The repo is public and every change ships to strangers. Follow
   failed units, a broken Hyprland config. `--clean` adds `scripts/vmtest`: a
   fresh Arch VM installs this tree twice, passes `scripts/check`, then reboots and
   logs in to the desktop. CI runs it on every PR (job `install`, distro defaults and
-  every module).
+  every module), and there holds the idle desktop to `tests/budgets.txt`
+  (`scripts/perf`: boot, login, memory, CPU, wakeups, binary sizes). A new resident
+  program or a heavier tool needs its budget line changed in the same PR, with a reason.
 
 - Supply chain (`docs/supply-chain.md`): release tags are SSH-signed
   (`.github/release-signers`) and `agent-os update` installs only signed ones; an

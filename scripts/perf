@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# What the running system costs at idle, against the budgets in tests/budgets.txt.
+#
+#   scripts/perf [seconds]   measure this session while idle (default 30 s); prints
+#                            "<what> <metric> <value>" lines
+#   scripts/perf check [run] read such lines on stdin and compare them with the budgets
+#                            (run: "all" also applies the "<what>:all" lines). Prints a
+#                            table; exit 1 if any value is over budget or any program
+#                            of the session has no budget.
+#
+# what: "system" (the whole machine), "<program>" (your processes, by name, all threads;
+# not this command's shell session, nor the terminal or ssh that runs it), or "<tool>" for binary sizes.
+# metrics: boot ms (kernel + initrd + userspace; not firmware or loader), mem MB
+# (system: used; program: PSS), cpu % of one core, wake /s (context switches),
+# size KB (installed tool binary), login ms (scripts/vmtest: login to the bar on screen).
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+budgets=$REPO/tests/budgets.txt
+
+if [[ ${1-} == check ]]; then
+    # Budgets: "<what> <metric> <max>"; a "<what>:<run>" line wins for that run.
+    awk -v run="${2-}" '
+        BEGIN { print "| what | metric | value | budget | |"; print "|---|---|---|---|---|" }
+        FNR == NR { sub(/#.*/, ""); if (!NF) next; n = split($1, w, ":")
+                    if (n == 1 || w[2] == run) { k = w[1] " " $2; if (n > 1 || !(k in max)) max[k] = $3 }
+                    known[w[1]] = 1; next }
+        { k = $1 " " $2; m = (k in max) ? max[k] : "-"; s = ""
+          if (m != "-" && $3 + 0 > m + 0) { s = "OVER"; bad = 1 }
+          else if (!($1 in known)) { s = "NO BUDGET"; bad = 1 }
+          printf "| %s | %s | %s | %s | %s |\n", $1, $2, $3, m, s }
+        END { exit bad }' "$budgets" -
+    exit
+fi
+
+secs=${1:-30} hz=$(getconf CLK_TCK)
+# Leave out this command's session (its shell) and what started it (terminal, sshd).
+sid=$(awk '{sub(/.*\) /, ""); print $4}' /proc/$$/stat)
+skip=" $(awk '{sub(/.*\) /, ""); print $2}' "/proc/$sid/stat" 2>/dev/null) "
+
+# One sample: "pid name cpu-ticks ctxt-switches" for this user's processes, then the
+# system's busy ticks and context switches.
+sample() {
+    local p n x st
+    for p in /proc/[0-9]*; do
+        [[ -O $p && -e $p/exe && $skip != *" ${p#/proc/} "* ]] || continue   # no kernel threads
+        # stat after "(comm) ": state ppid pgrp session ... utime (12th) stime (13th)
+        { read -r n <"$p/comm"; read -ra st < <(sed 's/.*) //' "$p/stat"); } 2>/dev/null || continue
+        [[ ${st[3]} != "$sid" ]] || continue
+        x=$(awk '/ctxt_switches/ {s += $2} END {print s + 0}' "$p"/task/*/status 2>/dev/null) || continue
+        echo "${p#/proc/} ${n// /_} $(( st[11] + st[12] )) $x"
+    done
+    awk '/^cpu / {print "sys cpu", $2 + $3 + $4 + $7 + $8, 0} /^ctxt/ {print "sys ctxt", 0, $2}' /proc/stat
+}
+a=$(sample); sleep "$secs"; b=$(sample)
+awk -v secs="$secs" -v hz="$hz" '
+    FNR == NR { c[$1 " " $2] = $3; x[$1 " " $2] = $4; next }
+    $1 == "sys" { if ($2 == "cpu") printf "system cpu %.1f\n", ($3 - c["sys cpu"]) / hz / secs * 100
+                  else printf "system wake %d\n", ($4 - x["sys ctxt"]) / secs; next }
+    ($1 " " $2) in c { cpu[$2] += $3 - c[$1 " " $2]; w[$2] += $4 - x[$1 " " $2] }
+    END { for (n in cpu) printf "%s cpu %.1f\n%s wake %.1f\n", n, cpu[n] / hz / secs * 100, n, w[n] / secs }
+' <(echo "$a") <(echo "$b")
+# Memory: PSS per program (shared pages split fairly), and what the system uses.
+for p in $(awk '$1 != "sys" {print $1}' <<<"$b"); do
+    n=$(cat "/proc/$p/comm" 2>/dev/null) && awk -v n="${n// /_}" '/^Pss:/ {print n, $2}' "/proc/$p/smaps_rollup" 2>/dev/null || true
+done | awk '{k[$1] += $2} END {for (n in k) printf "%s mem %.1f\n", n, k[n] / 1024}'
+awk '/^MemTotal/ {t = $2} /^MemAvailable/ {a = $2} END {printf "system mem %d\n", (t - a) / 1024}' /proc/meminfo
+# Installed tool binaries.
+for c in $(crates); do
+    f=~/.local/bin/${c##*/}; [[ -f $f ]] && echo "${c##*/} size $(( $(stat -c %s "$f") / 1024 ))"
+done
+true

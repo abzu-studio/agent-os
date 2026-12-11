@@ -241,6 +241,8 @@ Not automated: downloading the Epic Games Launcher AppImage to
   problems (`scripts/lean` holds every service to the on-demand rule);
   `scripts/check --clean` also installs this tree into a fresh Arch VM and boots
   it to the desktop (`scripts/vmtest`), as CI does on every change.
+- **Performance.** `scripts/perf` shows what the idle desktop costs. CI fails any
+  change that goes over the [performance budgets](docs/performance.md).
 - **Updates.** `agent-os update`, or Settings, Updates. `agent-os update
   rollback` puts the earlier versions back. See [Updates](docs/updates.md).
 - **Rollback.** Restart and pick a snapshot under *Snapshots* in the boot menu.
