@@ -15,6 +15,7 @@ mod activity;
 mod blue;
 mod clip;
 mod desktop;
+mod drop;
 mod mixer;
 mod music;
 mod palette;
@@ -45,7 +46,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 11] = [
+const MODULES: [(&str, Open, &str); 12] = [
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
     ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
@@ -65,6 +66,7 @@ const MODULES: [(&str, Open, &str); 11] = [
         include_str!("../web/activity.js"),
     ),
     ("snapshots", snap::open, include_str!("../web/snapshots.js")),
+    ("airdrop", drop::open, include_str!("../web/airdrop.js")),
 ];
 
 struct Client {

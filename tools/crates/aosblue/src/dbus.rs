@@ -83,6 +83,9 @@ pub enum Arg<'a> {
     Strs(&'a [&'a str]),
     /// A boolean in a variant, for `Properties.Set`.
     VarBool(bool),
+    I32(i32),
+    /// An empty `a{sv}` (a notification's hints).
+    NoDict,
 }
 
 #[derive(Debug, Default)]
@@ -256,6 +259,11 @@ impl Bus {
                     body.sig("b");
                     body.u32(v.into());
                 }
+                Arg::I32(v) => body.u32(v as u32),
+                Arg::NoDict => {
+                    body.u32(0);
+                    body.pad(8);
+                }
             }
             sig.push_str(match a {
                 Arg::Str(_) => "s",
@@ -264,6 +272,8 @@ impl Bus {
                 Arg::Bool(_) => "b",
                 Arg::Strs(_) => "as",
                 Arg::VarBool(_) => "v",
+                Arg::I32(_) => "i",
+                Arg::NoDict => "a{sv}",
             });
         }
         self.serial += 1;

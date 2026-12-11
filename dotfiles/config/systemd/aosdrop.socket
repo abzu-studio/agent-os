@@ -1,0 +1,14 @@
+# aosdrop: AirDrop for Agent OS (tools/crates/aosdrop), module "airdrop".
+# systemd holds the socket and starts aosdrop.service on the first command
+# (Dolphin's AirDrop action, the palette, the companion tab, `aosdrop ...`).
+# aosdrop holds the Wi-Fi radio only while visible or sending, then exits.
+[Unit]
+Description=aosdrop AirDrop control socket
+
+[Socket]
+ListenStream=%t/aosdrop.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

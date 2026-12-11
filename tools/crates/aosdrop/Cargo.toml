@@ -1,0 +1,21 @@
+[package]
+name = "aosdrop"
+description = "Agent OS AirDrop: send to and receive from iPhones, iPads and Macs, over Owly's AWDL radio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The AirDrop protocol and the AWDL radio are Owly's (the `owly` package),
+# run only while AirDrop is visible or sending. This crate is the glue:
+# prompts, the device picker, the companion tab's socket.
+[dependencies]
+# Accept/Decline notifications: aosblue's small D-Bus client.
+aosblue.workspace = true
+# Owly's JSON Lines events, the state for the companion app.
+serde_json.workspace = true
+# poll(2) over the socket and Owly's pipes; SIGTERM, so Owly gives Wi-Fi back.
+rustix = { workspace = true, features = ["event", "process"] }
+
+[lints]
+workspace = true

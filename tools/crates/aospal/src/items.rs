@@ -260,6 +260,14 @@ pub fn settings() -> Vec<Item> {
         .drain(..)
         .map(|(t, s, id)| setting(t.into(), s, id))
         .collect();
+    // Module airdrop: aosdrop is installed only where it is on.
+    if home().join(".local/bin/aosdrop").exists() {
+        out.push(setting(
+            "AirDrop: receive for 10 minutes".into(),
+            "Or turn it off. iPhones, iPads and Macs nearby",
+            "a:aosdrop toggle".into(),
+        ));
+    }
     out.extend(names.into_iter().map(|n| {
         let id = script(&format!("theme {n}"));
         setting(format!("Theme: {}", n.replace('-', " ")), "Theme", id)

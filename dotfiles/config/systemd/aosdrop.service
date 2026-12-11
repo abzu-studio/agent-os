@@ -1,0 +1,10 @@
+# Started by aosdrop.socket on demand. Owly's commands run in this unit's
+# cgroup; stopping it gives the radio back.
+[Unit]
+Description=aosdrop AirDrop
+Requires=aosdrop.socket
+
+[Service]
+ExecStart=%h/.local/bin/aosdrop serve
+KillMode=mixed
+Slice=app.slice

@@ -187,6 +187,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
 | `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Settings, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |
 | `music` | YouTube Music without a browser (`aosmusic`, **Super+Y**, companion tab) |
+| `airdrop` | [AirDrop](tools/crates/aosdrop/README.md) with iPhones, iPads and Macs nearby, both ways: receive for 10 minutes with Accept/Decline, send from Dolphin's right-click menu, companion tab. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 

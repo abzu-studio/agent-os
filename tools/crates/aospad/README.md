@@ -4,8 +4,8 @@ The Agent OS companion app: a web app the machine serves on the LAN for any
 phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
 is a module you switch on or off, one for each desktop module: Mixer, Task,
-Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings, Activity and
-Snapshots.
+Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings, Activity,
+Snapshots and AirDrop.
 
 ## Use it
 
@@ -87,6 +87,12 @@ it, × to dismiss it, its action buttons, or Clear all. It follows aoslive's
 snapshots, newest first, each named by what came next ("Before pacman -Syu")
 with the packages it changed. **Take a snapshot** takes one now; it is in the
 boot menu by the time the list shows it. snapper answers for users in `wheel`.
+
+**AirDrop tab** (module `airdrop`, [aosdrop](../aosdrop/README.md)): turn
+receiving on for 10 minutes or off, Accept or Decline what an iPhone, iPad or
+Mac sends (the same prompt as the desktop's notification), and the files and
+links received: tap one to open it on the desktop, or **AirDrop…** to send it
+on to a device nearby.
 
 ## Modules
 
