@@ -18,6 +18,14 @@ pub enum Ask {
     Press(usize),
 }
 
+/// What a control drawn by the kit shows: an OFF/ON toggle and its state, or the
+/// chosen one of a set (a solid chip).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mark {
+    Toggle(bool),
+    Chosen,
+}
+
 #[cfg(not(feature = "reader"))]
 mod imp {
     /// Without the `reader` feature: nothing, and never made.
@@ -37,6 +45,7 @@ mod imp {
     }
     pub fn sync(_: &mut Option<Reader>, _: &str) {}
     pub(crate) fn note(_: f32, _: f32, _: f32, _: f32, _: &str) {}
+    pub(crate) fn mark(_: (f32, f32, f32, f32), _: super::Mark) {}
     pub(crate) fn recording() -> bool {
         false
     }
@@ -45,10 +54,10 @@ mod imp {
 
 #[cfg(feature = "reader")]
 mod imp {
-    use super::Ask;
+    use super::{Ask, Mark};
     use accesskit::{
         Action, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId,
-        Rect, Role, TreeId, TreeInfo, TreeUpdate,
+        Rect, Role, Toggled, TreeId, TreeInfo, TreeUpdate,
     };
     use std::cell::RefCell;
     use std::os::fd::OwnedFd;
@@ -57,8 +66,11 @@ mod imp {
     /// A run of text drawn this frame: x, y, w, h (canvas pixels), the text.
     type Run = (f32, f32, f32, f32, String);
 
+    /// A kit control's rectangle (canvas pixels) and what it shows.
+    type Marked = ((f32, f32, f32, f32), Mark);
+
     thread_local! {
-        static RUNS: RefCell<Option<Vec<Run>>> = const { RefCell::new(None) };
+        static RUNS: RefCell<Option<(Vec<Run>, Vec<Marked>)>> = const { RefCell::new(None) };
     }
 
     /// Make or drop `r` after the screen reader setting changed (the theme watch fired).
@@ -70,7 +82,7 @@ mod imp {
 
     /// Start noting the text drawn on this thread, until the next [`Reader::update`].
     pub fn record() {
-        RUNS.with(|r| *r.borrow_mut() = Some(Vec::new()));
+        RUNS.with(|r| *r.borrow_mut() = Some(Default::default()));
     }
     pub(crate) fn recording() -> bool {
         RUNS.with(|r| r.borrow().is_some())
@@ -78,7 +90,14 @@ mod imp {
     pub(crate) fn note(x: f32, y: f32, w: f32, h: f32, s: &str) {
         RUNS.with(|r| {
             if let Some(v) = r.borrow_mut().as_mut() {
-                v.push((x, y, w, h, s.to_owned()));
+                v.0.push((x, y, w, h, s.to_owned()));
+            }
+        });
+    }
+    pub(crate) fn mark(rect: (f32, f32, f32, f32), m: Mark) {
+        RUNS.with(|r| {
+            if let Some(v) = r.borrow_mut().as_mut() {
+                v.1.push((rect, m));
             }
         });
     }
@@ -170,8 +189,8 @@ mod imp {
         /// the keyboard reaches them), `focus` the one the keyboard is on. Text
         /// noted since [`record`] names the control it sits in, or is a label.
         pub fn update(&mut self, hits: &[(f32, f32, f32, f32)], focus: Option<usize>) {
-            let runs = RUNS.with(|r| r.borrow_mut().take()).unwrap_or_default();
-            let tree = build(&self.name, hits, &runs, focus);
+            let (runs, marks) = RUNS.with(|r| r.borrow_mut().take()).unwrap_or_default();
+            let tree = build(&self.name, hits, &runs, &marks, focus);
             if let Ok(mut s) = self.shared.lock() {
                 s.tree = Some(tree.clone());
             }
@@ -185,10 +204,13 @@ mod imp {
     }
 
     /// Node ids: 0 the window, 2i+1 control i, 2i+2 label i (text outside controls).
+    /// A control holding a toggle is a switch (its OFF/ON text left out), one
+    /// holding a chosen chip is selected.
     fn build(
         name: &str,
         hits: &[(f32, f32, f32, f32)],
         runs: &[Run],
+        marks: &[Marked],
         focus: Option<usize>,
     ) -> TreeUpdate {
         let rect = |(x, y, w, h): (f32, f32, f32, f32)| Rect {
@@ -197,16 +219,22 @@ mod imp {
             x1: (x + w).into(),
             y1: (y + h).into(),
         };
-        let inside = |r: &Run, h: &(f32, f32, f32, f32)| {
+        let within = |r: (f32, f32, f32, f32), h: &(f32, f32, f32, f32)| {
             let (cx, cy) = (r.0 + r.2 / 2.0, r.1 + r.3 / 2.0);
             cx >= h.0 && cx <= h.0 + h.2 && cy >= h.1 && cy <= h.1 + h.3
+        };
+        let inside = |r: &Run, h: &(f32, f32, f32, f32)| within((r.0, r.1, r.2, r.3), h);
+        let toggle = |r: &Run| {
+            marks
+                .iter()
+                .any(|m| matches!(m.1, Mark::Toggle(_)) && inside(r, &m.0))
         };
         // Children in reading order: a control where its first text was drawn
         // (or at the end when it has none), labels where they were drawn.
         let mut order: Vec<NodeId> = Vec::new();
         let mut names = vec![String::new(); hits.len()];
         let mut nodes = Vec::new();
-        for (k, r) in runs.iter().enumerate() {
+        for (k, r) in runs.iter().enumerate().filter(|(_, r)| !toggle(r)) {
             match hits.iter().position(|h| inside(r, h)) {
                 Some(i) => {
                     let n = &mut names[i];
@@ -219,8 +247,9 @@ mod imp {
                 }
                 None if !r.4.trim().is_empty() => {
                     let id = NodeId(2 * (hits.len() + k) as u64 + 2);
+                    // A label's text is its value (AT-SPI reads that as its name).
                     let mut n = Node::new(Role::Label);
-                    n.set_label(r.4.trim());
+                    n.set_value(r.4.trim());
                     n.set_bounds(rect((r.0, r.1, r.2, r.3)));
                     nodes.push((id, n));
                     order.push(id);
@@ -233,7 +262,18 @@ mod imp {
             if names[i].is_empty() {
                 order.push(id);
             }
-            let mut n = Node::new(Role::Button);
+            let m = marks.iter().find(|m| within(m.0, h)).map(|m| m.1);
+            let mut n = Node::new(match m {
+                Some(Mark::Toggle(_)) => Role::Switch,
+                _ => Role::Button,
+            });
+            match m {
+                Some(Mark::Toggle(on)) => {
+                    n.set_toggled(if on { Toggled::True } else { Toggled::False })
+                }
+                Some(Mark::Chosen) => n.set_selected(true),
+                None => {}
+            }
             n.set_label(names[i].as_str());
             n.set_bounds(rect(*h));
             n.add_action(Action::Click);
@@ -256,14 +296,20 @@ mod imp {
     mod tests {
         #[test]
         fn names_controls_by_their_text() {
+            use super::{Mark, Role, Toggled};
             let runs = vec![
                 (0.0, 0.0, 40.0, 10.0, "Title".to_owned()),
-                (12.0, 22.0, 10.0, 8.0, "OFF".to_owned()),
-                (24.0, 22.0, 10.0, 8.0, "ON".to_owned()),
+                (12.0, 22.0, 10.0, 8.0, "Wi-Fi".to_owned()),
+                (30.0, 22.0, 10.0, 8.0, "OFF".to_owned()),
             ];
-            let t = super::build("W", &[(10.0, 20.0, 30.0, 12.0)], &runs, Some(0));
+            let marks = [((28.0, 21.0, 12.0, 10.0), Mark::Toggle(true))];
+            let t = super::build("W", &[(10.0, 20.0, 31.0, 12.0)], &runs, &marks, Some(0));
             let ctl = t.nodes.iter().find(|n| n.0.0 == 1).unwrap();
-            assert_eq!(ctl.1.label(), Some("OFF ON"));
+            assert_eq!(ctl.1.label(), Some("Wi-Fi"));
+            assert_eq!(ctl.1.role(), Role::Switch);
+            assert_eq!(ctl.1.toggled(), Some(Toggled::True));
+            let label = t.nodes.iter().find(|n| n.1.role() == Role::Label).unwrap();
+            assert_eq!(label.1.value(), Some("Title"));
             let root = t.nodes.iter().find(|n| n.0.0 == 0).unwrap();
             assert_eq!(root.1.children().len(), 2);
             assert_eq!(t.focus.0, 1);
@@ -298,4 +344,4 @@ impl Reader {
             .collect()
     }
 }
-pub(crate) use imp::{note, recording};
+pub(crate) use imp::{mark, note, recording};
