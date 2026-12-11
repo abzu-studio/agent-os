@@ -41,7 +41,7 @@ use smithay_client_toolkit::{
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{Shm, ShmHandler},
 };
 use std::process::{Command, ExitCode, Stdio};
 
@@ -93,6 +93,7 @@ fn theme() -> Theme {
 }
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aostalk");
     match std::env::args().nth(1).as_deref() {
         None => run().map_or_else(
             |e| {
@@ -314,7 +315,7 @@ struct App {
     output: OutputState,
     compositor: CompositorState,
     shm: Shm,
-    pool: SlotPool,
+    pool: aoskit::shm::Pool,
     window: Window,
     tile: Option<(i32, i32)>,
     pointer: Option<ThemedPointer>,
@@ -356,10 +357,7 @@ impl App {
         let (tw, th) = self.tile.unwrap_or((W as i32, 760));
         let z = (tw as f32 / W).clamp(1.0, MAX_ZOOM) * s as f32;
         let (w, h) = (tw * s, th * s);
-        let Ok((buffer, buf)) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-        else {
+        let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             return;
         };
         self.hits = paint(
@@ -383,6 +381,7 @@ impl App {
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
         }
+        self.pool.shown(buffer);
     }
 
     fn hit(&self) -> Option<Hit> {
@@ -464,7 +463,7 @@ fn run() -> Res<()> {
         registry: RegistryState::new(&globals),
         seat: SeatState::new(&globals, &qh),
         output: OutputState::new(&globals, &qh),
-        pool: SlotPool::new(1 << 22, &shm)?,
+        pool: Default::default(),
         compositor,
         shm,
         window,
@@ -490,6 +489,7 @@ fn run() -> Res<()> {
         if app.dirty {
             app.draw();
         }
+        app.pool.trim();
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -500,7 +500,7 @@ fn run() -> Res<()> {
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&ino, PollFlags::IN),
             ];
-            match poll(&mut fds, None) {
+            match poll(&mut fds, app.pool.wait(None).as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const METER_FRAME: Duration = Duration::from_millis(33);
 
 use ab_glyph::FontVec;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle, WEnum,
     globals::registry_queue_init,
@@ -44,7 +44,7 @@ use smithay_client_toolkit::{
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{Shm, ShmHandler},
 };
 
 use aosmix::mix::{self, BUS, GAIN, N, Shared};
@@ -62,6 +62,7 @@ Agent OS mixer. Run without arguments to open it; Esc closes it.
 ";
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aosmix");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
@@ -97,7 +98,7 @@ struct Mixer {
     output: OutputState,
     compositor: CompositorState,
     shm: Shm,
-    pool: SlotPool,
+    pool: aoskit::shm::Pool,
     window: Window,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -172,7 +173,7 @@ fn run() -> Res<()> {
         registry: RegistryState::new(&globals),
         seat: SeatState::new(&globals, &qh),
         output: OutputState::new(&globals, &qh),
-        pool: SlotPool::new((ui::W * ui::H * 4.0) as usize, &shm)?,
+        pool: Default::default(),
         compositor,
         shm,
         window,
@@ -241,6 +242,7 @@ fn run() -> Res<()> {
         } else if due {
             mx.next_frame(&qh);
         }
+        mx.pool.trim();
         queue.flush()?;
         if mx.pa.buffered() {
             mx.pa.packet()?;
@@ -256,10 +258,7 @@ fn run() -> Res<()> {
         } else {
             wait
         };
-        let ts = wait.map(|w| Timespec {
-            tv_sec: 0,
-            tv_nsec: w.max(Duration::from_millis(1)).as_nanos() as _,
-        });
+        let ts = mx.pool.wait(wait.map(|w| w.max(Duration::from_millis(1))));
         let (wl, ctl, th) = {
             let wl_fd = guard.connection_fd();
             let mut fds = [
@@ -499,10 +498,7 @@ impl Mixer {
                 &self.level,
             );
         }
-        let Ok((buffer, buf)) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-        else {
+        let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             eprintln!("aosmix: could not allocate a {w}x{h} buffer");
             return;
         };
@@ -522,6 +518,7 @@ impl Mixer {
         if buffer.attach_to(&surface).is_ok() {
             surface.commit();
         }
+        self.pool.shown(buffer);
     }
 
     fn set(&mut self, set: Set) {

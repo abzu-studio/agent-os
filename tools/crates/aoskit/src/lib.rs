@@ -9,6 +9,8 @@
 //! the colours, [`font`] the one typeface. Lengths are logical pixels unless noted.
 
 pub mod draw;
+#[cfg(feature = "shm")]
+pub mod shm;
 pub mod theme;
 
 /// A damped spring: position and velocity.
@@ -76,6 +78,29 @@ pub fn pulse() -> f32 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     (t.as_millis() % 1000) as f32 / 1000.0
+}
+
+/// Also send panics to the journal. A program Hyprland starts has no terminal, so
+/// with `panic = "abort"` its last words would otherwise go nowhere.
+pub fn log_panics(name: &'static str) {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        journal(name, 2, &info.to_string());
+        prev(info);
+    }));
+}
+
+/// One line to the systemd journal (its native socket, no library), as `name`, at
+/// syslog `priority` (2 critical, 3 error, 5 notice); also to stderr.
+pub fn journal(name: &str, priority: u8, msg: &str) {
+    eprintln!("{name}: {msg}");
+    let m = format!(
+        "SYSLOG_IDENTIFIER={name}\nPRIORITY={priority}\nMESSAGE={}\n",
+        msg.replace('\n', " | ")
+    );
+    if let Ok(s) = std::os::unix::net::UnixDatagram::unbound() {
+        let _ = s.send_to(m.as_bytes(), "/run/systemd/journal/socket");
+    }
 }
 
 /// Hover and selection tints: foreground at this alpha over the panel.

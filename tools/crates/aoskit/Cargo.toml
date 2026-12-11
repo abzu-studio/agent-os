@@ -10,6 +10,11 @@ publish.workspace = true
 [dependencies]
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["fs"] }
+# Feature "shm": the Wayland clients' pool that frees itself while still (src/shm.rs).
+smithay-client-toolkit = { workspace = true, optional = true }
+
+[features]
+shm = ["dep:smithay-client-toolkit", "rustix/event"]
 
 [lints]
 workspace = true

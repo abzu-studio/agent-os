@@ -85,6 +85,7 @@ filter, Esc closes.
 const SEND: Duration = Duration::from_millis(260);
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aospal");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(None),

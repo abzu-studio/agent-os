@@ -82,6 +82,7 @@ as cards you can drag anywhere.
 ";
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aoslive");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
@@ -109,7 +110,7 @@ fn main() -> ExitCode {
     match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("aoslive: {e}");
+            aoskit::journal("aoslive", 3, &e.to_string());
             ExitCode::FAILURE
         }
     }

@@ -73,6 +73,7 @@ Keys: Up/Down select, Delete ends the selected process, Esc closes.
 ";
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aostop");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
