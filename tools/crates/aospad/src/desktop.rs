@@ -15,7 +15,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use aosset::power::{self, Battery};
+use aosset::battery::{self, Battery};
 
 struct Desktop {
     events: UnixStream,
@@ -60,7 +60,7 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         events,
         dirty: true,
         game: None,
-        bat: power::battery().map(|b| (b, Instant::now())),
+        bat: battery::battery().map(|b| (b, Instant::now())),
     }))
 }
 
@@ -144,7 +144,7 @@ impl crate::Module for Desktop {
             && at.elapsed().as_secs() >= 30
         {
             *at = Instant::now();
-            let now = power::battery().unwrap_or(*b);
+            let now = battery::battery().unwrap_or(*b);
             self.dirty |= now != *b;
             *b = now;
         }

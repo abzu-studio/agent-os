@@ -34,7 +34,8 @@ update can be undone from the boot menu.
   center, Settings, mixer, Bluetooth, task manager and clipboard, each
   software-rendered with no toolkit and built with LTO.
 - **Undo anything.** A btrfs snapshot before every update and install, each
-  one bootable from the boot menu, plus encrypted daily backups with
+  one bootable from the boot menu, updates that roll themselves back if the
+  desktop stops starting, plus encrypted daily backups with
   [restic](https://restic.net) when you want them off the machine.
 - **Secure by default.** A glass lock screen and a firewall that lets in only
   the companion app, from the local network.
@@ -74,7 +75,7 @@ and Deny.
 
 **Settings.** **Super+I**: display (brightness, resolution, refresh rate,
 scale, adaptive sync, HDR, night light), sound, network, theme, session
-restore, backups and modules, saved to your machine's host file so a
+restore, backups, updates and modules, saved to your machine's host file so a
 reinstall gets them back.
 
 </td>
@@ -156,9 +157,11 @@ reboot
 To pair the companion app, run `aospad url` and open the address on your
 tablet or laptop.
 
-**Update** with `git -C ~/agent-os pull && ~/agent-os/install.sh`.
-`install.sh` is idempotent and safe to re-run at any time; it never touches
-the bootloader.
+**Update** with `agent-os update` (module `updates`: a snapshot first, a
+changelog, and rollback if the desktop stops starting; see
+[Updates](docs/updates.md)), or by hand with
+`git -C ~/agent-os pull && ~/agent-os/install.sh`. `install.sh` is idempotent
+and safe to re-run at any time; it never touches the bootloader.
 
 ## Modules and hosts
 
@@ -176,8 +179,10 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 
 | Module | Adds |
 |---|---|
-| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, auto game mode, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `updates` | One-command updates (`agent-os update`, Settings, the companion app) with a snapshot first, a changelog, a daily check and a bar indicator; rolls itself back if the desktop doesn't start after it ([guide](docs/updates.md)) |
 | `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
+| `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Settings, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |
 | `music` | YouTube Music without a browser (`aosmusic`, **Super+Y**, companion tab) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
@@ -201,6 +206,8 @@ Not automated: downloading the Epic Games Launcher AppImage to
 - **Health.** `scripts/check` adds service and config checks and prints only
   problems; `scripts/check --clean` also proves a clean install in an Arch
   container.
+- **Updates.** `agent-os update`, or Settings, Updates. `agent-os update
+  rollback` puts the earlier versions back. See [Updates](docs/updates.md).
 - **Rollback.** Restart and pick a snapshot under *Snapshots* in the boot menu.
   See [Snapshots](docs/snapshots.md).
 - **Restore.** After a reinstall, `scripts/backup restore` brings back your
@@ -210,7 +217,9 @@ Not automated: downloading the Epic Games Launcher AppImage to
 
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
+- [Updates](docs/updates.md): one-command updates, the boot check and automatic rollback
 - [Gaming](docs/gaming.md): the gaming module, auto game mode and the anti-cheat boot
+- [Power](docs/power.md): power profiles, sleep when idle, suspend on NVIDIA
 - [1Password](docs/1password.md): the app, CLI and SSH agent
 - [Themes](themes/README.md): palettes, templates, light and dark on a schedule
 - [Tools](tools/README.md): the Rust workspace and every crate

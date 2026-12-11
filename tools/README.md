@@ -18,6 +18,7 @@ cargo build --profile profiling  # release speed, with symbols for perf
 
 | Crate | What it does |
 |-------|--------------|
+| [`aosagent`](crates/aosagent) | Agent registry library: which AI agents the system knows (Claude Code, Codex, Gemini CLI, your own), which one is yours, and which processes are agents. |
 | [`aosbar`](crates/aosbar) | Top bar: workspaces with live previews, Claude in the centre, Bluetooth, fullscreen toggle and clock. Wakes once a minute. |
 | [`aosblue`](crates/aosblue) | Bluetooth panel: pair, connect, trust and forget devices; lets phones play audio through the PC. Its library is the D-Bus client the bar and companion app use. |
 | [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to Claude. No daemon of its own. |

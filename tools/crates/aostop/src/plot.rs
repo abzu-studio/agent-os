@@ -139,6 +139,9 @@ impl Plot for Canvas<'_> {
     }
 
     fn fill(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, c: Rgba) {
+        if c.3 <= 0.0 {
+            return; // nothing to blend: unlit cells over another meter
+        }
         let px = |v: f32, m: usize| (v.round().max(0.0) as usize).min(m);
         let (x0, x1) = (px(x0, self.w), px(x1, self.w));
         let a = (c.3 * 255.0 + 0.5) as u16;

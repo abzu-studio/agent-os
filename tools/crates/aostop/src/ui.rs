@@ -2,7 +2,9 @@
 //! drawn). The view fills its tile. Overview: one graph per resource (CPU,
 //! memory, GPU), each its last minute as LED columns, laid out in a grid that
 //! follows the tile's shape. Click one and it opens: its graph on top, then the
-//! processes from most to least of that resource.
+//! processes from most to least of that resource. CPU, memory and GPU each
+//! carry a second series in the theme's yellow: what AI agents (and every
+//! process they started) use, with its own number beside the total.
 
 use ab_glyph::FontVec;
 
@@ -59,7 +61,8 @@ pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
 
 pub struct View<'a> {
     pub sys: &'a Sys,
-    pub gpu: Option<(&'a Gpu, &'a Hist)>,
+    /// The GPU, its use over the last minute and the agents' part of it.
+    pub gpu: Option<(&'a Gpu, &'a Hist, &'a Hist)>,
     /// Total power over the last minute, as a share of the highest seen.
     pub power: &'a Hist,
     pub t: &'a Theme,
@@ -137,10 +140,20 @@ impl P<'_, '_> {
         aosglass::lens(self.c.buf, w, h, self.v.scale, &l, t.bg);
     }
     /// The accent LED cells over `r` (logical px): `vals` as columns.
-    fn cells(&mut self, (x, y, w, h): Rect, vals: &[f32], cell: f32) {
-        let (t, s) = (self.v.t, self.v.scale);
+    fn cells(&mut self, r: Rect, vals: &[f32], cell: f32) {
+        let t = self.v.t;
         let ab = (Rgba::hex(t.deep, 0.95), Rgba::hex(t.accent, 1.0));
-        let off = Rgba::hex(t.text, 0.05);
+        self.cells_in(r, vals, cell, ab, Rgba::hex(t.text, 0.05));
+    }
+    fn cells_in(
+        &mut self,
+        (x, y, w, h): Rect,
+        vals: &[f32],
+        cell: f32,
+        ab: (Rgba, Rgba),
+        off: Rgba,
+    ) {
+        let s = self.v.scale;
         self.c.cells(
             (x * s, y * s, w * s, h * s),
             vals,
@@ -159,12 +172,29 @@ impl P<'_, '_> {
         let (x, y) = (r.0 + 20.0, r.1);
         self.text(x, y + 30.0, 20.0, g.name, t.accent);
         self.text(x, y + 74.0, 42.0, &g.big, t.text);
+        // The agents' part: its own number, in their colour, beside the total.
+        let agent = (
+            Rgba::hex(aosglass::mix(t.yellow, 0, 0.3), 1.0),
+            Rgba::hex(t.yellow, 1.0),
+        );
+        let mut taken = x;
+        if let Some(a) = &g.agent {
+            let bx = x + text_width(self.v.font, 42.0, &g.big) + 18.0;
+            let label = format!("agents {}", a.1);
+            self.text(bx, y + 80.0, 18.0, &label, t.yellow);
+            taken = bx + text_width(self.v.font, 18.0, &label);
+        }
         self.text(x, y + 116.0, 20.0, &g.lines[0], t.fg);
         self.text(x, y + 146.0, 20.0, &g.lines[1], t.dim);
         // Newest on the right; the minute fills in from there.
-        let mut vals = vec![0.0; HIST];
-        let h: Vec<f32> = g.hist.iter().collect();
-        vals[HIST - h.len()..].copy_from_slice(&h);
+        let minute = |h: &Hist| {
+            let mut vals = vec![0.0; HIST];
+            let h: Vec<f32> = h.iter().collect();
+            vals[HIST - h.len()..].copy_from_slice(&h);
+            vals
+        };
+        let vals = minute(g.hist);
+        let avals = g.agent.as_ref().map(|a| minute(a.2));
         let a = if side {
             let x0 = r.0 + (r.2 * 0.35).max(300.0);
             (x0, r.1 + 20.0, r.0 + r.2 - 20.0 - x0, r.3 - 40.0)
@@ -183,7 +213,14 @@ impl P<'_, '_> {
             let px = (a.0 * s, a.1 * s, a.2 * s, a.3 * s);
             match g.style {
                 // LED columns, btop's: cells grow with the graph.
-                Style::Cells => self.cells(a, &vals, (a.3 / 18.0).clamp(3.0, 12.0).floor()),
+                // The agents' cells, from the floor, lit over the total's.
+                Style::Cells => {
+                    let cell = (a.3 / 18.0).clamp(3.0, 12.0).floor();
+                    self.cells(a, &vals, cell);
+                    if let Some(av) = &avals {
+                        self.cells_in(a, av, cell, agent, Rgba(0.0, 0.0, 0.0, 0.0));
+                    }
+                }
                 // A waffle of 100 squares, one per percent, filled in reading order.
                 Style::Waffle => {
                     let (cols, rows) = (20.0, 5.0);
@@ -192,15 +229,25 @@ impl P<'_, '_> {
                     let cw = (a.2 + gap) / cols - gap;
                     let c = cw.min((a.3 + gap) / rows - gap);
                     let lit = (g.now * 100.0).round() as usize;
+                    // The agents' squares come first, in their colour.
+                    let alit = g
+                        .agent
+                        .as_ref()
+                        .map_or(0, |a| (a.0 * 100.0).round() as usize);
                     for i in 0..100 {
                         let (cx, cy) = ((i % 20) as f32, (i / 20) as f32);
                         let (x, y) = (
                             a.0 + cx * (cw + gap),
                             a.1 + a.3 - (rows - cy) * (c + gap) + gap,
                         );
-                        let k = i as f32 / 99.0;
+                        // Each part runs its own gradient, first square to last.
+                        let (ab, k) = if i < alit {
+                            (agent, i as f32 / alit.max(2) as f32)
+                        } else {
+                            (ab, i as f32 / 99.0)
+                        };
                         let m = |p: f32, q: f32| p + (q - p) * k;
-                        let col = if i < lit {
+                        let col = if i < lit.max(alit) {
                             Rgba(m(ab.0.0, ab.1.0), m(ab.0.1, ab.1.1), m(ab.0.2, ab.1.2), 1.0)
                         } else {
                             Rgba::hex(t.text, 0.05)
@@ -212,6 +259,10 @@ impl P<'_, '_> {
                 Style::Area => {
                     let ab = (Rgba::hex(t.deep, 0.05), Rgba::hex(t.accent, 0.5));
                     self.c.area(px, &vals, ab, Rgba::hex(t.accent, 0.95));
+                    if let Some(av) = &avals {
+                        let ab = (Rgba::hex(t.yellow, 0.0), Rgba::hex(t.yellow, 0.45));
+                        self.c.area(px, av, ab, Rgba::hex(t.yellow, 0.95));
+                    }
                 }
                 // Thin bars, close together: a spectrum of the last minute.
                 Style::Bars => self.c.bars(px, &vals, (2.0 * s).round(), ab),
@@ -220,8 +271,11 @@ impl P<'_, '_> {
         // CPU: one LED column per thread, top right.
         if let Some(cores) = g.cores {
             let n = cores.len().max(1) as f32;
-            let bw = ((r.2 * 0.3) / n).clamp(3.0, 12.0);
             let right = if side { a.0 - 24.0 } else { r.0 + r.2 - 20.0 };
+            // Narrower columns rather than over the agents' number.
+            let bw = ((r.2 * 0.3) / n)
+                .clamp(3.0, 12.0)
+                .min((right - taken - 24.0) / n);
             self.cells((right - n * bw, r.1 + 20.0, n * bw - 1.0, 64.0), cores, 3.0);
         }
     }
@@ -248,6 +302,8 @@ struct Graph<'a> {
     lines: [String; 2],
     hist: &'a Hist,
     cores: Option<&'a [f32]>,
+    /// The agents' part: now (0..1), as text, and over the last minute.
+    agent: Option<(f32, String, &'a Hist)>,
 }
 
 fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
@@ -271,6 +327,7 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             ],
             hist: &sys.cpu_hist,
             cores: Some(&sys.cores),
+            agent: Some((sys.agent.0, pct(sys.agent.0), &sys.agent_cpu)),
         },
         Graph {
             res: Some(Kind::Mem),
@@ -288,9 +345,14 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             ],
             hist: &sys.mem_hist,
             cores: None,
+            agent: Some((
+                sys.agent.1 as f32 / total.max(1) as f32,
+                bytes(sys.agent.1),
+                &sys.agent_mem,
+            )),
         },
     ];
-    if let Some((g, hist)) = v.gpu {
+    if let Some((g, hist, ahist)) = v.gpu {
         let mut l1 = g.name.clone() + &temp(g.temp);
         if let Some(w) = g.watts {
             l1 += &format!(" · {w:.0} W");
@@ -307,6 +369,7 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             ],
             hist,
             cores: None,
+            agent: Some((g.agent, pct(g.agent), ahist)),
         });
     }
     // Power: every sensor summed, RAPL (platform, else packages + DRAM) plus
@@ -333,6 +396,7 @@ fn graphs<'a>(v: &View<'a>) -> Vec<Graph<'a>> {
             ],
             hist: v.power,
             cores: None,
+            agent: None,
         });
     }
     out
@@ -474,7 +538,9 @@ pub fn paint(c: &mut Canvas, v: &View, cache: &mut Cache) -> Layout {
         let (ry, cy) = (y + k as f32 * ROW, y + k as f32 * ROW + ROW / 2.0);
         let on = Some(k as f32) == sel;
         let name = p.fit(15.0, &pr.name, c_pid - 60.0 - x0 - 12.0);
-        p.text(x0 + 12.0, cy, 15.0, &name, t.text);
+        // An agent's process: its name in the agents' colour.
+        let nc = if pr.agent { t.yellow } else { t.text };
+        p.text(x0 + 12.0, cy, 15.0, &name, nc);
         p.rtext(c_pid, cy, 13.0, &pr.pid.to_string(), t.dim);
         // htop's meter: ten cells of this process's share, then the amount.
         let share = open.share(pr, v);

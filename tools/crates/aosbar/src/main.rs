@@ -2,11 +2,12 @@
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket, the Hyprland event socket, an inotify watch for the
-//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`) and aoslive's state
-//! (`$XDG_RUNTIME_DIR/aoslive`), BlueZ's signals on
-//! the system bus (the Bluetooth icon) and, on a laptop, the kernel's power
-//! events (charger in or out), and wakes on its own only once a minute for
-//! the clock and the battery's charge. It redraws only when something visible
+//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`), aoslive's state
+//! (`$XDG_RUNTIME_DIR/aoslive`) and the update state
+//! (`~/.config/agent-os/update.state`), BlueZ's signals on the system bus (the
+//! Bluetooth icon) and, on a laptop, the kernel's power events (charger in or
+//! out), and wakes on its own only once a minute for the clock and the
+//! battery's charge. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
 
 mod clock;
@@ -119,11 +120,15 @@ struct Bar {
     companion: bool,
     /// aoslive's notifications and Claude sessions (ui::View::live).
     live: (usize, usize, usize),
+    /// Module power's profile (ui::View::power).
+    power: Option<u8>,
+    /// scripts/update's state, when it has something to show.
+    update: Option<ui::Upd>,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
     /// The system battery, the kernel's power events and when the charge was
     /// last read; None on a desktop.
-    bat: Option<(aosset::power::Battery, rustix::fd::OwnedFd, Instant)>,
+    bat: Option<(aosset::battery::Battery, rustix::fd::OwnedFd, Instant)>,
 
     width: u32,
     height: u32,
@@ -195,12 +200,14 @@ fn run() -> Res<()> {
         watch: companion_watch(),
         companion: companion_marker().exists(),
         live: live(),
+        power: power(),
+        update: update(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
         }),
-        bat: aosset::power::battery()
-            .zip(aosset::power::watch())
+        bat: aosset::battery::battery()
+            .zip(aosset::battery::watch())
             .map(|(b, w)| (b, w, Instant::now())),
         width: 0,
         height: 0,
@@ -283,9 +290,10 @@ fn run() -> Res<()> {
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
                 let on = companion_marker().exists();
-                let l = live();
-                bar.dirty |= on != bar.companion || l != bar.live;
-                (bar.companion, bar.live) = (on, l);
+                let (l, p, u) = (live(), power(), update());
+                bar.dirty |=
+                    on != bar.companion || l != bar.live || p != bar.power || u != bar.update;
+                (bar.companion, bar.live, bar.power, bar.update) = (on, l, p, u);
             }
             (ready(Some(0)), ready(ev), ready(bt), ready(bat))
         };
@@ -334,10 +342,10 @@ fn run() -> Res<()> {
 
         // The charge, on a power event or once a minute.
         if let Some((b, w, at)) = bar.bat.as_mut()
-            && ((bat_ready && aosset::power::changed(&*w)) || at.elapsed().as_secs() >= 59)
+            && ((bat_ready && aosset::battery::changed(&*w)) || at.elapsed().as_secs() >= 59)
         {
             *at = Instant::now();
-            if let Some(now) = aosset::power::battery() {
+            if let Some(now) = aosset::battery::battery() {
                 bar.dirty |= now != *b;
                 *b = now;
             }
@@ -388,8 +396,10 @@ impl Bar {
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             companion: self.companion,
             live: self.live,
+            power: self.power,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             battery: self.bat.as_ref().map(|b| b.0),
+            update: self.update,
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
             font: self.font.as_ref(),
@@ -468,7 +478,9 @@ impl Bar {
                 spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
             Action::DayNight => spawn("~/.config/agent-os/repo/scripts/daynight toggle"),
+            Action::Power => spawn("~/.config/agent-os/repo/scripts/power next"),
             Action::Center => spawn("~/.local/bin/aoslive center"),
+            Action::Update => spawn("~/.local/bin/aosset updates"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);
@@ -512,6 +524,21 @@ fn companion_marker() -> std::path::PathBuf {
         .join("aospad")
 }
 
+/// Module power: the profile in use (0 saver, 1 balanced, 2 performance, also
+/// while a game holds it), from `scripts/power`'s and game mode's runtime files;
+/// None when the module is off.
+fn power() -> Option<u8> {
+    let p = std::fs::read_to_string(companion_marker().with_file_name("aospower")).ok()?;
+    if companion_marker().with_file_name("aosgame").exists() {
+        return Some(2);
+    }
+    Some(match p.trim() {
+        "power-saver" => 0,
+        "performance" => 2,
+        _ => 1,
+    })
+}
+
 /// aoslive's state file: "<unread> <working> <asking>".
 fn live() -> (usize, usize, usize) {
     let p = companion_marker().with_file_name("aoslive");
@@ -524,14 +551,25 @@ fn live() -> (usize, usize, usize) {
     )
 }
 
+/// scripts/update's state (module `updates`; absent without it).
+fn update() -> Option<ui::Upd> {
+    let p = std::path::Path::new(&std::env::var_os("HOME")?).join(".config/agent-os/update.state");
+    ui::Upd::from_state(&std::fs::read_to_string(p).ok()?)
+}
+
 /// inotify on the runtime dir: aospad creates and removes its marker there,
-/// aoslive rewrites its state there.
+/// aoslive rewrites its state there; and on ~/.config/agent-os, where
+/// scripts/update moves its new state into place.
 fn companion_watch() -> Option<rustix::fd::OwnedFd> {
     use rustix::fs::inotify::{CreateFlags, WatchFlags, add_watch, init};
     let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).ok()?;
     let dir = companion_marker();
     let w = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::CLOSE_WRITE;
     add_watch(&fd, dir.parent()?, w).ok()?;
+    if let Some(h) = std::env::var_os("HOME") {
+        let aos = std::path::Path::new(&h).join(".config/agent-os");
+        let _ = add_watch(&fd, aos, WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE);
+    }
     Some(fd)
 }
 
@@ -601,8 +639,10 @@ fn preview(out: &str) -> ExitCode {
             clock: Some(&clock),
             companion: true,
             live: (2, 1, 1),
+            power: Some(1),
             bluetooth: Some((true, 1)),
-            battery: aosset::power::battery(),
+            battery: aosset::battery::battery(),
+            update: Some(ui::Upd::Ready),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {
                 let t = ui::slots(f, cfg.font_size, s as f32, h as f32, &ws)[1];

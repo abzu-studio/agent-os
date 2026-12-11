@@ -90,6 +90,8 @@ links() {
             cmp -s -- "$src" "$dst" && { ok "$dst"; continue; }
             s=sudo; [[ $dst == "$HOME"/* ]] && s=
             $s install -Dm644 -- "$src" "$dst"
+            # Permissions on /sys and the like: now, not only from the next boot.
+            [[ $dst != /etc/tmpfiles.d/* ]] || sudo systemd-tmpfiles --create -- "$dst"
         fi
         ok "$dst"
     done < <(manifest)
@@ -97,6 +99,7 @@ links() {
     while read -r kind src dst; do
         ours "$kind" "$src" "$dst" || continue
         [[ $dst != "$HOME"/.config/systemd/user/* ]] || systemctl --user disable --now -q -- "${dst##*/}" || true
+        [[ $dst != /etc/systemd/system/* ]] || sudo systemctl disable -q -- "${dst##*/}" || true
         s=sudo; [[ $dst == "$HOME"/* ]] && s=
         $s rm -f -- "$dst" && ok "removed $dst"
     done < <(manifest off)

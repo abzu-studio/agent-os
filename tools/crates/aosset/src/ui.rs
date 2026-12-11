@@ -3,7 +3,9 @@
 //! and scrolls when it is taller than the window.
 
 use ab_glyph::FontVec;
-use aosset::{Act, backup, display, display::Monitor, host::Module, net, night, themes};
+use aosset::{
+    Act, backup, display, display::Monitor, host::Module, net, night, power, themes, update,
+};
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
@@ -19,19 +21,23 @@ pub enum Sec {
     Display,
     Sound,
     Network,
+    Power,
     Theme,
     Session,
     Backups,
+    Updates,
     Modules,
 }
 
-pub const SECS: [Sec; 7] = [
+pub const SECS: [Sec; 9] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
+    Sec::Power,
     Sec::Theme,
     Sec::Session,
     Sec::Backups,
+    Sec::Updates,
     Sec::Modules,
 ];
 
@@ -41,9 +47,11 @@ impl Sec {
             Sec::Display => "Display",
             Sec::Sound => "Sound",
             Sec::Network => "Network",
+            Sec::Power => "Power",
             Sec::Theme => "Theme",
             Sec::Session => "Session",
             Sec::Backups => "Backups",
+            Sec::Updates => "Updates",
             Sec::Modules => "Modules",
         }
     }
@@ -118,7 +126,9 @@ pub struct View<'a> {
     pub pending: bool,
     pub session: (bool, usize),
     pub backup: &'a backup::Status,
+    pub update: &'a update::Status,
     pub night: night::Night,
+    pub power: power::Power,
     /// The slider being dragged.
     pub drag: Option<Slide>,
     /// Seconds since the epoch, for "3 h ago".
@@ -675,6 +685,146 @@ impl P<'_, '_> {
         self.note(y, "After a reinstall: scripts/backup restore", t.dim);
     }
 
+    fn power(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let pw = v.power;
+        let has = |l: &[String]| l.iter().any(|m| m == "power");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the power module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        self.chips(
+            y,
+            "Power profile",
+            &power::NAMES.map(String::from),
+            pw.profile,
+            |i| Hit::Do(Act::Profile(i)),
+        );
+        let line = match pw.profile {
+            0 => "Quieter and cooler: the fans and the CPU hold back.",
+            1 => "Fast when you work, efficient when you don't.",
+            _ => "Highest clocks and power limits, louder fans.",
+        };
+        self.note(y, line, t.dim);
+        if pw.game {
+            self.note(
+                y,
+                "A game is running: Performance until it exits.",
+                t.accent,
+            );
+        } else if v.on.iter().any(|m| m == "gaming") {
+            self.note(y, "Games always run at Performance.", t.dim);
+        }
+        *y += 10.0;
+        self.chips(
+            y,
+            "Sleep when idle",
+            &power::SLEEPS.map(String::from),
+            pw.sleep,
+            |i| Hit::Do(Act::Sleep(i)),
+        );
+        self.note(
+            y,
+            "Never while a video plays, a game runs or a window is fullscreen.",
+            t.dim,
+        );
+        *y += 10.0;
+        self.chip(
+            self.x0,
+            *y + 14.0,
+            "Sleep now",
+            false,
+            Hit::Do(Act::Suspend),
+        );
+        *y += 34.0;
+    }
+
+    fn updates(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let u = v.update;
+        let has = |l: &[String]| l.iter().any(|m| m == "updates");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the updates module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        let col = match u.state.as_str() {
+            "fail" | "undone" => t.yellow,
+            _ => t.text,
+        };
+        self.note(y, &u.summary(v.now), col);
+        let busy = matches!(u.state.as_str(), "check" | "run");
+        let mut x = self.x0;
+        if u.state == "reboot" {
+            x += self.chip(x, *y + 14.0, "Restart now", true, Hit::Do(Act::Restart)) + 4.0;
+        } else if u.state == "avail" {
+            x += self.chip(
+                x,
+                *y + 14.0,
+                "Update now",
+                true,
+                Hit::Do(Act::Update(false)),
+            ) + 4.0;
+        }
+        if !busy {
+            x += self.chip(
+                x,
+                *y + 14.0,
+                "Check now",
+                u.state != "avail" && u.state != "reboot",
+                Hit::Do(Act::Check),
+            ) + 4.0;
+        }
+        if u.undo && !busy {
+            self.chip(
+                x,
+                *y + 14.0,
+                "Roll back…",
+                false,
+                Hit::Do(Act::Update(true)),
+            );
+        }
+        *y += 40.0;
+        if u.state == "avail" {
+            if !u.release.is_empty() {
+                self.note(y, &format!("Agent OS {}", u.release), t.text);
+                for c in u.os.iter().take(8) {
+                    self.note(y, &format!("  {c}"), t.dim);
+                }
+                if u.os.len() > 8 {
+                    self.note(y, &format!("  and {} more", u.os.len() - 8), t.dim);
+                }
+            }
+            if !u.pkgs.is_empty() {
+                self.note(y, "Packages", t.text);
+                for [n, a, b] in u.pkgs.iter().take(12) {
+                    self.note(y, &format!("  {n}  {a} → {b}"), t.dim);
+                }
+                if u.pkgs.len() > 12 {
+                    self.note(y, &format!("  and {} more", u.pkgs.len() - 12), t.dim);
+                }
+            }
+            *y += 8.0;
+        }
+        self.note(
+            y,
+            "A snapshot comes first. If the desktop doesn't start after an update,",
+            t.dim,
+        );
+        self.note(
+            y,
+            "the third restart puts the earlier versions back by itself.",
+            t.dim,
+        );
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         // What this machine was detected with: installed for it, nothing to pick.
@@ -737,9 +887,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Display => p.display(&mut y),
         Sec::Sound => p.sound(&mut y),
         Sec::Network => p.network(&mut y),
+        Sec::Power => p.power(&mut y),
         Sec::Theme => p.theme(&mut y),
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),
+        Sec::Updates => p.updates(&mut y),
         Sec::Modules => p.modules(&mut y),
     }
     let need = y - top + PAD;

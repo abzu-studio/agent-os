@@ -52,6 +52,8 @@ workspaces moving to the other screens; open it and the panel comes back.
 Without another screen, logind suspends as usual. This also holds when the
 machine starts with the lid closed.
 
+Power profiles and sleep when idle are the `power` module ([power](power.md)).
+
 ## Kernels and NVIDIA
 
 `nvidia-open` is built for the stock `linux` kernel, which every install has.

@@ -1,6 +1,8 @@
 //! CPU, memory and processes from /proc, sampled only while the window shows.
 //! One read of /proc/stat and /proc/meminfo, and one of /proc/<pid>/stat per
-//! process; a process's full name (its cmdline) is read once, when it appears.
+//! process; a process's full name (its cmdline) is read once, when it appears,
+//! and so is whether it is an AI agent (the shared registry, `aosagent`). An
+//! agent's whole process tree (its tools, shells, MCP servers) counts as agent.
 
 use std::collections::HashMap;
 use std::fs::read_to_string;
@@ -17,6 +19,8 @@ pub struct Proc {
     pub mem: u64,
     /// GPU memory, bytes (NVIDIA only).
     pub gpu: u64,
+    /// An AI agent, or started by one.
+    pub agent: bool,
 }
 
 /// A ring of the last `HIST` samples (0..1), oldest first through `iter`.
@@ -90,11 +94,15 @@ pub struct Sys {
     pub load: f32,
     pub cpu_hist: Hist,
     pub mem_hist: Hist,
+    /// The agents' share of the CPU (0..1) and their resident memory, bytes.
+    pub agent: (f32, u64),
+    pub agent_cpu: Hist,
+    pub agent_mem: Hist,
     pub procs: Vec<Proc>,
     /// Per CPU line of /proc/stat: (busy, total) jiffies at the last sample.
     last: Vec<(u64, u64)>,
-    /// pid -> (cpu jiffies, name) at the last sample.
-    seen: HashMap<i32, (u64, String)>,
+    /// pid -> (cpu jiffies, name, is an agent itself) at the last sample.
+    seen: HashMap<i32, (u64, String, bool)>,
     sensor: Option<String>,
     pub rapl: Vec<Zone>,
     page: u64,
@@ -187,6 +195,8 @@ impl Sys {
         }
 
         let mut seen = HashMap::with_capacity(self.seen.len());
+        // Each process's parent and whether it is an agent itself, for the trees.
+        let mut tree = Vec::with_capacity(self.procs.len());
         self.procs.clear();
         for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
             let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else {
@@ -206,9 +216,12 @@ impl Sys {
                 continue; // kernel threads and zombies
             }
             let ticks = num(11) + num(12);
-            let (t0, name) = match self.seen.remove(&pid) {
-                Some((t, n)) => (t.min(ticks), n),
-                None => (if first { ticks } else { 0 }, name(pid, head)),
+            let (t0, name, own) = match self.seen.remove(&pid) {
+                Some((t, n, a)) => (t.min(ticks), n, a),
+                None => {
+                    let (n, a) = name(pid, head);
+                    (if first { ticks } else { 0 }, n, a)
+                }
             };
             self.procs.push(Proc {
                 pid,
@@ -216,31 +229,78 @@ impl Sys {
                 mem: rss * self.page,
                 gpu: 0,
                 name: name.clone(),
+                agent: own,
             });
-            seen.insert(pid, (ticks, name));
+            tree.push((num(1) as i32, own));
+            seen.insert(pid, (ticks, name, own));
         }
         self.seen = seen;
+        self.agents(&tree);
+        if !first {
+            self.agent_cpu.push(self.agent.0);
+            self.agent_mem
+                .push(self.agent.1 as f32 / self.mem.1.max(1) as f32);
+        }
+    }
+
+    /// Mark every process an agent started (at any depth), then sum the agents.
+    fn agents(&mut self, tree: &[(i32, bool)]) {
+        let at: HashMap<i32, usize> = self
+            .procs
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.pid, i))
+            .collect();
+        // 0 unknown, 1 not an agent's, 2 an agent's: each chain is walked once.
+        let mut k: Vec<u8> = tree.iter().map(|t| if t.1 { 2 } else { 0 }).collect();
+        let mut chain = Vec::new();
+        for i in 0..k.len() {
+            let mut j = i;
+            while k[j] == 0 && chain.len() < 64 {
+                chain.push(j);
+                match at.get(&tree[j].0) {
+                    Some(&p) => j = p,
+                    None => break,
+                }
+            }
+            let v = if k[j] == 2 { 2 } else { 1 };
+            for c in chain.drain(..) {
+                k[c] = v;
+            }
+        }
+        self.agent = (0.0, 0);
+        for (p, k) in self.procs.iter_mut().zip(k) {
+            p.agent = k == 2;
+            if p.agent {
+                self.agent.0 += p.cpu;
+                self.agent.1 += p.mem;
+            }
+        }
     }
 }
 
 /// A process's name: its executable's file name from the command line (comm
 /// is cut to 15 characters, and Wine names it after the main thread, such as
 /// "GameThread"), or comm for processes that rewrote their command line.
-fn name(pid: i32, head: &str) -> String {
+/// And whether it is an AI agent: its name, or the script an interpreter
+/// runs (`node …/gemini`), is in the agent registry.
+fn name(pid: i32, head: &str) -> (String, bool) {
     let comm = head.split_once('(').map_or("", |c| c.1);
     let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    let exe = cmd.split(|&b| b == 0).next().unwrap_or_default();
-    let exe = String::from_utf8_lossy(exe);
-    let base = exe
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(".exe");
-    if base.is_empty() || base.contains(' ') || base.starts_with('-') {
+    let mut args = cmd.split(|&b| b == 0).map(String::from_utf8_lossy);
+    let file = |a: &str| -> String {
+        let b = a.rsplit(['/', '\\']).next().unwrap_or("");
+        b.trim_end_matches(".exe").into()
+    };
+    let base = file(&args.next().unwrap_or_default());
+    let base = if base.is_empty() || base.contains(' ') || base.starts_with('-') {
         comm.into()
     } else {
-        base.into()
-    }
+        base
+    };
+    let script = args.next().map(|a| file(&a));
+    let agent = aosagent::of(&base, script.as_deref()).is_some();
+    (base, agent)
 }
 
 /// Every RAPL energy counter that adds to the total: the platform (psys, which

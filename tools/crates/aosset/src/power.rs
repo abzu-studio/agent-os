@@ -1,70 +1,68 @@
-//! The system battery, straight from `/sys/class/power_supply` (no daemon).
-//! None on a desktop: a mouse's or a phone's battery has scope `Device`.
+//! Power, module `power`: `scripts/power` writes the profile to the hardware
+//! and keeps the choice in `~/.config/agent-os/power` ("balanced 30"); this
+//! reads that file and asks the script for changes.
 
-use rustix::fd::{AsFd, OwnedFd};
-use rustix::net::{self, AddressFamily, SocketFlags, SocketType, netlink};
-use std::fs;
+use std::{fs, io, process::Command};
+
+/// The profiles, as `scripts/power` names them, and as Settings shows them.
+pub const PROFILES: [&str; 3] = ["power-saver", "balanced", "performance"];
+pub const NAMES: [&str; 3] = ["Power saver", "Balanced", "Performance"];
+/// Sleep when idle: minutes (0 never), as the chips show them.
+pub const SLEEP: [u16; 4] = [0, 15, 30, 60];
+pub const SLEEPS: [&str; 4] = ["Never", "15 min", "30 min", "1 hour"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Battery {
-    /// Charge in percent, over every system battery.
-    pub pct: u8,
-    pub charging: bool,
-    /// On mains power (charging, full or held at a charge limit).
-    pub plugged: bool,
+pub struct Power {
+    /// Index into [`PROFILES`].
+    pub profile: usize,
+    /// Index into [`SLEEP`].
+    pub sleep: usize,
+    /// A game holds the performance profile until it exits (`scripts/gamemode`).
+    pub game: bool,
 }
 
-pub fn battery() -> Option<Battery> {
-    let (mut now, mut full, mut caps, mut n) = (0, 0, 0, 0);
-    let (mut charging, mut draining) = (false, false);
-    for e in fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
-        let p = e.path();
-        let r = |f: &str| fs::read_to_string(p.join(f)).unwrap_or_default();
-        let num = |f: &str| r(f).trim().parse::<u64>().ok();
-        if r("type").trim() != "Battery" || r("scope").trim() == "Device" {
-            continue;
-        }
-        // Energy (µWh) or charge (µAh); two batteries weigh by their size.
-        if let (Some(a), Some(b)) = (
-            num("energy_now").or_else(|| num("charge_now")),
-            num("energy_full").or_else(|| num("charge_full")),
-        ) {
-            (now, full) = (now + a, full + b);
-        }
-        caps += num("capacity").unwrap_or(0);
-        n += 1;
-        match r("status").trim() {
-            "Charging" => charging = true,
-            "Discharging" => draining = true,
-            _ => {}
-        }
+/// The saved choice; the script's defaults (balanced, 30 min) when there is none.
+pub fn load() -> Power {
+    let s = fs::read_to_string(crate::aos().join("power")).unwrap_or_default();
+    let mut w = s.split_whitespace();
+    let rt = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
+    Power {
+        profile: w
+            .next()
+            .and_then(|p| PROFILES.iter().position(|x| *x == p))
+            .unwrap_or(1),
+        sleep: w
+            .next()
+            .and_then(|m| SLEEP.iter().position(|x| m.parse::<u16>() == Ok(*x)))
+            .unwrap_or(2),
+        game: std::path::Path::new(&rt).join("aosgame").exists(),
     }
-    (n > 0).then(|| Battery {
-        pct: (now * 100).checked_div(full).unwrap_or(caps / n).min(100) as u8,
-        charging,
-        plugged: !draining,
-    })
 }
 
-/// A socket that turns readable on kernel device events: a charger plugged in
-/// or out, a battery's state changing. Check it with [`changed`].
-pub fn watch() -> Option<OwnedFd> {
-    let fd = net::socket_with(
-        AddressFamily::NETLINK,
-        SocketType::DGRAM,
-        SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
-        Some(netlink::KOBJECT_UEVENT),
-    )
-    .ok()?;
-    net::bind(&fd, &netlink::SocketAddrNetlink::new(0, 1)).ok()?;
-    Some(fd)
-}
-
-/// Drain the events [`watch`] queued; true if any was about power.
-pub fn changed(fd: impl AsFd) -> bool {
-    let (mut b, mut hit) = ([0u8; 4096], false);
-    while let Ok((n, _)) = net::recv(&fd, &mut b, net::RecvFlags::empty()) {
-        hit |= b[..n].windows(23).any(|w| w == b"SUBSYSTEM=power_supply\0");
+fn power(args: &[&str]) -> io::Result<()> {
+    let o = Command::new(crate::repo().join("scripts/power"))
+        .args(args)
+        .output()?;
+    if o.status.success() {
+        return Ok(());
     }
-    hit
+    let e = String::from_utf8_lossy(&o.stderr);
+    Err(io::Error::other(
+        e.trim().trim_start_matches("power: ").to_owned(),
+    ))
+}
+
+pub fn set(profile: usize) -> io::Result<()> {
+    PROFILES.get(profile).map_or(Ok(()), |p| power(&["set", p]))
+}
+
+pub fn sleep(i: usize) -> io::Result<()> {
+    SLEEP
+        .get(i)
+        .map_or(Ok(()), |m| power(&["sleep", &m.to_string()]))
+}
+
+/// Sleep now: the lock screen comes up first (hypridle's before_sleep_cmd).
+pub fn suspend() -> io::Result<()> {
+    Command::new("systemctl").arg("suspend").spawn().map(drop)
 }

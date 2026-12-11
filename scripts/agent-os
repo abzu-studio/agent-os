@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# agent-os <command> [args]: run one of Agent OS's scripts, wherever the repo is.
+#   agent-os update, agent-os check, agent-os drift, agent-os snapshots ...
+d=$(dirname "$(readlink -f "$0")")
+c=${1-}
+if [[ -z $c || $c == */* || $c == lib.sh || $c == agent-os || ! -x $d/$c ]]; then
+    echo "usage: agent-os <command> [args]; commands:" >&2
+    for f in "$d"/*; do [[ -x $f && ${f##*/} != agent-os ]] && echo "  ${f##*/}" >&2; done
+    exit 2
+fi
+shift
+exec "$d/$c" "$@"

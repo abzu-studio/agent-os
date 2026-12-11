@@ -34,7 +34,7 @@ const CSS = `
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
 .st .sk u{top:19px;width:18px;height:6px;margin-left:-9px}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Backups', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Modules']
 const ago = t => {
   const s = Date.now() / 1000 - t
   return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
@@ -149,6 +149,16 @@ export default (root, post) => {
         b.onclick = () => send(`theme ${i}`)
       })
     },
+    Power(p) {
+      const [ready, prof, sleep, game, gaming] = s.power
+      if (!ready) return h('p', 'none', p, 'Turn on the power module in Modules, then install it.')
+      chips(p, 'Power profile', s.profiles, prof, i => `profile ${i}`)
+      h('p', 'none', p, ['Quieter and cooler: the fans and the CPU hold back.', "Fast when you work, efficient when you don't.", 'Highest clocks and power limits, louder fans.'][prof] +
+        (game ? ' A game is running: Performance until it exits.' : gaming ? ' Games always run at Performance.' : ''))
+      chips(p, 'Sleep when idle', s.sleeps, sleep, i => `sleep ${i}`)
+      h('p', 'none', p, 'Never while a video plays, a game runs or a window is fullscreen.')
+      h('button', 'go gl', p, 'Sleep now').onclick = () => send('suspend')
+    },
     Session(p) {
       const [on, n] = s.session
       chips(p, 'Reopen apps at login', ['On', 'Off'], on ? 0 : 1, i => `session ${i ? 0 : 1}`)
@@ -166,6 +176,32 @@ export default (root, post) => {
       h('p', 'none', p, 'Daily and encrypted: your files, keys and saved networks. Games, caches and downloads that come back are skipped. After a reinstall: scripts/backup restore')
       h('button', 'go gl on', p, 'Back up now').onclick = () => send('backup')
       h('button', 'go gl', p, 'Change destination on the desktop').onclick = () => send('backup setup')
+    },
+    Updates(p) {
+      const [ready, line, state, release, os, pkgs, undo] = s.update
+      if (!ready) return h('p', 'none', p, 'Turn on the updates module in Modules, then install it.')
+      h('h3', '', p, line).style.cssText = 'letter-spacing:0;text-transform:none;font-size:17px;color:var(--bright_foreground)'
+      const busy = state == 'check' || state == 'run'
+      if (state == 'reboot') h('button', 'go gl on', p, 'Restart now').onclick = () => confirm('Restart the computer now?') && send('restart')
+      if (state == 'avail') h('button', 'go gl on', p, 'Update on the desktop').onclick = () => send('update run')
+      if (!busy) h('button', 'go gl', p, 'Check now').onclick = () => send('update check')
+      if (undo && !busy) h('button', 'go gl', p, 'Roll back on the desktop').onclick = () => send('update rollback')
+      if (state == 'avail') {
+        if (release) {
+          h('h3', '', p, `Agent OS ${release}`)
+          os.forEach(c => h('p', 'none', p, c).style.padding = '2px 0')
+        }
+        if (pkgs.length) {
+          h('h3', '', p, `Packages (${pkgs.length})`)
+          const ls = h('div', 'ls', p)
+          pkgs.forEach(([n, a, b]) => {
+            const r = h('div', 'r', ls)
+            h('b', '', r, n)
+            h('small', '', r, `${a} → ${b}`)
+          })
+        }
+      }
+      h('p', 'none', p, "A snapshot comes first. The update runs on the desktop, where it can ask for your password. If the desktop doesn't start after it, the third restart puts the earlier versions back by itself.")
     },
     Modules(p) {
       // What this machine was detected with: installed for it, nothing to pick.

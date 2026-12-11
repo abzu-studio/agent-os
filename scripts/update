@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# OS updates, module "updates": the packages and Agent OS updated together, behind
+# a safety net, and put back by themselves if the desktop no longer starts.
+#
+#   agent-os update            snapshot, update everything, show what changed
+#   agent-os update check      look for updates and list them; changes nothing
+#                              (agent-os-update.timer runs it daily; skipped during a game)
+#   agent-os update rollback   put back the packages and Agent OS version from before
+#                              the last update
+#   agent-os update booted     the desktop started (Hyprland runs this at login)
+#   agent-os update boot       root, at boot (agent-os-update-boot.service): count the
+#                              boots of an update whose desktop never started; on the
+#                              third, roll it back and restart
+#
+# Agent OS follows its weekly releases (tags vYYYY.MM.DD); a checkout already past
+# the newest one, such as main, stays where it is. pacman is never forced: when it
+# refuses (a version pin, a conflict) the update stops and nothing has changed.
+# A rollback reinstalls the earlier package versions from pacman's cache (AUR builds
+# are copied there before they change), so every package hook runs and /boot follows;
+# with scripts/snapshots there is also a snapshot "agent-os update" in the boot menu.
+#
+#   ~/.config/agent-os/update.state    "<what> <epoch> [text]": check|avail|none|run|ok|
+#                                      reboot|fail|undone (Settings, the bar, the companion)
+#   ~/.config/agent-os/update.changes  what the pending or last update changes:
+#                                      "release <tag>", "os <title>", "pkg <name> <old> <new>"
+#   ~/.config/agent-os/update.booted   the boot the desktop last started in
+#   /var/lib/agent-os/update.before    pacman -Q from before the last update (root's)
+#   /var/lib/agent-os/update.from      the Agent OS commits from before and after it
+#   /var/lib/agent-os/update           while unconfirmed: user, repo, then one
+#                                      "boot <id>" line per boot since
+#   /var/lib/agent-os/update.undone    "<epoch> <text>" after an automatic rollback
+set -euo pipefail
+V=/var/lib/agent-os
+CACHE=/var/cache/pacman/pkg
+S=sudo; (( EUID )) || S=
+
+# Reinstall from pacman's cache every package whose version changed since
+# update.before, and remove the ones the update added that nothing needs now.
+# Changes nothing unless every earlier version is in the cache.
+undo() {
+    local n v f files=() miss=()
+    shopt -s nullglob
+    while read -r n v; do
+        [[ $(pacman -Q "$n" 2>/dev/null) == "$n $v" ]] && continue
+        f=("$CACHE/$n-$v"-*.pkg.tar.zst "$CACHE/$n-$v"-*.pkg.tar.xz)
+        if [[ -n ${f[0]-} ]]; then files+=("${f[0]}"); else miss+=("$n $v"); fi
+    done < "$V/update.before"
+    shopt -u nullglob
+    (( ${#miss[@]} == 0 )) || { echo "not in the package cache: ${miss[*]}" >&2; return 1; }
+    (( ${#files[@]} == 0 )) || $S pacman -U --noconfirm "${files[@]}"
+    # Added by the update and needed by nothing now.
+    mapfile -t f < <(comm -12 <(comm -13 <(cut -d' ' -f1 "$V/update.before" | sort) <(pacman -Qq | sort)) <(pacman -Qdtq | sort || true))
+    (( ${#f[@]} == 0 )) || $S pacman -Rn --noconfirm "${f[@]}"
+}
+# Move the user's checkout back where it was, if the update moved it and nothing since.
+unrepo() {  # user repo
+    local from to g=(git -C "$2")
+    { read -r from; read -r to; } < "$V/update.from" 2>/dev/null || return 0
+    [[ -n $to && $from != "$to" ]] || return 0
+    [[ $(id -un) == "$1" ]] || g=(runuser -u "$1" -- git -C "$2")
+    [[ $("${g[@]}" rev-parse HEAD) != "$to" ]] || "${g[@]}" reset -q --keep "$from"
+}
+get() { sed -n "s/^$1 //p" "$V/update" | head -1; }
+
+if [[ ${1-} == boot ]]; then
+    # Runs as root from a root-owned copy (/usr/local/lib/agent-os/update): it reads
+    # the user's files only as data and runs nothing of theirs but git, as them.
+    [[ -f $V/update ]] || exit 0
+    u=$(get user) id=$(</proc/sys/kernel/random/boot_id)
+    h=$(getent passwd "$u" | cut -d: -f6)
+    ok=$(head -c 64 "$h/.config/agent-os/update.booted" 2>/dev/null) || true
+    if [[ -n $ok ]] && grep -qx "boot $ok" "$V/update"; then
+        rm -f "$V/update"; exit 0   # the desktop started after the update: it is good
+    fi
+    echo "boot $id" >> "$V/update"
+    n=$(grep -c '^boot ' "$V/update")
+    (( n >= 3 )) || exit 0
+    echo "Agent OS: the desktop has not started since the last update; putting the earlier versions back"
+    if undo; then
+        unrepo "$u" "$(get repo)" || true
+        echo "$(date +%s) the desktop did not start after the update, so it was rolled back" > "$V/update.undone"
+        rm -f "$V/update" "$V/update.before" "$V/update.from"
+        systemctl --no-block reboot
+    else
+        echo "$(date +%s) the desktop did not start after the update and it could not be rolled back: boot the snapshot \"agent-os update\" from the boot menu" > "$V/update.undone"
+        rm -f "$V/update"
+    fi
+    exit 0
+fi
+
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+(( EUID )) || die "run as your user, not root (sudo is called when needed)"
+ST=$AOS/update
+mark() { echo "$1 $(date +%s)${2:+ $2}" > "$ST.new" && mv -f "$ST.new" "$ST.state"; }
+state() { cut -d' ' -f1 "$ST.state" 2>/dev/null || true; }
+# The newest release tag, when it is ahead of this checkout.
+release() {
+    local t; t=$(git -C "$REPO" tag -l 'v*' --sort=-v:refname | head -1)
+    [[ -n $t ]] && ! git -C "$REPO" merge-base --is-ancestor "$t" HEAD && echo "$t" || true
+}
+# Fill update.changes; the state says how many there are.
+check() {
+    local t p a n
+    mark check
+    git -C "$REPO" fetch -q --tags origin || { mark fail "could not reach the Agent OS repository"; return 1; }
+    t=$(release)
+    p=$(checkupdates 2>/dev/null) || (( $? == 2 )) || { mark fail "could not reach the package mirrors"; return 1; }
+    a=$(yay -Qua 2>/dev/null) || true
+    {
+        [[ -z $t ]] || { echo "release $t"; git -C "$REPO" log --no-merges --format='os %s' "HEAD..$t"; }
+        printf '%s\n' "$p" "$a" | awk 'NF == 4 {print "pkg", $1, $2, $4}'
+    } > "$ST.changes"
+    n=$(grep -c '^pkg ' "$ST.changes" || true)
+    [[ -z $t ]] || n=$((n + 1))
+    if (( n )); then mark avail "$n"; else mark none; fi
+}
+show() {
+    local k a b c
+    while read -r k a b c; do
+        case $k in
+            release) printf '\nAgent OS %s\n' "$a" ;;
+            os) printf '  %s\n' "$a${b:+ $b}${c:+ $c}" ;;
+            pkg) printf '  %-32s %s -> %s\n' "$a" "$b" "$c" ;;
+        esac
+    done < "$ST.changes"
+}
+
+case ${1:-run} in
+check)
+    [[ ${2-} == auto ]] && game && exit 0
+    check; [[ $(state) == avail ]] && show || true ;;
+booted)
+    cat /proc/sys/kernel/random/boot_id > "$ST.booted"
+    if [[ -f $V/update.undone && $V/update.undone -nt $ST.state ]]; then
+        mark undone "$(cut -d' ' -f2- "$V/update.undone")"
+    elif [[ $(state) == reboot ]] && grep -qx "boot $(<"$ST.booted")" "$V/update" 2>/dev/null; then
+        mark ok "updated and restarted"
+    fi ;;
+run)
+    on updates || die "this is the \"updates\" module: add it to MODULES in your hosts/<name>/host.conf and run install.sh"
+    [[ ! -e /var/lib/pacman/db.lck ]] || die "pacman is already running"
+    shopt -s nullglob; ac=(/sys/class/power_supply/*/online); bat=(/sys/class/power_supply/BAT*); shopt -u nullglob
+    (( ${#bat[@]} == 0 )) || grep -qx 1 "${ac[@]}" /dev/null || die "plug in the charger first"
+    (( $(df --output=avail -k / | tail -1) > 2 * 1024 * 1024 )) || die "less than 2 GB free on /"
+    check || die "$(cut -d' ' -f3- "$ST.state")"
+    [[ $(state) == avail ]] || { ok "up to date"; exit 0; }
+    show; echo
+    t=$(release)
+    if [[ -n $t ]]; then
+        git -C "$REPO" diff --quiet HEAD -- || die "$REPO has changes of yours; commit or stash them, then update"
+        git -C "$REPO" merge-base --is-ancestor HEAD "$t" || die "$REPO has commits that $t doesn't; update it with git yourself"
+    fi
+    $S true  # sudo up front; "sudo -v" asks for a password even under a NOPASSWD rule
+    mark run
+    set -E; trap 'mark fail "stopped: see the terminal"' ERR
+    from=$(git -C "$REPO" rev-parse HEAD)
+    $S install -d -m755 "$V"
+    # Until an update is confirmed, the one before it stays the one to go back to.
+    if [[ ! -f $V/update ]]; then
+        pacman -Q | $S tee "$V/update.before" >/dev/null
+        echo "$from" | $S tee "$V/update.from" >/dev/null
+    fi
+    # AUR builds are not in pacman's cache: copy the ones about to change, to roll back to.
+    shopt -s nullglob
+    while read -r n v _; do
+        for f in ~/.cache/yay/*/"$n-$v"-*.pkg.tar.zst; do $S cp -n -- "$f" "$CACHE/"; done
+    done < <(yay -Qua 2>/dev/null || true)
+    shopt -u nullglob
+    if command -v snapper >/dev/null && $S test -f /etc/snapper/configs/root; then
+        s=$($S snapper -c root create -p -c number -d "agent-os update" --userdata important=yes)
+        ok "snapshot $s \"agent-os update\" (in the boot menu, under Snapshots)"
+    fi
+    [[ -z $t ]] || { git -C "$REPO" merge -q --ff-only "$t"; ok "Agent OS $t"; }
+    # The new install.sh does the rest: pacman -Syu, AUR packages, configs, tools, units.
+    "$REPO/install.sh"
+    yay -Sua --noconfirm
+    trap - ERR
+    # Watch the next boots: the desktop must start (scripts/update booted).
+    from=$(head -1 "$V/update.from")
+    printf '%s\n' "$from" "$(git -C "$REPO" rev-parse HEAD)" | $S tee "$V/update.from" >/dev/null
+    [[ -f $V/update ]] || printf 'user %s\nrepo %s\n' "$USER" "$(realpath "$REPO")" | $S tee "$V/update" >/dev/null
+    $S rm -f "$V/update.undone"
+    # A new kernel, driver or core library takes a restart.
+    if [[ ! -d /usr/lib/modules/$(uname -r) ]] ||
+        grep -qE '^(linux[^ ]*|nvidia[^ ]*|[^ ]*-ucode|mesa|systemd|glibc|hyprland|[^ ]*firmware[^ ]*) ' < <(comm -13 <(sort "$V/update.before") <(pacman -Q | sort)); then
+        mark reboot; ok "updated: restart to finish"
+    else
+        mark ok "updated"; ok "updated"
+    fi ;;
+rollback)
+    [[ -s $V/update.before ]] || die "no update to roll back"
+    $S true
+    mark run "rolling back"
+    set -E; trap 'mark fail "the rollback stopped: see the terminal"' ERR
+    undo
+    unrepo "$USER" "$(realpath "$REPO")"
+    # Not "packages": that would update again.
+    "$REPO/install.sh" links tools units
+    trap - ERR
+    $S rm -f "$V/update" "$V/update.before" "$V/update.from"
+    mark undone "rolled back by you: restart to finish"
+    ok "rolled back: restart to finish" ;;
+*) sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1 ;;
+esac
