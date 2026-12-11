@@ -30,4 +30,4 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aosset`](crates/aosset) | Settings: display, sound, network, theme and modules, saved to the host's files (Super+I). Its library is the companion app's settings tab. |
 | [`aostop`](crates/aostop) | Task manager: CPU, memory, GPU and power graphs that open into their processes. |
 | [`aosvoice`](crates/aosvoice) | Voice control: push-to-talk speech recognition on your GPU, Claude Code with an Agent OS MCP server, spoken replies. |
-| [`keywall`](crates/keywall) | Wallpaper listing the live Hyprland keybinds; redraws only when they change. |
+| [`keywall`](crates/keywall) | The wallpaper: Depth, the theme's accent as glows of pigment in glass, or the live Hyprland keybinds (Super+Shift+W). Redraws only when what it shows changes. |

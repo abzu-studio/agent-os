@@ -1,6 +1,7 @@
-//! Lays out the keybind groups over a dark gradient. Everything is sized
-//! from the output height (unit `u` = height / 1440), so it scales to any
-//! resolution; columns wrap to two rows when the screen is too narrow.
+//! The two wallpapers. Depth: the theme's accent as two deep glows of
+//! pigment in glass, nothing else. Keybinds: the keybind groups over a dark
+//! gradient. Everything is sized from the output (unit `u` = height / 1440),
+//! so it scales to any resolution; columns wrap to two rows on narrow screens.
 
 use ab_glyph::FontVec;
 
@@ -11,6 +12,75 @@ use crate::theme::{Theme, rgb};
 pub struct Fonts {
     pub sans: FontVec,
     pub mono: FontVec,
+}
+
+/// Cheap ordered noise (+-0.5) to break up gradient bands.
+fn grain(x: usize, y: usize) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 15;
+    (h.wrapping_mul(0x2c1b_3c6d) >> 28) as f32 / 15.0 - 0.5
+}
+
+/// The Depth wallpaper, Ultramarine "Depth" in the default theme: the accent's
+/// deep end glowing from the top right and pooling, darker, bottom left, over
+/// the theme's darkest colour. A light theme washes both glows toward white
+/// over its page colour. Each glow fades linearly to nothing over a share of
+/// the distance to the farthest corner, so the look holds at any aspect.
+fn depth(c: &mut Canvas, th: &Theme) {
+    let (w, h) = (c.w as f32, c.h as f32);
+    let mix = |a: u32, b: (f32, f32, f32), k: f32| {
+        let a = rgb(a);
+        (
+            a.0 + (b.0 - a.0) * k,
+            a.1 + (b.1 - a.1) * k,
+            a.2 + (b.2 - a.2) * k,
+        )
+    };
+    let (base, g1, g2) = if th.light {
+        let white = (255.0, 255.0, 255.0);
+        (
+            rgb(th.base),
+            mix(th.a1, white, 0.55),
+            mix(th.a1, white, 0.72),
+        )
+    } else {
+        (
+            rgb(th.bottom),
+            rgb(th.a2),
+            mix(th.a2, (0.0, 0.0, 0.0), 0.45),
+        )
+    };
+    let glow = |fx: f32, fy: f32, share: f32, col| {
+        let (x, y) = (w * fx, h * fy);
+        let far = x.max(w - x).hypot(y.max(h - y));
+        (x, y, 1.0 / (far * share), col)
+    };
+    let glows = [glow(0.78, 0.18, 0.46, g1), glow(0.12, 0.92, 0.42, g2)];
+    for y in 0..c.h {
+        let fy = y as f32 + 0.5;
+        let row = &mut c.buf[y * c.w * 4..(y + 1) * c.w * 4];
+        for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let fx = x as f32 + 0.5;
+            let mut p = base;
+            for &(gx, gy, inv, (r, g, b)) in &glows {
+                let a = 1.0 - (fx - gx).hypot(fy - gy) * inv;
+                if a > 0.0 {
+                    p = (
+                        p.0 + (r - p.0) * a,
+                        p.1 + (g - p.1) * a,
+                        p.2 + (b - p.2) * a,
+                    );
+                }
+            }
+            let n = grain(x, y);
+            *px = [
+                (p.2 + n).clamp(0.0, 255.0) as u8,
+                (p.1 + n).clamp(0.0, 255.0) as u8,
+                (p.0 + n).clamp(0.0, 255.0) as u8,
+                255,
+            ];
+        }
+    }
 }
 
 /// Opaque background: vertical gradient and the accent gradient as two faint glows,
@@ -48,11 +118,7 @@ fn background(c: &mut Canvas, th: &Theme) {
                     rgb[2] += col.2 * k;
                 }
             }
-            // Cheap ordered noise (+-0.5) to break up gradient bands.
-            let mut hsh =
-                (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
-            hsh ^= hsh >> 15;
-            let n = (hsh.wrapping_mul(0x2c1b_3c6d) >> 28) as f32 / 15.0 - 0.5;
+            let n = grain(x, y);
             px[0] = (rgb[2] + n).clamp(0.0, 255.0) as u8;
             px[1] = (rgb[1] + n).clamp(0.0, 255.0) as u8;
             px[2] = (rgb[0] + n).clamp(0.0, 255.0) as u8;
@@ -112,7 +178,11 @@ fn chip_w(f: &Fonts, m: &Metrics, label: &str) -> f32 {
     (text_width(&f.mono, m.chip, label) + 2.0 * m.chip_pad).max(m.chip_h)
 }
 
-pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset: f32) {
+/// Draw the Depth wallpaper, or with `keys` the keybinds one.
+pub fn paint(c: &mut Canvas, f: &Fonts, th: &Theme, groups: &[Group], top_inset: f32, keys: bool) {
+    if !keys {
+        return depth(c, th);
+    }
     let u = c.h as f32 / 1440.0;
     background(c, th);
     let (text_c, dim) = (Rgba::hex(th.text, 0.92), Rgba::hex(th.dim, 1.0));

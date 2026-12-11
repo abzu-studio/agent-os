@@ -108,6 +108,7 @@ pub struct View<'a> {
     pub themes: &'a [themes::Theme],
     pub current: &'a str,
     pub auto: bool,
+    pub wall: bool,
     pub catalog: &'a [Module],
     pub on: &'a [String],
     pub applied: &'a [String],
@@ -546,6 +547,13 @@ impl P<'_, '_> {
             &["On".into(), "Off".into()],
             !v.auto as usize,
             |i| Hit::Do(Act::Auto(i == 0)),
+        );
+        self.chips(
+            y,
+            "Wallpaper",
+            &["Depth".into(), "Keybinds".into()],
+            v.wall as usize,
+            |i| Hit::Do(Act::Wall(i == 1)),
         );
         self.label(y, "Themes");
         // Two columns of swatches, each the theme's own background and accent.

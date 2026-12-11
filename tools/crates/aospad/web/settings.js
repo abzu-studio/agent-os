@@ -138,6 +138,7 @@ export default (root, post) => {
       const light = s.themes.some(t => t[0] == s.current && t[2])
       chips(p, 'Mode', ['Light', 'Dark'], light ? 0 : 1, i => `mode ${i ? 0 : 1}`)
       chips(p, 'Light by day, dark by night', ['On', 'Off'], s.auto ? 0 : 1, i => `auto ${i ? 0 : 1}`)
+      chips(p, 'Wallpaper', ['Depth', 'Keybinds'], s.wall ? 1 : 0, i => `wall ${i}`)
       h('h3', '', p, 'Themes')
       const ls = h('div', 'ls', p)
       s.themes.forEach(([name, title, , bg, fg, ac], i) => {

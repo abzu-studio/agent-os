@@ -1,9 +1,10 @@
-//! `keywall`: wallpaper that lists the live Hyprland keybinds.
+//! `keywall`: the Agent OS wallpaper, Depth or the live Hyprland keybinds.
 //!
 //! A Wayland layer-shell client on the background layer. It reads
 //! `hyprctl binds` over Hyprland's request socket, draws once into a
 //! shared-memory buffer, then sleeps in poll(2) until Hyprland reports
-//! `configreloaded`; it redraws only if the binds actually changed.
+//! `configreloaded` or the choice in `~/.config/agent-os/wallpaper` changes
+//! (inotify); it redraws only if what it shows actually changed.
 
 mod binds;
 use aosglass::draw;
@@ -18,6 +19,7 @@ use std::process::{Command, ExitCode};
 
 use ab_glyph::FontVec;
 use rustix::event::{PollFd, PollFlags, poll};
+use rustix::fs::inotify;
 use smithay_client_toolkit::reexports::client::{
     Connection, QueueHandle,
     backend::WaylandError,
@@ -49,6 +51,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
+        Some("toggle") => toggle(),
         Some("--preview") => preview(
             &args.next().unwrap_or_else(|| "keywall.ppm".into()),
             args.next().and_then(|s| {
@@ -58,7 +61,7 @@ fn main() -> ExitCode {
         ),
         Some(_) => {
             print!(
-                "usage: keywall [--preview FILE.ppm [WxH]]\n\nWallpaper listing the live Hyprland keybinds.\n"
+                "usage: keywall [toggle | --preview FILE.ppm [WxH]]\n\nThe Agent OS wallpaper: Depth, or the live Hyprland keybinds.\ntoggle  switch between the two (Super+Shift+W)\n"
             );
             Ok(())
         }
@@ -70,6 +73,23 @@ fn main() -> ExitCode {
         },
         |()| ExitCode::SUCCESS,
     )
+}
+
+/// Which wallpaper shows: `keys` in this file for the keybinds, else Depth.
+fn choice() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agent-os/wallpaper")
+}
+
+fn keys() -> bool {
+    std::fs::read_to_string(choice()).is_ok_and(|s| s.trim() == "keys")
+}
+
+/// Switch between Depth and the keybinds; a running keywall redraws on the write.
+fn toggle() -> Res<()> {
+    Ok(std::fs::write(
+        choice(),
+        if keys() { "depth\n" } else { "keys\n" },
+    )?)
 }
 
 fn hypr_dir() -> Option<PathBuf> {
@@ -137,6 +157,7 @@ fn preview(out: &str, size: Option<(usize, usize)>) -> Res<()> {
         &theme::Theme::load(),
         &groups,
         BAR * h as f32 / 1440.0,
+        keys(),
     );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();
     ppm.extend(
@@ -158,6 +179,7 @@ struct Wall {
     fonts: paint::Fonts,
     groups: Vec<binds::Group>,
     theme: theme::Theme,
+    keys: bool,
     size: (u32, u32),
     scale: i32,
     dirty: bool,
@@ -168,6 +190,14 @@ fn run() -> Res<()> {
     let dir = hypr_dir().ok_or("not running under Hyprland")?;
     let mut events = UnixStream::connect(dir.join(".socket2.sock"))?;
     events.set_nonblocking(true)?;
+    // The choice file must exist to be watched; writers truncate it in place.
+    let file = choice();
+    if !file.exists() {
+        std::fs::write(&file, "depth\n")?;
+    }
+    let ino = inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC)?;
+    let watch = || inotify::add_watch(&ino, &file, inotify::WatchFlags::CLOSE_WRITE);
+    watch()?;
 
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
@@ -196,6 +226,7 @@ fn run() -> Res<()> {
         fonts: fonts()?,
         groups: read_binds(&dir),
         theme: theme::Theme::load(),
+        keys: keys(),
         size: (0, 0),
         scale: 1,
         dirty: false,
@@ -212,18 +243,34 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let (wl, hy) = {
+        let (wl, hy, pick) = {
             let (fd, efd) = (guard.connection_fd(), events.as_fd());
             let mut fds = [
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&efd, PollFlags::IN),
+                PollFd::new(&ino, PollFlags::IN),
             ];
             match poll(&mut fds, None) {
-                Ok(_) => (!fds[0].revents().is_empty(), !fds[1].revents().is_empty()),
-                Err(rustix::io::Errno::INTR) => (false, false),
+                Ok(_) => (
+                    !fds[0].revents().is_empty(),
+                    !fds[1].revents().is_empty(),
+                    !fds[2].revents().is_empty(),
+                ),
+                Err(rustix::io::Errno::INTR) => (false, false, false),
                 Err(e) => return Err(e.into()),
             }
         };
+        if pick {
+            let mut b = [0u8; 1024];
+            while rustix::io::read(&ino, &mut b).is_ok_and(|n| n > 0) {}
+            // A file replaced rather than rewritten drops the watch: take it again.
+            let _ = watch();
+            let k = keys();
+            if k != w.keys {
+                w.keys = k;
+                w.dirty = true;
+            }
+        }
         if wl {
             // WouldBlock just means another reader got there first.
             match guard.read() {
@@ -282,6 +329,7 @@ impl Wall {
             &self.theme,
             &self.groups,
             BAR * s as f32,
+            self.keys,
         );
         let surface = self.layer.wl_surface();
         if let Ok(r) = Region::new(&self.compositor) {

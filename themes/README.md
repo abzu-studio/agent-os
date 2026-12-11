@@ -8,7 +8,7 @@ there, so any Omarchy theme folder drops in as is.
 
 | What | How it follows the theme |
 |------|--------------------------|
-| Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; keywall redraws on reload |
+| Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; keywall redraws on reload; its Depth wallpaper is drawn from the accent |
 | Terminal (kitty) | `templates/kitty.conf`, kitty reloads on SIGUSR1 |
 | Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
 | Lock screen (hyprlock) | `templates/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`, read at each lock |

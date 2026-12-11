@@ -96,6 +96,13 @@ companion app follow the theme, on a schedule or with **Super+Shift+T**.
 
 ![The desktop switching between the light and dark themes](docs/media/light-dark.gif)
 
+**Depth, the wallpaper.** The theme's accent as two glows of pigment in glass,
+drawn at your screen's exact resolution with no image file, and recoloured
+with every theme. **Super+Shift+W**, Settings or the companion app switch it
+to the live keybinds and back.
+
+![The Depth wallpaper in the dark and light themes](docs/media/wallpaper.jpg)
+
 **The companion app.** Every desktop module as a touch surface. Each tab is a
 module you can switch off, and runs nothing on the desktop until it is opened:
 Mixer, Task, Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings,
@@ -116,7 +123,7 @@ performance profile and pauses background work until it exits.
 | | |
 |---|---|
 | ![Task manager](docs/media/task.png) **aostop**, the task manager | ![Bluetooth](docs/media/bluetooth.png) **aosblue**, Bluetooth, here in the light theme |
-| ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the live keybind wallpaper | ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, speaking a reply |
+| ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper, one key from Depth | ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, speaking a reply |
 
 Every tool is documented in [`tools/`](tools/README.md).
 
@@ -143,6 +150,7 @@ reboot
 | **Super+H** | Every keybind |
 | **Super+I** | Settings |
 | **Super+N** | Notification center |
+| **Super+Shift+W** | Wallpaper: Depth or the keybinds |
 | **Super+L** | Lock (also after 5 idle minutes, never under a fullscreen game or video) |
 
 To pair the companion app, run `aospad url` and open the address on your

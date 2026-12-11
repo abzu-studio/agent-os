@@ -76,7 +76,7 @@ aosglass ── renderer, theme loader, liquid-glass controls (lens, springs)
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
   ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
   ├─ aosvoice   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP
-  └─ keywall    keybind wallpaper ── hyprctl binds
+  └─ keywall    wallpaper: Depth or keybinds ── hyprctl binds
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aospad          companion app     ── one web app; a tab per desktop module
