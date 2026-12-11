@@ -121,10 +121,15 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "aosagent",
+ "aosclip",
  "aoskit",
  "rustix",
+ "serde_json",
  "smithay-client-toolkit",
  "xkbcommon",
+ "zune-core",
+ "zune-jpeg",
+ "zune-png",
 ]
 
 [[package]]

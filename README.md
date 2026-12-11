@@ -61,9 +61,11 @@ thinks and acts, with the reply as a caption.
 <tr>
 <td width="50%">
 
-**Command palette.** **Super+K** searches apps, open windows, settings,
-keybinds and recent files in one box. Anything else is a question: the last
-row asks your agent.
+**Command palette.** **Super+K** searches apps, windows, settings, modules,
+keybinds, files and the clipboard in one fuzzy box that learns what you pick,
+shows the selection large (a file's lines, a window on its workspace map),
+works out sums and unit conversions, and **Ctrl+Enter** asks your agent about
+whatever is selected.
 
 </td>
 <td width="50%">
@@ -76,7 +78,7 @@ player and agent cards (they stay in the bar and the center).
 </td>
 </tr>
 <tr>
-<td><img src="docs/media/palette.png" alt="The command palette searching apps, windows, settings, keybinds and files"></td>
+<td><img src="docs/media/palette.png" alt="The command palette: fuzzy results with matched letters lit, and the selected window shown on a map of its workspace"></td>
 <td><img src="docs/media/notifications.png" alt="The notification center with now playing, agent sessions and notifications"></td>
 </tr>
 <tr>

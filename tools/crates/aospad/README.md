@@ -105,9 +105,14 @@ history, newest first, live. Tap an entry to copy it on the desktop again,
 capture the desktop's focused screen, or hold to clear the history.
 
 **Palette tab** ([aospal](../aospal/README.md)): the desktop's command palette.
-Search apps, open windows, settings, keybinds and recent files, filter by kind,
-and tap one to run it on the desktop (a keybind is pressed there, as if typed).
-With a query, the last row asks your AI agent: it opens on the desktop with it.
+Search apps, open windows, settings, keybinds, recent files and the clipboard
+with the same fuzzy matching (matched letters lit), filter by kind, and tap
+one to see it large beside the list: its facts, text, workspace map or
+colours, its actions, and a box to ask your agent about it. Tap it again to
+run it on the desktop (a keybind is pressed there, as if typed). On a narrow
+screen a tap runs it straight away. Sums and conversions answer as you type
+(worked out by aospal's calculator inside aospad), and with a query the last
+row asks your AI agent: it opens on the desktop with it.
 
 **Activity tab** (module `activity`, [aoslive](../aoslive/README.md)): what
 each AI agent session on the desktop is doing (any agent), with Allow and Deny on a

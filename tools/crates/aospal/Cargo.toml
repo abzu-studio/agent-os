@@ -18,6 +18,15 @@ xkbcommon = { version = "0.8", default-features = false }
 aosagent.workspace = true
 # The Instrument kit: renderer, theme, font, selection and filter marker.
 aoskit.workspace = true
+# The clipboard history (Clips filter, previews); a folder of files, no deps.
+aosclip.workspace = true
+# Hyprland's JSON (windows, their workspace map) and previews for the companion.
+serde_json.workspace = true
+# Image previews (files, clips), decoded only once the selection rests on one.
+# The same decoders aoslive uses, so the workspace builds nothing new.
+zune-core = "0.5.4"
+zune-png = "0.5.2"
+zune-jpeg = "0.5.15"
 
 [lints]
 workspace = true
