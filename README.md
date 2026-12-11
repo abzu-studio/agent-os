@@ -1,38 +1,45 @@
+<div align="center">
+
 # Agent OS
 
-[![CI](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml/badge.svg)](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/abzu-studio/agent-os)](https://github.com/abzu-studio/agent-os/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+**An Arch-based Linux distribution built around AI agents, and obsessively optimized.**
 
-An Arch-based Linux distribution built around AI agents and obsessively
-optimized. One command turns a clean Arch install into a fast, minimal
-Hyprland desktop where Claude is a first-class part of the system, and
-everything the desktop needs is a small Rust tool, not a framework.
+[![CI](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml/badge.svg)](https://github.com/abzu-studio/agent-os/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/abzu-studio/agent-os?color=3341c9)](https://github.com/abzu-studio/agent-os/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3341c9)](LICENSE)
+
+[Install](#install) · [Tour](#tour) · [Modules](#modules-and-hosts) · [Docs](#documentation) · [Releases](https://github.com/abzu-studio/agent-os/releases) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+One command turns a clean Arch install into a fast, minimal Hyprland desktop
+where Claude is part of the system: you can talk to it, hand it a screenshot,
+approve its actions from a notification, or run it from the command palette.
+Everything the desktop needs is a small Rust tool drawn in one sharp,
+liquid-glass design language, nothing runs until it is needed, and every
+update can be undone from the boot menu.
 
 ![Agent OS: the task manager and Bluetooth panel tiled under the top bar](docs/media/desktop.png)
 
 ## Highlights
 
 - **Agent-first.** Claude Code is installed and kept current. Hold
-  **Super+Space** and talk: `aosvoice` transcribes on your own machine, acts on
-  the desktop through an MCP server, and answers aloud.
-- **Lean by design.** No idle services: everything starts on demand and exits
-  when idle. The top bar idles at about 4 MB and wakes once a minute.
-- **A desktop of small Rust tools.** Bar, mixer, Bluetooth, task manager,
-  now-playing cards and a keybind wallpaper, each software-rendered with no
-  toolkit, sharing one liquid-glass design language.
-- **A companion app.** `aospad` turns any phone, tablet or browser into a
-  touch control surface for every desktop module, served from your machine
-  over the LAN.
-- **Secure by default.** A glass lock screen (**Super+L**, or after 5 idle
-  minutes, never under a fullscreen game or video) that turns the screens off,
-  and a firewall that lets in only the companion app, from the local network.
-- **Hardware-aware.** GPU and CPU drivers are detected and installed;
-  optional modules add gaming, 1Password and more.
-- **Updates you can undo.** Every update and install takes a btrfs snapshot,
-  and each one is in the boot menu: a bad update is a restart away from gone.
-- **Reproducible.** The repo is the source of truth. `scripts/drift` shows
-  anything on the machine that differs from it.
+  **Super+Space** and talk: speech is recognized on your own machine, Claude
+  acts on the desktop through an MCP server, and answers aloud. Claude
+  sessions show up as live cards you can approve from anywhere.
+- **Lean by design.** No idle services. Everything starts on demand (socket,
+  D-Bus, path or device activation) and exits when idle. The top bar idles at
+  about 4 MB and wakes once a minute.
+- **A desktop of small Rust tools.** Top bar, command palette, notification
+  center, Settings, mixer, Bluetooth, task manager and clipboard, each
+  software-rendered with no toolkit and built with LTO.
+- **Undo anything.** A btrfs snapshot before every update and install, each
+  one bootable from the boot menu, plus encrypted daily backups with
+  [restic](https://restic.net) when you want them off the machine.
+- **Secure by default.** A glass lock screen and a firewall that lets in only
+  the companion app, from the local network.
+- **A companion app.** Every desktop module as a touch surface on a tablet,
+  laptop or any browser, served from your machine over the LAN.
 
 ## Tour
 
@@ -41,31 +48,78 @@ thinks and acts, with the reply as a caption.
 
 ![Voice control: listening, thinking, acting and answering](docs/media/voice.gif)
 
+<table>
+<tr>
+<td width="50%">
+
+**Command palette.** **Super+K** searches apps, open windows, settings,
+keybinds and recent files in one box. Anything else is a question: the last
+row asks Claude.
+
+</td>
+<td width="50%">
+
+**Notification center.** **Super+N** or the bar's bell. Notifications wait
+quietly under fullscreen apps, and each Claude session is a card with Allow
+and Deny.
+
+</td>
+</tr>
+<tr>
+<td><img src="tools/crates/aospal/preview.png" alt="The command palette searching apps, windows, settings, keybinds and files"></td>
+<td><img src="tools/crates/aoslive/preview.png" alt="The notification center with now playing, Claude sessions and notifications"></td>
+</tr>
+<tr>
+<td>
+
+**Settings.** **Super+I**: display, sound, network, theme, session restore,
+backups and modules, saved to your machine's host file so a reinstall gets
+them back.
+
+</td>
+<td>
+
+**A real mixer.** Virtual strips and buses on PipeWire with realtime
+priority, noise suppression, EQ and per-app routing.
+
+</td>
+</tr>
+<tr>
+<td><img src="tools/crates/aosset/preview.png" alt="Settings, open on the theme section"></td>
+<td><img src="tools/crates/aosmix/preview.png" alt="aosmix, the mixer"></td>
+</tr>
+</table>
+
 **Light and dark.** Every tool, the terminal, GTK and Qt apps, browsers and the
-companion app follow the theme, on a schedule or with Super+Shift+T.
+companion app follow the theme, on a schedule or with **Super+Shift+T**.
 
 ![The desktop switching between the light and dark themes](docs/media/light-dark.gif)
 
-**A real mixer.** Virtual strips and buses on PipeWire, with noise
-suppression, EQ and per-app routing.
+**The companion app.** Every desktop module as a touch surface. Each tab is a
+module you can switch off, and runs nothing on the desktop until it is opened:
+Mixer, Task, Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings,
+Activity and Snapshots.
 
-![aosmix, the mixer](tools/crates/aosmix/preview.png)
+![The companion app's mixer tab](docs/media/companion.png)
 
-**The companion app.** Every desktop module as a touch surface, here the mixer
-on a tablet.
+![The companion app's Activity tab in light mode, and the Clipboard, Snapshots and Settings tabs in dark mode](docs/media/companion-tabs.png)
 
-![The companion app's mixer tab on a tablet](docs/media/companion.png)
+**And the rest.** **Print** captures a region, **Ctrl+Print** copies the text
+in it, and **Super+Print** asks Claude about it; **Super+Ctrl+V** is the
+clipboard history. Apps reopen on their workspaces at the next login. With
+the `gaming` module, a fullscreen game switches the machine to its
+performance profile and pauses background work until it exits.
 
 | | |
 |---|---|
-| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Now playing](tools/crates/aoslive/preview.png) **aoslive**, now-playing cards |
+| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Bluetooth](tools/crates/aosblue/preview.png) **aosblue**, Bluetooth |
 | ![Task manager](tools/crates/aostop/preview.png) **aostop**, the task manager | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper |
 
 Every tool is documented in [`tools/`](tools/README.md).
 
 ## Install
 
-You need an x86-64 PC with UEFI and a fresh Arch Linux install. With
+**Requirements:** an x86-64 PC with UEFI and a fresh Arch Linux install. In
 `archinstall`, choose the Limine bootloader, btrfs, NetworkManager, zram, your
 time zone, and a user in `wheel`. Then, logged in as that user:
 
@@ -73,26 +127,36 @@ time zone, and a user in `wheel`. Then, logged in as that user:
 sudo pacman -S --needed git
 git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
 ~/agent-os/install.sh
-~/agent-os/scripts/snapshots   # snapshots and boot rollback (btrfs)
+~/agent-os/scripts/snapshots   # optional: snapshots and boot rollback
 reboot
 ```
 
-Log in at the ly screen. **Super+K** opens the command palette (apps, windows,
-settings, keybinds, files, ask Claude; **Super+R** opens it on apps);
-**Super+H** shows every keybind; **Super+Space** talks to Agent OS. To pair the
-companion app, run `aospad url` and open the address on your phone or tablet.
+**First steps.** Log in at the ly screen, then:
 
-`install.sh` is safe to re-run at any time. Update with
-`git -C ~/agent-os pull && ~/agent-os/install.sh`.
+| Keys | Does |
+|---|---|
+| **Super+K** | Command palette (**Super+R** opens it on apps) |
+| **Super+Space** | Talk to Agent OS |
+| **Super+H** | Every keybind |
+| **Super+I** | Settings |
+| **Super+N** | Notification center |
+| **Super+L** | Lock (also after 5 idle minutes, never under a fullscreen game or video) |
+
+To pair the companion app, run `aospad url` and open the address on your
+tablet or laptop.
+
+**Update** with `git -C ~/agent-os pull && ~/agent-os/install.sh`.
+`install.sh` is idempotent and safe to re-run at any time; it never touches
+the bootloader.
 
 ## Modules and hosts
 
-Optional features are modules. Turn them on in a host file,
-`hosts/<name>/host.conf`, and pick it once:
+Optional features are modules. Turn them on in Settings (**Super+I**,
+Modules), or in a host file, `hosts/<name>/host.conf`, picked once:
 
 ```sh
 # hosts/my-pc/host.conf
-MODULES=(gaming 1password)
+MODULES=(gaming backup)
 ```
 
 ```sh
@@ -101,51 +165,64 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 
 | Module | Adds |
 |---|---|
-| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, auto game mode, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
+| `music` | YouTube Music without a browser (`aosmusic`, **Super+Y**, companion tab) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
-| `music` | YouTube Music without a browser (`aosmusic`, Super+Y, companion tab) |
-| `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud; games and caches are skipped. Set up and run from Settings; `scripts/backup restore` after a reinstall |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
-Settings (Super+I) turns modules on and off and saves monitor modes to the
-host for you, and makes a host for this machine if there is none yet.
-
-A host can also override monitors in `hosts/<name>/hypr.lua`; see
+Hardware is detected, not configured: GPU and CPU drivers for NVIDIA, AMD
+and Intel are installed for the parts you have. A host can override monitors
+in `hosts/<name>/hypr.lua` (Settings writes it for you); see
 [`hosts/workstation`](hosts/workstation) for an example. With no host, you get
 the distro defaults.
 
 Not automated: downloading the Epic Games Launcher AppImage to
 `~/Applications`, and signing in to your apps.
 
-## Keeping in sync
+## Maintenance
 
-- `scripts/drift` lists every package or config that differs from the repo. No
-  output means the machine matches.
-- `scripts/check` adds service and config checks and prints only problems;
-  `scripts/check --clean` also proves a clean install in an Arch container.
+- **Drift.** `scripts/drift` lists every package or config that differs from
+  the repo. No output means the machine matches.
+- **Health.** `scripts/check` adds service and config checks and prints only
+  problems; `scripts/check --clean` also proves a clean install in an Arch
+  container.
+- **Rollback.** Restart and pick a snapshot under *Snapshots* in the boot menu.
+  See [Snapshots](docs/snapshots.md).
+- **Restore.** After a reinstall, `scripts/backup restore` brings back your
+  files from the last backup.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
-- [Gaming](docs/gaming.md): the gaming module and the anti-cheat boot
+- [Gaming](docs/gaming.md): the gaming module, auto game mode and the anti-cheat boot
+- [1Password](docs/1password.md): the app, CLI and SSH agent
 - [Themes](themes/README.md): palettes, templates, light and dark on a schedule
 - [Tools](tools/README.md): the Rust workspace and every crate
 
 ## Releases
 
-Weekly, calendar-versioned (`vYYYY.MM.DD`), with notes generated from merged
-pull requests. See [Releases](https://github.com/abzu-studio/agent-os/releases).
+Weekly and calendar-versioned (`vYYYY.MM.DD`), cut every Monday with notes
+generated from merged pull requests, sorted into features, fixes, performance
+and companion app. Quiet weeks are skipped. See
+[Releases](https://github.com/abzu-studio/agent-os/releases).
 
 ## Contributing
 
 Issues and pull requests are welcome. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md);
-report security issues as described in [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md), which explains the layers (base, hardware,
+module, host) every change is sorted into, and follow the
+[code of conduct](CODE_OF_CONDUCT.md). Report security issues privately as
+described in [SECURITY.md](SECURITY.md).
 
-Screenshots are rendered from each tool's `--preview` mode with demo data.
+Screenshots are rendered from each tool's `--preview` mode and the companion
+app, with demo data only.
 
-## License
+## License and credits
 
-[MIT](LICENSE). Theme palettes other than Agent OS's own come from
-[Omarchy](https://github.com/basecamp/omarchy) (MIT).
+[MIT](LICENSE). Built on [Arch Linux](https://archlinux.org),
+[Hyprland](https://hyprland.org), [PipeWire](https://pipewire.org) and
+[Claude Code](https://claude.com/claude-code). Theme palettes other than
+Agent OS's own come from [Omarchy](https://github.com/basecamp/omarchy) (MIT),
+which also inspired much of the desktop's UX.
