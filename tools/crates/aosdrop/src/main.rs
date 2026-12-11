@@ -571,6 +571,9 @@ impl D {
         let sending = self.outs.iter().any(|o| o.done.is_none());
         let want = self.visible > t || self.browse_until.is_some() || sending;
         match (&mut self.radio, want) {
+            (None, true) if !json_cli() => self.fail(
+                "AirDrop needs Owly newer than 0.5.0 (for its --json interface): install or update owly.",
+            ),
             (None, true) => match Proc::spawn(&["radio", "up", "--json"], false) {
                 Ok((p, _)) => {
                     self.radio = Some(p);
@@ -815,6 +818,15 @@ impl D {
     fn busy(&self) -> bool {
         self.radio.is_some() || !self.reqs.is_empty() || !self.outs.is_empty()
     }
+}
+
+/// Whether the installed Owly has the JSON Lines interface aosdrop speaks
+/// (after 0.5.0).
+fn json_cli() -> bool {
+    Command::new("owly")
+        .args(["radio", "up", "--help"])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("--json"))
 }
 
 /// Owly's radio service stays up once started; with the radio given back,
