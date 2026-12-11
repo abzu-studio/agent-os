@@ -34,7 +34,8 @@ pub fn parse(text: &str, into: &mut Vec<Agent>) {
     for l in text.lines() {
         let l = l.split('#').next().unwrap_or_default();
         let f: Vec<&str> = l.split_whitespace().collect();
-        let [id, label, procs, ask, app] = f[..] else {
+        // An older list also had a colour third; it is skipped.
+        let (&[id, label, procs, ask, app] | &[id, label, _, procs, ask, app]) = &f[..] else {
             continue;
         };
         let a = Agent {
@@ -171,6 +172,8 @@ mod tests {
         parse("claude Mine claude - -\nnew New new - -\n", &mut w);
         assert_eq!((w[0].label.as_str(), w[0].app.as_deref()), ("Mine", None));
         assert_eq!(w.len(), v.len() + 1);
+        parse("old Old d97757 old - -\n", &mut w);
+        assert_eq!(w.last().unwrap().procs, ["old"]);
     }
 
     #[test]
