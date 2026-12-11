@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prove the repo installs on a clean Arch: boot a fresh Arch container (systemd-nspawn),
-# run install.sh twice as a normal user, then scripts/drift inside. Prints only problems;
-# exit 0 = the install works and is idempotent.
+# run install.sh twice as a normal user, then scripts/drift and scripts/lean inside.
+# Prints only problems; exit 0 = the install works, is idempotent and is lean.
 #
 #   scripts/cleantest [ref] [host]   ref: git ref to test (default origin/main)
 #                                    host: hosts/<name> to apply (default: none, distro only)
@@ -47,4 +47,6 @@ d=$(run ./scripts/drift 2>&1) || true
 # Container-only differences: no NTP in a container.
 d=$(grep -v -e '^! NTP off' <<<"$d" || true)
 [[ -z $d ]] || { echo "drift after a clean install ($ref${host:+, host $host}):"; echo "$d"; fail=1; }
+# Lean: services and timers by the rule, and nothing awake on an idle system.
+d=$(run './scripts/lean; ./scripts/lean wakeups' 2>&1) || { echo "not lean after a clean install:"; echo "$d"; fail=1; }
 exit $fail

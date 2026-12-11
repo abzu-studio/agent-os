@@ -7,7 +7,7 @@
 #
 #   backup init              set the destination and password (asks), create the repository
 #   backup run               back up if the last one is a day old or one was asked for
-#                            (agent-os-backup.timer runs this hourly; skipped during a game)
+#                            (agent-os-backup.timer runs this daily; waits out a game)
 #   backup now               ask for one now (Settings and the companion app do this)
 #   backup restore [dir]     the latest snapshot into dir (default ~/restore): the home
 #                            folder under dir/home/<user>, and system.tar to unpack
@@ -41,11 +41,12 @@ now)
     touch "$ASK"; systemctl --user start --no-block agent-os-backup.service ;;
 run)
     [[ -f $ENV ]] || exit 0
-    [[ -e $ASK ]] || (( $(age "$ST.ok") > DAY - 600 )) || exit 0
-    game && exit 0
+    [[ -e $ASK ]] || (( $(age "$ST.ok") > DAY / 2 )) || exit 0
+    # Under a game: block in pidwait (no CPU), back up once it exits.
+    while game; do pidwait -f '\.exe( |$)' || :; done
     load; rm -f "$ASK"; mark run
     # Errors also go to a log; restic's fatal line is what Settings shows. A failure
-    # (say, an unplugged drive) is recorded there, not as a failed unit every hour.
+    # (say, an unplugged drive) is recorded there, not as a failed unit.
     exec 2> >(tee "$ST.log" >&2)
     trap 'sleep 0.2; mark fail "$(grep -m1 "^Fatal" "$ST.log" || grep . "$ST.log" | tail -1)"; exit 0' ERR
     # Exit 3: a few files couldn't be read (open, or gone mid-run); the snapshot still counts.

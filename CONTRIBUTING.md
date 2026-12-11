@@ -11,7 +11,10 @@ so it has to work on machines that aren't yours. Read
   the pull request.
 - **No idle services.** What must run starts on demand (socket, D-Bus, path or
   device activation) and exits when idle. Unit state goes in
-  `dotfiles/units.txt`, never `systemctl enable` by hand.
+  `dotfiles/units.txt`, never `systemctl enable` by hand. `scripts/lean` enforces
+  it: an enabled service that stays running needs `# resident: <why>` on its
+  line, and a timer that fires more than twice a day or wakes from sleep needs
+  `# wakes: <why>`.
 - **Rust for custom tools**, shell for short glue. No Electron or heavy runtimes.
 - **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`.
 - **The companion app is part of every feature.** A desktop feature lands on its
@@ -39,12 +42,13 @@ git clone https://github.com/abzu-studio/agent-os && cd agent-os
 cd tools && cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 shellcheck -x -S warning install.sh scripts/*   # shell scripts
 scripts/check                                    # prints only problems: drift, services, Hyprland config
+scripts/lean wakeups                             # on an idle desktop: anything waking more than once a second
 scripts/check --clean                            # plus a clean install in an Arch container (slow)
 ```
 
 CI runs rustfmt, clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
 config, and repo rules on every pull request: manifest sources exist, layer tags are
-known layers, `units.txt` lines are valid, no `/home/<user>` paths, and every package in
+known layers, `units.txt` lines are valid, no idle services (`scripts/lean repo`), no `/home/<user>` paths, and every package in
 the official lists exists.
 
 ## Commits and pull requests

@@ -50,13 +50,22 @@ idle:
 - **Session clients:** the bar, wallpaper and live cards are Wayland
   layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
   only when something visible changes.
-- **Timers:** the day/night theme switch is a oneshot on a timer.
+- **Timers:** oneshots, at most twice a day: the day/night theme switch, and
+  with their modules the daily update check and backup.
 - **Boot oneshots:** the firewall (`nftables.service`) loads its rules into the
   kernel and exits.
 - **Idle:** `hypridle` (about 4 MB) sleeps until the session goes idle, then
   starts the lock screen (`hyprlock`) and turns the screens off.
 
-`scripts/check` enforces this: it flags any unit enabled outside `units.txt`.
+`scripts/lean` enforces this. In CI (`scripts/lean repo`) it rejects an enabled
+service that isn't a oneshot unless its `units.txt` line says why it stays
+running (`# resident: <why>`), and a timer that fires more than twice a day or
+wakes the machine from sleep unless it says why (`# wakes: <why>`). On a machine
+(`scripts/check`, and inside the clean-install test) it flags units enabled
+outside `units.txt`, running services nothing asked for (no socket, path, timer
+or D-Bus name started them) and timers that break the same rule.
+`scripts/lean wakeups` lists processes that wake more than once a second;
+the clean-install test runs it on the idle system.
 
 ## Tools
 

@@ -55,6 +55,8 @@ jobs:
           sed -e 's/#.*//' -e '/^[[:space:]]*$/d' dotfiles/units.txt | awk '
             NF != 3 || $1 !~ /^(system|global|user)$/ || $2 !~ /^(enable|disable|mask|dbus)$/ {print "bad line: " $0; bad = 1}
             END {exit bad}'
+      - name: no idle services
+        run: scripts/lean repo
       - name: no home paths
         run: |
           ! grep -rnIE --exclude=.git --exclude-dir=.git --exclude-dir=.github '/home/[A-Za-z_][A-Za-z0-9_-]*/' .
