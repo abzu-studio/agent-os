@@ -47,8 +47,8 @@ hypridle    mem     3
 hypridle    cpu     0.5
 hypridle    wake    2
 Xwayland    mem     50
-pipewire    mem     45
-pipewire@aosmix mem 40    # the mixer engine (aosmix.service): RNNoise and the bus matrix
+pipewire    mem     14
+pipewire@aosmix mem 25    # the mixer engine (aosmix.service): RNNoise and the bus matrix
 pipewire-pulse mem  4
 wireplumber mem     17
 xdg-desktop-por mem 50
