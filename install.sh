@@ -136,13 +136,16 @@ aur() {
 
 tools() {
     mkdir -p ~/.local/share/applications
-    local c d n
+    local c d n f
     for c in "$REPO"/tools/crates/*/; do
         # A crate with a "layer" file belongs to that module or hardware layer.
         [[ ! -f $c/layer ]] || on "$(<"$c/layer")" || continue
         # A library only (aoskit) is built into the crates that use it.
         [[ -f $c/src/main.rs ]] || continue
-        (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target)
+        # With the a11y module, the kit tools carry the screen reader's view (aoskit::reader).
+        f=()
+        ! on a11y || ! grep -q '^reader = ' "$c/Cargo.toml" || f=(--features reader)
+        (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target "${f[@]}")
         n=$(basename "$c")
         # A "group" file: the binary runs setgid to it, root-owned so it can't be swapped
         # (aostop: group power reads the RAPL counters, see 70-rapl.rules).

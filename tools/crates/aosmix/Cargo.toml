@@ -24,3 +24,7 @@ aoskit = { workspace = true, features = ["shm"] }
 
 [lints]
 workspace = true
+
+[features]
+# The screen reader's view (aoskit::reader); install.sh builds it while module a11y is on.
+reader = ["aoskit/reader"]
