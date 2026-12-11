@@ -40,6 +40,7 @@ const TAP: Duration = Duration::from_millis(300);
 const LINGER: Duration = Duration::from_secs(60);
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aosvoice");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         Some(c @ ("down" | "up" | "cancel")) => send(c),

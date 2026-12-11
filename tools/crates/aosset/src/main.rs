@@ -43,7 +43,7 @@ use smithay_client_toolkit::{
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{Shm, ShmHandler},
 };
 
 use ui::{Hit, Sec};
@@ -79,6 +79,7 @@ fn section(s: &str) -> Option<Sec> {
 }
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aosset");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(Sec::Display, false),
@@ -116,7 +117,7 @@ struct App {
     output: OutputState,
     compositor: CompositorState,
     shm: Shm,
-    pool: SlotPool,
+    pool: aoskit::shm::Pool,
     window: Window,
     tile: Option<(i32, i32)>,
     zoom: f32,
@@ -166,7 +167,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         registry: RegistryState::new(&globals),
         seat: SeatState::new(&globals, &qh),
         output: OutputState::new(&globals, &qh),
-        pool: SlotPool::new((ui::W * 600.0 * 4.0) as usize, &shm)?,
+        pool: Default::default(),
         compositor,
         shm,
         window,
@@ -203,6 +204,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         if app.dirty {
             app.draw();
         }
+        app.pool.trim();
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -221,12 +223,12 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
                 fds.push(PollFd::new(o, PollFlags::IN));
                 fds.len() - 1
             });
-            // While a command runs, wake to reap it; otherwise sleep.
-            let soon = rustix::event::Timespec {
-                tv_sec: 0,
-                tv_nsec: 150_000_000,
-            };
-            match poll(&mut fds, app.st.jobs.busy().then_some(&soon)) {
+            // While a command runs, wake to reap it; otherwise sleep (or free
+            // the drawing memory once the window is still).
+            let wait = app
+                .pool
+                .wait(app.st.jobs.busy().then_some(Duration::from_millis(150)));
+            match poll(&mut fds, wait.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -329,10 +331,7 @@ impl App {
         let (lw, lh) = (tw as f32 / self.zoom, th as f32 / self.zoom);
         self.scroll = self.scroll.min((self.need - lh).max(0.0)).max(0.0);
         let (w, h) = (tw * s, th * s);
-        let Ok((buffer, buf)) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-        else {
+        let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             eprintln!("aosset: could not allocate a {w}x{h} buffer");
             return;
         };
@@ -394,6 +393,7 @@ impl App {
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
         }
+        self.pool.shown(buffer);
     }
 
     /// Send the held slider's value: at most every 60 ms while it moves (a

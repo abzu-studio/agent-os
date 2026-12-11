@@ -43,7 +43,7 @@ use smithay_client_toolkit::{
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{Shm, ShmHandler},
 };
 
 use ui::{Act, Hit};
@@ -66,6 +66,7 @@ Agent OS Bluetooth: pair, connect, trust and forget devices. Esc closes it.
 const MAX_ZOOM: f32 = 1.5;
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aosblue");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
@@ -94,7 +95,7 @@ struct App {
     output: OutputState,
     compositor: CompositorState,
     shm: Shm,
-    pool: SlotPool,
+    pool: aoskit::shm::Pool,
     window: Window,
     /// The size the compositor gave the window (tiled); none while it lets
     /// the panel choose (floating), when it hugs the content.
@@ -150,7 +151,7 @@ fn run() -> Res<()> {
         registry: RegistryState::new(&globals),
         seat: SeatState::new(&globals, &qh),
         output: OutputState::new(&globals, &qh),
-        pool: SlotPool::new((ui::W * 600.0 * 4.0) as usize, &shm)?,
+        pool: Default::default(),
         compositor,
         shm,
         window,
@@ -183,6 +184,7 @@ fn run() -> Res<()> {
         if app.dirty {
             app.draw(&qh);
         }
+        app.pool.trim();
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -194,7 +196,7 @@ fn run() -> Res<()> {
                 PollFd::new(&app.bus, PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
-            match poll(&mut fds, None) {
+            match poll(&mut fds, app.pool.wait(None).as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -467,10 +469,7 @@ impl App {
         v.w = tw as f32 / self.zoom;
         v.scale = s as f32 * self.zoom;
         let (w, h) = (tw * s, th * s);
-        let Ok((buffer, buf)) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-        else {
+        let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             eprintln!("aosblue: could not allocate a {w}x{h} buffer");
             return;
         };
@@ -492,6 +491,7 @@ impl App {
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
         }
+        self.pool.shown(buffer);
     }
 
     fn motion(&mut self, conn: &Connection) {

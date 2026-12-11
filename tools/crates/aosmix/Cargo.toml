@@ -20,7 +20,7 @@ rustix = { workspace = true, features = ["event", "mm"] }
 # Native PulseAudio protocol (talks to pipewire-pulse): volumes, routing, peak meters.
 pulseaudio = "0.3"
 # The Instrument kit: renderer, theme, font, meters and knobs.
-aoskit.workspace = true
+aoskit = { workspace = true, features = ["shm"] }
 
 [lints]
 workspace = true

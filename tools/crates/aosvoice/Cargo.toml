@@ -11,7 +11,7 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "pipe", "process"] }
-aoskit.workspace = true
+aoskit = { workspace = true, features = ["shm"] }
 # Bluetooth tool: aosblue's own D-Bus client and BlueZ model.
 aosblue.workspace = true
 # Claude's stream-json and the MCP protocol are JSON both ways.

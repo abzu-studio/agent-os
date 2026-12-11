@@ -39,7 +39,7 @@ use smithay_client_toolkit::{
             LayerSurfaceConfigure,
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{Shm, ShmHandler},
 };
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -48,6 +48,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const BAR: f32 = 34.0;
 
 fn main() -> ExitCode {
+    aoskit::log_panics("keywall");
     let mut args = std::env::args().skip(1);
     let r = match args.next().as_deref() {
         None => run(),
@@ -68,7 +69,7 @@ fn main() -> ExitCode {
     };
     r.map_or_else(
         |e| {
-            eprintln!("keywall: {e}");
+            aoskit::journal("keywall", 3, &e.to_string());
             ExitCode::FAILURE
         },
         |()| ExitCode::SUCCESS,
@@ -170,7 +171,7 @@ struct Wall {
     output: OutputState,
     compositor: CompositorState,
     shm: Shm,
-    pool: Option<SlotPool>,
+    pool: aoskit::shm::Pool,
     layer: LayerSurface,
     fonts: paint::Fonts,
     groups: Vec<binds::Group>,
@@ -216,7 +217,7 @@ fn run() -> Res<()> {
         registry: RegistryState::new(&globals),
         output: OutputState::new(&globals, &qh),
         shm: Shm::bind(&globals, &qh)?,
-        pool: None,
+        pool: Default::default(),
         compositor,
         layer,
         fonts: fonts()?,
@@ -235,6 +236,7 @@ fn run() -> Res<()> {
         if w.dirty {
             w.draw()?;
         }
+        w.pool.trim();
         queue.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -246,7 +248,9 @@ fn run() -> Res<()> {
                 PollFd::new(&efd, PollFlags::IN),
                 PollFd::new(&ino, PollFlags::IN),
             ];
-            match poll(&mut fds, None) {
+            // Asleep until something happens, or the pool is due to be freed.
+            let wait = w.pool.wait(None);
+            match poll(&mut fds, wait.as_ref()) {
                 Ok(_) => (
                     !fds[0].revents().is_empty(),
                     !fds[1].revents().is_empty(),
@@ -308,13 +312,11 @@ impl Wall {
         self.dirty = false;
         let s = self.scale.max(1);
         let (pw, ph) = (self.size.0 as i32 * s, self.size.1 as i32 * s);
-        let len = (pw * ph * 4) as usize;
-        // Single slot sized to the output: one ~20 MB buffer at 3440x1440.
-        let pool = match &mut self.pool {
-            Some(p) => p,
-            p => p.insert(SlotPool::new(len, &self.shm)?),
-        };
-        let (buffer, buf) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Xrgb8888)?;
+        // One buffer sized to the output (~20 MB at 3440x1440), freed once the
+        // compositor has the frame: the wallpaper then costs its texture only.
+        let (buffer, buf) = self
+            .pool
+            .buffer(&self.shm, pw, ph, wl_shm::Format::Xrgb8888)?;
         paint::paint(
             &mut draw::Canvas {
                 buf,
@@ -336,6 +338,7 @@ impl Wall {
         surface.damage_buffer(0, 0, pw, ph);
         buffer.attach_to(surface)?;
         self.layer.commit();
+        self.pool.shown(buffer);
         Ok(())
     }
 }

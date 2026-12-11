@@ -41,7 +41,7 @@ assuming), a
 
 ```sh
 git clone https://github.com/abzu-studio/agent-os && cd agent-os
-./install.sh links tools                         # apply configs, build and install the tools
+./install.sh links tools                         # apply configs, build and install the tools; restarts a changed bar, cards or wallpaper
 cd tools && cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 shellcheck -x -S warning install.sh scripts/*   # shell scripts
 scripts/check                                    # prints only problems: drift, services, Hyprland config

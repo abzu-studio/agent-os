@@ -185,6 +185,17 @@ tools() {
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
     find ~/.local/share/applications -xtype l -delete   # entries of removed crates
+    # The desktop programs Hyprland starts at login (bar, cards, wallpaper): start one
+    # that isn't running and restart one whose binary was just replaced, through
+    # Hyprland itself, since a copy started from this shell would die with it.
+    if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]] && ! game; then
+        for n in $(grep -oP 'exec_cmd\(os.getenv\("HOME"\) \.\. "/.local/bin/\K[a-z]+(?="\))' "$DOTFILES/hypr/hyprland.lua"); do
+            d=$(pgrep -nxu "$USER" "$n") || true
+            [[ -n $d && $(readlink "/proc/$d/exe") != *" (deleted)" ]] && continue
+            [[ -z $d ]] || kill "$d"
+            hyprctl -q dispatch "hl.dsp.exec_cmd(\"$HOME/.local/bin/$n\")" && ok "${d:+re}started $n"
+        done
+    fi
     # Crates installed from this repo, or a copy of it that is gone, that it
     # no longer builds (deleted, or their layer is off): uninstall them, with
     # any LADSPA plugin. cargo refuses a record whose binary is already gone,

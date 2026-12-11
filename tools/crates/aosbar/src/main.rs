@@ -58,6 +58,7 @@ use ui::Action;
 use wayland_protocols_hyprland::toplevel_export::v1::client::hyprland_toplevel_export_manager_v1::HyprlandToplevelExportManagerV1;
 
 fn main() -> ExitCode {
+    aoskit::log_panics("aosbar");
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         None => {}
@@ -74,10 +75,14 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
+    // A bar that leaves says why, in the journal: nothing restarts it.
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            aoskit::journal("aosbar", 5, "exited");
+            ExitCode::SUCCESS
+        }
         Err(e) => {
-            eprintln!("aosbar: {e}");
+            aoskit::journal("aosbar", 3, &e.to_string());
             ExitCode::FAILURE
         }
     }
