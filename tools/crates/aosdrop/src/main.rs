@@ -1097,7 +1097,7 @@ mod tests {
         assert_eq!(r["event"], "request");
         assert_eq!(r["sender"], r#"Alex's "Phone""#);
         assert_eq!(r["items"], json!(["IMG 1.HEIC", "https://example.com/a"]));
-        let got = d.event("/home/u/Downloads/IMG 1.HEIC").expect("received");
+        let got = d.event("/tmp/Downloads/IMG 1.HEIC").expect("received");
         assert_eq!(
             (got["event"].as_str(), got["id"].as_u64()),
             (Some("received"), Some(1))
