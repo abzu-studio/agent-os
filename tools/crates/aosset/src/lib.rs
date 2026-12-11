@@ -158,6 +158,8 @@ pub enum Act {
     /// Light (true) or dark.
     Mode(bool),
     Auto(bool),
+    /// The keybinds wallpaper (true) or Depth.
+    Wall(bool),
     /// Turn a module of the catalog on or off.
     Module(usize),
     Install,
@@ -179,6 +181,8 @@ pub struct State {
     pub themes: Vec<themes::Theme>,
     pub current: String,
     pub auto: bool,
+    /// The wallpaper shows the keybinds rather than Depth.
+    pub wall: bool,
     pub catalog: Vec<host::Module>,
     pub on: Vec<String>,
     pub applied: Vec<String>,
@@ -200,6 +204,7 @@ impl State {
             themes: themes::list(),
             current: String::new(),
             auto: true,
+            wall: false,
             catalog: host::catalog(),
             on: Vec::new(),
             applied: Vec::new(),
@@ -216,6 +221,7 @@ impl State {
     pub fn agent_os(&mut self) {
         self.current = themes::current();
         self.auto = themes::auto();
+        self.wall = themes::wall();
         self.on = host::modules();
         self.applied = host::applied();
         self.session = (session::on(), session::apps());
@@ -304,6 +310,7 @@ impl State {
                 .map_or(Ok(()), |t| themes::set(&t.name).map_err(e)),
             Act::Mode(light) if light != self.light() => themes::toggle().map_err(e),
             Act::Auto(on) if on != self.auto => themes::set_auto(on).map_err(e),
+            Act::Wall(keys) => themes::set_wall(keys).map_err(e),
             Act::Module(i) => match self.catalog.get(i) {
                 Some(m) => host::set(&m.name, !self.on.contains(&m.name)).map_err(e),
                 None => Ok(()),
@@ -324,6 +331,7 @@ impl State {
             }
             Act::Module(_)
             | Act::Auto(_)
+            | Act::Wall(_)
             | Act::Session(_)
             | Act::Backup
             | Act::Night(_)

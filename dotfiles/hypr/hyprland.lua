@@ -276,6 +276,8 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 -- Light/dark by hand, held until the next scheduled switch (scripts/daynight)
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/daynight toggle"), { description = "Light / dark mode" })
+-- Wallpaper: Depth or the keybinds (keywall redraws when the choice changes)
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall toggle"), { description = "Switch wallpaper: Depth / keybinds" })
 
 -- Voice (agent-os/tools/crates/aosvoice): hold and speak, or tap to start and tap to stop.
 -- The press starts it; it exits a minute after the last exchange.

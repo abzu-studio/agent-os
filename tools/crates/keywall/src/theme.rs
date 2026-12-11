@@ -3,6 +3,10 @@
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
+    /// A light theme (`mode = "light"`).
+    pub light: bool,
+    /// The page colour (`background`), under the Depth wallpaper's light mode.
+    pub base: u32,
     pub a1: u32,
     /// The deep end of the accent (`accent_deep`), derived when the theme has none.
     pub a2: u32,
@@ -16,6 +20,8 @@ pub struct Theme {
 impl Theme {
     pub fn load() -> Self {
         let mut t = Theme {
+            light: false,
+            base: 0x141419,
             a1: 0x8a93ff,
             a2: 0,
             top: 0x0c1117,
@@ -32,12 +38,17 @@ impl Theme {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
             };
+            if k.trim() == "mode" {
+                t.light = v.trim().trim_matches('"') == "light";
+                continue;
+            }
             let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16)
             else {
                 continue;
             };
             let slot = match k.trim() {
                 "accent" => &mut t.a1,
+                "background" => &mut t.base,
                 "accent_deep" => &mut t.a2,
                 "dark_background" => &mut t.top,
                 "darker_background" => &mut t.bottom,

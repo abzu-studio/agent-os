@@ -1,6 +1,6 @@
 [package]
 name = "keywall"
-description = "Agent OS wallpaper that shows the live Hyprland keybinds"
+description = "Agent OS wallpaper: Depth, or the live Hyprland keybinds"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 aosglass.workspace = true
-rustix = { workspace = true, features = ["event"] }
+rustix = { workspace = true, features = ["event", "fs"] }
 
 [lints]
 workspace = true
