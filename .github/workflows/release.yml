@@ -3,6 +3,7 @@
 # The tag is SSH-signed with the release key (secret RELEASE_SIGNING_KEY, public
 # half in .github/release-signers), which agent-os update checks before it installs
 # a release; the source tarball's SHA256SUMS is signed with the same key.
+# Each tool that changed then gets its own signed release (mini-releases.yml).
 name: release
 on:
   schedule: [{cron: '0 13 * * 1'}]
@@ -11,10 +12,12 @@ permissions: {contents: write}
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs: {tag: '${{ steps.cut.outputs.tag }}', last: '${{ steps.cut.outputs.last }}'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0}
-      - env: {GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'}
+      - id: cut
+        env: {GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'}
         run: |
           last=$(git describe --tags --abbrev=0 2>/dev/null) || last=
           [ -n "$last" ] && [ -z "$(git rev-list "$last..HEAD")" ] && { echo "no changes since $last"; exit 0; }
@@ -32,3 +35,11 @@ jobs:
           ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS
           gh release create "$tag" --verify-tag --generate-notes ${last:+--notes-start-tag "$last"} \
             "agent-os-$tag.tar.gz" SHA256SUMS SHA256SUMS.sig
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "last=$last" >> "$GITHUB_OUTPUT"
+  # Then each tool that changed gets its own signed build (mini-releases.yml).
+  tools:
+    needs: release
+    if: needs.release.outputs.tag
+    uses: ./.github/workflows/mini-releases.yml
+    with: {tag: '${{ needs.release.outputs.tag }}', last: '${{ needs.release.outputs.last }}'}
+    secrets: inherit

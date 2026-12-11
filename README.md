@@ -266,6 +266,11 @@ generated from merged pull requests, sorted into features, fixes, performance
 and companion app. Quiet weeks are skipped. See
 [Releases](https://github.com/abzu-studio/agent-os/releases).
 
+Every tool also ships on its own: `abzu-studio/mini-releases-<tool>` (for
+example [mini-releases-aosmix](https://github.com/abzu-studio/mini-releases-aosmix))
+mirrors its folder, with its page and a signed x86-64 build whenever it
+changed in a release.
+
 ## Contributing
 
 Issues and pull requests are welcome. Start with

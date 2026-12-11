@@ -1,0 +1,53 @@
+# Each tool's public mirror, github.com/abzu-studio/mini-releases-<tool>
+# (scripts/mini-releases): its history follows main, and every Agent OS release
+# gives each tool that changed a signed standalone build there.
+# Secret MIRROR_TOKEN: a fine-grained token of abzu-studio, all repositories,
+# Administration and Contents read/write (it creates a mirror for a new tool).
+name: mini-releases
+on:
+  push:
+    branches: [main]
+    paths: ['tools/crates/**', 'scripts/mini-releases', 'LICENSE']
+  workflow_call:
+    inputs:
+      tag: {type: string, required: true}
+      last: {type: string, required: false}
+  workflow_dispatch:
+    inputs:
+      tag: {description: 'Agent OS release to build (empty: the newest)', required: false}
+      last: {description: 'Release before it (empty: release every tool)', required: false}
+permissions: {contents: read}
+jobs:
+  sync:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: {group: mini-releases}
+    env: {GH_TOKEN: '${{ secrets.MIRROR_TOKEN }}'}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}  # pushes use MIRROR_TOKEN
+      - run: |
+          [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: mirrors not synced"; exit 0; }
+          scripts/mini-releases sync
+  release:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    concurrency: {group: mini-releases}
+    env:
+      GH_TOKEN: '${{ secrets.MIRROR_TOKEN }}'
+      KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'
+      TAG: '${{ inputs.tag }}'
+      LAST: '${{ inputs.last }}'
+      RUSTFLAGS: -C target-cpu=x86-64  # runs on any x86-64, not only the runner's CPU
+    steps:
+      - run: pacman -Syu --noconfirm --needed rust git github-cli openssh libxkbcommon
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false, ref: '${{ inputs.tag }}'}
+      - run: |
+          [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: no tool releases"; exit 0; }
+          [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
+          git config --global --add safe.directory "$PWD"
+          [ -n "$TAG" ] || { TAG=$(git describe --tags --abbrev=0) && git checkout -q "$TAG"; }
+          (cd tools && cargo build -q --release --locked --workspace)
+          scripts/mini-releases release "$TAG" "$LAST"
