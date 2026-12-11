@@ -1005,6 +1005,10 @@ impl P<'_, '_> {
         *y += 8.0;
         self.label(y, "Optional");
         for (i, m) in v.catalog.iter().enumerate() {
+            // The setup asks for the agent a step earlier, and is itself running.
+            if v.welcome && (m.name == "welcome" || v.picks.iter().any(|p| p.0 == i)) {
+                continue;
+            }
             let on = v.on.contains(&m.name);
             self.switch(y, &m.name, &m.about, on, |_| Hit::Do(Act::Module(i)));
         }

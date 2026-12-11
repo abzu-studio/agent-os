@@ -257,7 +257,8 @@ export default (root, post, os) => {
       s.hw.forEach(a => h('p', 'hw', p, a))
       h('h3', '', p, 'Optional')
       const ls = h('div', 'ls', p)
-      s.mods.forEach(([name, about, on], i) => item(ls, name, about, on, `module ${i}`))
+      // The setup asks for the agent a step earlier, and is itself running.
+      s.mods.forEach(([name, about, on], i) => (!setup || name != 'welcome' && !s.picks.some(p => p[2] == name)) && item(ls, name, about, on, `module ${i}`))
       if (s.pending) {
         h('p', 'err', p, 'Changes take effect when the installer runs.')
         h('button', 'go gl on', p, 'Install now on the desktop').onclick = () => send('install')

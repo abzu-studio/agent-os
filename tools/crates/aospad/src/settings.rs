@@ -7,7 +7,7 @@
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"agents":[[label,command,in use],..],"mods":
-//! [[name,about,on],..],"picks":[[label,about],..],"picked":i or -1,"setup":bool,"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
+//! [[name,about,on],..],"picks":[[label,about,module],..],"picked":i or -1,"setup":bool,"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
 //! release,[change,..],[[name,from,to],..],undo,signed],"profiles":[names],
 //! "sleeps":[names],"pair":address,"devices":[[name,paired,id],..],"busy":bool,"err":".."}` (backup: module installed, destination
@@ -137,11 +137,10 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
-        let picks = list(
-            st.picks
-                .iter()
-                .map(|(i, l)| format!("[{},{}]", js(l), js(&st.catalog[*i].about))),
-        );
+        let picks = list(st.picks.iter().map(|(i, l)| {
+            let m = &st.catalog[*i];
+            format!("[{},{},{}]", js(l), js(&m.about), js(&m.name))
+        }));
         let hw = list(st.hw.iter().map(|(_, about)| js(about)));
         let has = |m: &str, l: &[String]| l.iter().any(|x| x == m);
         let ready = |m: &str| has(m, &st.on) && has(m, &st.applied);
