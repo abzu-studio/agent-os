@@ -7,7 +7,7 @@ gemini     Google Gemini CLI, its sessions on live cards
 gaming     Low-latency game rules, NTSYNC, performance profile while a game runs, Epic Games Launcher
 1password  1Password app, CLI and SSH agent for ssh and git
 music      YouTube Music without a browser (Super+Y, companion tab)
-sandbox    Agents run commands in a sandbox: writes stay in the project, secrets stay unreadable, network only to known hosts
+sandbox    Claude Code runs commands in a sandbox: writes stay in the project, secrets unreadable, network only to known hosts
 nopasswd   sudo without a password, for unattended agents; understand the risk first
 updates    One-command OS updates with a snapshot first, a changelog, and rollback if the desktop stops starting
 backup     Encrypted daily backups (restic) of your files and keys, to a drive or the cloud

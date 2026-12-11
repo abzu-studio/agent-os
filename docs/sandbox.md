@@ -1,8 +1,9 @@
 # Sandbox for agents (module `sandbox`)
 
-Turns on Claude Code's sandbox for every user, through
-`/etc/claude-code/managed-settings.d/60-sandbox.json`. Each shell command an
-agent runs gets its own bubblewrap namespace:
+Turns on Claude Code's sandbox (module `claude`) for every user, through
+`/etc/claude-code/managed-settings.d/60-sandbox.json`. Codex sandboxes its
+commands by default. Each shell command Claude Code runs gets its own
+bubblewrap namespace:
 
 - **Writes** only in the project it was started in (and its temp folder).
   `~/.claude`, settings files and `.git/hooks` stay read-only even there.
