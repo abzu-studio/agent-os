@@ -12,7 +12,8 @@ pub struct Theme {
     pub fg: u32,
     pub dim: u32,
     pub accent: u32,
-    /// The theme's `signal` (else `yellow`): an agent waiting for an answer, trouble.
+    /// The theme's `signal` (else `yellow`): your agent's spark, an agent waiting
+    /// for an answer, trouble.
     pub signal: u32,
     /// `mode = "light"`: the day theme is on.
     pub light: bool,
@@ -121,8 +122,8 @@ pub struct View<'a> {
     pub clock: Option<&'a str>,
     /// The companion app (aospad) has a client connected.
     pub companion: bool,
-    /// Your agent's colour (aosagent's registry), 0xRRGGBB.
-    pub agent: u32,
+    /// You have an agent (aosagent's registry): its spark is lit.
+    pub agent: bool,
     /// aoslive: (unread notifications, agent sessions working, requests waiting).
     pub live: (usize, usize, usize),
     /// Module power: 0 saver, 1 balanced, 2 performance; None when it is off.
@@ -210,14 +211,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
         }
     }
 
-    // Centre: your agent's spark, in its colour, and beside it the companion app, a small
+    // Centre: your agent's spark, in the theme's signal colour (dim with none), and beside it the companion app, a small
     // lit tablet, only while one is connected.
     let (r, tw, th) = (8.0, 12.0, 16.0);
     let sx = w / 2.0;
     if let Some(f) = hover_on(Action::Agent) {
         chip(c, sx - h / 2.0 + 5.0, h - 10.0, f);
     }
-    spark(c, sx * s, cy, r * s, Rgba::hex(v.agent, 1.0));
+    spark(
+        c,
+        sx * s,
+        cy,
+        r * s,
+        Rgba::hex(if v.agent { t.signal } else { t.dim }, 1.0),
+    );
     hits.push(Hit {
         x0: sx - h / 2.0 + 3.0,
         x1: sx + h / 2.0 - 3.0,

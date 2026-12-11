@@ -118,8 +118,8 @@ struct Bar {
     /// Watches for aospad's marker; `companion` is whether the companion app is connected.
     watch: Option<rustix::fd::OwnedFd>,
     companion: bool,
-    /// Your agent's colour, read again with the clock each minute.
-    agent: u32,
+    /// Whether you have an agent, read again with the clock each minute.
+    agent: bool,
     /// aoslive's notifications and agent sessions (ui::View::live).
     live: (usize, usize, usize),
     /// Module power's profile (ui::View::power).
@@ -988,7 +988,7 @@ impl ProvidesRegistryState for Bar {
 delegate_registry!(Bar);
 smithay_client_toolkit::delegate_dispatch2!(Bar);
 
-/// Your agent's colour; grey with no agent known.
-fn agent() -> u32 {
-    aosagent::active().map_or(0x80_80_80, |a| a.color)
+/// Whether an agent is known: the spark is lit, else dim.
+fn agent() -> bool {
+    aosagent::active().is_some()
 }

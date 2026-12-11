@@ -11,8 +11,6 @@ pub struct Agent {
     pub id: String,
     /// What the desktop calls it: "Claude", "Codex".
     pub label: String,
-    /// Its colour, 0xRRGGBB.
-    pub color: u32,
     /// Executable names; the first is the command that runs it in a terminal.
     pub procs: Vec<String>,
     /// How it takes a first prompt: `Some("")` as the last argument, `Some(flag)`
@@ -36,13 +34,12 @@ pub fn parse(text: &str, into: &mut Vec<Agent>) {
     for l in text.lines() {
         let l = l.split('#').next().unwrap_or_default();
         let f: Vec<&str> = l.split_whitespace().collect();
-        let [id, label, color, procs, ask, app] = f[..] else {
+        let [id, label, procs, ask, app] = f[..] else {
             continue;
         };
         let a = Agent {
             id: id.into(),
             label: label.into(),
-            color: u32::from_str_radix(color, 16).unwrap_or(0x80_80_80),
             procs: procs
                 .split(',')
                 .filter(|p| !p.is_empty())
@@ -171,10 +168,7 @@ mod tests {
         let a = v.iter().find(|a| a.ask.is_none()).unwrap();
         assert_eq!(a.command(Some("hi")).len(), 1);
         let mut w = v.clone();
-        parse(
-            "claude Mine ff0000 claude - -\nnew New 00ff00 new - -\n",
-            &mut w,
-        );
+        parse("claude Mine claude - -\nnew New new - -\n", &mut w);
         assert_eq!((w[0].label.as_str(), w[0].app.as_deref()), ("Mine", None));
         assert_eq!(w.len(), v.len() + 1);
     }
