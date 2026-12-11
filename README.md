@@ -86,7 +86,7 @@ priority, noise suppression, EQ and per-app routing.
 </td>
 </tr>
 <tr>
-<td><img src="docs/media/settings.png" alt="Settings in the light theme, open on modules"></td>
+<td><img src="docs/media/settings.png" alt="Settings in the light theme, open on Display: night light, brightness, resolution, refresh rate, scale, adaptive sync and HDR"></td>
 <td><img src="docs/media/mixer.png" alt="aosmix, the mixer"></td>
 </tr>
 </table>
