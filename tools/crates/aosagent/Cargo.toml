@@ -1,0 +1,13 @@
+[package]
+name = "aosagent"
+description = "Agent OS agent registry: which AI agents the system knows, which one is yours, and how to open it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No dependencies: the registry is a short text file (dotfiles/agents.txt), read once.
+[dependencies]
+
+[lints]
+workspace = true

@@ -20,6 +20,7 @@ aosblue = { path = "crates/aosblue" }
 aosmix = { path = "crates/aosmix" }
 aosclip = { path = "crates/aosclip" }
 aosset = { path = "crates/aosset" }
+aosagent = { path = "crates/aosagent" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
