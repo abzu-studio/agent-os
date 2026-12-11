@@ -49,13 +49,19 @@ fn main() -> ExitCode {
 fn brightness(arg: &str) -> Res {
     let n: i16 = arg.parse()?;
     let step = arg.starts_with(['+', '-']);
+    let mut any = false;
     for m in display::monitors() {
         if let Some(b) = m.bright {
             let v = if step { i16::from(b) + n } else { n };
             bright::set(&m.name, v.clamp(0, 100) as u8)?;
+            any = true;
         }
     }
-    Ok(())
+    // Keys pressed on a screen that may answer now (DDC/CI turned on since).
+    bright::retry();
+    any.then_some(()).ok_or_else(|| {
+        "no screen's brightness can be set (DDC/CI off, or i2c-dev not loaded)".into()
+    })
 }
 
 struct Holder {
