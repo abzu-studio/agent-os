@@ -35,7 +35,8 @@ load it, hold it to save.
 
 **Task tab** ([aostop](../aostop/README.md)): the four graphs, CPU as LED
 columns, memory as a waffle, GPU as an area and the one power total as bars.
-Tap a graph for its processes, most first; hold a row's End to stop it, and
+CPU, memory and GPU show the AI agents' part in yellow, with its own number,
+and agent processes are named in yellow. Tap a graph for its processes, most first; hold a row's End to stop it, and
 again for kill -9. aospad runs `aostop --feed` only while the tab is open, so
 aostop keeps its own access to the power counters.
 

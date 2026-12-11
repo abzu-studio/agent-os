@@ -18,6 +18,14 @@ that resource. A retro htop/btop look in liquid glass, monospace.
   keeps RAPL root-only (Platypus side channel), so `70-rapl.rules` gives it to
   group `power` and install.sh makes aostop setgid `power` (the `group` file);
   aostop opens the counters at start and drops the group at once.
+- **Agents:** CPU, memory and GPU each carry a second series in the theme's
+  yellow, with its own number beside the total: what AI agents use, counting
+  each agent's whole process tree (its tools, shells, language servers, MCP
+  servers). Any agent in the shared registry (`dotfiles/agents.txt`, plus
+  `~/.config/agent-os/agents.txt`): Claude Code, Codex, Gemini, Antigravity or
+  your own. Their processes are named in yellow in the lists. GPU share from
+  NVML's per-process utilisation, or DRM fdinfo engine time on AMD (read for
+  agent processes only).
 - **Click a graph** (not power) for its processes: CPU share, resident memory
   or VRAM, each with a ten-cell meter. Click the graph again, or Esc, to go back.
 - **Select** a row (click, Up/Down, Page Up/Down) and **kill** it with its

@@ -101,6 +101,7 @@ struct State {
     sys: sys::Sys,
     gpu: Option<(gpu::Src, gpu::Gpu)>,
     gpu_hist: sys::Hist,
+    agent_gpu: sys::Hist,
     /// Total watts over the last minute, scaled by the highest seen.
     power_hist: sys::Hist,
     power_max: f32,
@@ -121,6 +122,7 @@ impl State {
             sys: sys::Sys::new(),
             gpu: gpu::Src::detect(),
             gpu_hist: Default::default(),
+            agent_gpu: Default::default(),
             power_hist: Default::default(),
             power_max: 100.0,
             order: Vec::new(),
@@ -137,15 +139,10 @@ impl State {
     }
 
     fn sample(&mut self) {
-        self.sys.sample();
-        if let Some((src, g)) = &mut self.gpu {
-            src.sample(g);
+        sample(&mut self.sys, &mut self.gpu);
+        if let Some((_, g)) = &self.gpu {
             self.gpu_hist.push(g.util);
-            for &(pid, b) in &g.procs {
-                if let Some(p) = self.sys.procs.iter_mut().find(|p| p.pid == pid) {
-                    p.gpu = b;
-                }
-            }
+            self.agent_gpu.push(g.agent);
         }
         let gw = self.gpu.as_ref().and_then(|g| g.1.watts);
         if self.sys.watts.is_some() || gw.is_some() {
@@ -197,7 +194,10 @@ impl State {
     ) -> ui::View<'a> {
         ui::View {
             sys: &self.sys,
-            gpu: self.gpu.as_ref().map(|g| (&g.1, &self.gpu_hist)),
+            gpu: self
+                .gpu
+                .as_ref()
+                .map(|g| (&g.1, &self.gpu_hist, &self.agent_gpu)),
             power: &self.power_hist,
             t: &self.theme,
             font: &self.font,
@@ -213,6 +213,31 @@ impl State {
             ending: self.ending,
             status: &self.status,
         }
+    }
+}
+
+/// One sample of everything: /proc, then the GPU, its memory per process and
+/// the agents' share of it.
+fn sample(sys: &mut sys::Sys, gpu: &mut Option<(gpu::Src, gpu::Gpu)>) {
+    sys.sample();
+    if let Some((src, g)) = gpu {
+        src.sample(g);
+        for &(pid, b) in &g.procs {
+            if let Some(p) = sys.procs.iter_mut().find(|p| p.pid == pid) {
+                p.gpu = b;
+            }
+        }
+        let pids: Vec<i32> = sys
+            .procs
+            .iter()
+            .filter(|p| p.agent)
+            .map(|p| p.pid)
+            .collect();
+        g.agent = if pids.is_empty() {
+            0.0
+        } else {
+            src.busy(&pids).min(g.util)
+        };
     }
 }
 
@@ -539,25 +564,21 @@ fn load_font() -> Option<FontVec> {
 /// The numbers aospad's task tab shows, one JSON line a second, until stdout
 /// closes: no window, no font, the same counters (RAPL through the setgid
 /// group, the GPU through NVML or sysfs). Processes: the top 30 by CPU, by
-/// memory and by VRAM, as `[pid, name, cpu, mem, vram]`.
+/// memory and by VRAM, and every agent process, as `[pid, name, cpu, mem,
+/// vram, agent 0|1]`; `agent` is the agents' `[cpu, mem]`.
 fn feed() -> Res<()> {
     use std::io::Write;
     let (mut sys, mut gpu) = (sys::Sys::new(), gpu::Src::detect());
     let mut out = std::io::stdout().lock();
     loop {
-        sys.sample();
+        sample(&mut sys, &mut gpu);
         let mut g = String::from("null");
-        if let Some((src, gg)) = &mut gpu {
-            src.sample(gg);
-            for &(pid, b) in &gg.procs {
-                if let Some(p) = sys.procs.iter_mut().find(|p| p.pid == pid) {
-                    p.gpu = b;
-                }
-            }
+        if let Some((_, gg)) = &gpu {
             g = format!(
-                r#"{{"name":{},"util":{:.3},"vram":[{},{}],"temp":{},"w":{}}}"#,
+                r#"{{"name":{},"util":{:.3},"agent":{:.3},"vram":[{},{}],"temp":{},"w":{}}}"#,
                 js(&gg.name),
                 gg.util,
+                gg.agent,
                 gg.vram.0,
                 gg.vram.1,
                 num(gg.temp),
@@ -580,24 +601,30 @@ fn feed() -> Res<()> {
                 keep[i] = true;
             }
         }
+        for (k, p) in keep.iter_mut().zip(p) {
+            *k |= p.agent;
+        }
         let procs: Vec<String> = (0..p.len())
             .filter(|&i| keep[i])
             .map(|i| {
                 format!(
-                    "[{},{},{:.4},{},{}]",
+                    "[{},{},{:.4},{},{},{}]",
                     p[i].pid,
                     js(&p[i].name),
                     p[i].cpu,
                     p[i].mem,
-                    p[i].gpu
+                    p[i].gpu,
+                    p[i].agent as u8
                 )
             })
             .collect();
         let cores: Vec<String> = sys.cores.iter().map(|c| format!("{c:.3}")).collect();
         writeln!(
             out,
-            r#"{{"cpu":{:.3},"cores":[{}],"temp":{},"load":{:.2},"boot":{},"mem":[{},{}],"swap":[{},{}],"gpu":{g},"w":{},"p":[{}]}}"#,
+            r#"{{"cpu":{:.3},"agent":[{:.3},{}],"cores":[{}],"temp":{},"load":{:.2},"boot":{},"mem":[{},{}],"swap":[{},{}],"gpu":{g},"w":{},"p":[{}]}}"#,
             sys.cpu,
+            sys.agent.0,
+            sys.agent.1,
             cores.join(","),
             num(sys.temp),
             sys.load,
@@ -641,8 +668,11 @@ fn preview(out: &str) -> Res<()> {
     for k in 0..sys::HIST {
         let k = k as f32;
         s.sys.cpu_hist.push(wave(k, 0.38, 0.16));
+        s.sys.agent_cpu.push(wave(k + 7.0, 0.14, 0.09));
         s.sys.mem_hist.push(0.33 + 0.0015 * k);
+        s.sys.agent_mem.push(0.08);
         s.gpu_hist.push(wave(k + 2.0, 0.62, 0.22));
+        s.agent_gpu.push(wave(k + 9.0, 0.08, 0.06));
         s.power_hist.push(wave(k + 4.0, 0.5, 0.2));
     }
     let x = &mut s.sys;
@@ -651,30 +681,35 @@ fn preview(out: &str) -> Res<()> {
     (x.temp, x.watts, x.load, x.uptime, x.boot) =
         (Some(58.0), Some(74.0), 3.2, 3 * 3600 + 1260, Some(9.4));
     (x.mem, x.swap) = ((11_400 << 20, 32 << 30), (0, 8 << 30));
+    x.agent = (0.17, 2_660 << 20);
     x.rapl = ["package"]
         .into_iter()
         .filter_map(sys::Zone::named)
         .collect();
+    // Agents: two agents and what they started (a build, a language server).
     x.procs = [
-        ("starfall", 0.31, 6_200, 5_300),
-        ("brave", 0.06, 1_900, 320),
-        ("claude", 0.02, 350, 0),
-        ("Hyprland", 0.02, 180, 140),
-        ("mpv", 0.01, 120, 0),
-        ("kitty", 0.01, 90, 60),
-        ("pipewire", 0.01, 40, 0),
-        ("wireplumber", 0.002, 30, 0),
-        ("aosmix", 0.005, 12, 0),
-        ("aosbar", 0.001, 5, 0),
+        ("starfall", 0.21, 5_100, 5_300, false),
+        ("cargo", 0.11, 900, 0, true),
+        ("brave", 0.06, 1_900, 320, false),
+        ("rust-analyzer", 0.03, 1_200, 0, true),
+        ("claude", 0.02, 350, 0, true),
+        ("Hyprland", 0.02, 180, 140, false),
+        ("codex", 0.01, 210, 0, true),
+        ("mpv", 0.01, 120, 0, false),
+        ("kitty", 0.01, 90, 60, false),
+        ("pipewire", 0.01, 40, 0, false),
+        ("wireplumber", 0.002, 30, 0, false),
+        ("aosmix", 0.005, 12, 0, false),
     ]
     .iter()
     .zip(2_000..)
-    .map(|(&(name, cpu, mem, gpu), pid)| sys::Proc {
+    .map(|(&(name, cpu, mem, gpu, agent), pid)| sys::Proc {
         pid,
         name: name.into(),
         cpu,
         mem: mem << 20,
         gpu: gpu << 20,
+        agent,
     })
     .collect();
     let g = gpu::Gpu {
@@ -684,6 +719,7 @@ fn preview(out: &str) -> Res<()> {
         temp: Some(61.0),
         watts: Some(168.0),
         procs: Vec::new(),
+        agent: 0.09,
     };
     let s2 = 2.0;
     // AOSTOP_SIZE=WxH: another tile shape; AOSTOP_OPEN=cpu|mem|gpu: a list.
@@ -699,15 +735,18 @@ fn preview(out: &str) -> Res<()> {
         _ => None,
     };
     s.reorder();
-    let hist = if s.gpu.is_none() {
-        std::mem::take(&mut s.gpu_hist)
+    let (hist, ahist) = if s.gpu.is_none() {
+        (
+            std::mem::take(&mut s.gpu_hist),
+            std::mem::take(&mut s.agent_gpu),
+        )
     } else {
         Default::default()
     };
     s.sel = s.order.get(1).map(|&i| s.sys.procs[i].pid);
     let mut v = s.view((lw, lh), s2, (0, s.sel.map(Hit::End), f32::NAN));
     if v.gpu.is_none() {
-        v.gpu = Some((&g, &hist));
+        v.gpu = Some((&g, &hist, &ahist));
     }
     let (w, h) = ((lw * s2) as usize, (lh * s2) as usize);
     let mut buf = vec![0u8; w * h * 4];
