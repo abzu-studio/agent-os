@@ -348,6 +348,8 @@ impl App {
             catalog: &st.catalog,
             on: &st.on,
             applied: &st.applied,
+            hw: &st.hw,
+            pending: st.pending(),
             session: st.session,
             backup: &st.backup,
             update: &st.update,
@@ -563,6 +565,18 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         catalog: &catalog,
         on: &on,
         applied: &applied,
+        hw: &[
+            (
+                "gpu-nvidia-open".into(),
+                "NVIDIA GeForce RTX 3070: open kernel modules".into(),
+            ),
+            (
+                "gpu-nvidia".into(),
+                "NVIDIA driver: VA-API video, Hyprland settings".into(),
+            ),
+            ("cpu-intel".into(), "Intel CPU: microcode".into()),
+        ],
+        pending: true,
         session: (true, 6),
         backup: &aosset::backup::Status {
             set: true,

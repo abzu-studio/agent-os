@@ -30,6 +30,10 @@ const CSS = `
 .win.none button{opacity:.3;pointer-events:none}
 .gm{margin:0 -16px 22px;padding:14px 16px;background:var(--grad);color:#fff}
 .gm b{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.bt{display:flex;align-items:baseline;gap:10px;margin:0 0 18px;color:var(--foreground)}
+.bt b{font-size:28px;font-weight:300;color:var(--bright_foreground)}
+.bt.chg b{color:var(--accent)}
+.bt.low b{color:var(--yellow)}
 .gm span{display:block;margin-top:4px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `
 
@@ -64,6 +68,8 @@ export default (root, post) => {
   const lk = h('button', 't', grid)
   lk.classList.add('lk'), h('b', '', lk, 'Lock'), h('span', '', lk, 'Password at the desktop')
   lk.onclick = () => send(6)
+  // A laptop's battery, as in the bar: the accent while charging, yellow when low.
+  const bt = h('div', 'bt', side), btPct = h('b', '', bt), btSt = h('span', '', bt)
   // Auto game mode (gaming module): shown while a fullscreen game holds it.
   const gm = h('div', 'gm', side), gmName = h('span', '', null)
   gm.append(h('b', '', null, 'Game mode'), gmName)
@@ -96,7 +102,15 @@ export default (root, post) => {
   close.onpointerup = close.onpointercancel = () => (close.classList.remove('armed'), clearTimeout(t))
 
   return data => {
-    const { ws, on, win, light, game } = JSON.parse(new TextDecoder().decode(data))
+    const { ws, on, win, light, game, bat } = JSON.parse(new TextDecoder().decode(data))
+    bt.hidden = !bat
+    if (bat) {
+      const [pct, chg, plugged] = bat
+      btPct.textContent = pct + '%'
+      btSt.textContent = chg ? 'Charging' : plugged ? 'Plugged in' : 'On battery'
+      bt.classList.toggle('chg', chg)
+      bt.classList.toggle('low', !plugged && pct <= 15)
+    }
     gm.hidden = game == null
     gmName.textContent = game || 'Game'
     mdName.textContent = light ? 'Light' : 'Dark'

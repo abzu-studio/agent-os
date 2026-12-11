@@ -14,15 +14,8 @@ if [[ -n $HOST ]]; then
     # shellcheck source=/dev/null
     source "$REPO/hosts/$HOST/host.conf"
 fi
-hardware() {
-    local c
-    for c in /sys/bus/pci/devices/*/class; do
-        [[ $(<"$c") == 0x03* ]] || continue   # display controllers
-        case $(<"${c%class}vendor") in 0x10de) echo gpu-nvidia ;; 0x1002) echo gpu-amd ;; 0x8086) echo gpu-intel ;; esac
-    done | sort -u
-    grep -qm1 GenuineIntel /proc/cpuinfo && echo cpu-intel || echo cpu-amd
-}
-LAYERS=" $(hardware | xargs) ${MODULES[*]} "
+# Detected hardware layers (GPU driver, CPU microcode, laptop) come from scripts/hardware.
+LAYERS=" $("$REPO/scripts/hardware" | xargs) ${MODULES[*]} "
 on() { [[ $LAYERS == *" $1 "* ]]; }
 # Is a Windows game (Proton/Wine) running? Nothing heavy should start then.
 game() { pgrep -f '\.exe( |$)' >/dev/null; }

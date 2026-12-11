@@ -1,0 +1,3 @@
+# NVIDIA Kepler and older (detected): no supported NVIDIA driver; Mesa's nouveau with
+# its Vulkan driver (NVK).
+vulkan-nouveau

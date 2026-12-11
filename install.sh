@@ -34,6 +34,11 @@ packages() {
         sudo pacman-key --lsign-key F3B607488DB35A47
         printf '\n[cachyos]\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' | sudo tee -a /etc/pacman.conf >/dev/null
     fi
+    # NVIDIA driver 580 (gpu-nvidia-legacy) pulls in its 32-bit libraries: Arch's
+    # [multilib], commented out in the stock pacman.conf. Undo: comment it out again.
+    if on gpu-nvidia-legacy && ! grep -qx '\[multilib\]' /etc/pacman.conf; then
+        sudo sed -i '/^#\[multilib\]$/,/^#Include/ s/^#//' /etc/pacman.conf
+    fi
     sudo pacman -Syu --needed --noconfirm $(list pacman) $(list cachyos)
 
     if ! command -v yay >/dev/null; then
@@ -48,6 +53,14 @@ packages() {
     # Listed packages count as explicit, even ones the base install pulled in as a
     # dependency: drift compares against explicit packages, and nothing autoremoves them.
     sudo pacman -D -q --asexplicit $(list pacman) $(list cachyos) $(list aur) $(layerpkgs) >/dev/null
+    # The NVIDIA driver is built per kernel: name any kernel left without it (docs/hardware.md).
+    local m k
+    on gpu-nvidia && for m in /usr/lib/modules/*/pkgbase; do
+        [[ -z $(find "${m%/*}" -name 'nvidia.ko*' -print -quit) ]] || continue
+        k=$(<"$m")
+        if on gpu-nvidia-legacy; then warn "kernel $k has no NVIDIA driver: install $k-headers (DKMS builds it)"
+        else warn "kernel $k has no NVIDIA driver: install its own NVIDIA module package, or nvidia-open-dkms and $k-headers"; fi
+    done
 
     # /boot on demand (lib.sh ESP_OPTS). Undo: drop those options from /boot's fstab line.
     if ! esp_ok; then

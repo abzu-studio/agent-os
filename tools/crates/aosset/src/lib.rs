@@ -11,6 +11,7 @@
 //! updates `scripts/update`'s (see `update`).
 
 pub mod backup;
+pub mod battery;
 pub mod bright;
 pub mod display;
 pub mod host;
@@ -206,6 +207,8 @@ pub struct State {
     pub catalog: Vec<host::Module>,
     pub on: Vec<String>,
     pub applied: Vec<String>,
+    /// Detected hardware layers and what was found ([`host::hardware`]).
+    pub hw: Vec<(String, String)>,
     /// Session restore on, and how many apps it would reopen.
     pub session: (bool, usize),
     pub backup: backup::Status,
@@ -232,6 +235,7 @@ impl State {
             catalog: host::catalog(),
             on: Vec::new(),
             applied: Vec::new(),
+            hw: host::hardware(),
             session: (true, 0),
             backup: backup::status(),
             update: update::status(),
@@ -270,11 +274,18 @@ impl State {
             .any(|t| t.name == self.current && t.light)
     }
 
-    /// The catalog's modules that changed since the last full install.
+    /// The catalog's modules that changed since the last full install, or
+    /// hardware it has not set up (a new GPU, say).
     pub fn pending(&self) -> bool {
+        let module = |l: &String| self.catalog.iter().any(|c| c.name == *l);
+        let mut was: Vec<&String> = self.applied.iter().filter(|l| !module(l)).collect();
+        let mut now: Vec<&String> = self.hw.iter().map(|h| &h.0).collect();
+        was.sort();
+        now.sort();
         self.catalog
             .iter()
             .any(|c| self.on.contains(&c.name) != self.applied.contains(&c.name))
+            || !self.applied.is_empty() && was != now
     }
 
     pub fn act(&mut self, a: Act) -> Result<(), String> {

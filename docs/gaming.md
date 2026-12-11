@@ -53,7 +53,8 @@ This route is unsupported on plain Arch: CachyOS documents it for CachyOS
 installs, and it can fail even when every step is done right.
 
 Requirements: UEFI with Secure Boot and TPM 2.0, an ESP at `/boot`, Limine.
-Today the package list (`packages/secureboot.txt`) covers NVIDIA GPUs only.
+Today the package list (`packages/secureboot.txt`) covers NVIDIA GPUs on the
+open modules only (Turing and newer, layer `gpu-nvidia-open`).
 
 ### Design choices
 

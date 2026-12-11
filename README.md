@@ -191,8 +191,11 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
-Hardware is detected, not configured: GPU and CPU drivers for NVIDIA, AMD
-and Intel are installed for the parts you have. A host can override monitors
+Hardware is detected, not configured ([how](docs/hardware.md)): the right
+NVIDIA driver for the card's generation (open modules, driver 580 for GTX 10
+and older, or nouveau), AMD and Intel GPUs, hybrid laptops, CPU microcode,
+every screen at its fastest refresh rate, and on laptops the battery and lid.
+Nothing for hardware you don't have is installed. A host can override monitors
 in `hosts/<name>/hypr.lua` (Settings writes it for you); see
 [`hosts/workstation`](hosts/workstation) for an example. With no host, you get
 the distro defaults.

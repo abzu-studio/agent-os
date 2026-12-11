@@ -30,6 +30,7 @@ dependencies = [
  "aosagent",
  "aosblue",
  "aosglass",
+ "aosset",
  "rustix",
  "smithay-client-toolkit",
  "wayland-protocols-hyprland",

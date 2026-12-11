@@ -4,9 +4,10 @@
 //! Wayland socket, the Hyprland event socket, an inotify watch for the
 //! companion app's marker (`$XDG_RUNTIME_DIR/aospad`), aoslive's state
 //! (`$XDG_RUNTIME_DIR/aoslive`) and the update state
-//! (`~/.config/agent-os/update.state`), and BlueZ's signals on
-//! the system bus (the Bluetooth icon), and wakes on its own only
-//! once a minute for the clock. It redraws only when something visible
+//! (`~/.config/agent-os/update.state`), BlueZ's signals on the system bus (the
+//! Bluetooth icon) and, on a laptop, the kernel's power events (charger in or
+//! out), and wakes on its own only once a minute for the clock and the
+//! battery's charge. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
 
 mod clock;
@@ -127,6 +128,9 @@ struct Bar {
     update: Option<ui::Upd>,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
+    /// The system battery, the kernel's power events and when the charge was
+    /// last read; None on a desktop.
+    bat: Option<(aosset::battery::Battery, rustix::fd::OwnedFd, Instant)>,
 
     width: u32,
     height: u32,
@@ -205,6 +209,9 @@ fn run() -> Res<()> {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
         }),
+        bat: aosset::battery::battery()
+            .zip(aosset::battery::watch())
+            .map(|(b, w)| (b, w, Instant::now())),
         width: 0,
         height: 0,
         scale: 1,
@@ -233,7 +240,7 @@ fn run() -> Res<()> {
             continue;
         };
 
-        let mut timeout_ms = if bar.cfg.clock {
+        let mut timeout_ms = if bar.cfg.clock || bar.bat.is_some() {
             clock::ms_to_next_minute()
         } else {
             3_600_000
@@ -250,32 +257,34 @@ fn run() -> Res<()> {
             tv_sec: (timeout_ms / 1000) as _,
             tv_nsec: ((timeout_ms % 1000) * 1_000_000) as _,
         };
-        let (wl_ready, hypr_ready, bt_ready) = {
+        let (wl_ready, hypr_ready, bt_ready, bat_ready) = {
             let wl_fd = guard.connection_fd();
             let mut fds = vec![PollFd::new(&wl_fd, PollFlags::IN)];
-            let ev = bar
-                .hypr
-                .as_ref()
-                .and_then(|h| h.events.as_ref())
-                .map(|s| s.as_fd());
-            if let Some(fd) = ev.as_ref() {
-                fds.push(PollFd::new(fd, PollFlags::IN));
+            // Each optional source's place in `fds`, if it is there.
+            let mut at = [None; 4];
+            let srcs = [
+                bar.hypr
+                    .as_ref()
+                    .and_then(|h| h.events.as_ref())
+                    .map(|s| s.as_fd()),
+                bar.watch.as_ref().map(|w| w.as_fd()),
+                bar.bt.as_ref().map(|(b, _)| b.as_fd()),
+                bar.bat.as_ref().map(|(_, w, _)| w.as_fd()),
+            ];
+            for (i, fd) in srcs.into_iter().enumerate() {
+                if let Some(fd) = fd {
+                    at[i] = Some(fds.len());
+                    fds.push(PollFd::from_borrowed_fd(fd, PollFlags::IN));
+                }
             }
-            if let Some(w) = &bar.watch {
-                fds.push(PollFd::new(w, PollFlags::IN));
-            }
-            if let Some((b, _)) = &bar.bt {
-                fds.push(PollFd::new(b, PollFlags::IN));
-            }
+            let [ev, watch, bt, bat] = at;
             match poll(&mut fds, Some(&ts)) {
                 Ok(_) => {}
                 Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            let ready = |f: &PollFd| !f.revents().is_empty();
-            let bt_ready = bar.bt.is_some() && fds.last().is_some_and(ready);
-            let watch = fds.len() - 1 - bar.bt.is_some() as usize;
-            if bar.watch.is_some() && ready(&fds[watch]) {
+            let ready = |i: Option<usize>| i.is_some_and(|i| !fds[i].revents().is_empty());
+            if ready(watch) {
                 // Drain the events; the marker's presence is the state.
                 let mut b = [0u8; 1024];
                 while bar
@@ -289,7 +298,7 @@ fn run() -> Res<()> {
                     on != bar.companion || l != bar.live || p != bar.power || u != bar.update;
                 (bar.companion, bar.live, bar.power, bar.update) = (on, l, p, u);
             }
-            (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
+            (ready(Some(0)), ready(ev), ready(bt), ready(bat))
         };
         if bt_ready && let Some((b, bt)) = bar.bt.as_mut() {
             let before = bt.summary();
@@ -333,6 +342,17 @@ fn run() -> Res<()> {
         }
 
         bar.preview_tick(&qh);
+
+        // The charge, on a power event or once a minute.
+        if let Some((b, w, at)) = bar.bat.as_mut()
+            && ((bat_ready && aosset::battery::changed(&*w)) || at.elapsed().as_secs() >= 59)
+        {
+            *at = Instant::now();
+            if let Some(now) = aosset::battery::battery() {
+                bar.dirty |= now != *b;
+                *b = now;
+            }
+        }
 
         if bar.cfg.clock {
             let now = clock::format(&bar.zone, clock::now());
@@ -383,6 +403,7 @@ impl Bar {
             live: self.live,
             power: self.power,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
+            battery: self.bat.as_ref().map(|b| b.0),
             update: self.update,
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
@@ -626,6 +647,7 @@ fn preview(out: &str) -> ExitCode {
             live: (2, 1, 1),
             power: Some(1),
             bluetooth: Some((true, 1)),
+            battery: aosset::battery::battery(),
             update: Some(ui::Upd::Ready),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {

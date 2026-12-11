@@ -5,6 +5,7 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::process::Command;
 
 /// An optional feature, from `dotfiles/modules.txt`.
 pub struct Module {
@@ -92,6 +93,22 @@ pub fn modules() -> Vec<String> {
     conf()
         .and_then(|c| fs::read_to_string(c).ok())
         .map(|c| parse(&c))
+        .unwrap_or_default()
+}
+
+/// This machine's hardware layers and what was found, from
+/// `scripts/hardware --about`, the detection `install.sh` uses.
+pub fn hardware() -> Vec<(String, String)> {
+    Command::new(crate::repo().join("scripts/hardware"))
+        .arg("--about")
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.split_once('\t'))
+                .map(|(l, a)| (l.into(), a.into()))
+                .collect()
+        })
         .unwrap_or_default()
 }
 

@@ -126,6 +126,8 @@ pub struct View<'a> {
     pub power: Option<u8>,
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
+    /// The system battery (laptops).
+    pub battery: Option<aosset::battery::Battery>,
     /// scripts/update: something to see (`Upd`), or None.
     pub update: Option<Upd>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
@@ -256,6 +258,26 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         let tw = text_width(font, v.font_size * s, clock) / s;
         right -= tw;
         c.text(font, v.font_size * s, right * s, cy, clock, fg);
+        right -= 10.0;
+    }
+    // Left of it, on a laptop: the charge, in the accent while charging, in
+    // yellow when low on battery.
+    if let (Some(font), Some(bat)) = (v.font, v.battery) {
+        let col = Rgba::hex(
+            match bat {
+                _ if bat.charging => t.accent,
+                _ if !bat.plugged && bat.pct <= 15 => t.yellow,
+                _ => t.fg,
+            },
+            1.0,
+        );
+        let (iw, ih) = (17.0, 9.0);
+        right -= iw + 2.0;
+        battery_icon(c, right * s, cy, iw * s, ih * s, s, bat.pct, col);
+        let label = format!("{}%", bat.pct);
+        let tw = text_width(font, v.font_size * 0.85 * s, &label) / s;
+        right -= tw + 5.0;
+        c.text(font, v.font_size * 0.85 * s, right * s, cy, &label, col);
         right -= 10.0;
     }
     let b = h - 8.0;
@@ -420,6 +442,21 @@ fn mode_icon(c: &mut Canvas, cx: f32, cy: f32, r: f32, light: bool, col: Rgba) {
             disc(x, y, cx, cy, r * 0.85).max(-disc(x, y, ox, oy, r * 0.7))
         });
     }
+}
+
+/// A square battery `w` by `h` from `x`, filled to `pct`, with its terminal
+/// on the right.
+#[allow(clippy::too_many_arguments)]
+fn battery_icon(c: &mut Canvas, x: f32, cy: f32, w: f32, h: f32, s: f32, pct: u8, col: Rgba) {
+    let (t, y) = (s, cy - h / 2.0);
+    let body = w - 2.0 * s;
+    c.rect(x, y, body, t, col);
+    c.rect(x, y + h - t, body, t, col);
+    c.rect(x, y, t, h, col);
+    c.rect(x + body - t, y, t, h, col);
+    c.rect(x + body, cy - h / 4.0, 2.0 * s, h / 2.0, col);
+    let fill = (body - 4.0 * t) * pct as f32 / 100.0;
+    c.rect(x + 2.0 * t, y + 2.0 * t, fill, h - 4.0 * t, col);
 }
 
 /// A bell, `half` tall either side of `cy`: a dome on flared sides, a lip,

@@ -7,7 +7,7 @@
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"agents":[[label,command,in use],..],"mods":
-//! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
+//! [[name,about,on],..],"hw":[what was detected],"pending":bool,"session":[on,apps],"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
 //! release,[change,..],[[name,from,to],..],undo],"profiles":[names],
 //! "sleeps":[names],"busy":bool,"err":".."}` (backup: module installed, destination
@@ -131,6 +131,7 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
+        let hw = list(st.hw.iter().map(|(_, about)| js(about)));
         let has = |m: &str, l: &[String]| l.iter().any(|x| x == m);
         let ready = |m: &str| has(m, &st.on) && has(m, &st.applied);
         let b = &st.backup;
@@ -166,7 +167,7 @@ impl Settings {
             has("gaming", &st.on)
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"hw":{hw},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,

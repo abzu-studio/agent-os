@@ -49,7 +49,8 @@ window, instead of editing config files.
   registry); tap one to make it yours. Super+A, the bar, the palette and
   Super+Print follow it (`~/.config/agent-os/agent`). Agents themselves are
   modules: `claude` (the default), `codex`, `gemini`.
-- **Modules:** the optional modules in `dotfiles/modules.txt`, switched on
+- **Modules:** first what this machine was detected with
+  ([hardware](../../../docs/hardware.md)), then the optional modules in `dotfiles/modules.txt`, switched on
   in the host's `host.conf`. They apply when the installer runs; Settings
   says when that is still to do and can start it in a terminal.
 

@@ -126,6 +126,10 @@ pub struct View<'a> {
     pub catalog: &'a [Module],
     pub on: &'a [String],
     pub applied: &'a [String],
+    /// Detected hardware: layer, what was found.
+    pub hw: &'a [(String, String)],
+    /// Modules or hardware the installer has yet to apply.
+    pub pending: bool,
     pub session: (bool, usize),
     pub backup: &'a backup::Status,
     pub update: &'a update::Status,
@@ -858,6 +862,13 @@ impl P<'_, '_> {
 
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
+        // What this machine was detected with: installed for it, nothing to pick.
+        self.label(y, "This machine");
+        for (_, about) in v.hw {
+            self.note(y, about, t.text);
+        }
+        *y += 8.0;
+        self.label(y, "Optional");
         for (i, m) in v.catalog.iter().enumerate() {
             let on = v.on.contains(&m.name);
             self.row(
@@ -870,14 +881,8 @@ impl P<'_, '_> {
                 false,
             );
         }
-        let mut want = v.on.to_vec();
-        want.retain(|m| v.catalog.iter().any(|c| c.name == *m));
-        let pending = v
-            .catalog
-            .iter()
-            .any(|c| want.contains(&c.name) != v.applied.contains(&c.name));
         *y += 12.0;
-        if pending {
+        if v.pending {
             self.note(y, "Changes take effect when the installer runs.", t.yellow);
             self.chip(
                 self.x0,

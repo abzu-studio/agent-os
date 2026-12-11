@@ -163,7 +163,8 @@ fn group_of(b: &Bind) -> usize {
 
 pub fn condense(binds: &[Bind]) -> Vec<Group> {
     let mut acc: Vec<Acc> = Vec::new();
-    for b in binds {
+    // Lid and tablet-mode switches are not keys anyone presses.
+    for b in binds.iter().filter(|b| !b.key.starts_with("switch:")) {
         let mut desc = if b.desc.is_empty() {
             format!("({})", b.disp)
         } else {

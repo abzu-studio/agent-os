@@ -19,6 +19,8 @@ rustix = { workspace = true, features = ["event", "fs"] }
 wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
 # The Bluetooth indicator: aosblue's small D-Bus client and BlueZ model.
 aosblue.workspace = true
+# The battery (laptops): aosset's sysfs reader and uevent watch.
+aosset.workspace = true
 # Which agent is yours, and its colour.
 aosagent.workspace = true
 # Shared design language: springs and tints (no dependencies of its own).
