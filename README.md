@@ -16,8 +16,9 @@ One command turns a clean Arch install into a fast, minimal Hyprland desktop
 where your AI agent is part of the system (Claude Code by default; Codex,
 Gemini CLI or your own as a module): you can talk to it, hand it a screenshot,
 approve its actions from a notification, or run it from the command palette.
-Everything the desktop needs is a small Rust tool drawn in one sharp,
-liquid-glass design language, nothing runs until it is needed, and every
+Everything the desktop needs is a small Rust tool drawn in one design
+language, Instrument (flat ink, corner ticks, mono type, every agent a live
+scope trace), nothing runs until it is needed, and every
 update can be undone from the boot menu.
 
 ![Agent OS: the command palette over the task manager, with the notification center open beside the keybind wallpaper](docs/media/desktop.png)
@@ -40,7 +41,7 @@ update can be undone from the boot menu.
   one bootable from the boot menu, updates that roll themselves back if the
   desktop stops starting, plus encrypted daily backups with
   [restic](https://restic.net) when you want them off the machine.
-- **Secure by default.** A glass lock screen and a firewall that lets in only
+- **Secure by default.** A lock screen and a firewall that lets in only
   the companion app, from the local network.
 - **A companion app.** Every desktop module as a touch surface on a tablet,
   laptop or any browser, served from your machine over the LAN.
@@ -100,7 +101,7 @@ companion app follow the theme, on a schedule or with **Super+Shift+T**.
 
 ![The desktop switching between the light and dark themes](docs/media/light-dark.gif)
 
-**Depth, the wallpaper.** The theme's accent as two glows of pigment in glass,
+**Depth, the wallpaper.** The theme's accent as two low glows under a hairline grid,
 drawn at your screen's exact resolution with no image file, and recoloured
 with every theme. **Super+Shift+W**, Settings or the companion app switch it
 to the live keybinds and back.

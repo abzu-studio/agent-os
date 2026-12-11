@@ -12,28 +12,31 @@
 <title>Agent OS</title>
 <style>
 :root{/*THEME*/}
-html{--spring:linear(0,.068,.227,.422,.615,.783,.914,1.006,1.062,1.089,1.095,1.086,1.07,1.051,1.033,1.018,1.006,.998,.993,.991,.991,.992,1);--deep:var(--accent_deep,color-mix(in srgb,var(--accent) 45%,black));--grad:linear-gradient(90deg,var(--deep),var(--accent));--gradv:linear-gradient(to top,var(--deep),var(--accent))}
-@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:local("Inter"),url(inter.ttf)}
+html{--deep:var(--accent_deep,color-mix(in srgb,var(--accent) 45%,black));--grad:linear-gradient(90deg,var(--deep),var(--accent));--gradv:linear-gradient(to top,var(--deep),var(--accent));--ease:cubic-bezier(.2,.8,.2,1)}
+@font-face{font-family:Mono;font-weight:100 900;font-display:swap;src:local("JetBrains Mono"),local("JetBrainsMono Nerd Font"),url(mono.ttf)}
 *{box-sizing:border-box;margin:0;padding:0;border:0;border-radius:0;font:inherit;color:inherit;background:none;-webkit-appearance:none;appearance:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-body{display:flex;flex-direction:column;background:var(--background);color:var(--foreground);font:500 13px/1.2 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-/* Liquid glass, as the liquid-glass kit's Button and Slider, square, no borders.
-   .gl: a pane over what is behind it, swelling when pressed. .th: a slider's thumb,
-   none at rest (the fill's end is the value); while .held, a clear lens of the
-   bar's own thickness drawn out along it on aosglass::PRESS's spring. CSS only: the GPU composites it. */
-.gl{-webkit-backdrop-filter:blur(10px) saturate(1.6);backdrop-filter:blur(10px) saturate(1.6);background-image:linear-gradient(rgb(255 255 255/.09),rgb(255 255 255/0) 45%,rgb(0 0 0/.08));box-shadow:0 4px 14px rgb(0 0 0/.22);transition:transform .3s cubic-bezier(.3,1.6,.5,1),background-color .15s}
-.gl:not(.on){background-color:color-mix(in srgb,var(--dark_background) 55%,transparent)}
-.gl:active{transform:scale(1.06)}
-.th{position:absolute;z-index:1;pointer-events:none;opacity:0;transform:scaleX(0);background:linear-gradient(rgb(255 255 255/.16),rgb(255 255 255/.04));-webkit-backdrop-filter:blur(1px) saturate(1.8) brightness(1.15);backdrop-filter:blur(1px) saturate(1.8) brightness(1.15);transition:transform .55s var(--spring),opacity .15s}
-.held .th{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.gl,.th{transition:none}}
-/* Minimal nav: the tab names, and a glass marker that glides to the open one
-   (aosglass::MOVE's feel). Connection state shows only when it is lost. */
-nav{position:relative;display:flex;align-items:stretch;height:52px;flex:none;padding:6px}
-nav button{position:relative;z-index:1;padding:0 16px;font-size:15px;text-transform:capitalize;color:var(--dark_foreground);transition:color .2s}
-nav button.on{color:var(--bright_foreground)}
-nav s{position:absolute;top:6px;bottom:6px;left:var(--x,0);width:var(--w,0);background:color-mix(in srgb,var(--bright_foreground) 9%,transparent);box-shadow:0 4px 14px rgb(0 0 0/.18);transition:left .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
-nav i{display:flex;align-items:center;margin-left:auto;padding:0 14px;font-style:normal;color:var(--red);transition:opacity .3s}
+/* Instrument, as aoskit: flat ink on a hairline grid, no blur, no shadows. */
+body{display:flex;flex-direction:column;background:var(--background);--g:color-mix(in srgb,var(--accent) 6%,transparent);background-image:linear-gradient(var(--g) 1px,transparent 1px),linear-gradient(90deg,var(--g) 1px,transparent 1px);background-size:24px 24px;color:var(--foreground);font:500 13px/1.25 Mono,monospace;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h2,h3{text-transform:uppercase;letter-spacing:.14em}
+/* .gl: a flat slab whose corner ticks light up under the finger (aoskit::draw::button).
+   .th: a slider's hairline knob, thicker while .held. Segmented tracks (aoskit's meter). */
+.gl{--t:transparent;--k:linear-gradient(var(--t),var(--t));background-image:var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k);background-repeat:no-repeat;background-size:10px 1px,1px 10px;background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;transition:background-color .12s}
+.gl:not(.on){background-color:color-mix(in srgb,var(--dark_background) 94%,transparent)}
+.gl:active{--t:var(--accent)}
+@media (hover:hover){.gl:hover{--t:var(--accent)}}
+.th{position:absolute;z-index:1;pointer-events:none;background:var(--bright_foreground);transition:transform .14s var(--ease)}
+.held .th{transform:scaleX(2)}
+.sk i,.sk::before,.sl .tr i,.col .fill{-webkit-mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px)}
+.col .fill{-webkit-mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Nav: caps tab names over a solid accent marker that slides to the open one.
+   Connection state shows only when it is lost. */
+nav{position:relative;display:flex;align-items:stretch;height:52px;flex:none;padding:8px}
+nav button{position:relative;z-index:1;padding:0 16px;font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:var(--dark_foreground);transition:color .2s}
+nav button.on{color:var(--background)}
+nav s{position:absolute;top:8px;bottom:8px;left:var(--x,0);width:var(--w,0);background:var(--accent);transition:left .3s var(--ease),width .3s var(--ease)}
+nav i{display:flex;align-items:center;margin-left:auto;padding:0 14px;font-style:normal;text-transform:uppercase;letter-spacing:.14em;color:var(--red);transition:opacity .3s}
 nav i.up{opacity:0}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 </style>

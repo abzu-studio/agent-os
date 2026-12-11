@@ -64,10 +64,11 @@ All custom software is one Cargo workspace in `tools/`. The desktop tools draw
 with software rendering into shared-memory Wayland buffers (no GTK, no GPU
 context), talk to system services over hand-written protocol clients (D-Bus,
 PulseAudio, Hyprland IPC) rather than large frameworks, and share one design
-library, `aosglass`: the renderer, the theme loader and the liquid-glass controls.
+library, `aoskit`: the renderer, the theme loader, the font and the Instrument
+controls.
 
 ```
-aosglass ── renderer, theme loader, liquid-glass controls (lens, springs)
+aoskit ── renderer, theme, font, Instrument controls (ticks, meters, traces)
   ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
   ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
   ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
@@ -93,7 +94,10 @@ ships on both at once.
 
 ## Design language
 
-Square corners, no borders, liquid-glass controls, and an ultramarine accent.
+Instrument: flat ink on a hairline grid, square corner ticks instead of borders,
+monospace capitals for labels, segmented meters, OFF/ON toggles, every agent drawn
+as a live scope trace, motion that snaps and settles, and an ultramarine accent.
+Nothing is blurred: no compositor blur pass, no refraction on the CPU.
 Themes are Omarchy-format `colors.toml` files in `themes/`; the Rust tools read
 them directly and templates render the rest (terminal, launcher,
 GTK, Qt, the login screen). See [themes/README.md](../themes/README.md).

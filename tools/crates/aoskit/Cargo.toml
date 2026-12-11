@@ -1,0 +1,15 @@
+[package]
+name = "aoskit"
+description = "Agent OS Instrument kit: the shared renderer, theme, font, meters, ticks and agent scope traces"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The shared renderer and theme loader (ab_glyph for text), and rustix for the theme watch.
+[dependencies]
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+
+[lints]
+workspace = true

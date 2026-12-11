@@ -12,7 +12,7 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "net"] }
-aosglass.workspace = true
+aoskit.workspace = true
 # The Agent section: which AI agents are installed, and which one is yours.
 aosagent.workspace = true
 # Sound: the mixer's own device picks (its output and microphone).

@@ -13,15 +13,15 @@
 
 mod agent;
 mod art;
-use aosglass::draw;
+use aoskit::draw;
 mod hook;
 mod hypr;
 mod media;
 mod notify;
-use aosglass::theme;
+use aoskit::theme;
 mod ui;
 
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::Instant;
 
 use ab_glyph::FontVec;
@@ -160,9 +160,9 @@ fn run() -> Res<()> {
     let mut hypr: Option<hypr::Hypr> = None;
     let mut full = false;
     let mut ui: Option<(EventQueue<App>, App)> = None;
-    let mut font_path: Option<String> = None;
+    let mut font: Option<FontVec> = None;
     let mut arts = art::Arts::new()?;
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     let mut status = String::new();
 
     loop {
@@ -180,12 +180,15 @@ fn run() -> Res<()> {
             hypr = None;
         }
         if want && !full && ui.is_none() {
-            match App::open(font_path.get_or_insert_with(find_font)) {
+            match App::open(&mut font) {
                 Ok(u) => ui = Some(u),
                 Err(e) => eprintln!("aoslive: {e}"),
             }
-        } else if (!want || full || ui.as_ref().is_some_and(|u| u.1.closed)) && ui.is_some() {
-            ui = None;
+        } else if (!want || full || ui.as_ref().is_some_and(|u| u.1.closed))
+            && let Some((_, app)) = ui.take()
+        {
+            // Keep the face for the next time the cards open: no fontconfig again.
+            font = Some(app.font);
         }
 
         let mut acts = Vec::new();
@@ -561,28 +564,6 @@ fn status(cmd: &str) -> Res<()> {
     Ok(())
 }
 
-fn find_font() -> String {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:medium"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    [
-        fc.as_str(),
-        "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    ]
-    .into_iter()
-    .find(|p| !p.is_empty() && std::path::Path::new(p).exists())
-    .unwrap_or_default()
-    .into()
-}
-
-fn load_font(path: &str) -> Res<FontVec> {
-    Ok(FontVec::try_from_vec(std::fs::read(path)?).map_err(|_| "bad font file")?)
-}
-
 /// A drag follows relative pointer motion, not surface-local positions:
 /// those shift as the surface moves, and events already in flight when it
 /// moves would count the same motion twice, making the cards jitter.
@@ -633,7 +614,7 @@ struct App {
 }
 
 impl App {
-    fn open(font: &str) -> Res<(EventQueue<App>, App)> {
+    fn open(font: &mut Option<FontVec>) -> Res<(EventQueue<App>, App)> {
         let conn = Connection::connect_to_env()?;
         let (globals, queue) = registry_queue_init(&conn)?;
         let qh = queue.handle();
@@ -669,7 +650,10 @@ impl App {
             relative: RelativePointerState::bind(&globals, &qh),
             conn,
             theme: theme::Theme::load(),
-            font: load_font(font)?,
+            font: font
+                .take()
+                .or_else(|| aoskit::font(""))
+                .ok_or("no font found")?,
             scale: 1,
             n: (1, false),
             scroll: 0,
@@ -928,7 +912,7 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
     ];
     let _ = b;
     let (t, s) = (theme::Theme::load(), 2.0);
-    let font = load_font(&find_font())?;
+    let font = aoskit::font("").ok_or("no font found")?;
     let (w, h) = (
         (ui::W * s) as usize,
         (ui::height(cards.len(), true) * s) as usize,

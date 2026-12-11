@@ -11,8 +11,8 @@ publish.workspace = true
 # client.
 [dependencies]
 aosblue.workspace = true
-# Glass buttons (the liquid-glass kit's Button, on the CPU).
-aosglass.workspace = true
+# The Instrument kit: renderer, theme, font, buttons and agent traces.
+aoskit.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event"] }

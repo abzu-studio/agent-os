@@ -66,8 +66,6 @@ pub struct View<'a> {
     /// A pairing request waiting for an answer: device, code to compare.
     pub prompt: Option<(&'a str, Option<u32>)>,
     pub status: &'a str,
-    /// The power switch's knob: position (0 off, 1 on) and press (0..1, may overshoot).
-    pub knob: (f32, f32),
 }
 
 /// Paired devices (connected first), and named devices nearby (strongest first).
@@ -107,12 +105,6 @@ impl P<'_, '_> {
         let s = self.v.scale;
         self.c.rect(x * s, y * s, w * s, h * s, col);
     }
-    /// The accent gradient over `r`, deep to bright, left to right, at alpha `a`.
-    fn grad(&mut self, (x, y, w, h): Rect, a: f32) {
-        let (s, t) = (self.v.scale, self.v.t);
-        let ab = (Rgba::hex(t.deep, a), Rgba::hex(t.accent, a));
-        self.c.grad(x * s, y * s, w * s, h * s, ab, false);
-    }
     fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32, a: f32) {
         let k = self.v.scale;
         self.c
@@ -132,16 +124,13 @@ impl P<'_, '_> {
         }
         out
     }
-    /// The liquid-glass kit's Button surface, square: clear glass with a tint.
-    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let t = self.v.t;
-        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
-        // The accent is never flat: it rises from deep to bright through the glass.
-        if tint.0 == t.accent {
-            (l.tint.0, l.tint_to) = (t.deep, t.accent);
-        }
-        let (w, h) = (self.c.w, self.c.h);
-        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, self.v.t.bg);
+    /// The kit's flat button surface: `tint` (colour, alpha), ticked under the pointer.
+    fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let tick = hover.then(|| Rgba::hex(t.accent, 1.0));
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c
+            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
     }
     fn hovered(&self, h: Hit) -> bool {
         self.v.hover == Some(h)
@@ -161,15 +150,15 @@ impl P<'_, '_> {
         let w = self.width(11.0, label) + 20.0;
         let r = (right - w, cy - 13.0, w, 26.0);
         let hover = hit.is_some_and(|h| self.hovered(h));
-        // The liquid-glass kit's Button, square. Minimal: a quiet button is just
-        // its label until the pointer is on it; then the glass swells in.
+        // The kit's flat button. Minimal: a quiet button is just its label until
+        // the pointer is on it; then it fills and ticks.
         if on {
-            self.glass(r, hover, (col, if hit.is_some() { 0.85 } else { 0.35 }));
+            self.slab(r, hover, (col, if hit.is_some() { 1.0 } else { 0.35 }));
         } else if hover {
-            self.glass(r, true, (t.text, aosglass::SELECTED));
+            self.slab(r, true, (t.text, aoskit::SELECTED));
         }
         let fg = match (on, hit.is_some()) {
-            (true, _) if col == t.accent => 0xffffff,
+            (true, _) if col == t.accent => t.bg,
             (true, _) => t.dark,
             (false, false) => t.dim,
             _ if hover => t.text,
@@ -201,10 +190,7 @@ impl P<'_, '_> {
             .hover
             .is_some_and(|h| matches!(h, Hit::Dev(j, _) if j == i));
         if row {
-            self.rect(
-                (0.0, *y, v.w, ROW),
-                Rgba::hex(t.text, aosglass::HOVER * 0.6),
-            );
+            self.rect((0.0, *y, v.w, ROW), Rgba::hex(t.text, aoskit::HOVER * 0.6));
         }
         // Buttons, right to left: the one that matters, and the rest only on hover.
         let mut bx = right + 8.0;
@@ -263,10 +249,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         v,
         hits: Vec::new(),
     };
-    // Glass over the compositor's blur, across the whole window; denser than
-    // the cards (0.7) so the small text stays clear of whatever is behind it.
-    let (w, h) = (p.c.w, p.c.h);
-    p.c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.86), 10.0 * v.scale);
+    // Flat ink across the whole window, ticked at its corners.
+    p.c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
 
     // Header: title, adapter name, power switch, close.
     let (x0, right) = (PAD, v.w - PAD);
@@ -282,32 +266,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         p.text(x0 + tw + 10.0, hy + 1.0, 11.0, &sub, t.dim, 1.0);
     }
     if a.is_some() {
-        // Power: the liquid-glass kit's Switch, square. A track in design units of
-        // 137 x 60 with a frosted 81 x 51 knob that swells 1.55x into a clear lens
-        // while held or crossing (controls/Switch.tsx).
-        let u = 22.0 / 60.0;
-        let sw = (right - 137.0 * u, hy - 11.0, 137.0 * u, 22.0);
+        // Power: the kit's OFF/ON toggle.
+        let sw = (right - 64.0, hy - 10.0, 64.0, 20.0);
         let hov = p.hovered(Hit::Power);
-        let (pos, press) = v.knob;
-        p.rect(sw, Rgba::hex(t.text, if hov { 0.16 } else { 0.1 }));
-        p.grad(sw, pos.clamp(0.0, 1.0));
-        let knob = (81.0, 51.0);
-        let o = aosglass::Optics {
-            refraction: 26.0,
-            ..aosglass::SLIDER.scaled(knob.1 * 1.55 / 120.0)
-        };
-        let mut l = aosglass::pressed(
-            press,
-            knob,
-            (knob.0 * 1.55, knob.1 * 1.55),
-            aosglass::REST_FROST,
-            &o,
+        let s = v.scale;
+        let off = Rgba::hex(if hov { t.text } else { t.dim }, 1.0);
+        p.c.toggle(
+            v.font,
+            (sw.0 * s, sw.1 * s, sw.2 * s, sw.3 * s),
+            a.is_some_and(|a| a.powered),
+            Rgba::hex(t.text, 0.07),
+            Rgba::hex(t.accent, 1.0),
+            Rgba::hex(t.bg, 1.0),
+            off,
         );
-        l.x = sw.0 / u + 4.5 + knob.0 / 2.0 + pos * (137.0 - knob.0 - 9.0);
-        l.y = sw.1 / u + 30.0;
-        let dev = u * v.scale;
-        let (cw, ch) = (p.c.w, p.c.h);
-        aosglass::lens(p.c.buf, cw, ch, dev, &l, t.bg);
         p.hits.push((sw, Hit::Power));
     }
     y += 28.0 + 12.0;
@@ -321,7 +293,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Some(a) => {
             if let Some((name, code)) = v.prompt {
                 let r = (x0, y, right - x0, 64.0);
-                p.glass(r, false, (t.accent, 0.18));
+                p.slab(r, false, (t.accent, 0.14));
+                p.c.ticks(
+                    (r.0 * v.scale, r.1 * v.scale, r.2 * v.scale, r.3 * v.scale),
+                    (10.0 * v.scale).round(),
+                    v.scale.round().max(1.0),
+                    Rgba::hex(t.accent, 1.0),
+                );
                 let ask = p.fit(13.0, &format!("Pair with {name}?"), 230.0);
                 p.text(x0 + 12.0, y + 22.0, 13.0, &ask, t.text, 1.0);
                 let line = match code {
@@ -372,7 +350,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             let r = (0.0, y, v.w, 34.0);
             let on = a.discovering;
             if p.hovered(Hit::Scan) {
-                p.glass(r, true, (t.text, aosglass::HOVER));
+                p.slab(r, true, (t.text, aoskit::HOVER));
             }
             let label = if on {
                 "Stop searching"

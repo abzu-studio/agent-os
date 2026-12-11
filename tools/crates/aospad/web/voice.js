@@ -6,11 +6,11 @@ const CSS = `
 .cv{flex:1;min-width:0;display:flex;flex-direction:column}
 .cv header{display:flex;align-items:center;gap:18px;height:84px;flex:none}
 .cv header i{width:14px;height:14px;background:var(--muted)}
-.cv.live header i{background:var(--accent);box-shadow:0 0 18px var(--accent)}
+.cv.live header i{background:var(--accent)}
 .cv.error header i{background:var(--red)}
 .cv h2{font-size:30px;font-weight:300;text-transform:capitalize;color:var(--bright_foreground)}
 .cv header small{color:var(--dark_foreground);font-size:14px}
-.cv header button{margin-left:auto;height:56px;padding:0 30px;font-size:18px;font-weight:600;background:var(--grad);color:#fff}
+.cv header button{margin-left:auto;height:56px;padding:0 30px;font-size:18px;font-weight:600;background:var(--accent);color:var(--background)}
 .cv.live header button{background:var(--red)}
 .lg{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-top:8px}
 .lg,.lg *{touch-action:pan-y}
@@ -25,7 +25,7 @@ const CSS = `
 .set h3{margin:16px 0 4px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
 .set div{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
 .set button{height:48px;font-size:15px;text-transform:capitalize;color:var(--foreground)}
-.set button.on{background:var(--grad);color:#fff}
+.set button.on{background:var(--accent);color:var(--background)}
 `
 export default (root, post) => {
   const h = (tag, cls, parent, text) => {

@@ -6,7 +6,7 @@ const CSS = `
 .st{flex:1;min-height:0;display:flex;gap:28px;padding:4px 20px 20px}
 .st .rl{display:flex;flex-direction:column;gap:3px;width:190px;flex:none}
 .st .rl button{height:56px;padding:0 18px;text-align:left;font-size:17px;color:var(--dark_foreground)}
-.st .rl button.on{background:color-mix(in srgb,var(--bright_foreground) 9%,transparent);color:var(--bright_foreground)}
+.st .rl button.on{background:color-mix(in srgb,var(--accent) 14%,transparent);box-shadow:inset 2px 0 var(--accent);color:var(--bright_foreground)}
 .st .pg{flex:1;min-height:0;overflow-y:auto;padding-bottom:20px}
 .st .pg,.st .pg *{touch-action:pan-y}
 .st h2{font-size:24px;font-weight:600;color:var(--bright_foreground);margin:12px 0 8px}
@@ -14,12 +14,12 @@ const CSS = `
 .st .err{min-height:20px;margin:6px 0;color:var(--yellow)}
 .st .ch{display:flex;flex-wrap:wrap;gap:3px}
 .st .ch button{height:48px;padding:0 20px;font-size:16px;color:var(--foreground)}
-.st .on,.st .ch button.on{background:var(--grad);color:#fff}
+.st .on,.st .ch button.on{background:var(--accent);color:var(--background)}
 .st .ls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:3px}
 .st .r{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:68px;padding:10px 18px;text-align:left}
 .st .r b{font-size:17px;font-weight:500;color:var(--bright_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st .r small{font-size:14px;color:var(--dark_foreground)}
-.st .r.on b,.st .r.on small{color:#fff}
+.st .r.on b,.st .r.on small{color:var(--background)}
 .st .sw{position:relative;min-height:76px;padding:14px 18px;text-align:left;font-size:17px;background:var(--bg)}
 .st .sw b{font-weight:500;color:var(--fg)}
 .st .sw i{position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--ac)}
@@ -32,7 +32,7 @@ const CSS = `
 .st .sk{position:relative;height:44px;touch-action:none}
 .st .sk::before{content:"";position:absolute;inset:19px 0;background:var(--muted)}
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
-.st .sk u{top:19px;width:18px;height:6px;margin-left:-9px}
+.st .sk u{top:16px;width:2px;height:12px;margin-left:-1px}
 `
 const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Agent', 'Modules']
 const ago = t => {
@@ -63,7 +63,7 @@ export default (root, post) => {
     const row = h('div', 'ch', parent)
     items.forEach((t, i) => (h('button', 'gl' + (i == on ? ' on' : ''), row, t).onclick = () => send(cmd(i))))
   }
-  // A Slider: track and fill, a lens while held. Sends at most every 80 ms
+  // A Slider: segmented track, a hairline knob, thicker while held. Sends at most every 80 ms
   // while dragged (a monitor takes one message per 50 ms) and on release.
   let held = false
   const slider = (parent, label, f, text, cmd) => {

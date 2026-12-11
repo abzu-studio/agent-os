@@ -22,8 +22,8 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aosbar`](crates/aosbar) | Top bar: workspaces with live previews, your AI agent in the centre, Bluetooth, fullscreen toggle and clock. Wakes once a minute. |
 | [`aosblue`](crates/aosblue) | Bluetooth panel: pair, connect, trust and forget devices; lets phones play audio through the PC. Its library is the D-Bus client the bar and companion app use. |
 | [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to your AI agent. No daemon of its own. |
-| [`aosglass`](crates/aosglass) | Library every panel draws with: the software renderer, the theme loader and the liquid-glass controls (lens, springs, press morph). |
-| [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS, notifications, and every AI agent's sessions with Allow and Deny; hide under fullscreen windows. |
+| [`aoskit`](crates/aoskit) | Library every panel draws with: the software renderer, the theme loader, the font and the Instrument controls (corner ticks, segmented meters, toggles, agent scope traces, springs). |
+| [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS, notifications, and every AI agent's sessions as scope traces with Allow and Deny; hide under fullscreen windows. |
 | [`aosmix`](crates/aosmix) | Virtual mixing desk on PipeWire: strips, buses, noise suppression, EQ. The engine is a LADSPA plugin inside PipeWire. |
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |
 | [`aospal`](crates/aospal) | Command palette (Super+K): apps, windows, settings, keybinds, files and ask your AI agent in one box. Runs only while open. |
@@ -31,4 +31,4 @@ cargo build --profile profiling  # release speed, with symbols for perf
 | [`aosset`](crates/aosset) | Settings: display, sound, network, theme and modules, saved to the host's files (Super+I). Its library is the companion app's settings tab. |
 | [`aostop`](crates/aostop) | Task manager: CPU, memory, GPU and power graphs that open into their processes. |
 | [`aosvoice`](crates/aosvoice) | Voice control (module `claude`): push-to-talk speech recognition on your machine, Claude Code with an Agent OS MCP server, spoken replies. |
-| [`keywall`](crates/keywall) | The wallpaper: Depth, the theme's accent as glows of pigment in glass, or the live Hyprland keybinds (Super+Shift+W). Redraws only when what it shows changes. |
+| [`keywall`](crates/keywall) | The wallpaper: Depth, the theme's accent as low glows under a hairline grid, or the live Hyprland keybinds (Super+Shift+W). Redraws only when what it shows changes. |

@@ -6,16 +6,16 @@ const CSS = `
 .pl input::placeholder{color:var(--dark_foreground)}
 .pl .tabs{position:relative;display:flex;height:44px}
 .pl .tabs button{position:relative;z-index:1;padding:0 14px;font-size:15px;color:var(--dark_foreground);transition:color .2s}
-.pl .tabs button.on{color:var(--bright_foreground)}
-.pl .tabs s{position:absolute;top:0;bottom:0;left:var(--x,0);width:var(--w,0);background:color-mix(in srgb,var(--bright_foreground) 9%,transparent);transition:left .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
+.pl .tabs button.on{color:var(--background)}
+.pl .tabs s{position:absolute;top:0;bottom:0;left:var(--x,0);width:var(--w,0);background:var(--accent);transition:left .45s var(--ease),width .45s var(--ease)}
 .pl ul{flex:1;min-height:0;overflow-y:auto;list-style:none;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .pl li{display:flex;align-items:baseline;gap:14px;height:60px;padding:0 20px;line-height:60px;white-space:nowrap}
 .pl li b{font-size:18px;font-weight:500;color:var(--bright_foreground);overflow:hidden;text-overflow:ellipsis;flex:none;max-width:60%}
 .pl li span{flex:1;min-width:0;font-size:15px;color:var(--dark_foreground);overflow:hidden;text-overflow:ellipsis}
 .pl li i{font-style:normal;font-size:14px;color:var(--dark_foreground)}
 .pl li.c i{color:var(--accent)}
-.pl li:active,.pl li.ran{background:var(--grad)}
-.pl li:active *,.pl li.ran *{color:#fff}
+.pl li:active,.pl li.ran{background:color-mix(in srgb,var(--accent) 14%,transparent);box-shadow:inset 2px 0 var(--accent)}
+.pl li:active *,.pl li.ran *{color:var(--bright_foreground)}
 .pl p{padding:20px;color:var(--dark_foreground);font-size:16px}
 `
 const TABS = [['All'], ['Apps', 'App'], ['Windows', 'Window'], ['Settings', 'Setting'], ['Keys', 'Keybind'], ['Files', 'File']]

@@ -24,7 +24,7 @@ aosset.workspace = true
 # Which agent is yours, and its colour.
 aosagent.workspace = true
 # Shared design language: springs and tints (no dependencies of its own).
-aosglass.workspace = true
+aoskit.workspace = true
 
 [lints]
 workspace = true

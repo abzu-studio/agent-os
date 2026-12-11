@@ -19,8 +19,8 @@ ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "mm"] }
 # Native PulseAudio protocol (talks to pipewire-pulse): volumes, routing, peak meters.
 pulseaudio = "0.3"
-# The glass fader caps (the liquid-glass kit's slider lens, on the CPU).
-aosglass.workspace = true
+# The Instrument kit: renderer, theme, font, meters and knobs.
+aoskit.workspace = true
 
 [lints]
 workspace = true

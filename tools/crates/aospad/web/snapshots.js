@@ -6,7 +6,7 @@ const CSS = `
 .side h2{font-size:64px;font-weight:200;letter-spacing:-.04em;color:var(--bright_foreground)}
 .side h3{font-size:16px;color:var(--foreground);margin-bottom:14px}
 .side button{height:56px;padding:0 18px;text-align:left;font-size:16px;color:var(--foreground)}
-.side button.on{background:var(--grad);color:#fff}
+.side button.on{background:var(--accent);color:var(--background)}
 .list{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:3px}
 .row{display:grid;grid-template-columns:84px 1fr auto;align-items:baseline;gap:4px 18px;padding:14px 18px;background:var(--dark_background)}
 .row b{grid-row:span 2;font-size:30px;font-weight:200;color:var(--muted)}

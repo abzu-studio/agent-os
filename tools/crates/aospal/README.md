@@ -35,12 +35,12 @@ opens it on the Apps filter. Press the key again, or Esc, to close it.
 Nothing runs until you open it. It reads the desktop entries, Hyprland's
 windows and binds, and the recent-files list once when it opens, then blocks
 in poll(2) on the Wayland socket and redraws only when something changes. A
-glass layer surface on the overlay layer takes the keyboard while it is open;
+layer surface on the overlay layer takes the keyboard while it is open;
 keys go through xkbcommon, so every layout types correctly.
 
 Drawn on the CPU into a shared-memory buffer, as the other panels are; the
-selection and the filter marker are the liquid-glass kit's lens (`aosglass`),
-gliding on its MOVE spring. Everything it starts goes through Hyprland
+selection (an accent wash with a marker) and the filter marker glide on the
+Instrument kit's MOVE spring (`aoskit`). Everything it starts goes through Hyprland
 (`exec_cmd`), so apps get the session's environment and outlive the palette.
 
 How often each item runs is kept in `~/.local/state/agent-os/palette`.

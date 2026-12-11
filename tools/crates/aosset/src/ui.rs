@@ -178,32 +178,30 @@ impl P<'_, '_> {
         }
         out
     }
-    /// The liquid-glass kit's Button surface, square; the accent rises deep to bright.
-    fn glass(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let t = self.v.t;
-        let mut l = aosglass::button(r, hover as u8 as f32, 0.0, tint);
-        if tint.0 == t.accent {
-            (l.tint.0, l.tint_to) = (t.deep, t.accent);
-        }
-        let (w, h) = (self.c.w, self.c.h);
-        aosglass::lens(self.c.buf, w, h, self.v.scale, &l, t.bg);
+    /// The kit's flat button: `tint` (colour, alpha), ticked under the pointer.
+    fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let (s, t) = (self.v.scale, self.v.t);
+        let tick = hover.then(|| Rgba::hex(t.accent, 1.0));
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c
+            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
     }
     fn hovered(&self, h: Hit) -> bool {
         self.v.hover == Some(h)
     }
-    /// A glass chip at (x, cy) wide enough for `label`; returns its width.
+    /// A chip at (x, cy) wide enough for `label`; returns its width.
     fn chip(&mut self, x: f32, cy: f32, label: &str, on: bool, h: Hit) -> f32 {
         let t = self.v.t;
         let w = self.width(12.0, label) + 22.0;
         let r = (x, cy - 14.0, w, 28.0);
         let hov = self.hovered(h);
         if on {
-            self.glass(r, hov, (t.accent, 0.85));
+            self.slab(r, hov, (t.accent, 1.0));
         } else if hov {
-            self.glass(r, true, (t.text, aosglass::SELECTED));
+            self.slab(r, true, (t.text, aoskit::SELECTED));
         }
         let fg = if on {
-            0xffffff
+            t.bg
         } else if hov {
             t.text
         } else {
@@ -261,7 +259,7 @@ impl P<'_, '_> {
         let r = (self.x0 - 10.0, *y, self.x1 - self.x0 + 20.0, ROW);
         let hov = self.hovered(h);
         if hov {
-            self.rect(r, Rgba::hex(t.text, aosglass::HOVER * 0.6));
+            self.rect(r, Rgba::hex(t.text, aoskit::HOVER * 0.6));
         }
         if chosen {
             self.c.grad(
@@ -310,24 +308,24 @@ impl P<'_, '_> {
         *y += ROW;
     }
 
-    /// A label with its value on the right, and a full-width Slider under it
-    /// filled to `f`: track and fill at rest, a clear lens on hover and drag.
+    /// A label with its value on the right, and a full-width segmented meter under
+    /// it lit to `f`, with a hairline knob at the value (thicker on hover and drag).
     fn slider(&mut self, y: &mut f32, label: &str, value: &str, f: f32, s: Slide) {
         let (v, t) = (self.v, self.v.t);
         self.label(y, label);
         let w = self.width(11.0, value);
         self.text(self.x1 - w, *y - 14.0, 11.0, value, t.text);
-        let bar = (self.x0, *y + 6.0, self.x1 - self.x0, 6.0);
-        self.rect(bar, Rgba::hex(t.text, 0.1));
-        let at = bar.0 + bar.2 * f.clamp(0.0, 1.0);
-        self.c.grad(
-            bar.0 * v.scale,
-            bar.1 * v.scale,
-            (at - bar.0) * v.scale,
-            bar.3 * v.scale,
-            (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0)),
-            false,
+        let k = v.scale;
+        let bar = (
+            self.x0 * k,
+            (*y + 4.0) * k,
+            (self.x1 - self.x0) * k,
+            10.0 * k,
         );
+        let ab = (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0));
+        let f = f.clamp(0.0, 1.0);
+        self.c
+            .meter(bar, f, ab, Rgba::hex(t.text, 0.1), false, 3.0 * k, 2.0 * k);
         let press = if v.drag == Some(s) {
             1.0
         } else if self.hovered(Hit::Slide(s)) {
@@ -335,11 +333,10 @@ impl P<'_, '_> {
         } else {
             0.0
         };
-        if let Some(mut l) = aosglass::thumb(press, (bar.3 * 3.0, bar.3), false) {
-            (l.x, l.y) = (at, bar.1 + bar.3 / 2.0);
-            let (w, h) = (self.c.w, self.c.h);
-            aosglass::lens(self.c.buf, w, h, v.scale, &l, t.bg);
-        }
+        let at = bar.0 + bar.2 * f;
+        self.c
+            .knob(bar, at, false, press, k, Rgba::hex(t.text, 1.0));
+        let bar = (self.x0, *y + 4.0, self.x1 - self.x0, 10.0);
         self.hits
             .push(((bar.0, *y - 4.0, bar.2, 26.0), Hit::Slide(s)));
         *y += 18.0 + 14.0;
@@ -467,7 +464,7 @@ impl P<'_, '_> {
         }
         let r = (self.x0 - 10.0, *y, self.x1 - self.x0 + 20.0, 34.0);
         if self.hovered(Hit::Do(Act::Mixer)) {
-            self.glass(r, true, (v.t.text, aosglass::HOVER));
+            self.slab(r, true, (v.t.text, aoskit::HOVER));
         }
         self.text(
             self.x0,
@@ -589,7 +586,7 @@ impl P<'_, '_> {
                 cw * s,
                 4.0 * s,
                 (
-                    Rgba::hex(aosglass::deep(th.accent), 1.0),
+                    Rgba::hex(aoskit::deep(th.accent), 1.0),
                     Rgba::hex(th.accent, 1.0),
                 ),
                 false,
@@ -600,7 +597,7 @@ impl P<'_, '_> {
                 self.text(x + cw - 20.0, ry + 20.0, 12.0, "●", th.accent);
             }
             if self.hovered(h) {
-                self.rect(r, Rgba::hex(t.text, aosglass::HOVER));
+                self.rect(r, Rgba::hex(t.text, aoskit::HOVER));
             }
             self.hits.push((r, h));
         }
@@ -901,8 +898,7 @@ impl P<'_, '_> {
 pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     let t = v.t;
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
-    let (w, h) = (c.w, c.h);
-    c.glass(0, 0, w, h, Rgba::hex(t.bg, 0.86), 10.0 * v.scale);
+    c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
     let mut p = P {
         c,
         v,
@@ -931,16 +927,17 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Modules => p.modules(&mut y),
     }
     let need = y - top + PAD;
-    // The rail: section names; the open one in glass, rising deep to bright.
+    // The rail: section names; the open one washed in the accent with a marker.
     let mut ry = PAD;
     for s in SECS {
         let r = (8.0, ry, RAIL - 16.0, 36.0);
         let h = Hit::Tab(s);
         let open = s == v.sec;
         if open {
-            p.glass(r, p.hovered(h), (t.text, aosglass::SELECTED));
+            p.slab(r, false, (t.accent, aoskit::SELECTED));
+            p.rect((r.0, r.1, 2.0, r.3), Rgba::hex(t.accent, 1.0));
         } else if p.hovered(h) {
-            p.glass(r, true, (t.text, aosglass::HOVER));
+            p.slab(r, true, (t.text, aoskit::HOVER));
         }
         p.text(
             22.0,

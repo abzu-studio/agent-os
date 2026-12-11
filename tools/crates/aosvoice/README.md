@@ -19,7 +19,7 @@ drives Claude Code's streaming session, so it installs with it.
   Claude tags each reply's mood (calm, warm, upbeat, serious), which sets the pace.
 - **Look:** no window. Light runs along the screen's edges: it breathes with
   your voice while listening, gathers to the bottom while transcribing, two
-  comets circle while Claude thinks, a fast flash and a glass chip naming
+  comets circle while Claude thinks, a fast flash and a chip naming
   the action when it acts, and sound waves on the bottom edge while it
   talks, under a caption. Clicks pass through.
 

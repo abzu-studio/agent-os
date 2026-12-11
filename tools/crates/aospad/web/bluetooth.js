@@ -7,7 +7,7 @@ const CSS = `
 .bt header{display:flex;align-items:center;gap:3px;height:60px;flex:none}
 .bt header h2{margin-right:auto;font-size:24px;font-weight:600;color:var(--bright_foreground)}
 .bt header button{height:48px;padding:0 22px;font-size:16px;color:var(--bright_foreground)}
-.bt header button.on{background:var(--grad);color:#fff}
+.bt header button.on{background:var(--accent);color:var(--background)}
 .bt .err{min-height:22px;color:var(--red)}
 .bt .ls{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-content:start;gap:3px}
 .bt .ls,.bt .ls *{touch-action:pan-y}
@@ -15,7 +15,7 @@ const CSS = `
 .bt .d{display:flex;flex-direction:column;justify-content:center;gap:4px;height:76px;padding:0 18px;text-align:left}
 .bt .d b{font-size:17px;font-weight:500;color:var(--bright_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt .d small{font-size:14px;color:var(--dark_foreground)}
-.bt .d.on{background:var(--grad)}.bt .d.on b,.bt .d.on small{color:#fff}
+.bt .d.on{background:var(--accent)}.bt .d.on b,.bt .d.on small{color:var(--background)}
 .bt .d.armed{background:var(--red)}
 .bt .none{grid-column:1/-1;padding:30px 0;color:var(--dark_foreground)}
 `

@@ -13,8 +13,8 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event"] }
-# The glass switch (the liquid-glass kit's lens, on the CPU).
-aosglass.workspace = true
+# The Instrument kit: renderer, theme, font, buttons and the power toggle.
+aoskit.workspace = true
 
 [lints]
 workspace = true

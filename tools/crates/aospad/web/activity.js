@@ -1,5 +1,5 @@
 // The activity tab: aoslive in the companion app. Wire format: src/activity.rs
-// (JSON in, text commands out). AI agent sessions first (any agent), with Allow and Deny on
+// (JSON in, text commands out). AI agent sessions first (any agent), each a still scope trace, with Allow and Deny on
 // a permission request; then the notification center: tap one to open it,
 // × to dismiss it, or Clear all.
 const CSS = `
@@ -9,22 +9,24 @@ const CSS = `
 .ac header h3{margin-right:auto;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
 .ac header button{height:44px;padding:0 20px;font-size:15px;color:var(--bright_foreground)}
 .ac .c{position:relative;display:flex;gap:16px;align-items:center;min-height:92px;padding:14px 18px;text-align:left}
-.ac .c i{flex:none;width:52px;height:52px;display:grid;place-items:center;background:var(--grad);color:#fff;font:600 22px Inter,sans-serif;font-style:normal}
-.ac .c.agent i{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--accent);font-size:30px}
+.ac .c i{flex:none;width:52px;height:52px;display:grid;place-items:center;background:var(--accent);color:var(--background);font:600 22px Mono,monospace;font-style:normal}
+.ac .c.agent i{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--accent)}
+.ac .c.agent svg{width:52px;height:52px;fill:none;stroke:currentColor;stroke-width:2}
 .ac .c.ask i,.ac .c.waiting i{color:var(--yellow)}
 .ac .c div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .ac .c b{font-size:17px;font-weight:500;color:var(--bright_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac .c small{font-size:14px;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ac .c code{font:13px ui-monospace,Menlo,monospace;color:var(--foreground);white-space:pre-wrap;word-break:break-all;max-height:5.6em;overflow:hidden}
-.ac .c.working::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--grad)}
 .ac .c.critical{box-shadow:inset 3px 0 var(--red)}
 .ac .c nav{all:unset;display:flex;gap:3px;margin-top:6px}
 .ac .c nav button{height:44px;padding:0 22px;font-size:15px;color:var(--bright_foreground)}
-.ac .c nav .yes{background:var(--grad);color:#fff}
+.ac .c nav .yes{background:var(--accent);color:var(--background)}
 .ac .c .x{position:absolute;top:6px;right:6px;width:40px;height:40px;font-size:20px;color:var(--foreground)}
-.ac .c em{position:absolute;bottom:10px;right:14px;font:12px Inter,sans-serif;font-style:normal;color:var(--dark_foreground)}
+.ac .c em{position:absolute;bottom:10px;right:14px;font:12px Mono,monospace;font-style:normal;color:var(--dark_foreground)}
 .ac .none{grid-column:1/-1;padding:30px 0;color:var(--dark_foreground)}
 `
+// aoskit::Trace shapes in a 52 px tile: Run spikes, Wait square wave, Flat when done.
+const TRACE = { working: 'M0 26h10l3-12 4 24 3-12h12l3-12 4 24 3-12h10', waiting: 'M0 32h9V20h9v12h9V20h9v12h9V20h7', done: 'M0 26h52' }
 export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
@@ -46,7 +48,7 @@ export default (root, post) => {
     if (s.agents.length) h('header', '', ac).append(h('h3', '', null, 'Agents'))
     for (const a of s.agents) {
       const c = h('div', `c gl agent ${a.ask ? 'ask' : a.state}`, ac)
-      h('i', '', c, '✳')
+      h('i', '', c).innerHTML = `<svg viewBox="0 0 52 52"><path d="${TRACE[a.ask ? 'waiting' : a.state] || TRACE.done}"/></svg>`
       const d = h('div', '', c)
       h('b', '', d, a.project || a.agent)
       if (!a.ask) {

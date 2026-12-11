@@ -1,17 +1,17 @@
 //! `aosset`: Agent OS Settings. Display, sound, network, theme and modules
-//! in one glass window, instead of editing config files.
+//! in one window, instead of editing config files.
 //!
 //! Single-threaded: it blocks in poll(2) on the Wayland socket, the sound
 //! server, `nmcli monitor` and the Agent OS state folder, and reads each
 //! section's state again only when one of them reports a change. Closed
 //! with Esc; nothing of it runs while it is closed.
 
-use aosglass::draw;
-use aosglass::theme;
+use aoskit::draw;
+use aoskit::theme;
 mod ui;
 
 use std::io::Read;
-use std::process::{Child, Command, ExitCode};
+use std::process::{Child, ExitCode};
 use std::time::{Duration, Instant};
 
 use ab_glyph::FontVec;
@@ -174,7 +174,7 @@ fn run(sec: Sec) -> Res<()> {
         view_h: 0.0,
         status: String::new(),
         theme: theme::Theme::load(),
-        font: load_font().ok_or("no font found (fc-match sans-serif)")?,
+        font: aoskit::font("").ok_or("no font found")?,
         scale: 1,
         configured: false,
         dirty: true,
@@ -189,7 +189,7 @@ fn run(sec: Sec) -> Res<()> {
     // A line from `nmcli monitor` on every network change.
     let mut nm: Option<Child> = net::monitor();
 
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     while !app.exit {
         queue.dispatch_pending(&mut app)?;
         if app.dirty {
@@ -429,23 +429,6 @@ impl App {
     }
 }
 
-fn load_font() -> Option<FontVec> {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:medium"])
-        .output()
-        .ok();
-    let fc = fc
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    [
-        fc.as_str(),
-        "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    ]
-    .iter()
-    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
-}
-
 /// Render a section with sample data to a PPM file, for checking the look.
 fn preview(sec: Sec, out: &str) -> Res<()> {
     let mons = vec![display::Monitor {
@@ -514,7 +497,11 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         th("tokyo-night", false, 0x1a1b26, 0xc0caf5, 0x7aa2f7),
         th("agent-os-light", true, 0xf4f4f7, 0x34343c, 0x2b39c0),
     ];
-    let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
+    let (t, font, s) = (
+        theme::Theme::load(),
+        aoskit::font("").ok_or("no font")?,
+        2.0,
+    );
     let on = ["gaming", "music", "backup", "power", "updates"]
         .map(String::from)
         .to_vec();

@@ -95,7 +95,7 @@ fn night_light() -> Res {
         fresh: true,
     };
     q.roundtrip(&mut st)?;
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     let mut shown = None;
     while !st.blocked {
         let n = night::load();

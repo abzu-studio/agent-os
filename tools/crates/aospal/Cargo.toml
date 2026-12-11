@@ -16,8 +16,8 @@ rustix = { workspace = true, features = ["event", "process"] }
 xkbcommon = { version = "0.8", default-features = false }
 # Which agent "ask" goes to.
 aosagent.workspace = true
-# The glass selection and filter marker (the liquid-glass kit's lens).
-aosglass.workspace = true
+# The Instrument kit: renderer, theme, font, selection and filter marker.
+aoskit.workspace = true
 
 [lints]
 workspace = true

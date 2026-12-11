@@ -7,7 +7,7 @@
 //! (inotify); it redraws only if what it shows actually changed.
 
 mod binds;
-use aosglass::draw;
+use aoskit::draw;
 mod paint;
 mod theme;
 
@@ -129,11 +129,7 @@ fn font(pattern: &str, fallback: &str) -> Option<FontVec> {
 
 fn fonts() -> Res<paint::Fonts> {
     Ok(paint::Fonts {
-        sans: font(
-            "sans-serif:medium",
-            "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-        )
-        .ok_or("no sans-serif font found")?,
+        sans: aoskit::font("").ok_or("no font found")?,
         mono: font(
             "monospace:bold",
             "/usr/share/fonts/noto/NotoSansMono-Bold.ttf",

@@ -18,7 +18,7 @@ when to hold the radio, prompts, the device picker and the companion tab.
   Decline, also answerable from the companion app. Files land in
   `~/Downloads`; links are offered to open. `aosdrop off` stops early.
 - **Send:** right-click files in Dolphin, **AirDrop**, or `aosdrop send
-  FILE...` (`--url URL...` for links). A glass picker lists the devices as
+  FILE...` (`--url URL...` for links). A picker (aospal) lists the devices as
   they answer; pick one. The receiving iPhone or Mac must be set to Everyone.
 - `aosdrop status` prints the state as JSON.
 

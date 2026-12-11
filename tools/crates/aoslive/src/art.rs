@@ -187,7 +187,7 @@ pub trait Image {
     fn image(&mut self, x: f32, y: f32, size: f32, art: &Art);
 }
 
-impl Image for aosglass::draw::Canvas<'_> {
+impl Image for aoskit::draw::Canvas<'_> {
     fn image(&mut self, x: f32, y: f32, size: f32, art: &Art) {
         let (x0, y0, n) = (
             x.round() as usize,

@@ -1,7 +1,7 @@
 //! `aospal`: the Agent OS command palette (Super+K; Super+R opens it on apps).
 //!
 //! One box for apps, open windows, settings, keybinds, files and "ask
-//! your agent". A glass overlay near the top of the focused screen that takes the
+//! your agent". An overlay near the top of the focused screen that takes the
 //! keyboard until it runs something or Esc closes it; nothing stays running.
 //! Single-threaded: it blocks in poll(2) on the Wayland socket.
 //!
@@ -11,19 +11,19 @@
 #[allow(dead_code)]
 #[path = "../../keywall/src/binds.rs"]
 mod binds;
-use aosglass::draw;
+use aoskit::draw;
 mod items;
-use aosglass::theme;
+use aoskit::theme;
 
 use std::fs::File;
 use std::io::{Read, Seek};
 use std::os::fd::AsFd;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use ab_glyph::FontVec;
-use aosglass::Spring;
-use draw::{Canvas, Rgba, text_width};
+use aoskit::Spring;
+use draw::{Canvas, Rgba, caps_width, text_width};
 use items::{Item, Kind, TABS};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use smithay_client_toolkit::reexports::client::{
@@ -224,7 +224,7 @@ impl App {
             },
             tick: Instant::now(),
             theme: theme::Theme::load(),
-            font: load_font().ok_or("no font found (fc-match sans-serif)")?,
+            font: aoskit::font("").ok_or("no font found")?,
             scale: 1,
             configured: false,
             dirty: true,
@@ -351,7 +351,7 @@ impl App {
         let now = Instant::now();
         let dt = (now - self.tick).as_secs_f32().min(0.05);
         self.tick = now;
-        let (o, z) = aosglass::MOVE;
+        let (o, z) = aoskit::MOVE;
         let a = self.sel_at.step((self.sel - self.top) as f32, o, z, dt);
         let b = self.tab_at.step(self.tab as f32, o, z, dt);
         self.dirty |= a || b;
@@ -480,7 +480,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     let mut stdin = app.pick.is_some().then(std::io::stdin);
     let mut part = String::new();
 
-    let watch = aosglass::ThemeWatch::new()?;
+    let watch = aoskit::ThemeWatch::new()?;
     loop {
         queue.dispatch_pending(&mut app)?;
         // Esc or Enter may have come with its release in one read: act now.
@@ -604,19 +604,19 @@ fn fit(font: &FontVec, size: f32, s: &str, max: f32) -> String {
     o + "…"
 }
 
-/// Paint the palette: glass, the search row with its filters, the results
-/// under a gliding glass selection. Square everywhere, no borders.
+/// Paint the palette: flat ink ticked at its corners, the prompt with its filters,
+/// the results under a gliding selection. Square everywhere, no borders.
 fn paint(c: &mut Canvas, v: &View) {
     let (t, k, f) = (v.t, v.k, v.font);
-    let (pw, ph) = (c.w, c.h);
-    c.glass(0, 0, pw, ph, Rgba::hex(t.bg, 0.9), 18.0 * k);
+    c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.accent, 1.0), k);
     let text = |c: &mut Canvas, size: f32, x: f32, cy: f32, s: &str, col: u32, a: f32| {
         c.text(f, size * k, x * k, cy * k, s, Rgba::hex(col, a))
     };
 
-    // Filters, right-aligned, with a glass marker gliding to the active one.
-    let fs = 13.0;
-    let widths: Vec<f32> = TABS.iter().map(|t| text_width(f, fs, t.1) + 20.0).collect();
+    // Filters in spaced capitals, right-aligned, on a solid accent marker that
+    // slides to the active one.
+    let fs = 11.0;
+    let widths: Vec<f32> = TABS.iter().map(|t| caps_width(f, fs, t.1) + 20.0).collect();
     let mut x = W - PAD - widths.iter().sum::<f32>();
     // Picking has no filters: the title takes the row.
     let filters = if v.pick.is_some() { W - PAD } else { x };
@@ -632,26 +632,31 @@ fn paint(c: &mut Canvas, v: &View) {
         )
     };
     let (mx, mw) = at(v.tab_at.clamp(0.0, (TABS.len() - 1) as f32));
-    let l = aosglass::button((mx, TOP / 2.0 - 15.0, mw, 30.0), 0.0, 0.0, (t.text, 0.08));
     if v.pick.is_none() {
-        aosglass::lens(c.buf, pw, ph, k, &l, t.bg);
+        c.solid(
+            mx * k,
+            (TOP / 2.0 - 13.0) * k,
+            mw * k,
+            26.0 * k,
+            Rgba::hex(t.accent, 1.0),
+        );
     }
     for (i, tb) in TABS.iter().enumerate().filter(|_| v.pick.is_none()) {
-        let on = i == v.tab;
-        text(
-            c,
-            fs,
-            x + 10.0,
-            TOP / 2.0,
+        let col = if i == v.tab { t.bg } else { t.dim };
+        c.caps(
+            f,
+            fs * k,
+            (x + 10.0) * k,
+            TOP / 2.0 * k,
             tb.1,
-            if on { t.text } else { t.dim },
-            1.0,
+            Rgba::hex(col, 1.0),
         );
         x += widths[i];
     }
 
-    // The query, or what to type.
-    let qx = PAD + 10.0;
+    // The prompt, then the query or what to type.
+    text(c, 20.0, PAD + 10.0, TOP / 2.0, ">", t.accent, 1.0);
+    let qx = PAD + 10.0 + text_width(f, 20.0, "> ");
     let room = filters - qx - 16.0;
     if v.query.is_empty() {
         let hint = fit(
@@ -695,16 +700,11 @@ fn paint(c: &mut Canvas, v: &View) {
         text(c, 15.0, qx, TOP + ROW / 2.0, none, t.dim, 1.0);
         return;
     }
-    // The selection: the kit's glass button, accent rising deep to bright.
+    // The selection: an accent wash with a marker on its left edge.
     let sy = TOP + v.sel_at.clamp(0.0, (ROWS - 1) as f32) * ROW;
-    let mut l = aosglass::button(
-        (PAD, sy + 2.0, W - 2.0 * PAD, ROW - 4.0),
-        0.0,
-        0.0,
-        (t.accent, 0.24),
-    );
-    (l.tint.0, l.tint_to) = (t.deep, t.accent);
-    aosglass::lens(c.buf, pw, ph, k, &l, t.bg);
+    let sel = (PAD * k, sy * k, (W - 2.0 * PAD) * k, ROW * k);
+    c.solid(sel.0, sel.1, sel.2, sel.3, Rgba::hex(t.accent, 0.14));
+    c.solid(sel.0, sel.1, 2.0 * k, sel.3, Rgba::hex(t.accent, 1.0));
 
     for (r, it) in v.found.iter().take(ROWS).enumerate() {
         let cy = TOP + r as f32 * ROW + ROW / 2.0;
@@ -735,22 +735,6 @@ fn paint(c: &mut Canvas, v: &View) {
             text(c, 13.5, qx + tw, cy + 1.0, &sub, t.dim, 0.85);
         }
     }
-}
-
-fn load_font() -> Option<FontVec> {
-    let fc = Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:medium"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    [
-        fc.as_str(),
-        "/usr/share/fonts/noto/NotoSans-Medium.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    ]
-    .iter()
-    .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
 }
 
 /// Render the palette with sample results to a PPM file, for checking the look.
@@ -789,7 +773,11 @@ fn preview(out: &str) -> Res<()> {
         it(Kind::File, "notes.md", "~/Documents", ""),
         it(Kind::Agent, "Ask Claude", "te", "Claude"),
     ];
-    let (t, font, k) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
+    let (t, font, k) = (
+        theme::Theme::load(),
+        aoskit::font("").ok_or("no font")?,
+        2.0,
+    );
     let (w, h) = ((W * k) as usize, (H * k) as usize);
     let mut buf = vec![0u8; w * h * 4];
     let sel = std::env::var("AOSPAL_SEL")
