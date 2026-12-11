@@ -77,6 +77,19 @@ pub fn toggle() -> io::Result<()> {
     crate::exec(&format!("{} toggle", crate::sh(&s.to_string_lossy())))
 }
 
+/// The wallpaper shows the keybinds (`keys` in ~/.config/agent-os/wallpaper),
+/// else Depth. keywall watches the file and redraws on a write.
+pub fn wall() -> bool {
+    fs::read_to_string(crate::aos().join("wallpaper")).is_ok_and(|s| s.trim() == "keys")
+}
+
+pub fn set_wall(keys: bool) -> io::Result<()> {
+    fs::write(
+        crate::aos().join("wallpaper"),
+        if keys { "keys\n" } else { "depth\n" },
+    )
+}
+
 fn user_conf() -> std::path::PathBuf {
     crate::aos().join("daynight.conf")
 }

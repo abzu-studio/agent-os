@@ -31,8 +31,9 @@ window, instead of editing config files.
   NetworkManager (`nmcli`). A new secured network asks for its password in
   a terminal.
 - **Theme:** light or dark, the day/night schedule (`AUTO` in
-  `~/.config/agent-os/daynight.conf`), and every theme in `themes/`, through
-  `scripts/theme` and `scripts/daynight`.
+  `~/.config/agent-os/daynight.conf`), the wallpaper (Depth or the keybinds,
+  `~/.config/agent-os/wallpaper`, which keywall watches), and every theme in
+  `themes/`, through `scripts/theme` and `scripts/daynight`.
 - **Session:** reopen apps at login, on or off. Hyprland's own config does
   the work in Lua, with no extra process: it saves the open apps (command
   line, workspace, and position and size if floating) to
