@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent OS roadmap</title>
+<meta name="claude:search" content="A live roadmap of Agent OS: a mind map of every area of the OS, each node coloured by where its work stands, above a kanban of ideas, work being built, work in review, merged and released. It reads the public GitHub repository and refreshes itself every minute. Styled as a dark mission-control instrument panel with a hairline grid.">
+<link rel="preconnect" href="https://fonts.gstatic.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceef4,#07080c);--p1:light-dark(#f8f9fbee,#0c0d13cc);--fg:light-dark(#3a3d50,#b9bccb);--hi:light-dark(#0a0b10,#eef0f8);--dim:light-dark(#6d7084,#5b5f73);--acc:light-dark(#2b39c0,#7d87f5);--honey:light-dark(#a86f0a,#e0b25c);--sage:light-dark(#3e7a50,#8fb89a);--grid:light-dark(#2b39c014,#7d87f50e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;border-radius:0}
+body{margin:0;background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/24px 24px,var(--bg);color:var(--fg);font:14px/1.5 'JetBrains Mono',ui-monospace,monospace;overflow-x:clip}
+a{color:inherit;text-decoration:none}a:hover{color:var(--hi)}
+header{max-width:1400px;margin:auto;padding:20px 20px 0;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+h1{margin:0;font-weight:300;font-size:clamp(26px,4vw,40px);line-height:1.05;color:var(--hi);letter-spacing:-.02em}
+h1 b{font-weight:600;color:var(--acc)}
+.cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#sync{display:flex;gap:8px;align-items:center}#sync i{width:7px;height:7px;background:var(--sage);box-shadow:0 0 8px var(--sage)}#sync.off i{background:var(--honey);box-shadow:none}
+.stats{display:flex;gap:22px;flex-wrap:wrap}.stats span{display:block;font-size:22px;letter-spacing:0;text-transform:none;color:var(--hi);font-weight:300}
+.tk{position:relative;background:var(--p1)}
+.tk:before,.tk:after,.tk>i:before,.tk>i:after{content:'';position:absolute;width:9px;height:9px;border:0 solid var(--dim);pointer-events:none}
+.tk:before{left:0;top:0;border-width:1px 0 0 1px}.tk:after{right:0;top:0;border-width:1px 1px 0 0}
+.tk>i:before{left:0;bottom:0;border-width:0 0 1px 1px}.tk>i:after{right:0;bottom:0;border-width:0 1px 1px 0}
+main{max-width:1400px;margin:auto;padding:16px 20px 40px}
+#map{display:block;width:100%;height:min(62vh,640px);min-height:380px}
+#map text{font:11px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;fill:var(--fg)}
+#map .br text{fill:var(--hi);font-size:12px;font-weight:600}
+#map path{fill:none;stroke:var(--dim);stroke-width:1;opacity:.5}
+#map g.n{cursor:pointer}#map g.n:hover text,#map g.on text{fill:var(--acc)}
+#map g.on rect.f{stroke:var(--acc);stroke-width:1.5}
+#map .c{font-size:9px;fill:var(--dim)}
+.building{--s:var(--honey)}.testing{--s:var(--acc)}.merged{--s:var(--sage)}.live{--s:var(--hi)}.idea{--s:var(--dim)}
+@keyframes p{50%{opacity:.25}}.pulse{animation:p 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+#legend{display:flex;flex-wrap:wrap;gap:16px;padding:10px 16px}
+#legend span:before{content:'';display:inline-block;width:9px;height:9px;background:var(--s);margin-right:8px}
+#bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:22px 0 10px}
+#bar button{font:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;background:none;color:var(--acc);border:0;padding:10px 0;cursor:pointer;min-height:44px}
+#board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.col{scroll-snap-align:start;padding:14px 12px}
+.col h2{margin:0 0 10px;display:flex;justify-content:space-between;font-weight:400}
+.col h2:before{content:'';width:9px;height:9px;background:var(--s);margin:5px 8px 0 0}
+.col h2 span:first-of-type{flex:1}
+.card{display:block;padding:10px 12px 10px 14px;margin-top:8px;background:light-dark(#fff8,#ffffff06);border-left:2px solid var(--s)}
+.card p{margin:0;color:var(--hi);font-size:13px;line-height:1.35}
+.card small{display:flex;justify-content:space-between;gap:8px;margin-top:6px;color:var(--dim);font-size:11px}
+.more{padding:10px 0 0;color:var(--dim);font-size:11px}
+:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+</style></head><body>
+<header>
+ <div><div class="cap">abzu-studio/agent-os · live</div><h1>Agent OS <b>roadmap</b></h1></div>
+ <div class="stats" id="stats"></div>
+ <div class="cap" id="sync"><i></i><span>connecting</span></div>
+</header>
+<main>
+ <div class="tk"><i></i><svg id="map" role="img" aria-label="Mind map of Agent OS areas, coloured by state"></svg>
+  <div id="legend" class="cap"><span class="idea">idea</span><span class="building">building</span><span class="testing">review</span><span class="merged">merged · next release</span><span class="live">released</span></div></div>
+ <div id="bar"><span class="cap" id="scope">All areas</span><button id="all" hidden>Show all areas</button></div>
+ <div id="board"></div>
+</main>
+<script id="snap" type="application/json">null</script>
+<script>{
+const R='abzu-studio/agent-os',API='https://api.github.com/repos/'+R,WEB='https://github.com/'+R;
+// Branches of the map; an area is a PR or issue title prefix ("area: what changes").
+const BR={Desktop:['desktop','aosbar','aospal','aosclip','aoslive','aostop','aosmix','audio','aosblue','keywall','settings','aosmusic'],
+Agents:['agents','aosagent','aosvoice'],Companion:['companion','aospad'],
+System:['boot','snapshots','updates','power','backup','install','hardware','gaming','airdrop'],
+Ship:['ci','iso','docs','repo','tools'],Design:['design','aosglass']};
+// Older or informal prefixes folded into the areas above.
+const AL={cosbar:'aosbar','add cosbar':'aosbar',bar:'aosbar',hypr:'desktop',launcher:'desktop','super+w':'desktop',sliders:'aosglass',modules:'desktop',theme:'desktop',wallpaper:'keywall',display:'settings',aosset:'settings',music:'aosmusic',voice:'aosvoice',bluetooth:'aosblue',aosdrop:'airdrop',
+'install.sh':'install',services:'boot',drift:'ci','drift and ci':'ci','build(deps)':'repo',release:'repo',readme:'docs','glass polish':'aosglass','system font':'design',instrument:'design'};
+const COL=[['idea','Idea'],['building','Building'],['testing','Review'],['merged','Merged'],['live','Released']];
+const RANK={building:0,testing:1,merged:2,idea:3,live:4},MAX=12;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $=id=>document.getElementById(id);
+let items=[],sel=null,src='',at=0;const tags={};
+const area=t=>{const a=(t.includes(':')?t.split(':')[0]:'other').toLowerCase().trim();return AL[a]||AL[a.split(',')[0]]||a.split(',')[0].trim()};
+const branch=a=>Object.keys(BR).find(b=>BR[b].includes(a))||'Other';
+async function get(path){
+ const h=tags[path]&&{'If-None-Match':tags[path].e};
+ const r=await fetch(API+path,{headers:{Accept:'application/vnd.github+json',...h}});
+ if(r.status===304)return tags[path].d;
+ if(!r.ok)throw r.status;
+ const d=await r.json();tags[path]={e:r.headers.get('ETag'),d};return d}
+function build(prs,iss,rel){
+ const cut=rel[0]?Date.parse(rel[0].published_at):0;
+ const it=[];
+ for(const p of prs){
+  let s=p.merged_at?(Date.parse(p.merged_at)>cut?'merged':'live'):p.state==='open'?(p.draft?'building':'testing'):null;
+  if(s)it.push({n:p.number,t:p.title,s,u:p.html_url,d:p.merged_at||p.updated_at,l:p.labels.map(x=>x.name)})}
+ for(const i of iss)if(!i.pull_request)it.push({n:i.number,t:i.title,s:'idea',u:i.html_url,d:i.updated_at,l:i.labels.map(x=>x.name)});
+ return{it,rel:rel[0]?.tag_name||''}}
+async function load(){
+ try{
+  const [a,b,iss,rel]=await Promise.all(['/pulls?state=all&per_page=100&sort=created&direction=desc','/pulls?state=all&per_page=100&sort=created&direction=desc&page=2','/issues?state=open&per_page=100','/releases?per_page=1'].map(get));
+  const d=build(a.concat(b),iss,rel);items=d.it;src=d.rel;at=Date.now();$('sync').className='cap';
+ }catch(e){
+  const s=JSON.parse($('snap').textContent);
+  if(s&&!items.length){const d=build(s.prs,s.issues,s.releases);items=d.it;src=d.rel;at=Date.parse(s.at)}
+  $('sync').className='cap off'}
+ draw()}
+function ago(t){const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+function tick(){$('sync').lastChild.textContent=(($('sync').className.includes('off'))?'offline · data from ':'synced ')+(at?ago(at):'—')}
+function draw(){
+ // areas
+ const A={};for(const x of items){const a=area(x.t);if(branch(a)==='Other'&&x.s==='live')continue;(A[a]??={a,b:branch(a),it:[]}).it.push(x)}
+ for(const v of Object.values(A))v.s=v.it.reduce((m,x)=>RANK[x.s]<RANK[m]?x.s:m,'live');
+ const bs=[...Object.keys(BR),'Other'].filter(b=>Object.values(A).some(v=>v.b===b));
+ const svg=$('map'),W=Math.max(svg.clientWidth||900,760),H=svg.clientHeight||600,rx=W/2-70,ry=H/2-28;
+ let o='',acc=0;const pt=(r1,r2,ang)=>[r1*Math.cos(ang),r2*Math.sin(ang)];
+ const grp=bs.map(b=>Object.values(A).filter(v=>v.b===b).sort((p,q)=>p.a<q.a?-1:1)),tot=grp.reduce((n,g)=>n+Math.max(g.length,2),0);
+ bs.forEach((b,i)=>{
+  const ar=grp[i],span=Math.max(ar.length,2)/tot*2*Math.PI,g=-Math.PI/2+acc+span/2,[bx,by]=pt(rx*.38,ry*.38,g);acc+=span;
+  ar.forEach((v,j)=>{
+   const ang=g-span/2+(j+.5)/ar.length*span,f=[.98,.8,.89][j%3],[x,y]=pt(rx*f,ry*f,ang),c=v.it.filter(z=>z.s!=='live').length;
+   const anc=Math.cos(ang)<-.25?'end':Math.cos(ang)>.25?'start':'middle',tx=anc==='end'?-10:anc==='start'?10:0,ty=anc==='middle'?(Math.sin(ang)<0?-10:18):4;
+   o+=`<path d="M${bx},${by} Q${(bx+x)/2*1.1},${(by+y)/2*1.1} ${x},${y}"/><g class="n ${v.s}${sel===v.a?' on':''}" data-a="${esc(v.a)}" tabindex="0" role="button" aria-label="${esc(v.a)}: ${v.s}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+   <rect class="f${v.s==='building'?' pulse':''}" x="-5" y="-5" width="10" height="10" style="fill:var(--s)"/><text x="${tx}" y="${ty}" text-anchor="${anc}">${esc(v.a)}${c?` <tspan class="c">${c}</tspan>`:''}</text></g>`});
+  o+=`<path d="M0,0 L${bx},${by}" style="opacity:.8"/><g class="br" transform="translate(${bx},${by})"><rect x="-4" y="-4" width="8" height="8" style="fill:var(--acc)"/><text y="-10" text-anchor="middle">${esc(b)}</text></g>`});
+ svg.setAttribute('viewBox',`${-W/2} ${-H/2} ${W} ${H}`);
+ svg.innerHTML=o+`<g class="br"><rect x="-7" y="-7" width="14" height="14" style="fill:var(--acc)"/><text y="26" text-anchor="middle">Agent OS</text></g>`;
+ // stats + board
+ const sh=sel?items.filter(x=>area(x.t)===sel):items;
+ $('stats').innerHTML=COL.slice(0,4).map(([s,l])=>`<div class="cap">${l}<span>${items.filter(x=>x.s===s).length}</span></div>`).join('')+`<div class="cap">Release<span>${esc(src||'—')}</span></div>`;
+ $('scope').textContent=sel?'Area · '+sel:'All areas';$('all').hidden=!sel;
+ $('board').innerHTML=COL.map(([s,l])=>{const c=sh.filter(x=>x.s===s).sort((p,q)=>q.d<p.d?-1:1),v=s==='live'||s==='merged'?c.slice(0,MAX):c;
+  return`<section class="col tk ${s}"><i></i><h2 class="cap"><span>${l}</span><span>${c.length}</span></h2>${v.map(x=>`<a class="card ${s}" href="${esc(x.u)}"><p>${esc(x.t.replace(/^[^:]+:\s*/,''))}</p><small><span>${esc(area(x.t))}</span><span>#${x.n} · ${ago(Date.parse(x.d))}</span></small></a>`).join('')}${c.length>v.length?`<div class="more">+${c.length-v.length} more · <a href="${WEB}/releases">releases</a></div>`:''}</section>`}).join('');
+ tick()}
+const pick=a=>{sel=sel===a?null:a;draw()};
+$('map').addEventListener('click',e=>{const g=e.target.closest('g.n');if(g)pick(g.dataset.a)});
+$('map').addEventListener('keydown',e=>{const g=e.target.closest('g.n');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(g.dataset.a)}});
+$('all').onclick=()=>pick(sel);
+const ro=new ResizeObserver(()=>items.length&&draw());ro.observe($('map'));
+load();setInterval(load,60000);setInterval(tick,15000);
+}</script>
+</body></html>

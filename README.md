@@ -215,6 +215,7 @@ Not automated: downloading the Epic Games Launcher AppImage to
 
 ## Documentation
 
+- [Roadmap](https://abzu-studio.github.io/agent-os/roadmap/): a live map of every area and where its work stands, from ideas to released
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
 - [Updates](docs/updates.md): one-command updates, the boot check and automatic rollback
