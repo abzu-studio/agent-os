@@ -1,0 +1,5 @@
+# Keys that sign Agent OS releases (ssh-keygen ALLOWED SIGNERS format): the release
+# tags (namespace git) and SHA256SUMS (namespace file). agent-os update reads this
+# file from the checkout it already has, so a key change arrives in a release
+# signed by a key listed here. See docs/supply-chain.md.
+release@agent-os namespaces="git,file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA1zpJirwKGo6fLbNzq5h94rXj+mt6XsrsJjaPAisUgU Agent OS release

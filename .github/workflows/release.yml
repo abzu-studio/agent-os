@@ -1,5 +1,8 @@
 # Weekly release: Mondays 13:00 UTC. Tags main as vYYYY.MM.DD (calendar
 # versioning) with notes from the merged pull requests; skips quiet weeks.
+# The tag is SSH-signed with the release key (secret RELEASE_SIGNING_KEY, public
+# half in .github/release-signers), which agent-os update checks before it installs
+# a release; the source tarball's SHA256SUMS is signed with the same key.
 name: release
 on:
   schedule: [{cron: '0 13 * * 1'}]
@@ -9,11 +12,23 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0}
-      - env: {GH_TOKEN: '${{ github.token }}'}
+      - env: {GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'}
         run: |
           last=$(git describe --tags --abbrev=0 2>/dev/null) || last=
           [ -n "$last" ] && [ -z "$(git rev-list "$last..HEAD")" ] && { echo "no changes since $last"; exit 0; }
-          tag=v$(date -u +%Y.%m.%d)
-          gh release create "$tag" --target "$GITHUB_SHA" --generate-notes ${last:+--notes-start-tag "$last"}
+          [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
+          tag=v$(date -u +%Y.%m.%d) k=$RUNNER_TEMP/release
+          (umask 077; printf '%s\n' "$KEY" > "$k")
+          trap 'rm -f "$k"' EXIT
+          git config user.name abzu-studio
+          git config user.email 347988316+abzu-studio@users.noreply.github.com
+          git -c gpg.format=ssh -c user.signingkey="$k" tag -s -m "Agent OS $tag" "$tag" "$GITHUB_SHA"
+          git -c gpg.ssh.allowedSignersFile=.github/release-signers verify-tag "$tag"
+          git push origin "refs/tags/$tag"
+          git archive --prefix="agent-os-$tag/" -o "agent-os-$tag.tar.gz" "$tag"
+          sha256sum "agent-os-$tag.tar.gz" > SHA256SUMS
+          ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS
+          gh release create "$tag" --verify-tag --generate-notes ${last:+--notes-start-tag "$last"} \
+            "agent-os-$tag.tar.gz" SHA256SUMS SHA256SUMS.sig

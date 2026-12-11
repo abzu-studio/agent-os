@@ -26,14 +26,15 @@ MODULES=(updates)
 
 1. Checks first: AC power on a laptop, 2 GB free, no other pacman running, and
    your checkout able to move forward cleanly. Nothing has changed if any fails.
-2. Records the installed package versions and Agent OS's commit, then copies
-   the AUR builds about to change into pacman's cache, so a rollback has them.
+2. Records the installed package versions and Agent OS's commit. A newer
+   release must carry a tag signed by the release key
+   ([supply chain](supply-chain.md)), or nothing is installed.
 3. Takes a snapshot "agent-os update" (with [snapshots](snapshots.md) on),
    bootable from the boot menu under *Snapshots*.
 4. Moves Agent OS to its newest weekly release (tags `vYYYY.MM.DD`). A
    checkout already past it, such as `main`, stays where it is.
-5. Runs the new `install.sh` (pacman `-Syu`, configs, tools, units) and
-   upgrades AUR packages. pacman is never forced: if it refuses (a version pin,
+5. Runs the new `install.sh` (pacman `-Syu`, the release's AUR pins, configs,
+   tools, units); AUR builds stay in pacman's cache for a rollback. pacman is never forced: if it refuses (a version pin,
    a conflict), the update stops before anything changes.
 6. Reads pacman's log for a package hook that failed (an initramfs, a boot
    entry). If one did, it says so and stops short of asking for a restart:

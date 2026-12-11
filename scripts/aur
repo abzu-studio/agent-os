@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# AUR pins. Every AUR package Agent OS installs is built from one reviewed commit of
+# its AUR repository: the second column of its line in packages/*.txt.
+#
+#   agent-os aur              list the pins with newer commits upstream
+#   agent-os aur bump <name>  print every change since the pin (PKGBUILD, install
+#                             scripts, source checksums) and move the pin to the
+#                             newest commit; put that output in the pull request
+#
+# Read the whole diff before the pin lands: it is the code makepkg runs.
+set -euo pipefail
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+# The newest commit of a pinned package's AUR repository.
+newest() { aurver "$1" "$2" >/dev/null && git -C "$AUR/$1" fetch -q origin && git -C "$AUR/$1" rev-parse origin/HEAD; }
+
+case ${1-} in
+'')
+    while read -r n c; do
+        u=$(newest "$n" "$c") || { warn "$n: AUR unreachable"; continue; }
+        [[ $u == "$c" ]] || echo "$n $(aurver "$n" "$c") -> $(aurver "$n" "$u")   agent-os aur bump $n"
+    done < <(pins all) ;;
+bump)
+    n=${2-} c=$(pins all | awk -v n="${2-}" '$1 == n {print $2}')
+    [[ -n $c ]] || die "${n:-<name>}: not a pinned AUR package"
+    u=$(newest "$n" "$c") || die "$n: AUR unreachable"
+    [[ $u != "$c" ]] || { ok "$n is at its newest commit"; exit 0; }
+    echo "$n $(aurver "$n" "$c") -> $(aurver "$n" "$u")"
+    git -C "$AUR/$n" --no-pager log --format='%h %ad %an: %s' --date=short "$c..$u"
+    git -C "$AUR/$n" --no-pager diff "$c" "$u"
+    sed -i -E "s/^(${n}[[:space:]]+)$c/\1$u/" "$PACKAGES"/*.txt
+    ok "pinned $n to $u" ;;
+*) sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1 ;;
+esac

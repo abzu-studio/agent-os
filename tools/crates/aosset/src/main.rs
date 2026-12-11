@@ -577,6 +577,7 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             state: "avail".into(),
             when: now() - 600,
             release: "v2026.12.17".into(),
+            signed: true,
             os: vec![
                 "settings: one-command OS updates with rollback".into(),
                 "aosbar: show when an update is ready".into(),

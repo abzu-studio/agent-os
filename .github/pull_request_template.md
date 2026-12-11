@@ -15,4 +15,5 @@
 - [ ] Companion app (aospad) updated, or not affected
 - [ ] Anything this replaces (code, packages, configs, units) is removed
 - [ ] New package, daemon or service: its cost (memory, CPU, startup) is noted above
+- [ ] AUR pin moved: the `agent-os aur bump` diff is pasted above and was read
 - [ ] No personal values: user names, paths, time zones, monitors, secrets

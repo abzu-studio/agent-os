@@ -11,7 +11,7 @@ sync with the repo.
 
 | Step | Does |
 |---|---|
-| `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay`, mounts a vfat `/boot` on first use instead of at boot (`x-systemd.automount` in `/etc/fstab`; ~0.8 s off startup) |
+| `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos}.txt`) and the list of every active layer, builds pinned AUR packages from their reviewed commit ([supply chain](supply-chain.md)), mounts a vfat `/boot` on first use instead of at boot (`x-systemd.automount` in `/etc/fstab`; ~0.8 s off startup) |
 | `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme, and removes what a layer that is now off put in place (unless the user changed it) |
 | `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code (module `claude`) |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
@@ -27,7 +27,7 @@ Every file belongs to exactly one layer, so one repo serves every machine:
 
 | Layer | Chosen by | Lives in |
 |---|---|---|
-| Base | always | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` |
+| Base | always | `dotfiles/`, `packages/{pacman,cachyos}.txt`, `tools/` |
 | Hardware | detected by `scripts/hardware` (GPU vendor and generation, CPU vendor, a system battery; see [hardware.md](hardware.md)) | `packages/{gpu,cpu}-*.txt`, `dotfiles/hypr/<layer>.lua` |
 | Module | opt-in, `MODULES=(...)` in a host file | `packages/<module>.txt`, manifest lines tagged `<module>`, `dotfiles/hypr/<module>.lua`, crates with a `layer` file |
 | Host | `AOS_HOST=<name> ./install.sh`, remembered | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` |

@@ -13,7 +13,7 @@
 #   gpu-nvidia          an NVIDIA GPU on NVIDIA's driver: VA-API, Hyprland settings
 #   gpu-nvidia-open       Turing (RTX 20, GTX 16) and newer: the open kernel modules
 #   gpu-nvidia-legacy     Maxwell, Pascal, Volta (GTX 750 to 10, Titan V): driver 580,
-#                         the last for them, from the AUR
+#                         the last for them, from [cachyos]
 #   gpu-nouveau         Kepler and older NVIDIA: Mesa's nouveau, no NVIDIA driver
 #   gpu-hybrid          NVIDIA beside an integrated GPU (most gaming laptops): the
 #                       integrated GPU drives the screens; prime-run offloads a game

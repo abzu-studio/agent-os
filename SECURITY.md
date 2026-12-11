@@ -11,7 +11,10 @@ sooner for anything serious, with credit to you unless you'd rather not.
 ## Supported versions
 
 Only the latest weekly release (`vYYYY.MM.DD`) and `main` get fixes. Agent OS
-installs from a git checkout, so updating is `git pull && ./install.sh`.
+installs from a git checkout and updates with `agent-os update`, which installs
+only release tags signed by the release key. How to verify a release yourself,
+and how AUR packages, crates and CI actions are pinned:
+[docs/supply-chain.md](docs/supply-chain.md).
 
 ## Scope
 

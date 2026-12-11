@@ -14,6 +14,8 @@ pub struct Status {
     pub text: String,
     /// The newer Agent OS release, if any.
     pub release: String,
+    /// Its tag is signed by the release key; scripts/update installs no other.
+    pub signed: bool,
     /// Agent OS changes (PR titles) in it.
     pub os: Vec<String>,
     /// Package updates: name, from, to.
@@ -35,7 +37,11 @@ pub fn status() -> Status {
     };
     for l in fs::read_to_string(f("changes")).unwrap_or_default().lines() {
         match l.split_once(' ') {
-            Some(("release", t)) => s.release = t.into(),
+            Some(("release", t)) => {
+                let (tag, how) = t.split_once(' ').unwrap_or((t, ""));
+                s.release = tag.into();
+                s.signed = how == "signed";
+            }
             Some(("os", t)) => s.os.push(t.into()),
             Some(("pkg", t)) => {
                 let mut p = t.split(' ').map(String::from);
@@ -59,6 +65,10 @@ impl Status {
                 let n = self.pkgs.len();
                 let p = if n == 1 { "package" } else { "packages" };
                 match (self.release.is_empty(), n) {
+                    (false, _) if !self.signed => format!(
+                        "Agent OS {} isn't signed by the release key, so it won't install.",
+                        self.release
+                    ),
                     (false, 0) => format!("Agent OS {} is ready to install.", self.release),
                     (false, _) => format!("Agent OS {} and {n} {p} are ready.", self.release),
                     _ => format!("{n} {p} can be updated."),
@@ -124,6 +134,7 @@ mod tests {
         let s = |state: &str, release: &str, n: usize| Status {
             state: state.into(),
             release: release.into(),
+            signed: true,
             pkgs: vec![Default::default(); n],
             when: 1000,
             text: "updated".into(),
@@ -134,6 +145,14 @@ mod tests {
             "Agent OS v2026.12.17 and 3 packages are ready."
         );
         assert_eq!(s("avail", "", 1).summary(1000), "1 package can be updated.");
+        let unsigned = Status {
+            signed: false,
+            ..s("avail", "v2026.12.17", 0)
+        };
+        assert_eq!(
+            unsigned.summary(1000),
+            "Agent OS v2026.12.17 isn't signed by the release key, so it won't install."
+        );
         assert_eq!(s("ok", "", 0).summary(1000 + 7200), "Updated 2 h ago.");
         assert_eq!(s("", "", 0).summary(0), "Not checked yet.");
         assert!(s("reboot", "", 0).notice() && !s("none", "", 0).notice());

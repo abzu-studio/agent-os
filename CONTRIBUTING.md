@@ -16,7 +16,8 @@ so it has to work on machines that aren't yours. Read
   line, and a timer that fires more than twice a day or wakes from sleep needs
   `# wakes: <why>`.
 - **Rust for custom tools**, shell for short glue. No Electron or heavy runtimes.
-- **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`.
+- **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`;
+  an AUR package is pinned to a reviewed commit ([supply chain](docs/supply-chain.md)).
 - **The companion app is part of every feature.** A desktop feature lands on its
   `aospad` tab in the same pull request, or gets one.
 - **No leftovers.** Whatever a change replaces (code, packages, configs, units,
@@ -48,8 +49,10 @@ scripts/check --clean                            # plus a clean install in an Ar
 
 CI runs rustfmt, clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
 config, and repo rules on every pull request: manifest sources exist, layer tags are
-known layers, `units.txt` lines are valid, no idle services (`scripts/lean repo`), no `/home/<user>` paths, and every package in
-the official lists exists.
+known layers, `units.txt` lines are valid, no idle services (`scripts/lean repo`), no
+`/home/<user>` paths, every package in the official lists exists, AUR pins are full
+commits, `cargo deny` (advisories, licenses, sources) and, on this repository's own
+branches, commit authors listed in `.github/authors`.
 
 ## Commits and pull requests
 
@@ -66,7 +69,8 @@ the official lists exists.
 
 Agent OS uses calendar versioning. Every Monday at 13:00 UTC, if `main` has
 changed, a GitHub release `vYYYY.MM.DD` is tagged with notes generated from the
-merged pull requests. Users update with `git pull && ./install.sh`.
+merged pull requests. The tag is signed by the release key, and `agent-os update`
+installs only signed releases ([supply chain](docs/supply-chain.md)).
 
 ## Conduct and security
 
