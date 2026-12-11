@@ -14,6 +14,9 @@ exceptions = [
     # Build-time only (system-deps finds GStreamer for aoscast); Apache-2.0 plus a
     # permissive exception.
     {crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"]},
+    # The screen reader's view (aoskit feature "reader", module a11y): a hash for
+    # AccessKit's tree. Zlib is permissive.
+    {crate = "foldhash", allow = ["Zlib"]},
 ]
 
 [bans]

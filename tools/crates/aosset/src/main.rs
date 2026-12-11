@@ -145,6 +145,8 @@ struct App {
     exit: bool,
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
+    /// The screen reader's view (module a11y, screen reader on).
+    reader: Option<aoskit::reader::Reader>,
     pos: (f32, f32),
     /// The slider held, its rectangle, and when it last sent a value.
     drag: Option<(ui::Slide, ui::Rect)>,
@@ -194,6 +196,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         exit: false,
         hits: Vec::new(),
         hover: None,
+        reader: aoskit::reader::Reader::new("Settings"),
         pos: (0.0, 0.0),
         drag: None,
         sent: Instant::now(),
@@ -227,6 +230,10 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
                 fds.push(PollFd::new(o, PollFlags::IN));
                 fds.len() - 1
             });
+            let rd = app.reader.as_ref().map(|r| {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+                fds.len() - 1
+            });
             // While a command runs, wake to reap it; otherwise sleep (or free
             // the drawing memory once the window is still).
             let wait = app
@@ -237,11 +244,15 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
                 Err(e) => return Err(e.into()),
             }
             let on = |i: Option<usize>| i.is_some_and(|i| !fds[i].revents().is_empty());
-            [on(Some(0)), on(Some(1)), on(snd), on(net)]
+            [on(Some(0)), on(Some(1)), on(snd), on(net), on(rd)]
         };
+        if r[4] {
+            app.ask();
+        }
         if r[1] && watch.fired() {
             app.theme = theme::Theme::load();
             app.st.agent_os();
+            aoskit::reader::sync(&mut app.reader, "Settings");
             app.dirty = true;
             // The setup was finished elsewhere (the companion app).
             app.exit |= app.welcome && aosset::welcome::done().exists();
@@ -383,6 +394,9 @@ impl App {
             now: now(),
             status: &self.status,
         };
+        if self.reader.is_some() {
+            aoskit::reader::record();
+        }
         let (hits, need) = ui::paint(
             &mut draw::Canvas {
                 buf,
@@ -392,6 +406,9 @@ impl App {
             &v,
         );
         (self.hits, self.need, self.view_h) = (hits, need, lh);
+        if let Some(r) = &mut self.reader {
+            r.show(&self.hits, s as f32 * self.zoom, self.hover);
+        }
         self.dirty = false;
         let surface = self.window.wl_surface();
         surface.set_buffer_scale(s);
@@ -477,6 +494,21 @@ impl App {
                 self.drag = None;
             }
             _ => {}
+        }
+    }
+
+    /// Do what the screen reader asked: move the focus to a control, or press it.
+    fn ask(&mut self) {
+        for (h, press) in self
+            .reader
+            .as_mut()
+            .map(|r| r.asks(&self.hits))
+            .unwrap_or_default()
+        {
+            (self.hover, self.dirty) = (Some(h), true);
+            if press {
+                self.key(aoskit::keys::Key::Go);
+            }
         }
     }
 
@@ -864,6 +896,12 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
             } => {
                 if let Some(k) = aoskit::keys::key(key, app.shift) {
                     app.key(k);
+                }
+            }
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Leave { .. } => {
+                let on = matches!(ev, wl_keyboard::Event::Enter { .. });
+                if let Some(r) = &mut app.reader {
+                    r.focus(on);
                 }
             }
             _ => {}

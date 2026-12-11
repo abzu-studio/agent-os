@@ -128,6 +128,8 @@ struct App {
     /// BlueZ reordered the list since.
     painted: Vec<String>,
     hover: Option<Hit>,
+    /// The screen reader's view (module a11y, screen reader on).
+    reader: Option<aoskit::reader::Reader>,
     pos: (f32, f32),
 }
 
@@ -177,6 +179,7 @@ fn run() -> Res<()> {
         hits: Vec::new(),
         painted: Vec::new(),
         hover: None,
+        reader: aoskit::reader::Reader::new("Bluetooth"),
         pos: (0.0, 0.0),
     };
     app.register();
@@ -192,22 +195,29 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let (wl, bus, th) = {
+        let (wl, bus, th, rd) = {
             let wl_fd = guard.connection_fd();
-            let mut fds = [
+            let mut fds = vec![
                 PollFd::new(&wl_fd, PollFlags::IN),
                 PollFd::new(&app.bus, PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
+            if let Some(r) = &app.reader {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+            }
             match poll(&mut fds, app.pool.wait(None).as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            let r = |i: usize| !fds[i].revents().is_empty();
-            (r(0), r(1), r(2))
+            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
+            (r(0), r(1), r(2), r(3))
         };
+        if rd {
+            app.ask();
+        }
         if th && watch.fired() {
             app.theme = theme::Theme::load();
+            aoskit::reader::sync(&mut app.reader, "Bluetooth");
             app.dirty = true;
         }
         if wl {
@@ -498,6 +508,9 @@ impl App {
             return;
         };
         self.painted = self.bt.devs.iter().map(|d| d.path.clone()).collect();
+        if self.reader.is_some() {
+            aoskit::reader::record();
+        }
         self.hits = ui::paint(
             &mut draw::Canvas {
                 buf,
@@ -507,6 +520,9 @@ impl App {
             &v,
         )
         .0;
+        if let Some(r) = &mut self.reader {
+            r.show(&self.hits, v.scale, self.hover);
+        }
         self.dirty = false;
         let surface = self.window.wl_surface();
         surface.set_buffer_scale(s);
@@ -516,6 +532,21 @@ impl App {
             surface.commit();
         }
         self.pool.shown(buffer);
+    }
+
+    /// Do what the screen reader asked: move the focus to a control, or press it.
+    fn ask(&mut self) {
+        for (h, press) in self
+            .reader
+            .as_mut()
+            .map(|r| r.asks(&self.hits))
+            .unwrap_or_default()
+        {
+            (self.hover, self.dirty) = (Some(h), true);
+            if press {
+                self.key(aoskit::keys::Key::Go);
+            }
+        }
     }
 
     fn motion(&mut self, conn: &Connection) {
@@ -781,6 +812,12 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
             } => {
                 if let Some(k) = aoskit::keys::key(key, app.shift) {
                     app.key(k);
+                }
+            }
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Leave { .. } => {
+                let on = matches!(ev, wl_keyboard::Event::Enter { .. });
+                if let Some(r) = &mut app.reader {
+                    r.focus(on);
                 }
             }
             _ => {}
