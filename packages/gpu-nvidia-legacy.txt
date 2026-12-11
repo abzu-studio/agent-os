@@ -1,5 +1,5 @@
 # NVIDIA Maxwell, Pascal, Volta (detected): driver 580, the last to support them
-# (Arch's nvidia-open no longer does). AUR, built with DKMS against these headers;
+# (Arch's nvidia-open no longer does). From [cachyos], built with DKMS against these headers;
 # its utilities need [multilib], which install.sh turns on for this layer.
 nvidia-580xx-dkms
 linux-headers

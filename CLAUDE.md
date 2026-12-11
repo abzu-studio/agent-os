@@ -18,7 +18,7 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 
 - **Distro first.** Everything you add is for every user unless it can't be.
   Before you commit, sort each change into one layer:
-  - **Base** (`dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/`):
+  - **Base** (`dotfiles/`, `packages/{pacman,cachyos}.txt`, `tools/`):
     what every Agent OS install gets. No user names, home paths, IPs, time
     zones, monitor names or modes, or vendor-specific drivers here.
   - **Hardware** (`packages/gpu-*.txt`, `cpu-*.txt`, `dotfiles/hypr/<layer>.lua`,
@@ -81,8 +81,8 @@ The repo is public and every change ships to strangers. Follow
   once (remembered in `~/.config/agent-os/host`). No host = distro defaults.
 - `dotfiles/units.txt` the enable/disable/mask/D-Bus-only state of every unit
   that differs from the package default; `install.sh units` applies it.
-- `packages/*.txt`: the base by source (`pacman`, `cachyos`, `aur`), one list
-  per hardware or module layer (installed with yay), and `secureboot`
+- `packages/*.txt`: the base by source (`pacman`, `cachyos`), one list
+  per hardware or module layer, and `secureboot`
   (module `gaming`; installed only by `scripts/secureboot`) and `snapshots`
   (installed only by `scripts/snapshots`). These two scripts own every boot change.
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed,
@@ -100,6 +100,13 @@ The repo is public and every change ships to strangers. Follow
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
   failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
   clean install of `origin/main` in an Arch container (run twice, then drift).
+
+- Supply chain (`docs/supply-chain.md`): release tags are SSH-signed
+  (`.github/release-signers`) and `agent-os update` installs only signed ones; an
+  AUR package's list line pins a reviewed commit (`name <commit>`, built by
+  `install.sh` with makepkg, no AUR helper; move it with `scripts/aur bump` and put
+  the diff in the PR); Actions are pinned by SHA; `tools/deny.toml` runs in CI;
+  commits on this repo's branches must be authored by `.github/authors`.
 
 Anything installed or configured by hand must land in these files, or a
 rebuild will not have it. Check with `scripts/drift`.

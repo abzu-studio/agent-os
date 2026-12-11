@@ -1,0 +1,4 @@
+# Author emails allowed on commits pushed to this repository's own branches
+# (CI, job lint). Fork pull requests are not checked.
+347988316+abzu-studio@users.noreply.github.com
+49699333+dependabot[bot]@users.noreply.github.com

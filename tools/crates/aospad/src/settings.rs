@@ -9,13 +9,13 @@
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"agents":[[label,command,in use],..],"mods":
 //! [[name,about,on],..],"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
-//! release,[change,..],[[name,from,to],..],undo],"profiles":[names],
+//! release,[change,..],[[name,from,to],..],undo,signed],"profiles":[names],
 //! "sleeps":[names],"busy":bool,"err":".."}` (backup: module installed, destination
 //! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed;
 //! power: module installed, indexes into profiles and sleeps, a game holds
 //! performance, the gaming module is on; update: module installed, a line on
 //! where it stands, scripts/update's state, the newer release or "", its
-//! changes, package updates, can roll back).
+//! changes, package updates, can roll back, the release's tag is signed).
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
 //! `hdr m 0|1`, `bright m pct`, `night i`, `warm kelvin`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
@@ -148,14 +148,15 @@ impl Settings {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let update = format!(
-            "[{},{},{},{},{},{},{}]",
+            "[{},{},{},{},{},{},{},{}]",
             ready("updates"),
             js(&u.summary(now)),
             js(&u.state),
             js(&u.release),
             list(u.os.iter().map(|c| js(c))),
             list(u.pkgs.iter().map(|p| list(p.iter().map(|x| js(x))))),
-            u.undo
+            u.undo,
+            u.signed
         );
         let p = st.power;
         let power = format!(

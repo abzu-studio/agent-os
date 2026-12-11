@@ -41,18 +41,15 @@ packages() {
     fi
     sudo pacman -Syu --needed --noconfirm $(list pacman) $(list cachyos)
 
-    if ! command -v yay >/dev/null; then
-        t=$(mktemp -d)
-        git clone -q https://aur.archlinux.org/yay-bin.git "$t" && (cd "$t" && makepkg -si --noconfirm)
-        rm -rf "$t"
-    fi
     # 1Password's signing key, from https://support.1password.com/install-linux/
     on 1password && ! gpg -k 3FEF9748469ADBE15DA7CA80AC2D62742012EA22 &>/dev/null &&
         curl -fsS https://downloads.1password.com/linux/keys/1password.asc | gpg --import
-    yay -S --needed --noconfirm $(list aur) $(layerpkgs)
+    local p; p=$(comm -23 <(layerpkgs | sort -u) <(pins | cut -d' ' -f1 | sort))
+    [[ -z $p ]] || sudo pacman -S --needed --noconfirm $p
+    aur
     # Listed packages count as explicit, even ones the base install pulled in as a
     # dependency: drift compares against explicit packages, and nothing autoremoves them.
-    sudo pacman -D -q --asexplicit $(list pacman) $(list cachyos) $(list aur) $(layerpkgs) >/dev/null
+    sudo pacman -D -q --asexplicit $(list pacman) $(list cachyos) $(layerpkgs) >/dev/null
     # The NVIDIA driver is built per kernel: name any kernel left without it (docs/hardware.md).
     local m k
     on gpu-nvidia && for m in /usr/lib/modules/*/pkgbase; do
@@ -113,6 +110,24 @@ links() {
     # sudoers rule for it alone. Touches 5 colour keys in /etc/ly/config.ini; rollback and
     # removal are in the script's header.
     cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || sudo "$REPO/scripts/ly-theme" --install
+}
+
+# AUR packages, each built from the commit its list pins (docs/supply-chain.md): the
+# PKGBUILD reviewed at that commit, with the source checksums it holds. The packages
+# also go into pacman's cache, so "agent-os update rollback" can put them back.
+aur() {
+    local n c v f
+    while read -r n c <&3; do   # fd 3: makepkg and pacman keep stdin
+        v=$(aurver "$n" "$c") || die "$n: commit $c not found in its AUR repository"
+        [[ $(pacman -Q "$n" 2>/dev/null) == "$n $v" ]] && continue
+        git -C "$AUR/$n" -c advice.detachedHead=false checkout -qf "$c"
+        (cd "$AUR/$n" && makepkg -sf --noconfirm --needed) || die "$n: build failed"
+        mapfile -t f < <(cd "$AUR/$n" && makepkg --packagelist)
+        sudo pacman -U --needed --noconfirm -- "${f[@]}"
+        sudo install -m644 -t /var/cache/pacman/pkg -- "${f[@]}"
+        git -C "$AUR/$n" clean -qfdx
+        ok "$n $v"
+    done 3< <(pins)
 }
 
 tools() {

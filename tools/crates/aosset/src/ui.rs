@@ -811,7 +811,8 @@ impl P<'_, '_> {
         *y += 40.0;
         if u.state == "avail" {
             if !u.release.is_empty() {
-                self.note(y, &format!("Agent OS {}", u.release), t.text);
+                let how = if u.signed { "signed" } else { "not signed" };
+                self.note(y, &format!("Agent OS {}, {how}", u.release), t.text);
                 for c in u.os.iter().take(8) {
                     self.note(y, &format!("  {c}"), t.dim);
                 }

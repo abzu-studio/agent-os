@@ -8,7 +8,7 @@ companion tab, the Super+Y picker and the CLI talk to.
 **Terms.** YouTube Music has no public API, and playing its streams outside
 YouTube's own player breaks YouTube's terms of service. The risk is YouTube
 throttling or blocking these requests, or yt-dlp breaking until it is updated
-(`yay -Syu yt-dlp`). Signed out, no Google account is used and likes are kept
+(`sudo pacman -Syu yt-dlp`). Signed out, no Google account is used and likes are kept
 on this machine. Signed in, your account reads its feed, library, likes and
 radio and sends your likes, as YouTube Music's web page would; songs' streams
 are still fetched without it, so a block on those never touches the account

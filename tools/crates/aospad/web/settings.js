@@ -180,7 +180,7 @@ export default (root, post) => {
       h('button', 'go gl', p, 'Change destination on the desktop').onclick = () => send('backup setup')
     },
     Updates(p) {
-      const [ready, line, state, release, os, pkgs, undo] = s.update
+      const [ready, line, state, release, os, pkgs, undo, signed] = s.update
       if (!ready) return h('p', 'none', p, 'Turn on the updates module in Modules, then install it.')
       h('h3', '', p, line).style.cssText = 'letter-spacing:0;text-transform:none;font-size:17px;color:var(--bright_foreground)'
       const busy = state == 'check' || state == 'run'
@@ -190,7 +190,7 @@ export default (root, post) => {
       if (undo && !busy) h('button', 'go gl', p, 'Roll back on the desktop').onclick = () => send('update rollback')
       if (state == 'avail') {
         if (release) {
-          h('h3', '', p, `Agent OS ${release}`)
+          h('h3', '', p, `Agent OS ${release}, ${signed ? 'signed' : 'not signed'}`)
           os.forEach(c => h('p', 'none', p, c).style.padding = '2px 0')
         }
         if (pkgs.length) {

@@ -1,0 +1,21 @@
+# cargo-deny (CI): known vulnerabilities, licenses compatible with MIT, crates.io only.
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "ISC", "Unicode-3.0"]
+# Protocol bindings only; LGPL allows linking them into MIT programs.
+exceptions = [{crate = "wayland-protocols-hyprland", allow = ["LGPL-3.0-only"]}]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true   # the workspace's own crates (aoskit, aosagent)
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

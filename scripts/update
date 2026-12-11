@@ -15,8 +15,11 @@
 # Agent OS follows its weekly releases (tags vYYYY.MM.DD); a checkout already past
 # the newest one, such as main, stays where it is. pacman is never forced: when it
 # refuses (a version pin, a conflict) the update stops and nothing has changed.
-# A rollback reinstalls the earlier package versions from pacman's cache (AUR builds
-# are copied there before they change), so every package hook runs and /boot follows;
+# A release is installed only if its tag is signed by the release key the checkout
+# already trusts (.github/release-signers). AUR packages change only with the pins of
+# a release (docs/supply-chain.md).
+# A rollback reinstalls the earlier package versions from pacman's cache (install.sh
+# keeps its AUR builds there too), so every package hook runs and /boot follows;
 # with scripts/snapshots there is also a snapshot "agent-os update" in the boot menu.
 #
 #   ~/.config/agent-os/update.state    "<what> <epoch> [text]": check|avail|none|run|ok|
@@ -98,6 +101,8 @@ release() {
     local t; t=$(git -C "$REPO" tag -l 'v*' --sort=-v:refname | head -1)
     [[ -n $t ]] && ! git -C "$REPO" merge-base --is-ancestor "$t" HEAD && echo "$t" || true
 }
+# Is a tag signed by a key in the release signers this checkout trusts?
+signed() { git -C "$REPO" -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$REPO/.github/release-signers" verify-tag "$1" &>/dev/null; }
 # Fill update.changes; the state says how many there are.
 check() {
     local t p a n
@@ -105,9 +110,12 @@ check() {
     git -C "$REPO" fetch -q --tags origin || { mark fail "could not reach the Agent OS repository"; return 1; }
     t=$(release)
     p=$(checkupdates 2>/dev/null) || (( $? == 2 )) || { mark fail "could not reach the package mirrors"; return 1; }
-    a=$(yay -Qua 2>/dev/null) || true
+    # AUR packages behind their pin (a new install, or a pin changed by hand).
+    a=$(while read -r n c; do
+        v=$(aurver "$n" "$c") && i=$(pacman -Q "$n" 2>/dev/null) && [[ ${i#* } != "$v" ]] && echo "$n ${i#* } -> $v"
+    done < <(pins)) || true
     {
-        [[ -z $t ]] || { echo "release $t"; git -C "$REPO" log --no-merges --format='os %s' "HEAD..$t"; }
+        [[ -z $t ]] || { echo "release $t $(signed "$t" && echo signed || echo unsigned)"; git -C "$REPO" log --no-merges --format='os %s' "HEAD..$t"; }
         printf '%s\n' "$p" "$a" | awk 'NF == 4 {print "pkg", $1, $2, $4}'
     } > "$ST.changes"
     n=$(grep -c '^pkg ' "$ST.changes" || true)
@@ -118,7 +126,7 @@ show() {
     local k a b c
     while read -r k a b c; do
         case $k in
-            release) printf '\nAgent OS %s\n' "$a" ;;
+            release) printf '\nAgent OS %s (%s)\n' "$a" "${b:-unsigned}" ;;
             os) printf '  %s\n' "$a${b:+ $b}${c:+ $c}" ;;
             pkg) printf '  %-32s %s -> %s\n' "$a" "$b" "$c" ;;
         esac
@@ -149,6 +157,7 @@ run)
     show; echo
     t=$(release)
     if [[ -n $t ]]; then
+        signed "$t" || die "$t is not signed by a key in .github/release-signers: not installing it"
         git -C "$REPO" diff --quiet HEAD -- || die "$REPO has changes of yours; commit or stash them, then update"
         git -C "$REPO" merge-base --is-ancestor HEAD "$t" || die "$REPO has commits that $t doesn't; update it with git yourself"
     fi
@@ -162,20 +171,13 @@ run)
         pacman -Q | $S tee "$V/update.before" >/dev/null
         echo "$from" | $S tee "$V/update.from" >/dev/null
     fi
-    # AUR builds are not in pacman's cache: copy the ones about to change, to roll back to.
-    shopt -s nullglob
-    while read -r n v _; do
-        for f in ~/.cache/yay/*/"$n-$v"-*.pkg.tar.zst; do $S cp -n -- "$f" "$CACHE/"; done
-    done < <(yay -Qua 2>/dev/null || true)
-    shopt -u nullglob
     if command -v snapper >/dev/null && $S test -f /etc/snapper/configs/root; then
         s=$($S snapper -c root create -p -c number -d "agent-os update" --userdata important=yes)
         ok "snapshot $s \"agent-os update\" (in the boot menu, under Snapshots)"
     fi
     [[ -z $t ]] || { git -C "$REPO" merge -q --ff-only "$t"; ok "Agent OS $t"; }
-    # The new install.sh does the rest: pacman -Syu, AUR packages, configs, tools, units.
+    # The new install.sh does the rest: pacman -Syu, AUR pins, configs, tools, units.
     "$REPO/install.sh"
-    yay -Sua --noconfirm
     trap - ERR
     # Watch the next boots: the desktop must start (scripts/update booted).
     from=$(head -1 "$V/update.from")
@@ -183,9 +185,9 @@ run)
     [[ -f $V/update ]] || printf 'user %s\nrepo %s\n' "$USER" "$(realpath "$REPO")" | $S tee "$V/update" >/dev/null
     $S rm -f "$V/update.undone"
     # A failed package hook (an initramfs, a boot entry) can leave /boot behind the system.
-    if f=$(grep -m1 -E 'error: command failed to execute correctly|\[ALPM-SCRIPTLET\].*(ERROR|[Ee]rror:)' < <(tail -n "+$((log + 1))" /var/log/pacman.log)); then
+    if e=$(grep -m1 -E 'error: command failed to execute correctly|\[ALPM-SCRIPTLET\].*(ERROR|[Ee]rror:)' < <(tail -n "+$((log + 1))" /var/log/pacman.log)); then
         mark fail "a package hook failed; fix it before you restart (see /var/log/pacman.log)"
-        die "a package hook failed; fix it before you restart: ${f#*] }"
+        die "a package hook failed; fix it before you restart: ${e#*] }"
     fi
     # A new kernel, driver or core library takes a restart.
     if [[ ! -d /usr/lib/modules/$(uname -r) ]] ||

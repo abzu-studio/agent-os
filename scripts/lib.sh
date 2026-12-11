@@ -26,9 +26,27 @@ warn() { printf '%s warn%s %s\n' "${c_warn-}" "${c_off-}" "$*" >&2; }
 die()  { printf '%s err%s  %s\n' "${c_err-}" "${c_off-}" "$*" >&2; exit 1; }
 
 # Package names from packages/<list>.txt, without comments or blank lines.
-list() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PACKAGES/$1.txt"; }
+list() { sed 's/#.*//' "$PACKAGES/$1.txt" | awk 'NF {print $1}'; }
 # Packages of the active layers (packages/<layer>.txt, from any repo or the AUR).
 layerpkgs() { local l; for l in $LAYERS; do [[ ! -f $PACKAGES/$l.txt ]] || list "$l"; done; }
+# AUR packages, "name commit": a list line with a second column is built from that
+# reviewed commit of its AUR repository (scripts/aur bumps it). Those of the active
+# layers, or with "all" every list's.
+pins() {
+    local l ls=("$PACKAGES"/{pacman,cachyos}.txt)
+    if [[ ${1-} == all ]]; then ls=("$PACKAGES"/*.txt)
+    else for l in $LAYERS; do [[ ! -f $PACKAGES/$l.txt ]] || ls+=("$PACKAGES/$l.txt"); done; fi
+    sed 's/#.*//' "${ls[@]}" | awk 'NF == 2'
+}
+AUR=~/.cache/agent-os/aur  # clones of the pinned AUR repositories
+# The version an AUR package has at a commit, fetching its repository as needed.
+aurver() {  # name commit
+    local d=$AUR/$1
+    [[ -d $d ]] || git clone -q --no-checkout "https://aur.archlinux.org/$1.git" "$d" || return
+    git -C "$d" cat-file -e "$2^{commit}" 2>/dev/null || git -C "$d" fetch -q origin || return
+    git -C "$d" show "$2:.SRCINFO" | awk -F' = ' '$1 == "\tepoch" {e = $2 ":"} $1 == "\tpkgver" {v = $2}
+        $1 == "\tpkgrel" {r = $2} END {if (v) print e v "-" r; else exit 1}'
+}
 
 # Manifest entries as "kind src dst", with ~ expanded: the base and the active layers,
 # or with "off" those of the layers that are off.
