@@ -138,15 +138,19 @@ pub struct View<'a> {
     pub font: Option<&'a FontVec>,
     pub font_size: f32,
     pub theme: Theme,
+    /// Where a working agent's trace is in its beat ([`aoskit::pulse`]).
+    pub at: f32,
 }
 
-/// Paint the bar into `c` (physical pixels) and return the hit regions.
-pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
+/// Paint the bar into `c` (physical pixels) and return the hit regions, and the
+/// agents' trace while one works: it moves between full redraws.
+pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTrace>) {
     let s = v.scale as f32;
     let w = v.width as f32;
     let h = v.height as f32;
     let cy = h / 2.0 * s;
     let mut hits = Vec::with_capacity(v.workspaces.len() + 2);
+    let mut live = None;
     let t = v.theme;
     let fg = Rgba::hex(t.fg, 1.0);
 
@@ -217,8 +221,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         action: Action::Agent,
     });
     // Left of it, the agent sessions at work: a scope trace (heartbeat while they work, a
-    // square wave in yellow while one waits for an answer) and how many. A still
-    // frame: the bar never redraws on a timer. A click opens their cards.
+    // square wave in yellow while one waits for an answer) and how many. Only the
+    // heartbeat moves, its own pixels alone (main.rs). A click opens their cards;
+    // a right click shows or hides them.
     let (_, working, asking) = v.live;
     if let (Some(font), n @ 1..) = (v.font, working + asking) {
         let label = n.to_string();
@@ -235,13 +240,12 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
             (t.accent, aoskit::Trace::Run)
         };
         let col = Rgba::hex(k, 1.0);
-        c.trace(
-            ((x + 8.0) * s, cy - 7.0 * s, sw * s, 14.0 * s),
-            kind,
-            0.0,
-            1.2 * s,
-            col,
-        );
+        let r = ((x + 8.0) * s, cy - 7.0 * s, sw * s, 14.0 * s);
+        if kind == aoskit::Trace::Run {
+            live = Some(c.live_trace(r, kind, 0.0, 1.2 * s, col, v.at));
+        } else {
+            c.trace(r, kind, 0.0, 1.2 * s, col);
+        }
         c.text(
             font,
             v.font_size * s,
@@ -419,7 +423,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         action: Action::Center,
     });
 
-    hits
+    (hits, live)
 }
 
 /// A gauge: the upper half of a ring and a needle from its hub, pointing left

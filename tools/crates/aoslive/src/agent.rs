@@ -9,8 +9,11 @@ use crate::notify::{LIVE, LPATH};
 use aosblue::dbus::{Arg, Bus, Msg};
 use std::time::{Duration, Instant};
 
-/// A finished or waiting session's card stays this long.
-const HOLD: Duration = Duration::from_secs(300);
+/// A finished session's card stays this long: long enough to read, then it goes.
+const DONE: Duration = Duration::from_secs(10);
+/// A session waiting for you to type keeps its card this long; the bar and the
+/// notification center still show it after.
+const WAIT: Duration = Duration::from_secs(60);
 /// A working session silent this long has likely died with its terminal.
 const STALE: Duration = Duration::from_secs(1800);
 const DBUS: &str = "org.freedesktop.DBus";
@@ -60,7 +63,8 @@ impl Session {
             || match self.state {
                 State::Idle => false,
                 State::Working => age < STALE,
-                State::Waiting | State::Done => age < HOLD,
+                State::Waiting => age < WAIT,
+                State::Done => age < DONE,
             }
     }
 }
@@ -107,10 +111,10 @@ impl Agents {
         self.shown(now)
             .filter(|s| s.ask.is_none())
             .map(|s| {
-                let keep = if s.state == State::Working {
-                    STALE
-                } else {
-                    HOLD
+                let keep = match s.state {
+                    State::Working => STALE,
+                    State::Waiting => WAIT,
+                    _ => DONE,
                 };
                 (s.at + keep).saturating_duration_since(now)
             })

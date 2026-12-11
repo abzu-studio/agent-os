@@ -5,7 +5,7 @@
 
 use crate::agent::{Session, State};
 use crate::art::Image;
-use crate::draw::{Canvas, Rgba, text_width};
+use crate::draw::{Canvas, LiveTrace, Rgba, text_width};
 use crate::media::{Player, Src};
 use crate::notify::Note;
 use crate::theme::Theme;
@@ -59,6 +59,8 @@ pub struct View<'a> {
     /// Pointer position, when it is over the cards.
     pub pointer: Option<(f32, f32)>,
     pub arts: &'a crate::art::Arts,
+    /// Where working agents' traces are in their beat ([`aoskit::pulse`]).
+    pub at: f32,
 }
 
 /// Where the cards start: below the center's header.
@@ -101,6 +103,8 @@ struct P<'c, 'b, 'v> {
     c: &'c mut Canvas<'b>,
     v: &'v View<'v>,
     hits: Vec<(Rect, Hit)>,
+    /// The traces of agents at work, stepped between full redraws.
+    live: Vec<LiveTrace>,
 }
 
 impl P<'_, '_, '_> {
@@ -179,12 +183,14 @@ impl P<'_, '_, '_> {
     }
 }
 
-pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
+/// Paint the cards: their controls, and the traces that move while agents work.
+pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, Vec<LiveTrace>) {
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
     let mut p = P {
         c,
         v,
         hits: Vec::new(),
+        live: Vec::new(),
     };
     let (t, s) = (v.t, v.scale);
     let px = |v: f32| (v * s).round() as usize;
@@ -231,7 +237,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             Card::Agent(a) => agent(&mut p, a, i, y0, hover),
         }
     }
-    p.hits
+    (p.hits, p.live)
 }
 
 fn player(p: &mut P, pl: &Player, i: usize, y0: f32, hover: bool) {
@@ -392,7 +398,14 @@ fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
         (ART - 12.0) * s,
         28.0 * s,
     );
-    p.c.trace(r, kind, 0.3, 1.3 * s, Rgba::hex(k, 1.0));
+    // It beats while the agent works, and rests still otherwise.
+    let col = Rgba::hex(k, 1.0);
+    if kind == aoskit::Trace::Run {
+        let l = p.c.live_trace(r, kind, 0.3, 1.3 * s, col, p.v.at);
+        p.live.push(l);
+    } else {
+        p.c.trace(r, kind, 0.3, 1.3 * s, col);
+    }
     let project = if a.project.is_empty() {
         a.label()
     } else {
@@ -417,7 +430,8 @@ fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
         // The live edge: a long trace along the text column while it works.
         if a.state == State::Working {
             let r = (TX * s, (y0 + 58.0) * s, (W - PAD - TX) * s, 14.0 * s);
-            p.c.trace(r, kind, 0.0, 1.1 * s, Rgba::hex(k, 1.0));
+            let l = p.c.live_trace(r, kind, 0.0, 1.1 * s, col, p.v.at);
+            p.live.push(l);
         }
         return;
     };

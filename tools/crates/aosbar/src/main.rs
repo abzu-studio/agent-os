@@ -38,8 +38,8 @@ use smithay_client_toolkit::{
     seat::{
         Capability, SeatHandler, SeatState,
         pointer::{
-            BTN_LEFT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
-            ThemedPointer,
+            BTN_LEFT, BTN_RIGHT, CursorIcon, PointerEvent, PointerEventKind, PointerHandler,
+            ThemeSpec, ThemedPointer,
         },
         touch::TouchHandler,
     },
@@ -146,6 +146,12 @@ struct Bar {
     tick: Instant,
     hits: Vec<ui::Hit>,
     exit: bool,
+    /// The last full frame, and the trace of agents at work: between redraws only
+    /// it moves, drawn into that frame again once the compositor lets it go.
+    last: Option<smithay_client_toolkit::shm::slot::Buffer>,
+    trace: Option<aoskit::draw::LiveTrace>,
+    /// When the trace last moved.
+    beat: Instant,
 }
 
 /// Frame interval while something glides (~165 Hz).
@@ -224,6 +230,9 @@ fn run() -> Res<()> {
         tick: Instant::now(),
         hits: Vec::new(),
         exit: false,
+        last: None,
+        trace: None,
+        beat: Instant::now(),
     };
 
     while !bar.exit {
@@ -232,6 +241,7 @@ fn run() -> Res<()> {
         if bar.dirty {
             bar.draw();
         }
+        bar.pulse();
         if bar.preview.as_ref().is_some_and(|p| p.dirty) {
             bar.preview_draw();
         }
@@ -252,6 +262,11 @@ fn run() -> Res<()> {
         if bar.moving {
             // The next frame of a glide.
             timeout_ms = FRAME.saturating_sub(bar.tick.elapsed()).as_millis() as u64;
+        }
+        if bar.beating() {
+            // The agents' trace's next step.
+            let due = aoskit::PULSE_FRAME.saturating_sub(bar.beat.elapsed());
+            timeout_ms = timeout_ms.min(due.as_millis() as u64);
         }
         let ts = Timespec {
             tv_sec: (timeout_ms / 1000) as _,
@@ -410,12 +425,44 @@ impl Bar {
             font: self.font.as_ref(),
             font_size: self.cfg.font_size,
             theme: self.theme,
+            at: aoskit::pulse(),
         };
-        self.hits = ui::paint(&mut canvas, &view);
+        (self.hits, self.trace) = ui::paint(&mut canvas, &view);
+        self.beat = Instant::now();
         let surface = self.layer.wl_surface();
         surface.set_buffer_scale(s);
         surface.damage_buffer(0, 0, pw, ph);
         if buffer.attach_to(surface).is_ok() {
+            self.layer.commit();
+        }
+        self.last = Some(buffer);
+    }
+
+    /// An agent works and the bar can be seen (no fullscreen window over it).
+    fn beating(&self) -> bool {
+        self.trace.is_some() && !self.hs.fullscreen
+    }
+
+    /// Step the agents' trace when due: only its pixels are drawn and sent. If the
+    /// compositor still holds the last frame, draw it all.
+    fn pulse(&mut self) {
+        if !self.beating() || self.dirty || self.beat.elapsed() < aoskit::PULSE_FRAME {
+            return;
+        }
+        self.beat = Instant::now();
+        let (Some(b), Some(l)) = (&self.last, &self.trace) else {
+            return;
+        };
+        let (w, h) = (b.stride() as usize / 4, b.height() as usize);
+        let Some(buf) = b.canvas(&mut self.pool) else {
+            self.dirty = true;
+            return;
+        };
+        l.step(&mut draw::Canvas { buf, w, h }, aoskit::pulse());
+        let surface = self.layer.wl_surface();
+        let (x, y, w, h) = l.px;
+        surface.damage_buffer(x as i32, y as i32, w as i32, h as i32);
+        if b.attach_to(surface).is_ok() {
             self.layer.commit();
         }
     }
@@ -629,6 +676,7 @@ fn preview(out: &str) -> ExitCode {
             font: font.as_ref(),
             font_size: cfg.font_size,
             theme: ui::Theme::load(),
+            at: 0.0,
         },
     );
     let mut ppm = format!("P6 {} {} 255\n", w as i32 * s, h as i32 * s).into_bytes();
@@ -816,6 +864,12 @@ impl PointerHandler for Bar {
                     if let Some(a) = ui::hit_at(&self.hits, ev.position.0) {
                         self.activate(a);
                     }
+                }
+                // On the agents or the bell: show or hide the live cards.
+                PointerEventKind::Press {
+                    button: BTN_RIGHT, ..
+                } if ui::hit_at(&self.hits, ev.position.0) == Some(Action::Center) => {
+                    spawn("~/.local/bin/aoslive cards");
                 }
                 _ => {}
             }

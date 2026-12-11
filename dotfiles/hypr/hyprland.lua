@@ -450,6 +450,7 @@ hl.bind("XF86AudioPause", hl.dsp.exec_cmd(live .. "play-pause"), { locked = true
 hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd(live .. "previous"),   { locked = true , description = "Previous track" })
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(live .. "center"), { description = "Notification center" })
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd(live .. "cards"), { description = "Show / hide live cards" })
 
 
 --------------------------------

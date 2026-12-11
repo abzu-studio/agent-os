@@ -66,7 +66,8 @@ row asks your agent.
 
 **Notification center.** **Super+N** or the bar's bell. Notifications wait
 quietly under fullscreen apps, and each agent session is a card with Allow
-and Deny.
+and Deny whose trace beats while it works. **Super+Shift+N** hides the
+player and agent cards (they stay in the bar and the center).
 
 </td>
 </tr>
@@ -155,6 +156,7 @@ reboot
 | **Super+H** | Every keybind |
 | **Super+I** | Settings |
 | **Super+N** | Notification center |
+| **Super+Shift+N** | Show or hide the live cards |
 | **Super+Shift+W** | Wallpaper: Depth or the keybinds |
 | **Super+L** | Lock (also after 5 idle minutes, never under a fullscreen game or video) |
 

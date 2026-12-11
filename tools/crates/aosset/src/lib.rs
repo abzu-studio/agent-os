@@ -172,6 +172,8 @@ pub enum Act {
     Rescan,
     /// Reopen apps at login, or not.
     Session(bool),
+    /// Show the player and agent session cards on the desktop, or not.
+    Cards(bool),
     /// Back up now.
     Backup,
     /// Set the backup destination and password (in a terminal on the desktop).
@@ -211,6 +213,8 @@ pub struct State {
     pub hw: Vec<(String, String)>,
     /// Session restore on, and how many apps it would reopen.
     pub session: (bool, usize),
+    /// The live cards show (aoslive).
+    pub cards: bool,
     pub backup: backup::Status,
     pub update: update::Status,
     pub night: night::Night,
@@ -237,6 +241,7 @@ impl State {
             applied: Vec::new(),
             hw: host::hardware(),
             session: (true, 0),
+            cards: true,
             backup: backup::status(),
             update: update::status(),
             night: night::load(),
@@ -262,6 +267,7 @@ impl State {
         self.on = host::modules();
         self.applied = host::applied();
         self.session = (session::on(), session::apps());
+        self.cards = session::cards();
         self.backup = backup::status();
         self.update = update::status();
         self.night = night::load();
@@ -371,6 +377,7 @@ impl State {
                 Ok(())
             }
             Act::Session(on) => session::set(on).map_err(e),
+            Act::Cards(on) => session::set_cards(on).map_err(e),
             Act::Backup => backup::now().map_err(e),
             Act::BackupSetup => backup::setup().map_err(e),
             Act::Profile(i) => power::set(i).map_err(e),
@@ -390,6 +397,7 @@ impl State {
             | Act::Auto(_)
             | Act::Wall(_)
             | Act::Session(_)
+            | Act::Cards(_)
             | Act::Backup
             | Act::Night(_)
             | Act::Warm(_)

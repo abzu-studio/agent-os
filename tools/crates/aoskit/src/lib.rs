@@ -60,6 +60,19 @@ pub const MOVE: (f32, f32) = (22.0, 1.0);
 pub const FADE: (f32, f32) = (26.0, 1.0);
 /// Spacing step in logical pixels: every gap and padding is a multiple of it.
 pub const STEP: f32 = 4.0;
+/// How often a working agent's trace steps. Only the trace's own pixels are drawn
+/// again ([`draw::LiveTrace`]), and only while an agent works and the trace is seen.
+pub const PULSE_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
+
+/// Where a working agent's trace is in its beat (0..1): one beat a second on the wall
+/// clock, so the bar and the cards beat together.
+pub fn pulse() -> f32 {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (t.as_millis() % 1000) as f32 / 1000.0
+}
+
 /// Hover and selection tints: foreground at this alpha over the panel.
 pub const HOVER: f32 = 0.06;
 pub const SELECTED: f32 = 0.10;
@@ -127,7 +140,8 @@ pub fn font(configured: &str) -> Option<ab_glyph::FontVec> {
 /// Wakes when the Agent OS theme changes: inotify on `~/.config/agent-os`,
 /// where `scripts/theme` relinks `theme`. Poll it beside the Wayland socket;
 /// when it is readable call [`ThemeWatch::fired`], then reload the colours.
-/// Without that folder it never fires.
+/// It also fires when a file there is created or removed (a switch such as
+/// `cards-off`). Without that folder it never fires.
 pub struct ThemeWatch(rustix::fd::OwnedFd);
 
 impl ThemeWatch {
@@ -136,7 +150,11 @@ impl ThemeWatch {
         let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
         let dir = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
             .join(".config/agent-os");
-        let _ = add_watch(&fd, dir, WatchFlags::CREATE | WatchFlags::MOVED_TO);
+        let _ = add_watch(
+            &fd,
+            dir,
+            WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::DELETE,
+        );
         Ok(Self(fd))
     }
 
