@@ -26,7 +26,7 @@ and one encode. Built so your AI agent can run it as easily as you can.
 - **Stop:** the bar shows **REC** / **LIVE** while either runs; click it, or
   `aoscast stop` (`stop record`, `stop stream` for one).
 - **Highlights:** `aoscast clips` cuts a clip for each mark of your newest
-  recording (20 s before the mark to 10 s after; marks that close together
+  recording (20 s before the mark to 10 s after; marks that fall close together
   share one clip), copied without re-encoding, next to it as `Cast <date> · 01 <label>.mp4`. `aoscast clips FILE` for an
   older one; *Cut highlights* in the companion app does the same.
 - **Scenes:** **Super+Shift+C** or `aoscast scene next` (or `aoscast scene
