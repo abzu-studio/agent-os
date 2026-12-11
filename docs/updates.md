@@ -62,6 +62,14 @@ update, and also reinstalls the configs and tools of the earlier version.
 A kernel that can't boot at all never reaches the counter: pick the snapshot
 in the boot menu.
 
+## /boot during updates
+
+`/boot` is mounted on first use, not at boot. Kernel and boot loader hooks
+refuse a `/boot` on an automount point, so two pacman hooks (base, not this
+module) mount it plainly for the length of every transaction and put the
+automount back after the last hook. If pacman stops mid-transaction, `/boot`
+stays plainly mounted until the next transaction or restart, which is harmless.
+
 ## Cost
 
 | Piece | Runs | Cost |
