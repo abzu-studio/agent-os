@@ -2,6 +2,8 @@
 
 Clipboard history and screenshots for Agent OS.
 
+![The clipboard history on the companion app: recent copies, a screenshot and text read from one, with send-to-desktop on the side](companion.png)
+
 | Key | What it does |
 |-----|--------------|
 | Super+Ctrl+V | Clipboard history: pick an entry to copy it again |

@@ -6,8 +6,8 @@
 # a checkout, never by hand.
 #
 #   mini-releases sync                      mirror every tool's history, creating missing mirrors
-#   mini-releases release <tag> [<last>]    after the build: a signed release on each mirror
-#                                           whose tool changed since <last> (or has none yet)
+#   mini-releases release <tag> [<last>]    run in the build of <tag>: a signed release on each
+#                                           mirror whose tool changed since <last> (or has none)
 #
 # Needs GH_TOKEN (a token that may create and push abzu-studio's repositories) and,
 # for release, KEY (the release signing key) and a release build in tools/target.
@@ -24,30 +24,54 @@ paths() {
         while read -r d; do [[ -d tools/crates/$d ]] && echo "tools/crates/$d"; done
 }
 
-# The mirror's README: the tool's own, a note on where it lives and how to install
-# it on its own, and links that leave the tool's folder pointed back here.
+# The mirror's README: a header (what it is, badges, links), the tool's own README,
+# then how to install it on its own; links that leave the tool's folder point here.
 page() {
-    local c=$1 m=$OWNER/mini-releases-$1 f=tools/crates/$1/README.md
-    sed -n 1p "$f"
+    local c=$1 m=https://github.com/$OWNER/mini-releases-$1 f=tools/crates/$1/README.md d kind tag
+    d=$(sed -n 's/^description = "Agent OS \(.*\)"/\1/p' "tools/crates/$c/Cargo.toml")
+    kind=${d%%:*} tag=${d#*: }
+    local b="https://img.shields.io/badge" s="style=flat-square"
+    cat <<EOF
+<div align="center">
+
+# $c
+
+**${tag^}.**<br>
+The $kind of [Agent OS]($MAIN), on its own.
+
+[![Release](https://img.shields.io/github/v/release/$OWNER/mini-releases-$c?label=release&color=3341c9&$s)]($m/releases/latest)
+[![Signed](${b}/builds-signed-3341c9?$s)]($MAIN/blob/main/docs/supply-chain.md#tool-releases)
+[![Rust](${b}/rust-LTO-0c1117?$s)]($MAIN/tree/main/tools/crates/$c)
+[![License: MIT](${b}/license-MIT-0c1117?$s)](LICENSE)
+
+[Install](#install) · [Releases]($m/releases) · [Agent OS]($MAIN) · [Issues]($MAIN/issues)
+
+</div>
+EOF
+    sed -E -e 1d -e "s#(!\[[^]]*\]\()\.\./\.\./\.\./#\1$MAIN/raw/main/#g" \
+        -e "s#\]\(\.\./\.\./\.\./#]($MAIN/blob/main/#g" -e "s#\]\(\.\./#]($MAIN/tree/main/tools/crates/#g" "$f"
     cat <<EOF
 
-> Part of [Agent OS]($MAIN). This repository mirrors [\`tools/crates/$c\`]($MAIN/tree/main/tools/crates/$c), read-only:
-> issues and pull requests go to [Agent OS]($MAIN/issues).
+## Install
 
-**Install it on its own** (x86-64 Linux, Wayland): the [latest release](https://github.com/$m/releases/latest) is signed with the Agent OS release key.
+In [Agent OS]($MAIN) it is already there. On its own, on any x86-64 Linux with
+a Wayland desktop: download the latest release, check its signature against
+the Agent OS release key, and put it on your \`PATH\`.
 
 \`\`\`sh
-u=https://github.com/$m/releases/latest/download
+u=$m/releases/latest/download
 curl -fLO \$u/$c-x86_64.tar.gz -fLO \$u/SHA256SUMS -fLO \$u/SHA256SUMS.sig
-curl -fLo release-signers https://raw.githubusercontent.com/abzu-studio/agent-os/main/.github/release-signers
+curl -fLo release-signers https://raw.githubusercontent.com/$OWNER/agent-os/main/.github/release-signers
 ssh-keygen -Y verify -f release-signers -I release@agent-os -n file -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c SHA256SUMS
 tar xf $c-x86_64.tar.gz && install -Dm755 -t ~/.local/bin $c/$c
 \`\`\`
 
-It looks and works best inside Agent OS, which installs it for you.
+## Source
+
+This repository is a read-only mirror of
+[\`tools/crates/$c\`]($MAIN/tree/main/tools/crates/$c), updated on every change
+to it. Issues, ideas and pull requests go to [Agent OS]($MAIN).
 EOF
-    sed -E -e 1d -e "s#(!\[[^]]*\]\()\.\./\.\./\.\./#\1$MAIN/raw/main/#g" \
-        -e "s#\]\(\.\./\.\./\.\./#]($MAIN/blob/main/#g" -e "s#\]\(\.\./#]($MAIN/tree/main/tools/crates/#g" "$f"
 }
 
 # The split history of the tool's folder, plus one commit that adds the page and
@@ -85,7 +109,6 @@ sync() {
 
 release() {
     local tag=$1 last=${2-} c b k d=$RUNNER_TEMP/mini
-    sync   # every mirror exists and is at the release
     k=$RUNNER_TEMP/key; (umask 077; printf '%s\n' "$KEY" >"$k")
     trap 'rm -f "$k"' RETURN
     for c in $(tools); do
@@ -102,7 +125,7 @@ release() {
         cp "tools/target/release/$c" LICENSE "tools/crates/$c/README.md" tools/crates/"$c"/*.desktop "$d/$c/"
         (cd "$d" && tar czf "$c-x86_64.tar.gz" "$c" && sha256sum "$c-x86_64.tar.gz" >SHA256SUMS &&
             ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS)
-        git push -q "https://github.com/$OWNER/mini-releases-$c.git" "$(mirror_commit "$c"):refs/tags/$tag"
+        git push -q "$(mirror "$c")" "$(mirror_commit "$c"):refs/tags/$tag"
         gh release create "$tag" -R "$OWNER/mini-releases-$c" --verify-tag -t "$c $tag" -F "$d.notes" \
             "$d/$c-x86_64.tar.gz" "$d/SHA256SUMS" "$d/SHA256SUMS.sig"
         echo "released $c $tag"

@@ -48,6 +48,7 @@ jobs:
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: no tool releases"; exit 0; }
           [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
           git config --global --add safe.directory "$PWD"
+          scripts/mini-releases sync   # the mirrors follow main, whichever release is built
           # This commit's script, run on the release's checkout (older ones have none).
           cp scripts/mini-releases "$RUNNER_TEMP/"
           git checkout -q "${TAG:=$(git describe --tags --abbrev=0)}"
