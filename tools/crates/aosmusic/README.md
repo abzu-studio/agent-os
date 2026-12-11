@@ -5,6 +5,8 @@ song's audio stream and mpv plays it, audio only. aosmusic is the small
 daemon in between: queue, radio, home feed, library, likes, and a socket the
 companion tab, the Super+Y picker and the CLI talk to.
 
+![YouTube Music on the companion app: the song playing with its controls, and the home feed](companion.jpg)
+
 **Terms.** YouTube Music has no public API, and playing its streams outside
 YouTube's own player breaks YouTube's terms of service. The risk is YouTube
 throttling or blocking these requests, or yt-dlp breaking until it is updated

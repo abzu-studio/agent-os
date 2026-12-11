@@ -4,6 +4,8 @@ AirDrop for Agent OS (module `airdrop`): send files and links to iPhones,
 iPads and Macs nearby, and receive from them, with nothing to install on the
 Apple side.
 
+![AirDrop on the companion app: receiving for 7 more minutes, an iPhone asking to send two photos, and what was sent and received](companion.png)
+
 Apple's radio link (AWDL) and the AirDrop protocol come from
 [Owly](https://github.com/t4t5/owly) (package `owly`, MIT, Rust), which runs
 AWDL in userspace on ordinary Wi-Fi cards. aosdrop is the desktop around it:
