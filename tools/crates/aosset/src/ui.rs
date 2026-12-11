@@ -26,10 +26,11 @@ pub enum Sec {
     Session,
     Backups,
     Updates,
+    Agent,
     Modules,
 }
 
-pub const SECS: [Sec; 9] = [
+pub const SECS: [Sec; 10] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
@@ -38,6 +39,7 @@ pub const SECS: [Sec; 9] = [
     Sec::Session,
     Sec::Backups,
     Sec::Updates,
+    Sec::Agent,
     Sec::Modules,
 ];
 
@@ -52,6 +54,7 @@ impl Sec {
             Sec::Session => "Session",
             Sec::Backups => "Backups",
             Sec::Updates => "Updates",
+            Sec::Agent => "Agent",
             Sec::Modules => "Modules",
         }
     }
@@ -117,6 +120,9 @@ pub struct View<'a> {
     pub current: &'a str,
     pub auto: bool,
     pub wall: bool,
+    /// Installed agents (id, label, command) and the id of the one in use.
+    pub agents: &'a [(String, String, String)],
+    pub agent: &'a str,
     pub catalog: &'a [Module],
     pub on: &'a [String],
     pub applied: &'a [String],
@@ -821,6 +827,35 @@ impl P<'_, '_> {
         );
     }
 
+    fn agent(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        if v.agents.is_empty() {
+            self.note(y, "No AI agent is installed.", t.yellow);
+            self.note(
+                y,
+                "Turn one on in Modules (claude, codex, gemini), then install.",
+                t.dim,
+            );
+            return;
+        }
+        for (i, (id, label, cmd)) in v.agents.iter().enumerate() {
+            let on = id == v.agent;
+            let h = Hit::Do(Act::Agent(i));
+            self.row(y, label, cmd, on, h, if on { "" } else { "Use" }, false);
+        }
+        *y += 12.0;
+        self.note(
+            y,
+            "Super+A, the bar, the palette and Super+Print open it.",
+            t.dim,
+        );
+        self.note(
+            y,
+            "More agents: Modules, or your own in ~/.config/agent-os/agents.txt",
+            t.dim,
+        );
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         for (i, m) in v.catalog.iter().enumerate() {
@@ -887,6 +922,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),
         Sec::Updates => p.updates(&mut y),
+        Sec::Agent => p.agent(&mut y),
         Sec::Modules => p.modules(&mut y),
     }
     let need = y - top + PAD;

@@ -47,12 +47,13 @@ export default (root, post) => {
   root.replaceChildren(h('style', '', null, CSS))
   const pl = h('div', 'pl', root), top = h('div', 'top', pl)
   const input = h('input', '', top)
-  input.placeholder = 'Search apps, windows, settings, files, or ask Claude'
+  input.placeholder = 'Search apps, windows, settings and files'
   input.enterKeyHint = 'go'
   input.autocapitalize = 'off'
   input.spellcheck = false
   const tabs = h('div', 'tabs', pl), mark = h('s', '', tabs), list = h('ul', '', pl)
-  let items = [], tab = 0
+  // ag: the desktop's "ask your agent" row (k 'Agent'), none without an agent.
+  let items = [], ag, tab = 0
   const tb = TABS.map(([n], i) => {
     const b = h('button', '', tabs, n)
     b.onclick = () => (tab = i, show())
@@ -70,9 +71,9 @@ export default (root, post) => {
       .sort((a, b) => b[0] - a[0])
       .slice(0, 200)
       .map(([, it]) => it)
-    if (!kind && q) found.push({ k: 'Claude', t: 'Ask Claude', s: input.value.trim(), h: '', id: 'c:' + input.value.trim() })
+    if (!kind && q && ag) found.push({ ...ag, s: input.value.trim(), id: 'c:' + input.value.trim() })
     list.replaceChildren(...found.map(it => {
-      const li = h('li', it.k == 'Claude' ? 'c' : '')
+      const li = h('li', it.k == 'Agent' ? 'c' : '')
       h('b', '', li, it.t)
       h('span', '', li, it.s)
       h('i', '', li, it.h || it.k)
@@ -84,5 +85,11 @@ export default (root, post) => {
   input.oninput = show
   input.onkeydown = e => e.key == 'Enter' && list.querySelector('li')?.click()
   show()
-  return data => (items = JSON.parse(new TextDecoder().decode(data)), show())
+  return data => {
+    items = JSON.parse(new TextDecoder().decode(data))
+    ag = items.find(it => it.k == 'Agent')
+    items = items.filter(it => it != ag)
+    input.placeholder = 'Search apps, windows, settings, files' + (ag ? `, or ${ag.t[0].toLowerCase() + ag.t.slice(1)}` : '')
+    show()
+  }
 }

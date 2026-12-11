@@ -2,7 +2,7 @@
 //!
 //! Cards that show what is playing (any MPRIS player, and a phone streaming
 //! over Bluetooth), desktop notifications (it is the session's notification
-//! server, with a notification center), and what each Claude Code session is
+//! server, with a notification center), and what each AI agent session is
 //! doing, with its permission requests. Drag them anywhere; the spot is
 //! remembered. They hide while the focused window is fullscreen.
 //!
@@ -66,12 +66,12 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const HELP: &str = "\
 usage: aoslive [play-pause | next | previous | center | hook | --status | --preview FILE.ppm [ART] | --version]
 
-Agent OS live activities: what is playing, notifications and Claude sessions,
+Agent OS live activities: what is playing, notifications and AI agent sessions,
 as cards you can drag anywhere.
   play-pause, next, previous
                    control the player that last started (media keys)
   center           open or close the notification center
-  hook             report a Claude Code hook event (JSON on stdin)
+  hook AGENT       report an agent's hook event (JSON on stdin; AGENT: claude, codex, gemini)
   --status         list the players it sees, then exit
   --preview FILE [ART]
                    render sample cards to a PPM image (no Wayland needed),
@@ -84,9 +84,9 @@ fn main() -> ExitCode {
         None => run(),
         Some(c @ ("--status" | "play-pause" | "next" | "previous")) => status(c),
         Some("center") => center(),
-        // A hook never fails Claude Code: without a bus there is nothing to report.
+        // A hook never fails its agent: without a bus there is nothing to report.
         Some("hook") => {
-            let _ = hook::run();
+            let _ = hook::run(&args.next().unwrap_or_else(|| "claude".into()));
             Ok(())
         }
         Some("--preview") => {
@@ -396,7 +396,7 @@ fn own(b: &mut Bus, name: &str) -> Res<bool> {
 }
 
 /// The cards, top to bottom, and how many there are before the center's
-/// scroll and fit: players, then Claude sessions, then notifications
+/// scroll and fit: players, then agent sessions, then notifications
 /// (the popups, oldest first; in the center every one, newest first).
 fn cards<'a>(
     media: &'a Media,
@@ -882,6 +882,7 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
     };
     let agent = |project: &str, what: &str, state, ask: Option<(&str, &str)>| agent::Session {
         id: String::new(),
+        agent: "claude".into(),
         project: project.into(),
         what: what.into(),
         state,

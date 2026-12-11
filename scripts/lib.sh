@@ -8,7 +8,7 @@ AOS=~/.config/agent-os    # per-user state: theme, host, repo link, hypr-layers
 # Layers on top of the distro base: detected hardware, then the modules the host opts into.
 # The host (hosts/<name>/host.conf) is picked once with AOS_HOST=<name> ./install.sh.
 HOST=${AOS_HOST:-$(cat "$AOS/host" 2>/dev/null || true)}
-MODULES=()                # host.conf sets it; no host = distro defaults only
+MODULES=(claude)          # no host: the distro defaults; a host.conf sets its own list
 if [[ -n $HOST ]]; then
     [[ -f $REPO/hosts/$HOST/host.conf ]] || { echo "no hosts/$HOST/host.conf" >&2; exit 1; }
     # shellcheck source=/dev/null

@@ -34,7 +34,9 @@ copy  etc/udev/rules.d/70-rapl.rules        /etc/udev/rules.d/70-rapl.rules
 copy  etc/udev/rules.d/60-ddc.rules         /etc/udev/rules.d/60-ddc.rules
 copy  etc/modules-load.d/i2c-dev.conf       /etc/modules-load.d/i2c-dev.conf
 copy  etc/tmpfiles.d/power.conf             /etc/tmpfiles.d/power.conf
-copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/managed-settings.d/50-agent-os.json
+copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/managed-settings.d/50-agent-os.json  claude
+copy  etc/codex/hooks.json                  /etc/codex/hooks.json                                   codex
+copy  etc/gemini-cli/settings.json          /etc/gemini-cli/settings.json                           gemini
 copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
 copy  etc/systemd/system/agent-os-update-boot.service /etc/systemd/system/agent-os-update-boot.service updates
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password

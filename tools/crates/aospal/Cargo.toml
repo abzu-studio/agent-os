@@ -1,6 +1,6 @@
 [package]
 name = "aospal"
-description = "Agent OS command palette: apps, windows, settings, keybinds, files and ask Claude in one box"
+description = "Agent OS command palette: apps, windows, settings, keybinds, files and ask your AI agent in one box"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,6 +14,8 @@ smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "process"] }
 xkbcommon = { version = "0.8", default-features = false }
+# Which agent "ask" goes to.
+aosagent.workspace = true
 # The glass selection and filter marker (the liquid-glass kit's lens).
 aosglass.workspace = true
 

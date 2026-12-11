@@ -13,7 +13,8 @@
 </div>
 
 One command turns a clean Arch install into a fast, minimal Hyprland desktop
-where Claude is part of the system: you can talk to it, hand it a screenshot,
+where your AI agent is part of the system (Claude Code by default; Codex,
+Gemini CLI or your own as a module): you can talk to it, hand it a screenshot,
 approve its actions from a notification, or run it from the command palette.
 Everything the desktop needs is a small Rust tool drawn in one sharp,
 liquid-glass design language, nothing runs until it is needed, and every
@@ -23,9 +24,11 @@ update can be undone from the boot menu.
 
 ## Highlights
 
-- **Agent-first.** Claude Code is installed and kept current. Hold
+- **Agent-first, any agent.** Claude Code is installed and kept current by
+  default; Codex, Gemini CLI or any agent you add are modules, and every
+  agent-aware part of the desktop follows the one you pick. Hold
   **Super+Space** and talk: speech is recognized on your own machine, Claude
-  acts on the desktop through an MCP server, and answers aloud. Claude
+  acts on the desktop through an MCP server, and answers aloud. Agent
   sessions show up as live cards you can approve from anywhere.
 - **Lean by design.** No idle services. Everything starts on demand (socket,
   D-Bus, path or device activation) and exits when idle. The top bar idles at
@@ -55,20 +58,20 @@ thinks and acts, with the reply as a caption.
 
 **Command palette.** **Super+K** searches apps, open windows, settings,
 keybinds and recent files in one box. Anything else is a question: the last
-row asks Claude.
+row asks your agent.
 
 </td>
 <td width="50%">
 
 **Notification center.** **Super+N** or the bar's bell. Notifications wait
-quietly under fullscreen apps, and each Claude session is a card with Allow
+quietly under fullscreen apps, and each agent session is a card with Allow
 and Deny.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/media/palette.png" alt="The command palette searching apps, windows, settings, keybinds and files"></td>
-<td><img src="docs/media/notifications.png" alt="The notification center with now playing, Claude sessions and notifications"></td>
+<td><img src="docs/media/notifications.png" alt="The notification center with now playing, agent sessions and notifications"></td>
 </tr>
 <tr>
 <td>
@@ -116,7 +119,7 @@ Activity and Snapshots.
 | ![The companion app's mixer tab](docs/media/companion.png) | ![The companion app's Activity tab in light mode, and the Clipboard, Snapshots and Settings tabs in dark mode](docs/media/companion-tabs.png) |
 
 **And the rest.** **Print** captures a region, **Ctrl+Print** copies the text
-in it, and **Super+Print** asks Claude about it; **Super+Ctrl+V** is the
+in it, and **Super+Print** asks your agent about it; **Super+Ctrl+V** is the
 clipboard history. Apps reopen on their workspaces at the next login. With
 the `gaming` module, a fullscreen game switches the machine to its
 performance profile and pauses background work until it exits.

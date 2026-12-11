@@ -1,4 +1,4 @@
-//! The cards: one per activity (a player, a notification, a Claude session),
+//! The cards: one per activity (a player, a notification, an agent session),
 //! stacked, in the theme's colours. Controls appear on the card under the
 //! pointer; a permission request shows its answers always. The notification
 //! center is the same stack with a header and every notification.
@@ -352,7 +352,7 @@ fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
         (State::Working, _) => t.accent,
         _ => t.dim,
     };
-    // The tile: Claude's spark, in the state's colour.
+    // The tile: the agent mark, in the state's colour.
     p.rect(PAD, y0 + PAD, ART, ART, Rgba::hex(t.fg, 0.06));
     let (cx, cy) = ((PAD + ART / 2.0) * s, (y0 + PAD + ART / 2.0) * s);
     for r in 0..6 {
@@ -366,7 +366,7 @@ fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
         );
     }
     let project = if a.project.is_empty() {
-        "Claude"
+        a.label()
     } else {
         &a.project
     };
@@ -378,9 +378,9 @@ fn agent(p: &mut P, a: &Session, i: usize, y0: f32, _hover: bool) {
         };
         p.text(15.0, TX, y0 + 30.0, project, t.text, W - PAD - TX);
         let sub = if a.what.is_empty() {
-            state.to_owned()
+            format!("{}  ·  {state}", a.label())
         } else {
-            format!("{state}  ·  {}", a.what)
+            format!("{}  ·  {state}  ·  {}", a.label(), a.what)
         };
         p.text(12.0, TX, y0 + 52.0, &sub, t.fg, W - PAD - TX);
         // Working: an accent line along the text column, the live edge.

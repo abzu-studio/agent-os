@@ -1,0 +1,65 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "agent-os-live",
+            "type": "command",
+            "command": "a=\"$HOME/.local/bin/aoslive\"; [ -x \"$a\" ] && exec \"$a\" hook gemini; true",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "name": "agent-os-live",
+            "type": "command",
+            "command": "a=\"$HOME/.local/bin/aoslive\"; [ -x \"$a\" ] && exec \"$a\" hook gemini; true",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "agent-os-live",
+            "type": "command",
+            "command": "a=\"$HOME/.local/bin/aoslive\"; [ -x \"$a\" ] && exec \"$a\" hook gemini; true",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "name": "agent-os-live",
+            "type": "command",
+            "command": "a=\"$HOME/.local/bin/aoslive\"; [ -x \"$a\" ] && exec \"$a\" hook gemini; true",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "name": "agent-os-live",
+            "type": "command",
+            "command": "a=\"$HOME/.local/bin/aoslive\"; [ -x \"$a\" ] && exec \"$a\" hook gemini; true",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

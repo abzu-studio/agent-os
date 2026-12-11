@@ -1,0 +1,3 @@
+# Module "claude": the Claude desktop app ([cachyos]). Claude Code itself comes from its
+# native installer (install.sh tools), which keeps it current.
+claude-desktop

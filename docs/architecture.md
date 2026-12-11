@@ -13,7 +13,7 @@ sync with the repo.
 |---|---|
 | `packages` | Adds the `[cachyos]` repo at the lowest priority, installs the base lists (`packages/{pacman,cachyos,aur}.txt`) and the list of every active layer, bootstraps `yay`, mounts a vfat `/boot` on first use instead of at boot (`x-systemd.automount` in `/etc/fstab`; ~0.8 s off startup) |
 | `links` | Links or copies every config in `dotfiles/manifest.txt` to its target, writes the Hyprland layer list, sets the default theme, and removes what a layer that is now off put in place (unless the user changed it) |
-| `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code |
+| `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code (module `claude`) |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
 
 It never touches the bootloader. Boot changes belong to two scripts run after
@@ -74,9 +74,10 @@ aosglass ── renderer, theme loader, liquid-glass controls (lens, springs)
   ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
   ├─ aosset     settings          ── nmcli, aosmix, host files
   ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
-  ├─ aoslive    live cards: now playing, notifications, Claude sessions ── D-Bus
-  ├─ aosvoice   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP
+  ├─ aoslive    live cards: now playing, notifications, agent sessions ── D-Bus, agent hooks
+  ├─ aosvoice   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP (module claude)
   └─ keywall    wallpaper: Depth or keybinds ── hyprctl binds
+aosagent        agent registry    ── dotfiles/agents.txt; `aosagent open|ask` for Super+A, bar, palette, shots
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aospad          companion app     ── one web app; a tab per desktop module

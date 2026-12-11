@@ -1,5 +1,5 @@
 // The activity tab: aoslive in the companion app. Wire format: src/activity.rs
-// (JSON in, text commands out). Claude sessions first, with Allow and Deny on
+// (JSON in, text commands out). AI agent sessions first (any agent), with Allow and Deny on
 // a permission request; then the notification center: tap one to open it,
 // × to dismiss it, or Clear all.
 const CSS = `
@@ -43,17 +43,17 @@ export default (root, post) => {
   const paint = s => {
     ac.replaceChildren()
     if (s.off) return h('div', 'none', ac, 'Live activities are not running on the desktop (aoslive).')
-    if (s.agents.length) h('header', '', ac).append(h('h3', '', null, 'Claude'))
+    if (s.agents.length) h('header', '', ac).append(h('h3', '', null, 'Agents'))
     for (const a of s.agents) {
       const c = h('div', `c gl agent ${a.ask ? 'ask' : a.state}`, ac)
       h('i', '', c, '✳')
       const d = h('div', '', c)
-      h('b', '', d, a.project || 'Claude')
+      h('b', '', d, a.project || a.agent)
       if (!a.ask) {
-        h('small', '', d, [{ working: 'Working', waiting: 'Waiting for you', done: 'Done' }[a.state], a.what].filter(Boolean).join(' · '))
+        h('small', '', d, [a.agent, { working: 'Working', waiting: 'Waiting for you', done: 'Done' }[a.state], a.what].filter(Boolean).join(' · '))
         continue
       }
-      h('small', '', d, `Wants to use ${a.ask.tool}`)
+      h('small', '', d, `${a.agent} wants to use ${a.ask.tool}`)
       h('code', '', d, a.ask.detail)
       const n = h('nav', '', d)
       h('button', 'gl', n, 'Deny').onclick = () => send('deny ' + a.ask.id)

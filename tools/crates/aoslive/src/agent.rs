@@ -1,6 +1,6 @@
-//! Claude Code sessions as live activities. Claude Code runs `aoslive hook`
-//! on its hook events (installed system-wide in
-//! `/etc/claude-code/managed-settings.d/50-agent-os.json`); the hook reports
+//! AI agent sessions as live activities. Each agent runs `aoslive hook <id>`
+//! on its hook events (its module installs them system-wide: Claude Code,
+//! Codex, Gemini CLI; see `dotfiles/etc/`); the hook reports
 //! to this process over D-Bus (`org.agentos.Live`), so every session on the
 //! machine shows what it is doing, and a permission request can be answered
 //! from its card or the companion app.
@@ -30,12 +30,14 @@ pub struct Ask {
     pub tool: String,
     pub detail: String,
     /// The waiting hook's bus name: when it leaves, the request was answered
-    /// elsewhere (the terminal or Claude's app) or timed out.
+    /// elsewhere (the terminal or the agent's app) or timed out.
     pub hook: String,
 }
 
 pub struct Session {
     pub id: String,
+    /// Which agent: an id of aosagent's registry.
+    pub agent: String,
     pub project: String,
     pub what: String,
     pub state: State,
@@ -44,6 +46,14 @@ pub struct Session {
 }
 
 impl Session {
+    /// What the desktop calls its agent: "Claude", "Codex".
+    pub fn label(&self) -> &str {
+        aosagent::all()
+            .iter()
+            .find(|a| a.id == self.agent)
+            .map_or(&self.agent, |a| &a.label)
+    }
+
     pub fn shown(&self, now: Instant) -> bool {
         let age = now.saturating_duration_since(self.at);
         self.ask.is_some()
@@ -107,12 +117,13 @@ impl Agents {
             .min()
     }
 
-    fn session(&mut self, id: &str, cwd: &str) -> &mut Session {
+    fn session(&mut self, id: &str, cwd: &str, agent: &str) -> &mut Session {
         let i = match self.list.iter().position(|s| s.id == id) {
             Some(i) => i,
             None => {
                 self.list.push(Session {
                     id: id.into(),
+                    agent: String::new(),
                     project: String::new(),
                     what: String::new(),
                     state: State::Idle,
@@ -123,6 +134,8 @@ impl Agents {
             }
         };
         let s = &mut self.list[i];
+        // An older hook sends no agent: it was Claude Code's.
+        s.agent = if agent.is_empty() { "claude" } else { agent }.into();
         let name = cwd.trim_end_matches('/').rsplit('/').next().unwrap_or(cwd);
         if !name.is_empty() {
             s.project = name.into();
@@ -166,10 +179,10 @@ impl Agents {
         }
         let a = |i| m.arg(i).str().unwrap_or_default();
         match m.member.as_str() {
-            // Agent(session, cwd, event, detail): no reply wanted.
+            // Agent(session, cwd, event, detail, agent): no reply wanted.
             "Agent" => {
                 let (event, detail) = (a(2), a(3));
-                let s = self.session(a(0), a(1));
+                let s = self.session(a(0), a(1), a(4));
                 s.at = Instant::now();
                 // Any news means a pending request was settled.
                 settle(bus, s);
@@ -186,13 +199,13 @@ impl Agents {
                 };
                 Some(true)
             }
-            // Ask(session, cwd, tool, detail) -> id
+            // Ask(session, cwd, tool, detail, agent) -> id
             "Ask" => {
                 self.next = self.next.wrapping_add(1).max(1);
                 let id = self.next;
                 let hook = m.sender.clone();
                 let _ = bus.watch(&rule(&hook));
-                let s = self.session(a(0), a(1));
+                let s = self.session(a(0), a(1), a(4));
                 s.at = Instant::now();
                 settle(bus, s);
                 s.ask = Some(Ask {
@@ -219,6 +232,7 @@ impl Agents {
             .shown(now)
             .map(|s| {
                 serde_json::json!({
+                    "agent": s.label(),
                     "project": s.project,
                     "what": s.what,
                     "state": format!("{:?}", s.state).to_lowercase(),

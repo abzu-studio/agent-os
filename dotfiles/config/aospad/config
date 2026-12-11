@@ -6,6 +6,7 @@
 mixer = on
 task = on
 bluetooth = on
+# Voice control; needs the "claude" module (aosvoice)
 voice = on
 desktop = on
 # YouTube Music; needs the "music" module (aosmusic)
@@ -15,7 +16,7 @@ clipboard = on
 # The command palette's apps, windows, settings, keybinds and files (aospal)
 palette = on
 settings = on
-# Notifications and Claude sessions; needs aoslive running (it is in the base)
+# Notifications and AI agent sessions; needs aoslive running (it is in the base)
 activity = on
 # System snapshots and boot rollback; needs scripts/snapshots
 snapshots = on

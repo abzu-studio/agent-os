@@ -1,7 +1,7 @@
 # aoslive
 
 Agent OS live activities: floating cards for what is playing, desktop
-notifications and what each Claude Code session is doing. Drag them anywhere;
+notifications and what each AI agent session is doing. Drag them anywhere;
 the spot is remembered. They hide while the focused window is fullscreen and
 come back when it isn't.
 
@@ -28,25 +28,33 @@ wheel scrolls it.
 - Body markup is shown as plain text; `transient` notifications leave with
   their card; `resident` ones stay after an action.
 
-## Claude Code sessions
+## AI agent sessions
 
-Every Claude Code session on the machine reports what it is doing through
-hooks installed system-wide in
-`/etc/claude-code/managed-settings.d/50-agent-os.json` (from
-`dotfiles/etc/claude-code/`). Each hook runs `aoslive hook`, a ~1 ms call
-that hands the event to the running aoslive over D-Bus and exits.
+Every agent session on the machine reports what it is doing through hooks
+its module installs system-wide. Each hook runs `aoslive hook <agent>`, a
+~1 ms call that hands the event to the running aoslive over D-Bus and exits.
+
+| Module | Hooks | Allow and Deny |
+|---|---|---|
+| `claude` | `/etc/claude-code/managed-settings.d/50-agent-os.json` | yes |
+| `codex` | `/etc/codex/hooks.json` | yes |
+| `gemini` | `/etc/gemini-cli/settings.json` | no (Gemini CLI has no hook to answer a request; its card says it is waiting) |
+
+Another agent with hooks can report the same way: run `aoslive hook <id>`
+(an id from `dotfiles/agents.txt`) with Claude Code's or Gemini CLI's event
+JSON on stdin.
 
 - **A card per session:** the project (its folder), and Working with the
   current step ("Editing main.rs", the shell command's description),
-  Waiting for you, or Done with Claude's last line. A done or waiting card
-  stays 5 minutes. The bar shows how many sessions are at work beside
-  Claude's spark.
+  Waiting for you, or Done with the agent's last line, under the agent's
+  name. A done or waiting card stays 5 minutes. The bar shows how many
+  sessions are at work beside your agent's spark.
 - **Permission requests** turn the card yellow with the tool and its full
   command, and **Allow** and **Deny** buttons. Answer there, in the
-  companion app's Activity tab, or in Claude Code itself: whichever comes
-  first wins (Claude Code's own prompt shows at the same time), and the
+  companion app's Activity tab, or in the agent itself: whichever comes
+  first wins (the agent's own prompt shows at the same time), and the
   card clears when the request is settled anywhere.
-  Without aoslive the hook answers nothing and Claude Code asks as usual.
+  Without aoslive the hook answers nothing and the agent asks as usual.
 
 ## Now playing
 
@@ -94,7 +102,7 @@ Why a process at all when idle: nothing can D-Bus-activate a program when a
 player appears, so something has to listen. Listening costs two idle
 sockets and zero wakeups, which is cheaper than restarting a watcher. The
 same idle process owns `org.freedesktop.Notifications` and
-`org.agentos.Live`, so notifications and Claude sessions add no process,
+`org.agentos.Live`, so notifications and agent sessions add no process,
 no socket and no wakeup of their own: a notification costs one D-Bus message
 and, while its card shows, the surface above.
 
