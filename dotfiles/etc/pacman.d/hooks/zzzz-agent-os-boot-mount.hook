@@ -1,0 +1,12 @@
+# After every other hook: /boot back to mounted on first use (see 00-agent-os-boot-mount.hook).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Mounting /boot on demand again...
+When = PostTransaction
+Exec = /usr/bin/sh -c '[ -e /run/systemd/generator/boot.automount ] && ! systemctl -q is-active boot.automount && umount -q /boot && systemctl start boot.automount; exit 0'
