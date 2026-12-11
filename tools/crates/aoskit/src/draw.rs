@@ -80,11 +80,11 @@ impl Canvas<'_> {
     pub fn solid(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
         let (x0, y0) = (x.round().max(0.0) as usize, y.round().max(0.0) as usize);
         let x1 = ((x + w).round().max(0.0) as usize)
-            .min(self.w)
-            .max(x0 + (w > 0.0) as usize);
+            .max(x0 + (w > 0.0) as usize)
+            .min(self.w);
         let y1 = ((y + h).round().max(0.0) as usize)
-            .min(self.h)
-            .max(y0 + (h > 0.0) as usize);
+            .max(y0 + (h > 0.0) as usize)
+            .min(self.h);
         if x0 >= x1 || y0 >= y1 || c.3 <= 0.0 {
             return;
         }
@@ -594,6 +594,25 @@ impl LiveTrace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solid_stays_inside_the_canvas() {
+        // A measuring pass (no pixels) and a rect starting on the right edge must not panic.
+        Canvas {
+            buf: &mut [],
+            w: 0,
+            h: 0,
+        }
+        .solid(10.0, 10.0, 0.4, 0.4, Rgba::hex(0xffffff, 1.0));
+        let mut a = vec![0u8; 4 * 4 * 4];
+        let mut c = Canvas {
+            buf: &mut a,
+            w: 4,
+            h: 4,
+        };
+        c.solid(4.0, 4.0, 0.4, 0.4, Rgba::hex(0xffffff, 0.5));
+        assert!(a.iter().all(|&b| b == 0));
+    }
 
     #[test]
     fn live_trace_steps_in_place() {
