@@ -10,7 +10,8 @@
 #    Undo: sudo efibootmgr -b <Limine> -B; sudo pacman -Rns $(packages/secureboot.txt);
 #          sudo rm -r /boot/limine.conf /boot/EFI/limine /etc/default/limine /etc/kernel/cmdline
 #          (the previous limine.conf is saved as /root/limine.conf.orig)
-#  2 Limine first in the boot order.   Undo: sudo efibootmgr --bootorder <old order>
+#  2 Limine first in the boot order, until the EAC entry exists (then the order is
+#    scripts/eac-default's).          Undo: sudo efibootmgr --bootorder <old order>
 #  3 Keys: ours + Microsoft + CachyOS EAC CA; Limine config enrolled and signed.
 #    Undo: clear keys in the BIOS (never restore factory keys afterwards).
 #  4 Secure Boot on (BIOS).             Undo: Secure Boot off.
@@ -38,6 +39,8 @@ if ! pacman -T $(list secureboot) >/dev/null; then
     # Read by the package's install hook (unless scripts/snapshots set it up already).
     # EAC flags never go in /etc/kernel/cmdline: they would block the NVIDIA module.
     pacman -Q limine-mkinitcpio-hook &>/dev/null || limine_prep
+    # It boots through its own loader, never a snapshot entry (see scripts/snapshots).
+    limine_set EXCLUDE_SNAPSHOT_ENTRIES '"linux-cachyos-eac, Windows*, windows*"' || true
     # The EAC kernel pins nvidia-utils and systemd to exact versions. If Arch is newer, pacman
     # stops here: wait for CachyOS to rebuild. Never force it (-dd, --overwrite).
     # Kernels first, then the hook that takes over limine.conf (the order that worked).
@@ -47,8 +50,9 @@ if ! pacman -T $(list secureboot) >/dev/null; then
     sudo limine-update
     sudo cat /boot/limine.conf
 fi
-# 2. Boot through Limine once, then make it the default.
-limine_first
+# 2. Boot through Limine once, then make it the default. Once the EAC entry exists the
+# boot order is scripts/eac-default's: never reorder it here.
+[[ -n $(efientry 'CachyOS EAC') ]] || limine_first
 
 # 3. Keys. Needs the firmware in Setup Mode (keys cleared in the BIOS).
 ca_ok() { [[ -r $db && $(hex "$db") == *"$(hex "$ca")"* ]] && grep -qa Microsoft "$db"; }

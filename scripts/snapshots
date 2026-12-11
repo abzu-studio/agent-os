@@ -59,7 +59,7 @@ done
 limine_set EXCLUDE_SNAPSHOT_TYPES '"post"' && dirty=1
 # The anti-cheat kernel (scripts/secureboot) boots through its own loader, never this menu:
 # keeping its files for every snapshot would only halve how many fit on /boot.
-[[ -n $(efientry 'CachyOS EAC') ]] && limine_set EXCLUDE_SNAPSHOT_ENTRIES '"linux-cachyos-eac, Windows*, windows*"' && dirty=1
+pacman -Q linux-cachyos-eac &>/dev/null && limine_set EXCLUDE_SNAPSHOT_ENTRIES '"linux-cachyos-eac, Windows*, windows*"' && dirty=1
 # A root that is not a subvolume (mounted from subvolid 5) can only be restored by rsync.
 [[ ,$(findmnt -no OPTIONS /), == *,subvolid=5,* ]] && limine_set RESTORE_METHOD rsync && dirty=1
 [[ -z $dirty ]] || sudo limine-update
