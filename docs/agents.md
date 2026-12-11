@@ -28,7 +28,7 @@ Until you choose, the first installed agent in the list is yours. Open it once
 | Command palette (**Super+K**) | Anything that isn't an app, window or setting: the last row asks your agent, in a terminal with your words as the first prompt |
 | **Super+Print** | Select a region, type a question: your agent gets the screenshot and the question |
 | Live cards and **Super+N** | A card per agent session: what it is doing, Waiting for you, or Done with its last line |
-| Bar | How many sessions are at work, beside the spark, in the signal colour while one waits for you |
+| Bar | How many sessions are at work, beside the spark, highlighted while one waits for you |
 | Task manager | CPU, memory and GPU split into what agents use and everything else |
 | Companion app | Each session as a live trace on every tab; answer requests from the Home and Activity tabs |
 
