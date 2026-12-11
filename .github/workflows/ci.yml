@@ -116,11 +116,14 @@ jobs:
           scripts/vmtest ${{ matrix.modules != 'none' && matrix.modules || '' }}
       - if: always()
         run: grep -E '^(install.sh run|desktop)' /vm/aos/log || true
+      # The idle desktop's cost against tests/budgets.txt, on the run's summary page.
+      - if: always()
+        run: '[ ! -s /vm/aos/perf.md ] || { echo "### Performance (${{ matrix.modules }})"; cat /vm/aos/perf.md; } | tee -a "$GITHUB_STEP_SUMMARY"'
       - if: failure()
         run: tail -n 80 /vm/aos/log; echo; tail -n 40 /vm/aos/serial.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with: {name: 'vmtest-${{ matrix.modules }}', path: "/vm/aos/screens\n/vm/aos/log\n/vm/aos/serial.log", if-no-files-found: ignore}
+        with: {name: 'vmtest-${{ matrix.modules }}', path: "/vm/aos/screens\n/vm/aos/log\n/vm/aos/serial.log\n/vm/aos/perf\n/vm/aos/perf.md", if-no-files-found: ignore}
       - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ github.run_id }}'}

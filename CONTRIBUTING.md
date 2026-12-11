@@ -8,7 +8,9 @@ so it has to work on machines that aren't yours. Read
 
 - **Performance first.** Prefer the fastest, leanest option. A new package,
   daemon or service needs a reason, and its memory, CPU and startup cost go in
-  the pull request.
+  the pull request. CI holds every change to the
+  [performance budgets](docs/performance.md): a program that runs in the session
+  needs a line in `tests/budgets.txt`.
 - **No idle services.** What must run starts on demand (socket, D-Bus, path or
   device activation) and exits when idle. Unit state goes in
   `dotfiles/units.txt`, never `systemctl enable` by hand. `scripts/lean` enforces
@@ -44,6 +46,7 @@ cd tools && cargo fmt --all && cargo clippy --workspace --all-targets -- -D warn
 shellcheck -x -S warning install.sh scripts/*   # shell scripts
 scripts/check                                    # prints only problems: drift, services, Hyprland config
 scripts/lean wakeups                             # on an idle desktop: anything waking more than once a second
+scripts/perf                                     # what the idle desktop costs: boot, memory, CPU, wakeups, sizes
 scripts/check --clean                            # plus a fresh install booted to the desktop in a VM (slow)
 ```
 
@@ -55,7 +58,9 @@ list says), AUR pins are full commits, `cargo deny` (advisories, licenses, sourc
 on this repository's own branches, commit authors listed in `.github/authors`. It also
 installs the change into a fresh Arch VM and boots it to the desktop (`scripts/vmtest`),
 once with the distro defaults and once with every module on; the job keeps the login
-and desktop screenshots as an artifact.
+and desktop screenshots as an artifact. There it measures the idle desktop with
+`scripts/perf` and fails when anything goes over its line in `tests/budgets.txt` (see
+[Performance](docs/performance.md)); the numbers are on the run's summary page.
 
 ## Commits and pull requests
 

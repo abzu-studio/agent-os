@@ -4,7 +4,9 @@
 # failed units, Hyprland config), scripts/lean wakeups and systemd-analyze verify on
 # every shipped unit.
 # Then reboot, log in at the login screen like a person, and check the desktop came
-# up: Hyprland, the bar, no failed units. Prints only problems; exit 0 = it all works.
+# up: Hyprland, the bar, no failed units. Last, measure the idle desktop against the
+# performance budgets (scripts/perf; table in $AOS_VM/perf.md). Prints only problems;
+# exit 0 = it all works.
 #
 #   scripts/vmtest [module...|all]   install with these modules on (default: none)
 #   scripts/vmtest desktop           only the desktop check, on the VM a run left up
@@ -52,7 +54,7 @@ boot() {
 
 # The desktop: reboot, log in at ly, wait for Hyprland and the bar.
 desktop() {
-    local i fail=0 u=arch r sig t
+    local i fail=0 u=arch r sig t t0 login
     s root 'systemctl is-enabled -q ly@tty1' || die "ly is not enabled"
     # The firewall drops ssh, as it should: this VM alone lets the test's ssh in.
     s root 'mkdir -p /etc/systemd/system/nftables.service.d && printf "[Service]\nExecStartPost=/usr/bin/nft add rule inet agent_os input tcp dport 22 accept\n" > /etc/systemd/system/nftables.service.d/vmtest.conf'
@@ -60,17 +62,20 @@ desktop() {
     for (( i = 0; i < 60; i++ )); do s root 'systemctl is-active -q ly@tty1' && break; sleep 1; done
     sleep 3; shot 1-login
     # ly starts on the login field: user, Tab, password, Enter.
-    typetext $u; keys tab; typetext $u; keys ret; t=$SECONDS
+    typetext $u; keys tab; typetext $u; keys ret; t=$SECONDS t0=${EPOCHREALTIME/./}
     for (( i = 0; i < 90; i++ )); do
         sig=$(s $u 'ls "$XDG_RUNTIME_DIR"/hypr/ 2>/dev/null | head -1') && [[ -n $sig ]] && break
         sleep 1
     done
     [[ -n $sig ]] || { shot 2-no-desktop; echo "no Hyprland session after logging in at ly. The login screen, then after:"
         cat "$d"/screens/{1-login,2-no-desktop}.txt; s root 'loginctl; journalctl -b -q --no-pager -u ly@tty1 | tail -20; journalctl -b -q --no-pager -p warning | tail -30'; return 1; }
-    sleep 10; shot 2-desktop
     echo "desktop: Hyprland up $(( SECONDS - t )) s after logging in" >>"$log"
     # What the session runs, asked through Hyprland itself.
     h() { s $u "HYPRLAND_INSTANCE_SIGNATURE=$sig hyprctl $*"; }
+    # Startup: from Enter at the login screen to the bar on screen.
+    for (( i = 0; i < 150; i++ )); do grep -q 'namespace: aosbar' <<<"$(h layers)" && break; sleep 0.2; done
+    login=$(( (${EPOCHREALTIME/./} - t0) / 1000 ))
+    sleep 10; shot 2-desktop
     grep -q '^Monitor ' <<<"$(h monitors)" || { echo "Hyprland has no monitor"; fail=1; }
     r=$(h layers | grep -o 'namespace: [^,]*' | sed 's/^namespace: //' | sort -u | xargs)
     echo "desktop: layers on screen: $r" >>"$log"
@@ -79,9 +84,16 @@ desktop() {
     [[ -z $r ]] || { echo "failed units after login:"; echo "$r"; fail=1; }
     r=$(s $u 'journalctl -b --user -p err --no-pager -q | tail -20') || true
     [[ -z $r ]] || echo "errors in the session journal (informational):"$'\n'"$r"
+    # The idle desktop against the budgets, once it has settled.
+    sleep 15
+    { s $u 'agent-os/scripts/perf 30'; echo "system login $login"; } > "$d/perf"
+    s root 'systemd-analyze blame --no-pager | head -5' | sed 's/^ */desktop: slowest at boot: /' >>"$log" || true
+    "$REPO/scripts/perf" check "$run" < "$d/perf" > "$d/perf.md" ||
+        { echo "over the performance budgets (tests/budgets.txt):"; grep -E 'OVER|NO BUDGET' "$d/perf.md"; fail=1; }
     return $fail
 }
 
+run=; [[ ${1-} != all ]] || run=all   # budgets for every module on
 [[ ${1-} == desktop ]] && { desktop; exit; }
 
 # The modules to test, as a throwaway host only the VM's copy of the repo has.
