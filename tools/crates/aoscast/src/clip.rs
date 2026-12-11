@@ -35,6 +35,23 @@ fn marks(text: &str) -> Vec<(u64, String)> {
 /// a probe on each stream keeps only the window: video from the first
 /// keyframe at or after `start`, audio from that same time, both shifted to
 /// begin at zero, and each stream ends as soon as it passes `stop`.
+/// One window per mark, [t - BEFORE, t + AFTER]; marks whose windows overlap
+/// (an agent that starts, asks and finishes within seconds) share one clip,
+/// named after its marks in order.
+fn windows(marks: Vec<(u64, String)>) -> Vec<(u64, u64, String)> {
+    let mut w: Vec<(u64, u64, String)> = Vec::new();
+    for (t, label) in marks {
+        match w.last_mut() {
+            Some(last) if t.saturating_sub(BEFORE) <= last.1 => {
+                last.1 = last.1.max(t + AFTER);
+                last.2 = format!("{}, {label}", last.2);
+            }
+            _ => w.push((t.saturating_sub(BEFORE), t + AFTER, label)),
+        }
+    }
+    w
+}
+
 fn cut(from: &Path, to: &Path, start: u64, stop: u64) -> Result<(), String> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -125,14 +142,14 @@ pub fn run(file: Option<&str>) -> Result<(), String> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    for (n, (t, label)) in marks(&text).into_iter().enumerate() {
+    for (n, (start, stop, label)) in windows(marks(&text)).into_iter().enumerate() {
         let safe: String = label
             .chars()
             .filter(|c| !matches!(c, '/' | '\0'))
             .take(40)
             .collect();
         let to = f.with_file_name(format!("{stem} · {:02} {safe}.mp4", n + 1));
-        cut(&f, &to, t.saturating_sub(BEFORE), t + AFTER)?;
+        cut(&f, &to, start, stop)?;
         println!("{}", to.display());
     }
     Ok(())
@@ -146,5 +163,7 @@ mod tests {
             super::marks("00:01:05 agent asks\n01:00:00 mark\nbad\n"),
             [(65, "agent asks".into()), (3600, "mark".into())]
         );
+        let w = super::windows(super::marks("00:00:01 a\n00:00:03 b\n00:01:00 c\n"));
+        assert_eq!(w, [(0, 13, "a, b".into()), (40, 70, "c".into())]);
     }
 }
