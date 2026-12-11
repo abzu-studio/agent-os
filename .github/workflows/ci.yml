@@ -104,13 +104,17 @@ jobs:
       - run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: pacman -S --noconfirm --needed $(sed -e 's/#.*//' packages/vmtest.txt) && df -h /vm
-      - id: week
-        run: echo "n=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: keys
+        run: |
+          echo "n=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+          # The VM builds for the host CPU (target-cpu=native, QEMU -cpu host): its build
+          # cache is only reused on the same CPU model and flags, or the tools die with SIGILL.
+          echo "cpu=$(grep -m2 -E '^(model name|flags)' /proc/cpuinfo | md5sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
       # The stock image (refreshed by date) and the VM's Rust build cache (saved from main).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with: {path: /vm/aos/Arch-Linux-x86_64-basic.qcow2, key: 'vm-image-${{ steps.week.outputs.n }}'}
+        with: {path: /vm/aos/Arch-Linux-x86_64-basic.qcow2, key: 'vm-image-${{ steps.keys.outputs.n }}'}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ github.run_id }}', restore-keys: 'vm-build-${{ matrix.modules }}-'}
+        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ steps.keys.outputs.cpu }}-${{ github.run_id }}', restore-keys: 'vm-build-${{ matrix.modules }}-${{ steps.keys.outputs.cpu }}-'}
       - run: |
           git config --global --add safe.directory "$PWD"
           scripts/vmtest ${{ matrix.modules != 'none' && matrix.modules || '' }}
@@ -126,4 +130,4 @@ jobs:
         with: {name: 'vmtest-${{ matrix.modules }}', path: "/vm/aos/screens\n/vm/aos/log\n/vm/aos/serial.log\n/vm/aos/perf\n/vm/aos/perf.md", if-no-files-found: ignore}
       - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ github.run_id }}'}
+        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ steps.keys.outputs.cpu }}-${{ github.run_id }}'}
