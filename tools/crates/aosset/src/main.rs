@@ -54,9 +54,9 @@ const HELP: &str = "\
 usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
 
 Agent OS Settings: display, sound, network, power, theme, session, backups,
-updates, agent and modules. Esc closes it.
+updates, companion, agent and modules. Esc closes it.
   SECTION          open at display, sound, network, power, theme, session, backups,
-                   updates, agent or modules
+                   updates, companion, agent or modules
   --preview        render a section to a PPM image (no Wayland needed)
 ";
 
@@ -293,6 +293,7 @@ impl App {
                 match s {
                     Sec::Display => self.st.mons = display::monitors(),
                     Sec::Network => net::rescan(&mut self.st.jobs),
+                    Sec::Companion => self.st.devices = aosset::companion::list(),
                     _ => {}
                 }
                 Ok(())
@@ -354,6 +355,7 @@ impl App {
             cards: st.cards,
             backup: &st.backup,
             update: &st.update,
+            devices: &st.devices,
             night: st.night,
             power: st.power,
             drag: self.drag.map(|d| d.0),
@@ -509,6 +511,12 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
     let applied = ["gaming", "backup", "power", "updates"]
         .map(String::from)
         .to_vec();
+    let dev = |n: &str, ago: u64| aosset::companion::Device {
+        hash: "0".repeat(40),
+        when: now() - ago,
+        name: n.into(),
+    };
+    let devices = vec![dev("iPad", 9 * 86_400), dev("Android tablet", 2 * 3600)];
     let v = ui::View {
         t: &t,
         font: &font,
@@ -594,6 +602,7 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             undo: true,
             ..Default::default()
         },
+        devices: &devices,
         night: aosset::night::Night {
             mode: 2,
             kelvin: 3800,

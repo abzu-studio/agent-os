@@ -8,11 +8,13 @@
 //! networks are NetworkManager's, the theme is `scripts/theme`'s, session
 //! restore is Hyprland's own config (see `session`), backups are
 //! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`),
-//! updates `scripts/update`'s (see `update`).
+//! updates `scripts/update`'s (see `update`), paired companion
+//! devices aospad's (see `companion`).
 
 pub mod backup;
 pub mod battery;
 pub mod bright;
+pub mod companion;
 pub mod display;
 pub mod host;
 pub mod net;
@@ -189,6 +191,8 @@ pub enum Act {
     /// Update, or (true) roll the last update back, in a terminal on the desktop.
     Update(bool),
     Restart,
+    /// Unpair a companion device, by [`companion::Device::id`].
+    Forget(u64),
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -217,6 +221,7 @@ pub struct State {
     pub cards: bool,
     pub backup: backup::Status,
     pub update: update::Status,
+    pub devices: Vec<companion::Device>,
     pub night: night::Night,
     pub power: power::Power,
     pub jobs: Jobs,
@@ -244,6 +249,7 @@ impl State {
             cards: true,
             backup: backup::status(),
             update: update::status(),
+            devices: Vec::new(),
             night: night::load(),
             power: power::load(),
             jobs: Jobs::default(),
@@ -252,8 +258,8 @@ impl State {
         s
     }
 
-    /// What lives in ~/.config/agent-os: the theme, its schedule, the host's
-    /// modules, the agent in use.
+    /// What lives in ~/.config/agent-os (the theme, its schedule, the host's
+    /// modules, the agent in use) and the paired companion devices.
     pub fn agent_os(&mut self) {
         self.agents = aosagent::all()
             .iter()
@@ -270,6 +276,7 @@ impl State {
         self.cards = session::cards();
         self.backup = backup::status();
         self.update = update::status();
+        self.devices = companion::list();
         self.night = night::load();
         self.power = power::load();
     }
@@ -386,6 +393,7 @@ impl State {
             Act::Check => update::check().map_err(e),
             Act::Update(undo) => update::run(undo).map_err(e),
             Act::Restart => update::restart().map_err(e),
+            Act::Forget(i) => companion::forget(i).map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {
@@ -399,6 +407,7 @@ impl State {
             | Act::Session(_)
             | Act::Cards(_)
             | Act::Backup
+            | Act::Forget(_)
             | Act::Night(_)
             | Act::Warm(_)
             | Act::Profile(_)

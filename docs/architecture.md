@@ -96,7 +96,8 @@ aospad          companion app     ── one web app; a tab per desktop module
 
 ## The companion app
 
-`aospad` serves a touch web app on the LAN, paired by a secret token in its URL.
+`aospad` serves a touch web app on the LAN. Each device pairs once with a code
+shown on the desktop and keeps its own key; Settings lists and forgets devices.
 Each desktop module has a tab that drives the same state as the desktop window
 (aosmix's shared memory, aosblue's BlueZ client, and so on), so every feature
 ships on both at once.

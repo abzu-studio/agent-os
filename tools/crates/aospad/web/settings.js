@@ -34,7 +34,7 @@ const CSS = `
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
 .st .sk u{top:16px;width:2px;height:12px;margin-left:-1px}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Agent', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Companion', 'Agent', 'Modules']
 const ago = t => {
   const s = Date.now() / 1000 - t
   return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
@@ -178,6 +178,21 @@ export default (root, post) => {
       h('p', 'none', p, 'Daily and encrypted: your files, keys and saved networks. Games, caches and downloads that come back are skipped. After a reinstall: scripts/backup restore')
       h('button', 'go gl on', p, 'Back up now').onclick = () => send('backup')
       h('button', 'go gl', p, 'Change destination on the desktop').onclick = () => send('backup setup')
+    },
+    Companion(p) {
+      h('h3', '', p, 'Pair another phone, tablet or laptop')
+      h('p', 'none', p, `Open ${s.pair} on it, then type the code the desktop shows.`)
+      h('h3', '', p, 'Paired devices')
+      const ls = h('div', 'ls', p)
+      if (!s.devices.length) h('p', 'none', p, 'None yet.')
+      // A tap arms Forget, a second one within 3 s does it. This device is among them:
+      // forgetting it closes this app until it pairs again.
+      s.devices.forEach(([name, when, id]) => {
+        const b = h('button', 'r gl', ls), sub = `Paired ${ago(when)}`
+        h('b', '', b, name)
+        const l = h('small', '', b, sub)
+        b.onclick = () => b.armed ? send(`forget ${id}`) : (b.armed = 1, l.textContent = 'Tap again to forget', setTimeout(() => (b.armed = 0, l.textContent = sub), 3000))
+      })
     },
     Updates(p) {
       const [ready, line, state, release, os, pkgs, undo, signed] = s.update
