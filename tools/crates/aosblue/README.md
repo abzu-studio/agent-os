@@ -45,7 +45,10 @@ then.
 
 The D-Bus client and the BlueZ model (`src/bluez.rs`) are the crate's
 library, which aosbar links for its icon: it follows the same signals on
-its own connection, so no daemon runs for Bluetooth beyond `bluetoothd`.
+its own connection, so no daemon runs for Bluetooth beyond `bluetoothd`. The
+bar only watches (its calls carry D-Bus's NO_AUTO_START), so `bluetoothd`
+starts when the panel, the companion's tab or a device first needs it, not at
+login. A call waits at most 25 s for its reply.
 
 | | aosblue |
 |---|---|
@@ -59,7 +62,7 @@ aosbar and aosmix). Runtime: `bluez` (`bluetooth.service`).
 ## Install
 
 `install.sh` covers it: `bluez` is in `packages/pacman.txt` (bluetoothd
-starts on demand over D-Bus, which aosbar triggers at login), and `tools`
+starts on demand over D-Bus), and `tools`
 builds `~/.local/bin/aosblue` and links `aosblue.desktop` into the launcher.
 
 `aosblue --preview out.ppm` renders the panel with sample devices, without

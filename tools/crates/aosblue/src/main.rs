@@ -121,6 +121,9 @@ struct App {
     dirty: bool,
     exit: bool,
     hits: Vec<(ui::Rect, Hit)>,
+    /// The devices as last painted: a tap acts on what it showed, even if
+    /// BlueZ reordered the list since.
+    painted: Vec<String>,
     hover: Option<Hit>,
     pos: (f32, f32),
 }
@@ -168,6 +171,7 @@ fn run() -> Res<()> {
         dirty: true,
         exit: false,
         hits: Vec::new(),
+        painted: Vec::new(),
         hover: None,
         pos: (0.0, 0.0),
     };
@@ -391,8 +395,9 @@ impl App {
                     .call(BLUEZ, &a.path, ADAPTER, "StartDiscovery", &[])
             }
             Hit::Dev(i, act) => {
-                let path = self.bt.devs[i].path.clone();
-                self.call(&path, act);
+                if let Some(path) = self.painted.get(i).cloned() {
+                    self.call(&path, act);
+                }
                 return;
             }
             Hit::Answer(yes) => {
@@ -469,6 +474,7 @@ impl App {
             eprintln!("aosblue: could not allocate a {w}x{h} buffer");
             return;
         };
+        self.painted = self.bt.devs.iter().map(|d| d.path.clone()).collect();
         self.hits = ui::paint(
             &mut draw::Canvas {
                 buf,

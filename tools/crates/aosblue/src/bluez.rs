@@ -83,7 +83,11 @@ impl Bt {
         }
         let old = self.clone();
         match m.member.as_str() {
-            "NameOwnerChanged" => *self = Bt::load(bus).unwrap_or_default(),
+            // BlueZ came (new owner) or went: never start it again by asking.
+            "NameOwnerChanged" if m.arg(2).str().is_some_and(|o| !o.is_empty()) => {
+                *self = Bt::load(bus).unwrap_or_default()
+            }
+            "NameOwnerChanged" => *self = Bt::default(),
             "InterfacesAdded" => {
                 let path = m.arg(0).str().unwrap_or("").to_owned();
                 for (iface, props) in m.arg(1).dict() {
