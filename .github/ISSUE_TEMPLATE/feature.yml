@@ -18,6 +18,6 @@ body:
     id: layer
     attributes:
       label: Layer
-      description: See CONTRIBUTING.md.
+      description: See docs/CONTRIBUTING.md.
       options: [Base (every install), Hardware (detected), Module (opt-in), Not sure]
     validations: {required: true}

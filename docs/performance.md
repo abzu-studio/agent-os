@@ -23,7 +23,7 @@ the terminal or ssh that runs it are left out.
 
 ## The budgets
 
-[`tests/budgets.txt`](../tests/budgets.txt) holds one line per program and metric,
+[`tests/budgets.txt`](https://github.com/abzu-studio/agent-os/blob/main/tests/budgets.txt) holds one line per program and metric,
 plus lines for the whole machine. CI runs twice: with the distro defaults, and with
 every module on (lines marked `:all` apply there). Each run's full table is on the
 workflow run's summary page and in its `vmtest-*` artifact.

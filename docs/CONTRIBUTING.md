@@ -2,14 +2,14 @@
 
 Thanks for helping. Agent OS is a distro: every change ships to every install,
 so it has to work on machines that aren't yours. Read
-[docs/architecture.md](docs/architecture.md) first; it is short.
+[docs/architecture.md](architecture.md) first; it is short.
 
 ## Ground rules
 
 - **Performance first.** Prefer the fastest, leanest option. A new package,
   daemon or service needs a reason, and its memory, CPU and startup cost go in
   the pull request. CI holds every change to the
-  [performance budgets](docs/performance.md): a program that runs in the session
+  [performance budgets](performance.md): a program that runs in the session
   needs a line in `tests/budgets.txt`.
 - **No idle services.** What must run starts on demand (socket, D-Bus, path or
   device activation) and exits when idle. Unit state goes in
@@ -19,7 +19,7 @@ so it has to work on machines that aren't yours. Read
   `# wakes: <why>`.
 - **Rust for custom tools**, shell for short glue. No Electron or heavy runtimes.
 - **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`;
-  an AUR package is pinned to a reviewed commit ([supply chain](docs/supply-chain.md)).
+  an AUR package is pinned to a reviewed commit ([supply chain](supply-chain.md)).
 - **The companion app is part of every feature.** A desktop feature lands on its
   `aospad` tab in the same pull request, or gets one.
 - **No leftovers.** Whatever a change replaces (code, packages, configs, units,
@@ -60,7 +60,7 @@ installs the change into a fresh Arch VM and boots it to the desktop (`scripts/v
 once with the distro defaults and once with every module on; the job keeps the login
 and desktop screenshots as an artifact. There it measures the idle desktop with
 `scripts/perf` and fails when anything goes over its line in `tests/budgets.txt` (see
-[Performance](docs/performance.md)); the numbers are on the run's summary page.
+[Performance](performance.md)); the numbers are on the run's summary page.
 
 ## Commits and pull requests
 
@@ -78,13 +78,13 @@ and desktop screenshots as an artifact. There it measures the idle desktop with
 Agent OS uses calendar versioning. Every Monday at 13:00 UTC, if `main` has
 changed, a GitHub release `vYYYY.MM.DD` is tagged with notes generated from the
 merged pull requests. The tag is signed by the release key, and `agent-os update`
-installs only signed releases ([supply chain](docs/supply-chain.md)).
+installs only signed releases ([supply chain](supply-chain.md)).
 Each tool that changed also gets a signed standalone release on its mirror,
 `abzu-studio/mini-releases-<tool>`; send its issues and pull requests here.
 
 ## Conduct and security
 
-Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Report
-vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Everyone here follows the [code of conduct](https://github.com/abzu-studio/agent-os/blob/main/CODE_OF_CONDUCT.md). Report
+vulnerabilities privately as described in [SECURITY.md](https://github.com/abzu-studio/agent-os/blob/main/SECURITY.md).
 
-By contributing you agree your work is released under the [MIT license](LICENSE).
+By contributing you agree your work is released under the [MIT license](https://github.com/abzu-studio/agent-os/blob/main/LICENSE).

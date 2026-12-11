@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+{%- assign flat = "" -%}
+{%- for g in site.nav -%}{%- for p in g.pages -%}{%- assign flat = flat | append: p | append: " " -%}{%- endfor -%}{%- endfor -%}
+{%- assign flat = flat | split: " " -%}
+{%- assign here = page.path -%}
+{%- assign label = page.title | default: site.title -%}
+{%- assign label = site.labels[here] | default: label -%}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% if here == "index.md" %}{{ site.title }} documentation{% else %}{{ page.title }} · {{ site.title }}{% endif %}</title>
+<meta name="description" content="{{ page.description | default: site.description }}">
+<link rel="preconnect" href="https://fonts.gstatic.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceef4,#07080c);--p1:light-dark(#f8f9fb,#0c0d13);--p2:light-dark(#e6e8f0,#12141c);--fg:light-dark(#3a3d50,#b9bccb);--hi:light-dark(#0a0b10,#eef0f8);--dim:light-dark(#6d7084,#5b5f73);--line:light-dark(#3a3d5024,#b9bccb1c);--acc:light-dark(#2b39c0,#7d87f5);--sig:light-dark(#a42a8f,#e58bd6);--grid:light-dark(#2b39c014,#7d87f50e)}
+*{box-sizing:border-box;min-width:0;border-radius:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/24px 24px,var(--bg);color:var(--fg);font:15px/1.65 'JetBrains Mono',ui-monospace,monospace}
+a{color:var(--acc);text-decoration:none}a:hover{color:var(--hi)}
+.cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.tk{position:relative;background:var(--p1)}
+.tk:before,.tk:after,.tk>i:before,.tk>i:after{content:'';position:absolute;width:9px;height:9px;border:0 solid var(--dim);pointer-events:none}
+.tk:before{left:0;top:0;border-width:1px 0 0 1px}.tk:after{right:0;top:0;border-width:1px 1px 0 0}
+.tk>i:before{left:0;bottom:0;border-width:0 0 1px 1px}.tk>i:after{right:0;bottom:0;border-width:0 1px 1px 0}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+header div{max-width:1280px;margin:auto;padding:14px 20px;display:flex;gap:10px 28px;align-items:center;flex-wrap:wrap}
+header .brand{color:var(--hi);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:12px;margin-right:auto}
+header .brand b{color:var(--acc)}
+header a.cap:hover{color:var(--acc)}
+.wrap{max-width:1280px;margin:auto;padding:24px 20px 60px;display:grid;grid-template-columns:230px 1fr;gap:28px;align-items:start}
+nav.tk{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;padding:16px 0}
+nav summary{display:none}
+nav h2{margin:16px 18px 6px}nav h2:first-of-type{margin-top:0}
+nav a{display:block;padding:5px 18px 5px 16px;color:var(--fg);font-size:13px;border-left:2px solid transparent}
+nav a:hover{color:var(--hi);background:light-dark(#2b39c00d,#7d87f50d)}
+nav a[aria-current]{color:var(--hi);background:light-dark(#2b39c024,#7d87f524);border-left-color:var(--acc)}
+article{padding:28px clamp(18px,4vw,48px) 36px}
+article h1{margin:0 0 18px;font-weight:300;font-size:clamp(28px,4vw,40px);line-height:1.1;color:var(--hi);letter-spacing:-.02em}
+article h2{margin:44px 0 12px;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--hi);display:flex;gap:12px;align-items:center}
+article h2:after{content:'';flex:1;height:1px;background:var(--line)}
+article h3{margin:30px 0 8px;font-size:15px;font-weight:600;color:var(--hi)}
+article h2 a.h,article h3 a.h{color:var(--dim);opacity:0;font-weight:400}article :is(h2,h3):hover a.h{opacity:1}
+article p,article li{max-width:78ch}
+article strong{color:var(--hi);font-weight:600}
+article img{max-width:100%;height:auto;display:block;margin:18px 0}
+article hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+code{font:inherit;font-size:.92em;color:var(--hi);background:var(--p2);padding:1px 5px}
+pre{background:var(--p2);padding:14px 16px;overflow:auto;border-left:2px solid var(--acc);line-height:1.5}
+pre code{background:none;padding:0;font-size:13px}
+table{border-collapse:collapse;margin:16px 0;display:block;overflow-x:auto;font-size:13.5px}
+th{text-align:left;font-size:11px;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+thead:not(:has(th:not(:empty))){display:none}
+td code{white-space:nowrap}
+th,td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+blockquote{margin:18px 0;padding:10px 16px;border-left:2px solid var(--sig);background:light-dark(#a42a8f0d,#e58bd60d)}
+blockquote p{margin:4px 0}
+kbd{font:inherit;font-size:.9em;color:var(--hi);padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px}
+.pn{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:28px}
+.pn a{padding:14px 16px;color:var(--hi)}.pn a:hover{color:var(--acc)}.pn .n{text-align:right;grid-column:2}
+.pn span{display:block}
+footer{margin-top:24px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+@media(max-width:860px){
+ .wrap{grid-template-columns:1fr;gap:16px;padding-top:12px}
+ nav.tk{position:relative;top:0;max-height:none;padding:0}
+ nav summary{display:block;padding:14px 18px;cursor:pointer;list-style:none;min-height:44px}
+ nav details:not([open]) h2,nav details:not([open]) a{display:none}
+ nav details[open]{padding-bottom:12px}
+ nav a{padding:9px 18px 9px 16px}
+}
+</style></head><body>
+<header><div>
+ <a class="brand" href="{{ '/' | relative_url }}">Agent OS <b>docs</b></a>
+ <a class="cap" href="{{ '/roadmap/' | relative_url }}">Roadmap</a>
+ <a class="cap" href="{{ site.repo }}/releases">Releases</a>
+ <a class="cap" href="{{ site.repo }}">GitHub</a>
+</div></header>
+<div class="wrap">
+<nav class="tk" aria-label="Documentation"><i></i><details open><summary class="cap">{{ label }} · Menu</summary>
+{%- for g in site.nav %}
+ <h2 class="cap">{{ g.group }}</h2>
+ {%- for p in g.pages %}{% assign d = site.pages | where: "path", p | first %}
+ <a href="{{ d.url | relative_url }}"{% if p == here %} aria-current="page"{% endif %}>{{ site.labels[p] | default: d.title }}</a>
+ {%- endfor %}
+{%- endfor %}
+</details></nav>
+<main>
+<article class="tk"><i></i>
+{{ content }}
+</article>
+{%- for p in flat -%}{%- if p == here -%}
+{%- assign i = forloop.index0 -%}{%- assign pi = i | minus: 1 -%}{%- assign ni = i | plus: 1 -%}
+<div class="pn">
+{%- if i > 0 %}{% assign d = site.pages | where: "path", flat[pi] | first %}<a class="tk" href="{{ d.url | relative_url }}"><i></i><span class="cap">Previous</span><span>{{ site.labels[d.path] | default: d.title }}</span></a>{% endif %}
+{%- if flat[ni] %}{% assign d = site.pages | where: "path", flat[ni] | first %}<a class="tk n" href="{{ d.url | relative_url }}"><i></i><span class="cap">Next</span><span>{{ site.labels[d.path] | default: d.title }}</span></a>{% endif %}
+</div>
+{%- endif -%}{%- endfor %}
+<footer class="cap"><a href="{{ site.repo }}/edit/main/docs/{{ here }}">Edit this page</a><span>MIT · Agent OS</span></footer>
+</main>
+</div>
+<script>
+// Anchor links on section headings; on a phone, the menu starts closed.
+for(const h of document.querySelectorAll('article h2[id],article h3[id]'))h.insertAdjacentHTML('beforeend',`<a class="h" href="#${h.id}" aria-label="Link to this section">#</a>`);
+if(matchMedia('(max-width:860px)').matches)document.querySelector('nav details').open=false;
+</script>
+</body></html>

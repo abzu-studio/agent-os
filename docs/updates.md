@@ -22,6 +22,14 @@ Turn it on in Settings (Modules) or in your host file, then run `install.sh`:
 MODULES=(updates)
 ```
 
+Without the module, update by hand: pull the repository and run the installer,
+which updates the packages too. Take a snapshot first if you have
+[snapshots](snapshots.md) set up (`sudo snapper -c root create -d "before update"`).
+
+```sh
+git -C ~/agent-os pull && ~/agent-os/install.sh
+```
+
 ## What an update does
 
 1. Checks first: AC power on a laptop, 2 GB free, no other pacman running, and

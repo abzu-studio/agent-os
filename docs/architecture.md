@@ -110,4 +110,4 @@ as a live scope trace, motion that snaps and settles, and an ultramarine accent.
 Nothing is blurred: no compositor blur pass, no refraction on the CPU.
 Themes are Omarchy-format `colors.toml` files in `themes/`; the Rust tools read
 them directly and templates render the rest (terminal, launcher,
-GTK, Qt, the login screen). See [themes/README.md](../themes/README.md).
+GTK, Qt, the login screen). See [themes/README.md](https://github.com/abzu-studio/agent-os/blob/main/themes/README.md).

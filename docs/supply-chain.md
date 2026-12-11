@@ -5,7 +5,7 @@ What Agent OS checks so that the code it installs is the code that was reviewed.
 ## Signed releases
 
 Every weekly release tag (`vYYYY.MM.DD`) is SSH-signed by the release key. Its
-public half is in [`.github/release-signers`](../.github/release-signers); the
+public half is in [`.github/release-signers`](https://github.com/abzu-studio/agent-os/blob/main/.github/release-signers); the
 private half exists only as a secret of the release workflow. Each release also
 ships the source as `agent-os-<tag>.tar.gz`, with `SHA256SUMS` and its signature
 `SHA256SUMS.sig`. Unsigned releases are not published: the workflow stops if the
@@ -37,7 +37,7 @@ the secret, publish a new key and say so in the release notes.
 
 Each tool in `tools/crates` with a README has a read-only mirror,
 `abzu-studio/mini-releases-<tool>`, kept by
-[`scripts/mini-releases`](../scripts/mini-releases): its folder's history
+[`scripts/mini-releases`](https://github.com/abzu-studio/agent-os/blob/main/scripts/mini-releases): its folder's history
 (`git subtree split`) plus one commit that adds the license and a note on top
 of its README pointing back here. Every push to `main` that touches a tool
 updates its mirror; a new tool gets one on its first push.
@@ -92,5 +92,5 @@ Dependabot moves the hash and the comment together.
 ## Commit authors
 
 Commits pushed to this repository's own branches (by maintainers, agents and
-bots) must carry an author listed in [`.github/authors`](../.github/authors);
+bots) must carry an author listed in [`.github/authors`](https://github.com/abzu-studio/agent-os/blob/main/.github/authors);
 the `lint` check fails otherwise. Pull requests from forks are not checked.
