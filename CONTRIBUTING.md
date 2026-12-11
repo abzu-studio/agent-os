@@ -44,15 +44,18 @@ cd tools && cargo fmt --all && cargo clippy --workspace --all-targets -- -D warn
 shellcheck -x -S warning install.sh scripts/*   # shell scripts
 scripts/check                                    # prints only problems: drift, services, Hyprland config
 scripts/lean wakeups                             # on an idle desktop: anything waking more than once a second
-scripts/check --clean                            # plus a clean install in an Arch container (slow)
+scripts/check --clean                            # plus a fresh install booted to the desktop in a VM (slow)
 ```
 
 CI runs rustfmt, clippy, the tests, shellcheck, a Lua syntax check of the Hyprland
 config, and repo rules on every pull request: manifest sources exist, layer tags are
 known layers, `units.txt` lines are valid, no idle services (`scripts/lean repo`), no
-`/home/<user>` paths, every package in the official lists exists, AUR pins are full
-commits, `cargo deny` (advisories, licenses, sources) and, on this repository's own
-branches, commit authors listed in `.github/authors`.
+`/home/<user>` paths, every listed package exists (Arch, `[cachyos]` or the AUR, as its
+list says), AUR pins are full commits, `cargo deny` (advisories, licenses, sources) and,
+on this repository's own branches, commit authors listed in `.github/authors`. It also
+installs the change into a fresh Arch VM and boots it to the desktop (`scripts/vmtest`),
+once with the distro defaults and once with every module on; the job keeps the login
+and desktop screenshots as an artifact.
 
 ## Commits and pull requests
 

@@ -85,6 +85,7 @@ The repo is public and every change ships to strangers. Follow
   per hardware or module layer, and `secureboot`
   (module `gaming`; installed only by `scripts/secureboot`) and `snapshots`
   (installed only by `scripts/snapshots`). These two scripts own every boot change.
+  `vmtest` is installed only by `scripts/vmtest`.
 - `tools/` Rust workspace; every crate in `tools/crates/` is built and installed,
   except one whose `layer` file names a layer that is off; one deleted or
   switched off is uninstalled.
@@ -98,8 +99,10 @@ The repo is public and every change ships to strangers. Follow
   a Lua syntax check and repo rules (manifest sources, known layer tags, valid
   `units.txt`, no home paths, listed packages exist) on every PR. Keep it green.
 - `scripts/check` prints only problems: drift, units enabled outside `units.txt`,
-  failed units, a broken Hyprland config. `--clean` adds `scripts/cleantest`, a
-  clean install of `origin/main` in an Arch container (run twice, then drift).
+  failed units, a broken Hyprland config. `--clean` adds `scripts/vmtest`: a
+  fresh Arch VM installs this tree twice, passes `scripts/check`, then reboots and
+  logs in to the desktop. CI runs it on every PR (job `install`, distro defaults and
+  every module).
 
 - Supply chain (`docs/supply-chain.md`): release tags are SSH-signed
   (`.github/release-signers`) and `agent-os update` installs only signed ones; an

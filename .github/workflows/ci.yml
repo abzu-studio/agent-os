@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - run: pacman -Syu --noconfirm --needed shellcheck lua git
+      - run: pacman -Syu --noconfirm --needed shellcheck lua git jq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, filter: 'blob:none'}  # history for the author check, no old files
       - name: commits authored by a maintainer identity
@@ -75,6 +75,52 @@ jobs:
           ! sed 's/#.*//' packages/*.txt | awk 'NF > 2 || (NF == 2 && $2 !~ /^[0-9a-f]{40}$/)' | grep .
       - name: listed packages exist
         # gpu-nvidia-legacy is from [cachyos].
+        shell: bash
         run: |
-          sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' packages/pacman.txt packages/cpu-*.txt $(ls packages/gpu-*.txt | grep -v legacy) |
-            xargs pacman -Si >/dev/null
+          # Names only, so [cachyos] needs no key here.
+          printf '[cachyos]\nSigLevel = Never\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' >> /etc/pacman.conf
+          pacman -Sy >/dev/null
+          names() { sed 's/#.*//' "$@" | awk 'NF {print $1}' | sort -u; }  # AUR lines: name commit
+          bad=0
+          miss() { [ -z "$2" ] || { echo "$1:" $2; bad=1; }; }
+          # pacman.txt from Arch, cachyos.txt from [cachyos]; the rest from either or the AUR.
+          miss "not in Arch" "$(comm -23 <(names packages/pacman.txt) <(pacman -Slq core extra | sort -u))"
+          miss "not in [cachyos]" "$(comm -23 <(names packages/cachyos.txt) <(pacman -Slq cachyos | sort -u))"
+          aur=$(comm -23 <(names $(ls packages/*.txt | grep -v -e /pacman.txt -e /cachyos.txt)) <(pacman -Slq | sort -u))
+          [ -z "$aur" ] || miss "not in Arch, [cachyos] or the AUR" "$(comm -23 <(echo "$aur") \
+              <(curl -fsS "https://aur.archlinux.org/rpc/v5/info?$(printf 'arg[]=%s&' $aur)" | jq -r '.results[].Name' | sort))"
+          exit $bad
+  install:
+    # A fresh Arch VM installs the change twice, passes scripts/check and boots to the
+    # desktop (scripts/vmtest): with the distro defaults, and with every module on.
+    name: install (${{ matrix.modules }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: {fail-fast: false, matrix: {modules: [none, all]}}
+    # The runner's scratch disk holds the VM; KVM comes from the host.
+    container: {image: 'archlinux:latest', options: --device /dev/kvm -v /mnt:/vm}
+    env: {AOS_VM: /vm/aos, AOS_VM_CACHE: /vm/aos/build.tar.zst, AOS_VM_MEM: 12G}
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: pacman -S --noconfirm --needed $(sed -e 's/#.*//' packages/vmtest.txt) && df -h /vm
+      - id: week
+        run: echo "n=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      # The stock image (refreshed by date) and the VM's Rust build cache (saved from main).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with: {path: /vm/aos/Arch-Linux-x86_64-basic.qcow2, key: 'vm-image-${{ steps.week.outputs.n }}'}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ github.run_id }}', restore-keys: 'vm-build-${{ matrix.modules }}-'}
+      - run: |
+          git config --global --add safe.directory "$PWD"
+          scripts/vmtest ${{ matrix.modules != 'none' && matrix.modules || '' }}
+      - if: always()
+        run: grep -E '^(install.sh run|desktop)' /vm/aos/log || true
+      - if: failure()
+        run: tail -n 80 /vm/aos/log; echo; tail -n 40 /vm/aos/serial.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: 'vmtest-${{ matrix.modules }}', path: "/vm/aos/screens\n/vm/aos/log\n/vm/aos/serial.log", if-no-files-found: ignore}
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with: {path: /vm/aos/build.tar.zst, key: 'vm-build-${{ matrix.modules }}-${{ github.run_id }}'}
