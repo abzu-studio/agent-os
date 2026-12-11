@@ -11,7 +11,7 @@ const CSS = `
 .st .pg,.st .pg *{touch-action:pan-y}
 .st h2{font-size:24px;font-weight:600;color:var(--bright_foreground);margin:12px 0 8px}
 .st h3{margin:22px 0 8px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
-.st .err{min-height:20px;margin:6px 0;color:var(--yellow)}
+.st .err{min-height:20px;margin:6px 0;color:var(--signal)}
 .st .ch{display:flex;flex-wrap:wrap;gap:3px}
 .st .ch button{height:48px;padding:0 20px;font-size:16px;color:var(--foreground)}
 .st .on,.st .ch button.on{background:var(--accent);color:var(--background)}

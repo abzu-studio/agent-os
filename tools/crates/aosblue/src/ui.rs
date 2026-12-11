@@ -327,7 +327,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
             }
             if !v.status.is_empty() {
                 let st = p.fit(12.0, v.status, right - x0);
-                p.note(&mut y, &st, t.yellow);
+                p.note(&mut y, &st, t.signal);
             }
             let (mine, near) = lists(v.bt);
             if mine.is_empty() {

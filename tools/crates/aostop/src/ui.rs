@@ -3,7 +3,7 @@
 //! memory, GPU), each its last minute as LED columns, laid out in a grid that
 //! follows the tile's shape. Click one and it opens: its graph on top, then the
 //! processes from most to least of that resource. CPU, memory and GPU each
-//! carry a second series in the theme's yellow: what AI agents (and every
+//! carry a second series in the theme's signal colour: what AI agents (and every
 //! process they started) use, with its own number beside the total.
 
 use ab_glyph::FontVec;
@@ -164,14 +164,14 @@ impl P<'_, '_> {
         self.text(x, y + 74.0, 42.0, &g.big, t.text);
         // The agents' part: its own number, in their colour, beside the total.
         let agent = (
-            Rgba::hex(aoskit::mix(t.yellow, 0, 0.3), 1.0),
-            Rgba::hex(t.yellow, 1.0),
+            Rgba::hex(aoskit::mix(t.signal, 0, 0.3), 1.0),
+            Rgba::hex(t.signal, 1.0),
         );
         let mut taken = x;
         if let Some(a) = &g.agent {
             let bx = x + text_width(self.v.font, 42.0, &g.big) + 18.0;
             let label = format!("agents {}", a.1);
-            self.text(bx, y + 80.0, 18.0, &label, t.yellow);
+            self.text(bx, y + 80.0, 18.0, &label, t.signal);
             taken = bx + text_width(self.v.font, 18.0, &label);
         }
         self.text(x, y + 116.0, 20.0, &g.lines[0], t.fg);
@@ -250,8 +250,8 @@ impl P<'_, '_> {
                     let ab = (Rgba::hex(t.deep, 0.05), Rgba::hex(t.accent, 0.5));
                     self.c.area(px, &vals, ab, Rgba::hex(t.accent, 0.95));
                     if let Some(av) = &avals {
-                        let ab = (Rgba::hex(t.yellow, 0.0), Rgba::hex(t.yellow, 0.45));
-                        self.c.area(px, av, ab, Rgba::hex(t.yellow, 0.95));
+                        let ab = (Rgba::hex(t.signal, 0.0), Rgba::hex(t.signal, 0.45));
+                        self.c.area(px, av, ab, Rgba::hex(t.signal, 0.95));
                     }
                 }
                 // Thin bars, close together: a spectrum of the last minute.
@@ -464,7 +464,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
     } else {
         v.status.into()
     };
-    let col = if v.status.is_empty() { t.dim } else { t.yellow };
+    let col = if v.status.is_empty() { t.dim } else { t.signal };
     p.text(x0 + 20.0, PAD + 176.0, 16.0, &info, col);
     let y = PAD + STRIP + GAP + 14.0;
     let c_val = right - END;
@@ -512,7 +512,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
         let on = Some(k as f32) == sel;
         let name = p.fit(15.0, &pr.name, c_pid - 60.0 - x0 - 12.0);
         // An agent's process: its name in the agents' colour.
-        let nc = if pr.agent { t.yellow } else { t.text };
+        let nc = if pr.agent { t.signal } else { t.text };
         p.text(x0 + 12.0, cy, 15.0, &name, nc);
         p.rtext(c_pid, cy, 13.0, &pr.pid.to_string(), t.dim);
         // htop's meter: ten cells of this process's share, then the amount.

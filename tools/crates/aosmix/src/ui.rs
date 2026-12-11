@@ -714,7 +714,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     let flags: &[(u32, &str, u32)] = if c < IN {
         &[
             (MONO, "Mono", t.accent),
-            (SOLO, "Solo", t.yellow),
+            (SOLO, "Solo", t.signal),
             (MUTE, "Mute", t.red),
         ]
     } else {

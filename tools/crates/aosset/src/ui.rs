@@ -677,7 +677,7 @@ impl P<'_, '_> {
         };
         self.note(y, &line, t.text);
         if b.state == "fail" {
-            self.note(y, &format!("The last try failed: {}", b.why), t.yellow);
+            self.note(y, &format!("The last try failed: {}", b.why), t.signal);
         }
         self.note(
             y,
@@ -778,7 +778,7 @@ impl P<'_, '_> {
             return;
         }
         let col = match u.state.as_str() {
-            "fail" | "undone" => t.yellow,
+            "fail" | "undone" => t.signal,
             _ => t.text,
         };
         self.note(y, &u.summary(v.now), col);
@@ -851,7 +851,7 @@ impl P<'_, '_> {
     fn agent(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         if v.agents.is_empty() {
-            self.note(y, "No AI agent is installed.", t.yellow);
+            self.note(y, "No AI agent is installed.", t.signal);
             self.note(
                 y,
                 "Turn one on in Modules (claude, codex, gemini), then install.",
@@ -928,7 +928,7 @@ impl P<'_, '_> {
         }
         *y += 12.0;
         if v.pending {
-            self.note(y, "Changes take effect when the installer runs.", t.yellow);
+            self.note(y, "Changes take effect when the installer runs.", t.signal);
             self.chip(
                 self.x0,
                 *y + 14.0,
@@ -960,7 +960,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     p.text(p.x0, y + 14.0, 15.0, v.sec.name(), t.text);
     y += 40.0;
     if !v.status.is_empty() {
-        p.note(&mut y, v.status, t.yellow);
+        p.note(&mut y, v.status, t.signal);
     }
     match v.sec {
         Sec::Display => p.display(&mut y),

@@ -13,7 +13,7 @@ const CSS = `
 .ac .c i{flex:none;width:52px;height:52px;display:grid;place-items:center;background:var(--accent);color:var(--background);font:600 22px Mono,monospace;font-style:normal}
 .ac .c.agent i{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--accent)}
 .ac .c.agent svg{width:52px;height:52px;fill:none;stroke:currentColor;stroke-width:2}
-.ac .c.ask i,.ac .c.waiting i{color:var(--yellow)}
+.ac .c.ask i,.ac .c.waiting i{color:var(--signal)}
 .ac .c.working path{animation:beat 1s linear infinite}
 @keyframes beat{to{transform:translateX(-26px)}}
 @media (prefers-reduced-motion:reduce){.ac .c.working path{animation:none}}

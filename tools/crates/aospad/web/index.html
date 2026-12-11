@@ -13,7 +13,7 @@
 <link rel=icon href=icon.svg>
 <title>Agent OS</title>
 <style>
-:root{/*THEME*/}
+:root{--signal:var(--yellow);/*THEME*/}
 html{--deep:var(--accent_deep,color-mix(in srgb,var(--accent) 45%,black));--grad:linear-gradient(90deg,var(--deep),var(--accent));--gradv:linear-gradient(to top,var(--deep),var(--accent));--ease:cubic-bezier(.2,.8,.2,1)}
 @font-face{font-family:Mono;font-weight:100 900;font-display:swap;src:local("JetBrains Mono"),local("JetBrainsMono Nerd Font"),url(mono.ttf)}
 *{box-sizing:border-box;margin:0;padding:0;border:0;border-radius:0;font:inherit;color:inherit;background:none;-webkit-appearance:none;appearance:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
@@ -87,7 +87,7 @@ const trace = (s, w, h) => {
   if (s == 'waiting') return `M0 ${m + a / 2}` + `h6V${m - a / 2}h13V${m + a / 2}h7`.repeat(Math.ceil(w / 26))
   return `M0 ${m}H${w}`
 }
-const TINT = { working: 'var(--accent)', waiting: 'var(--yellow)', ask: 'var(--yellow)', done: 'var(--dark_foreground)' }
+const TINT = { working: 'var(--accent)', waiting: 'var(--signal)', ask: 'var(--signal)', done: 'var(--dark_foreground)' }
 // Every (re)connect refreshes the theme (daynight drops the socket to push a switch); a device
 // forgotten in Settings is sent to the pairing page.
 const sync = () => fetch('theme').then(r => r.redirected ? location.reload() : r.text()).then(t => {

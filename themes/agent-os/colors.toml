@@ -1,11 +1,14 @@
 # Agent OS default theme (night), Instrument: ultramarine phosphor on ink, like a
 # precision instrument in a dark room. Same keys as Omarchy's colors.toml, plus
-# accent_deep: lit meter segments run from accent_deep up to accent. Neutrals lean a
+# accent_deep (lit meter segments run from it up to accent) and signal. Neutrals lean a
 # hair toward the blue so the grid, panels and accent read as one material. Status
-# colours (sage, honey, brick) stay muted: signals, not decoration.
+# colours (sage, honey, brick) stay muted: signals, not decoration. Orchid `signal`
+# rides beside the accent like a second scope channel.
 mode = "dark"
 accent = "#7d87f5"
 accent_deep = "#2b39c0"
+# The colour beside the accent: agents' own load, agents waiting on you, warnings.
+signal = "#e58bd6"
 green = "#8fb89a"
 background = "#0b0c11"
 dark_background = "#07080c"

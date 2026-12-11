@@ -43,7 +43,7 @@ const CSS = `
 .col .db{position:absolute;top:12px;left:10px;font-size:20px;font-weight:300;letter-spacing:-.02em;color:var(--bright_foreground)}
 .col .db small{font-size:11px;font-weight:500;color:var(--dark_foreground);margin-left:2px}
 .st.mute .fill{opacity:.25}.st.mute .db{color:var(--red)}
-.st.solo .col{background:color-mix(in srgb,var(--yellow) 10%,var(--dark_background))}
+.st.solo .col{background:color-mix(in srgb,var(--signal) 10%,var(--dark_background))}
 .tg{display:grid;grid-template-columns:1fr 1fr;gap:2px}
 .tg button,.sh .tgs button{height:36px;background:var(--dark_background);color:var(--foreground)}
 .tg .on,.sh .tgs .on{background:var(--c);color:var(--background)}
@@ -151,7 +151,7 @@ export default (root, post) => {
     u.db = h('div', 'db', u.col)
     drag(u.col, GAIN, FLOOR, TOP, true, c)
     const tg = h('div', 'tg', s)
-    for (const [bit, label, col] of c < IN ? [[MUTE, 'Mute', 'var(--red)'], [SOLO, 'Solo', 'var(--yellow)']] : [[MUTE, 'Mute', 'var(--red)'], [MONO, 'Mono', 'var(--accent)']]) {
+    for (const [bit, label, col] of c < IN ? [[MUTE, 'Mute', 'var(--red)'], [SOLO, 'Solo', 'var(--signal)']] : [[MUTE, 'Mute', 'var(--red)'], [MONO, 'Mono', 'var(--accent)']]) {
       const e = h('button', '', tg, label)
       e.style.setProperty('--c', col)
       tap(e, () => toggle(c, bit))

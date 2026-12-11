@@ -8,6 +8,9 @@ pub struct Theme {
     pub deep: u32,
     pub green: u32,
     pub yellow: u32,
+    /// The colour beside the accent: agents' own load, agents waiting on you,
+    /// warnings (`signal`; themes without it use `yellow`).
+    pub signal: u32,
     pub red: u32,
     pub bg: u32,
     pub dark: u32,
@@ -24,6 +27,7 @@ impl Theme {
             deep: 0,
             green: 0x00ff99,
             yellow: 0xffcc66,
+            signal: 0,
             red: 0xff5f7a,
             bg: 0x121a23,
             dark: 0x0c1117,
@@ -48,6 +52,7 @@ impl Theme {
                 "accent_deep" => &mut t.deep,
                 "green" => &mut t.green,
                 "yellow" => &mut t.yellow,
+                "signal" => &mut t.signal,
                 "red" => &mut t.red,
                 "background" => &mut t.bg,
                 "dark_background" => &mut t.dark,
@@ -57,6 +62,9 @@ impl Theme {
                 "bright_foreground" => &mut t.text,
                 _ => continue,
             } = v;
+        }
+        if t.signal == 0 {
+            t.signal = t.yellow;
         }
         if t.deep == 0 {
             t.deep = crate::deep(t.accent);
