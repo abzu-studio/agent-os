@@ -1,0 +1,5 @@
+# Monitor brightness over DDC/CI: the user at the seat may use the I2C buses of
+# graphics cards (PCI class 0x0300xx display, 0x0380xx other display), which carry
+# the monitors' DDC lines. Other buses (memory SPD, sensors) stay root-only.
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x030000", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x038000", TAG+="uaccess"

@@ -28,7 +28,7 @@ Every file belongs to exactly one layer, so one repo serves every machine:
 | Layer | Chosen by | Lives in |
 |---|---|---|
 | Base | always | `dotfiles/`, `packages/{pacman,cachyos,aur}.txt`, `tools/` |
-| Hardware | detected by `hardware()` in `scripts/lib.sh` (PCI display class, CPU vendor, backlight) | `packages/{gpu,cpu}-*.txt`, `backlight.txt`, `dotfiles/hypr/<layer>.lua` |
+| Hardware | detected by `hardware()` in `scripts/lib.sh` (PCI display class, CPU vendor) | `packages/{gpu,cpu}-*.txt`, `dotfiles/hypr/<layer>.lua` |
 | Module | opt-in, `MODULES=(...)` in a host file | `packages/<module>.txt`, manifest lines tagged `<module>`, `dotfiles/hypr/<module>.lua`, crates with a `layer` file |
 | Host | `AOS_HOST=<name> ./install.sh`, remembered | `hosts/<name>/host.conf`, `hosts/<name>/hypr.lua` |
 

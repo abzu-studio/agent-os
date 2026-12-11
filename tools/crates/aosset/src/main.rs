@@ -12,6 +12,7 @@ mod ui;
 
 use std::io::Read;
 use std::process::{Child, Command, ExitCode};
+use std::time::{Duration, Instant};
 
 use ab_glyph::FontVec;
 use aosset::{display, host, net, themes};
@@ -133,6 +134,9 @@ struct App {
     hits: Vec<(ui::Rect, Hit)>,
     hover: Option<Hit>,
     pos: (f32, f32),
+    /// The slider held, its rectangle, and when it last sent a value.
+    drag: Option<(ui::Slide, ui::Rect)>,
+    sent: Instant,
 }
 
 fn run(sec: Sec) -> Res<()> {
@@ -177,6 +181,8 @@ fn run(sec: Sec) -> Res<()> {
         hits: Vec::new(),
         hover: None,
         pos: (0.0, 0.0),
+        drag: None,
+        sent: Instant::now(),
     };
     net::rescan(&mut app.st.jobs);
     // A line from `nmcli monitor` on every network change.
@@ -276,6 +282,11 @@ impl App {
         self.dirty = true;
         self.status.clear();
         let r = match h {
+            Hit::Slide(s) => {
+                self.drag = self.hits.iter().find(|x| x.1 == h).map(|x| (s, x.0));
+                self.slide(true);
+                Ok(())
+            }
             Hit::Tab(s) if s != self.sec => {
                 (self.sec, self.scroll) = (s, 0.0);
                 match s {
@@ -335,6 +346,8 @@ impl App {
             applied: &st.applied,
             session: st.session,
             backup: &st.backup,
+            night: st.night,
+            drag: self.drag.map(|d| d.0),
             now: now(),
             status: &self.status,
         };
@@ -356,7 +369,42 @@ impl App {
         }
     }
 
+    /// Send the held slider's value: at most every 60 ms while it moves (a
+    /// monitor takes a message per 50 ms), and always when `last`.
+    fn slide(&mut self, last: bool) {
+        let Some((s, r)) = self.drag else {
+            return;
+        };
+        const GAP: Duration = Duration::from_millis(60);
+        let a = s.act((self.pos.0 - r.0) / r.2);
+        // Show it at once; the monitor catches up.
+        match a {
+            aosset::Act::Bright(m, b) => {
+                if let Some(x) = self.st.mons.get_mut(m) {
+                    x.bright = Some(b);
+                }
+            }
+            aosset::Act::Warm(k) => self.st.night.kelvin = k,
+            _ => {}
+        }
+        self.dirty = true;
+        let wait = GAP.saturating_sub(self.sent.elapsed());
+        if !wait.is_zero() {
+            if !last {
+                return;
+            }
+            std::thread::sleep(wait);
+        }
+        self.sent = Instant::now();
+        if let Err(e) = self.st.act(a) {
+            self.status = e;
+        }
+    }
+
     fn motion(&mut self, conn: &Connection) {
+        if self.drag.is_some() {
+            return self.slide(false);
+        }
         let h = ui::hit(&self.hits, self.pos.0, self.pos.1);
         if h != self.hover {
             self.hover = h;
@@ -405,6 +453,11 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             ("1920x1080".into(), vec![120.0, 60.0]),
             ("1280x720".into(), vec![60.0]),
         ],
+        vrr: 3,
+        vrr_ok: true,
+        hdr: false,
+        hdr_ok: true,
+        bright: Some(62),
     }];
     let nn = |ssid: &str, signal, secure, active, known| net::Net {
         ssid: ssid.into(),
@@ -501,6 +554,11 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             state: "ok".into(),
             why: String::new(),
         },
+        night: aosset::night::Night {
+            mode: 2,
+            kelvin: 3800,
+        },
+        drag: None,
         now: now(),
         status: "",
     };
@@ -692,6 +750,12 @@ impl PointerHandler for App {
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => self.press(),
+                PointerEventKind::Release {
+                    button: BTN_LEFT, ..
+                } if self.drag.is_some() => {
+                    self.slide(true);
+                    self.drag = None;
+                }
                 PointerEventKind::Axis { vertical, .. } if vertical.absolute != 0.0 => {
                     let max = (self.need - self.view_h).max(0.0);
                     let to = (self.scroll + vertical.absolute as f32 / self.zoom).clamp(0.0, max);

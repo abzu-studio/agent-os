@@ -1,6 +1,6 @@
-//! Monitors: what Hyprland reports, and each one's mode and scale saved as
-//! an `hl.monitor` block in the host's `hypr.lua`, which Hyprland loads
-//! after its own config.
+//! Monitors: what Hyprland reports, and each one's mode, scale, adaptive
+//! sync and HDR saved as an `hl.monitor` block in the host's `hypr.lua`,
+//! which Hyprland loads after its own config.
 
 use std::fs;
 use std::io;
@@ -14,15 +14,66 @@ pub struct Monitor {
     pub scale: f32,
     /// Resolutions, largest first, each with its refresh rates, fastest first.
     pub modes: Vec<(String, Vec<f32>)>,
+    /// Adaptive sync, an index into [`VRR`], and whether the screen has it.
+    pub vrr: usize,
+    pub vrr_ok: bool,
+    /// HDR on, and whether the screen has it.
+    pub hdr: bool,
+    pub hdr_ok: bool,
+    /// Brightness in percent; None when the screen can't be reached.
+    pub bright: Option<u8>,
 }
 
 pub const SCALES: [f32; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// Hyprland's adaptive sync settings, in its order: off, always, fullscreen
+/// windows, fullscreen games and videos.
+pub const VRR: [&str; 4] = ["Off", "Always", "Fullscreen", "Games"];
+
+/// What the host's block sets for one monitor.
+pub struct Rule<'a> {
+    pub res: &'a str,
+    pub hz: f32,
+    pub scale: f32,
+    pub vrr: usize,
+    pub hdr: bool,
+}
+
+impl Monitor {
+    pub fn rule(&self) -> Rule<'_> {
+        Rule {
+            res: &self.res,
+            hz: self.hz,
+            scale: self.scale,
+            vrr: self.vrr,
+            hdr: self.hdr,
+        }
+    }
+}
+
+fn host_lua() -> String {
+    crate::host::name()
+        .map(|h| fs::read_to_string(crate::host::dir(&h).join("hypr.lua")).unwrap_or_default())
+        .unwrap_or_default()
+}
+
+/// The desktop-wide adaptive sync (`misc.vrr`), for a monitor with no rule of its own.
+fn vrr_default() -> usize {
+    let j = crate::hypr("j/getoption misc:vrr").unwrap_or_default();
+    serde_json::from_str::<serde_json::Value>(&j)
+        .ok()
+        .and_then(|v| v["int"].as_u64())
+        .map_or(0, |v| v as usize)
+}
 
 pub fn monitors() -> Vec<Monitor> {
     let j = crate::hypr("j/monitors").unwrap_or_default();
     let Ok(serde_json::Value::Array(all)) = serde_json::from_str(&j) else {
         return Vec::new();
     };
+    let lua = host_lua();
+    let lines: Vec<&str> = lua.lines().collect();
+    let mut dflt = None;
     all.iter()
         .map(|m| {
             let s = |k: &str| m[k].as_str().unwrap_or_default().to_owned();
@@ -47,13 +98,25 @@ pub fn monitors() -> Vec<Monitor> {
                 v.sort_by(|a, b| b.total_cmp(a));
                 v.dedup_by(|a, b| (*a - *b).abs() < 0.5);
             }
+            let name = s("name");
+            let hw = &m["hardwareDetails"];
+            let vrr = block(&lines, &name)
+                .and_then(|(a, b)| field(&lines[a..=b], "vrr"))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_else(|| *dflt.get_or_insert_with(vrr_default));
             Monitor {
-                name: s("name"),
+                bright: crate::bright::get(&name),
                 about: [s("make"), s("model")].join(" ").trim().to_owned(),
                 res: format!("{}x{}", m["width"], m["height"]),
                 hz: f("refreshRate"),
                 scale: f("scale"),
                 modes,
+                vrr: vrr.min(VRR.len() - 1),
+                // Older Hyprland has no hardware details: offer adaptive sync anyway.
+                vrr_ok: hw["vrrCapable"].as_bool().unwrap_or(true),
+                hdr: s("colorManagementPreset") == "hdr",
+                hdr_ok: hw["hdr"].as_bool().unwrap_or(false),
+                name,
             }
         })
         .collect()
@@ -70,10 +133,8 @@ pub fn scale(f: f32) -> String {
     hz(f) + "x"
 }
 
-/// `lua` with output `name`'s `hl.monitor` block replaced by `block`, or
-/// `block` added at the end.
-fn put(lua: &str, name: &str, block: &str) -> String {
-    let lines: Vec<&str> = lua.lines().collect();
+/// The first and last line of output `name`'s `hl.monitor` block.
+fn block(lines: &[&str], name: &str) -> Option<(usize, usize)> {
     let quoted = format!("\"{name}\"");
     let mut i = 0;
     while i < lines.len() {
@@ -81,40 +142,58 @@ fn put(lua: &str, name: &str, block: &str) -> String {
             let end = (i..lines.len())
                 .find(|&j| lines[j].trim_start().starts_with("})"))
                 .unwrap_or(lines.len() - 1);
-            let ours = lines[i..=end]
+            if lines[i..=end]
                 .iter()
-                .any(|l| l.trim_start().starts_with("output") && l.contains(&quoted));
-            if ours {
-                let mut out = lines[..i].join("\n");
-                if i > 0 {
-                    out.push('\n');
-                }
-                out += block;
-                for l in &lines[end + 1..] {
-                    out.push('\n');
-                    out += l;
-                }
-                return out + "\n";
+                .any(|l| l.trim_start().starts_with("output") && l.contains(&quoted))
+            {
+                return Some((i, end));
             }
             i = end;
         }
         i += 1;
     }
+    None
+}
+
+/// A `key = value` line's value in a block.
+fn field<'a>(lines: &[&'a str], key: &str) -> Option<&'a str> {
+    lines.iter().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        (k.trim() == key).then(|| v.trim().trim_end_matches(',').trim_matches('"'))
+    })
+}
+
+/// `lua` with output `name`'s `hl.monitor` block replaced by `block`, or
+/// `block` added at the end.
+fn put(lua: &str, name: &str, new: &str) -> String {
+    let lines: Vec<&str> = lua.lines().collect();
+    if let Some((a, b)) = block(&lines, name) {
+        let mut out: Vec<&str> = lines[..a].to_vec();
+        out.push(new);
+        out.extend(&lines[b + 1..]);
+        return out.join("\n") + "\n";
+    }
     let mut out = lua.trim_end().to_owned();
     if !out.is_empty() {
         out += "\n\n";
     }
-    out + block + "\n"
+    out + new + "\n"
 }
 
-/// Save monitor `name`'s mode and scale to the host and reload Hyprland.
-pub fn set(name: &str, res: &str, rate: f32, s: f32) -> io::Result<()> {
+/// Save monitor `name`'s rule to the host and reload Hyprland.
+pub fn set(name: &str, r: &Rule) -> io::Result<()> {
     let file = crate::host::dir(&crate::host::ensure()?).join("hypr.lua");
-    let block = format!(
-        "hl.monitor({{\n    output   = \"{name}\",\n    mode     = \"{res}@{}\",\n    position = \"auto\",\n    scale    = {},\n}})",
-        hz(rate),
-        hz(s)
+    let mut block = format!(
+        "hl.monitor({{\n    output   = \"{name}\",\n    mode     = \"{}@{}\",\n    position = \"auto\",\n    scale    = {},\n    vrr      = {},\n",
+        r.res,
+        hz(r.hz),
+        hz(r.scale),
+        r.vrr
     );
+    if r.hdr {
+        block += "    cm       = \"hdr\",\n    bitdepth = 10,\n";
+    }
+    block += "})";
     let old = fs::read_to_string(&file).unwrap_or_default();
     fs::write(&file, put(&old, name, &block))?;
     // Hyprland loads the host's file from this list (written by install.sh).
@@ -140,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn block() {
+    fn blocks() {
         let lua = "-- wide\nhl.monitor({\n    output   = \"DP-2\",\n    mode     = \"3440x1440@165\",\n})\nhl.monitor({\n    output = \"HDMI-A-1\",\n})\n";
         let b = "hl.monitor({\n    output   = \"DP-2\",\n})";
         assert_eq!(
@@ -149,5 +228,9 @@ mod tests {
         );
         assert_eq!(put("", "X", "B"), "B\n");
         assert_eq!(put("a\n", "X", "B"), "a\n\nB\n");
+        let l: Vec<&str> = lua.lines().collect();
+        let (a, b) = block(&l, "DP-2").unwrap();
+        assert_eq!(field(&l[a..=b], "mode"), Some("3440x1440@165"));
+        assert_eq!(field(&l[a..=b], "vrr"), None);
     }
 }

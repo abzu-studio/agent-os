@@ -27,6 +27,8 @@ copy  etc/nftables.conf                     /etc/nftables.conf
 copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
 copy  etc/udev/rules.d/70-rapl.rules        /etc/udev/rules.d/70-rapl.rules
+copy  etc/udev/rules.d/60-ddc.rules         /etc/udev/rules.d/60-ddc.rules
+copy  etc/modules-load.d/i2c-dev.conf       /etc/modules-load.d/i2c-dev.conf
 copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/managed-settings.d/50-agent-os.json
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming

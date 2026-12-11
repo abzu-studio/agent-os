@@ -117,6 +117,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "smithay-client-toolkit",
+ "wayland-protocols-hyprland",
 ]
 
 [[package]]

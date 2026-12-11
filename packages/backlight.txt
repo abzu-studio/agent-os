@@ -1,2 +1,0 @@
-# Detected: a backlight in /sys/class/backlight (laptops, some all-in-ones).
-brightnessctl

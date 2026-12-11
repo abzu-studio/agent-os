@@ -26,6 +26,12 @@ const CSS = `
 .st .sw.cur::after{content:'';position:absolute;top:16px;right:16px;width:10px;height:10px;background:var(--ac)}
 .st .go{margin-top:12px;height:52px;padding:0 22px;font-size:16px}
 .st .none{color:var(--dark_foreground);padding:16px 0}
+.st .sl h3{display:flex;justify-content:space-between}
+.st .sl h3 span{color:var(--bright_foreground);letter-spacing:0;text-transform:none;font-size:16px}
+.st .sk{position:relative;height:44px;touch-action:none}
+.st .sk::before{content:"";position:absolute;inset:19px 0;background:var(--muted)}
+.st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
+.st .sk u{top:19px;width:18px;height:6px;margin-left:-9px}
 `
 const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Backups', 'Modules']
 const ago = t => {
@@ -56,6 +62,26 @@ export default (root, post) => {
     const row = h('div', 'ch', parent)
     items.forEach((t, i) => (h('button', 'gl' + (i == on ? ' on' : ''), row, t).onclick = () => send(cmd(i))))
   }
+  // A Slider: track and fill, a lens while held. Sends at most every 80 ms
+  // while dragged (a monitor takes one message per 50 ms) and on release.
+  let held = false
+  const slider = (parent, label, f, text, cmd) => {
+    const w = h('div', 'sl', parent), hd = h('h3', '', w, label), val = h('span', '', hd)
+    const b = h('div', 'sk', w), fill = h('i', '', b), th = h('u', 'th', b)
+    let last = 0, sent = -1
+    const at = e => Math.min(1, Math.max(0, (e.clientX - b.getBoundingClientRect().left) / b.clientWidth))
+    const set = x => (f = x, fill.style.width = th.style.left = x * 100 + '%', val.textContent = text(x))
+    const go = (x, end) => {
+      set(x)
+      const c = cmd(x), now = performance.now()
+      if (c != sent && (end || now - last > 80)) (send(c), sent = c, last = now)
+    }
+    b.onpointerdown = e => (b.setPointerCapture(e.pointerId), held = true, b.classList.add('held'), go(at(e)))
+    b.onpointermove = e => held && go(at(e))
+    b.onpointerup = e => held && (go(at(e), true), held = false, b.classList.remove('held'))
+    b.onlostpointercapture = () => (held = false, b.classList.remove('held'))
+    set(f)
+  }
   const item = (ls, title, sub, on, cmd) => {
     const b = h('button', 'r gl' + (on ? ' on' : ''), ls)
     h('b', '', b, title)
@@ -64,14 +90,24 @@ export default (root, post) => {
   }
   const page = {
     Display(p) {
+      const [mode, kelvin] = s.night, [lo, hi] = s.warm
+      chips(p, 'Night light', s.nights, mode, i => `night ${i}`)
+      // Warmer to the right, in steps of 100 K.
+      const kv = x => Math.round((hi - x * (hi - lo)) / 100) * 100
+      if (mode) slider(p, 'Warmth', (hi - kelvin) / (hi - lo), x => kv(x) + ' K', x => `warm ${kv(x)}`)
       if (!s.mons.length) h('p', 'none', p, 'Hyprland reports no monitors.')
       s.mons.forEach((m, k) => {
         h('h2', '', p, `${m.name}  ${m.about}`)
+        const pc = x => Math.round(x * 100)
+        if (m.bright == null) (h('h3', '', p, 'Brightness'), h('p', 'none', p, "Not reachable: turn on DDC/CI in the monitor's own menu."))
+        else slider(p, 'Brightness', m.bright / 100, x => pc(x) + '%', x => `bright ${k} ${pc(x)}`)
         const ri = m.modes.findIndex(x => x[0] == m.res)
         chips(p, 'Resolution', m.modes.slice(0, 8).map(x => x[0].replace('x', ' × ')), ri, i => `res ${k} ${i}`)
         const rates = m.modes[ri]?.[1] || []
         chips(p, 'Refresh rate', rates.map(r => r + ' Hz'), rates.findIndex(r => Math.abs(r - m.hz) < .5), i => `rate ${k} ${i}`)
         chips(p, 'Scale', s.scales.map(x => x + 'x'), s.scales.findIndex(x => Math.abs(x - m.scale) < .01), i => `scale ${k} ${i}`)
+        if (m.vrr[1]) chips(p, 'Adaptive sync', s.vrrs, m.vrr[0], i => `vrr ${k} ${i}`)
+        if (m.hdr[1]) chips(p, 'HDR', ['On', 'Off'], m.hdr[0] ? 0 : 1, i => `hdr ${k} ${i ? 0 : 1}`)
       })
     },
     Sound(p) {
@@ -140,7 +176,8 @@ export default (root, post) => {
   }
   const paint = () => {
     tabs.forEach(b => b.classList.toggle('on', b.textContent == sec))
-    if (!s) return
+    // Not under a held slider: the next change repaints.
+    if (!s || held) return
     const top = pg.scrollTop
     pg.replaceChildren()
     h('h2', '', pg, sec)
