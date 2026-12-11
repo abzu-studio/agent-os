@@ -561,7 +561,7 @@ fn blit_fade(c: &mut Canvas, x: usize, y: usize, th: &Thumb, a: f32) {
         return c.blit(x, y, th.w, &th.px);
     }
     for (row, src) in th.px.chunks_exact(th.w * 4).enumerate() {
-        for (col, p) in src.chunks_exact(4).enumerate() {
+        for (col, p) in src.as_chunks::<4>().0.iter().enumerate() {
             let rgba = Rgba(
                 p[2] as f32 / 255.0,
                 p[1] as f32 / 255.0,
