@@ -798,6 +798,9 @@ fn preview(out: &str) -> Res<()> {
         items::item(kind, t.into(), s.into(), h.into(), id.into())
     };
     let pick = env("AOSPAL_PICK").is_some();
+    // The agent the registry would pick here, named as the real palette names it.
+    let ag = aosagent::active().map_or("Agent", |a| a.label.as_str());
+    let ask_row = |sub: &str| it(Kind::Agent, &format!("Ask {ag}"), sub, ag, "c:");
     let sample = if pick {
         vec![
             it(Kind::App, "Studio iPhone", "", "AirDrop", "1"),
@@ -869,7 +872,7 @@ fn preview(out: &str) -> Res<()> {
                 it(Kind::Calc, &format!("= {}", c.value), &c.expr, "", "=:"),
             );
         }
-        found.push(it(Kind::Agent, "Ask Claude", &q, "Claude", "c:"));
+        found.push(ask_row(&q));
     }
     let sel = num("AOSPAL_SEL", 0.0);
     let si = (sel.round() as usize).min(found.len().saturating_sub(1));
@@ -976,7 +979,7 @@ fn preview(out: &str) -> Res<()> {
         } else {
             &q
         };
-        found = vec![it(Kind::Agent, "Ask Claude", sub, "Claude", "c:")];
+        found = vec![ask_row(sub)];
     }
     let sel_detail = found.get(if ask { 0 } else { si }).map(&detail);
     let (t, font, k) = (
@@ -1014,7 +1017,7 @@ fn preview(out: &str) -> Res<()> {
             fade: num("AOSPAL_FADE", 1.0),
             count: found.len(),
             took: if pick { 0.0 } else { 0.4 },
-            agent: (!pick).then_some(("Claude", t.signal)),
+            agent: (!pick).then_some((ag, t.signal)),
             beat: num("AOSPAL_BEAT", 0.3),
             sending: env("AOSPAL_SEND").is_some(),
         },
