@@ -53,9 +53,10 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const HELP: &str = "\
 usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
 
-Agent OS Settings: display, sound, network, power, theme, session, backups
-and modules. Esc closes it.
-  SECTION          open at display, sound, network, power, theme, session, backups or modules
+Agent OS Settings: display, sound, network, power, theme, session, backups,
+updates and modules. Esc closes it.
+  SECTION          open at display, sound, network, power, theme, session, backups,
+                   updates or modules
   --preview        render a section to a PPM image (no Wayland needed)
 ";
 
@@ -347,6 +348,7 @@ impl App {
             applied: &st.applied,
             session: st.session,
             backup: &st.backup,
+            update: &st.update,
             night: st.night,
             power: st.power,
             drag: self.drag.map(|d| d.0),
@@ -509,10 +511,12 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         th("agent-os-light", true, 0xf4f4f7, 0x34343c, 0x2b39c0),
     ];
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
-    let on = ["gaming", "music", "backup", "power"]
+    let on = ["gaming", "music", "backup", "power", "updates"]
         .map(String::from)
         .to_vec();
-    let applied = ["gaming", "backup", "power"].map(String::from).to_vec();
+    let applied = ["gaming", "backup", "power", "updates"]
+        .map(String::from)
+        .to_vec();
     let v = ui::View {
         t: &t,
         font: &font,
@@ -558,6 +562,26 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
             last: now() - 3 * 3600,
             state: "ok".into(),
             why: String::new(),
+        },
+        update: &aosset::update::Status {
+            state: "avail".into(),
+            when: now() - 600,
+            release: "v2026.12.17".into(),
+            os: vec![
+                "settings: one-command OS updates with rollback".into(),
+                "aosbar: show when an update is ready".into(),
+                "aosmix: keep the output when a headset reconnects".into(),
+            ],
+            pkgs: [
+                ("linux", "6.18.1.arch1-1", "6.18.2.arch1-1"),
+                ("mesa", "1:25.3.1-1", "1:25.3.2-1"),
+                ("hyprland", "0.57.0-1", "0.57.1-1"),
+                ("firefox", "146.0-1", "146.0.1-1"),
+            ]
+            .map(|(n, a, b)| [n.into(), a.into(), b.into()])
+            .into(),
+            undo: true,
+            ..Default::default()
         },
         night: aosset::night::Night {
             mode: 2,

@@ -3,7 +3,9 @@
 //! and scrolls when it is taller than the window.
 
 use ab_glyph::FontVec;
-use aosset::{Act, backup, display, display::Monitor, host::Module, net, night, power, themes};
+use aosset::{
+    Act, backup, display, display::Monitor, host::Module, net, night, power, themes, update,
+};
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
@@ -23,10 +25,11 @@ pub enum Sec {
     Theme,
     Session,
     Backups,
+    Updates,
     Modules,
 }
 
-pub const SECS: [Sec; 8] = [
+pub const SECS: [Sec; 9] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
@@ -34,6 +37,7 @@ pub const SECS: [Sec; 8] = [
     Sec::Theme,
     Sec::Session,
     Sec::Backups,
+    Sec::Updates,
     Sec::Modules,
 ];
 
@@ -47,6 +51,7 @@ impl Sec {
             Sec::Theme => "Theme",
             Sec::Session => "Session",
             Sec::Backups => "Backups",
+            Sec::Updates => "Updates",
             Sec::Modules => "Modules",
         }
     }
@@ -117,6 +122,7 @@ pub struct View<'a> {
     pub applied: &'a [String],
     pub session: (bool, usize),
     pub backup: &'a backup::Status,
+    pub update: &'a update::Status,
     pub night: night::Night,
     pub power: power::Power,
     /// The slider being dragged.
@@ -733,6 +739,88 @@ impl P<'_, '_> {
         *y += 34.0;
     }
 
+    fn updates(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let u = v.update;
+        let has = |l: &[String]| l.iter().any(|m| m == "updates");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the updates module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        let col = match u.state.as_str() {
+            "fail" | "undone" => t.yellow,
+            _ => t.text,
+        };
+        self.note(y, &u.summary(v.now), col);
+        let busy = matches!(u.state.as_str(), "check" | "run");
+        let mut x = self.x0;
+        if u.state == "reboot" {
+            x += self.chip(x, *y + 14.0, "Restart now", true, Hit::Do(Act::Restart)) + 4.0;
+        } else if u.state == "avail" {
+            x += self.chip(
+                x,
+                *y + 14.0,
+                "Update now",
+                true,
+                Hit::Do(Act::Update(false)),
+            ) + 4.0;
+        }
+        if !busy {
+            x += self.chip(
+                x,
+                *y + 14.0,
+                "Check now",
+                u.state != "avail" && u.state != "reboot",
+                Hit::Do(Act::Check),
+            ) + 4.0;
+        }
+        if u.undo && !busy {
+            self.chip(
+                x,
+                *y + 14.0,
+                "Roll back…",
+                false,
+                Hit::Do(Act::Update(true)),
+            );
+        }
+        *y += 40.0;
+        if u.state == "avail" {
+            if !u.release.is_empty() {
+                self.note(y, &format!("Agent OS {}", u.release), t.text);
+                for c in u.os.iter().take(8) {
+                    self.note(y, &format!("  {c}"), t.dim);
+                }
+                if u.os.len() > 8 {
+                    self.note(y, &format!("  and {} more", u.os.len() - 8), t.dim);
+                }
+            }
+            if !u.pkgs.is_empty() {
+                self.note(y, "Packages", t.text);
+                for [n, a, b] in u.pkgs.iter().take(12) {
+                    self.note(y, &format!("  {n}  {a} → {b}"), t.dim);
+                }
+                if u.pkgs.len() > 12 {
+                    self.note(y, &format!("  and {} more", u.pkgs.len() - 12), t.dim);
+                }
+            }
+            *y += 8.0;
+        }
+        self.note(
+            y,
+            "A snapshot comes first. If the desktop doesn't start after an update,",
+            t.dim,
+        );
+        self.note(
+            y,
+            "the third restart puts the earlier versions back by itself.",
+            t.dim,
+        );
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         for (i, m) in v.catalog.iter().enumerate() {
@@ -798,6 +886,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Theme => p.theme(&mut y),
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),
+        Sec::Updates => p.updates(&mut y),
         Sec::Modules => p.modules(&mut y),
     }
     let need = y - top + PAD;

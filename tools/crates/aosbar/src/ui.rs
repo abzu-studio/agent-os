@@ -67,7 +67,32 @@ pub enum Action {
     Fullscreen,
     /// The notification center (aoslive), from the bell or the session count.
     Center,
+    /// Settings, Updates: an update ready, a restart due, or one that failed.
+    Update,
     Workspace(i32),
+}
+
+/// What the update arrow says.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Upd {
+    /// Updates are ready to install.
+    Ready,
+    /// Updated: restart to finish.
+    Restart,
+    /// The last update failed or was rolled back.
+    Trouble,
+}
+
+impl Upd {
+    /// From the first word of ~/.config/agent-os/update.state.
+    pub fn from_state(s: &str) -> Option<Self> {
+        match s.split(' ').next()? {
+            "avail" => Some(Upd::Ready),
+            "reboot" => Some(Upd::Restart),
+            "fail" | "undone" => Some(Upd::Trouble),
+            _ => None,
+        }
+    }
 }
 
 /// Clickable rectangle in logical pixels.
@@ -101,6 +126,8 @@ pub struct View<'a> {
     pub power: Option<u8>,
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
+    /// scripts/update: something to see (`Upd`), or None.
+    pub update: Option<Upd>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
     pub hover: Option<(Action, f32)>,
     /// The glass marker under the active workspace: x and width, logical
@@ -268,6 +295,36 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         });
     }
 
+    // Then the update arrow, only while there is something to see: an
+    // update ready (accent dot), a restart due (accent), trouble (yellow).
+    if let Some(u) = v.update {
+        bx -= 4.0 + b;
+        if let Some(f) = hover_on(Action::Update) {
+            chip(c, bx, b, f);
+        }
+        let col = match u {
+            Upd::Ready => fg,
+            Upd::Restart => Rgba::hex(t.accent, 1.0),
+            Upd::Trouble => Rgba::hex(t.yellow, 1.0),
+        };
+        update_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, s, col);
+        if u == Upd::Ready {
+            let d = 2.5 * s;
+            c.rect(
+                (bx + b / 2.0) * s + 3.5 * s,
+                cy - 7.0 * s,
+                d,
+                d,
+                Rgba::hex(t.accent, 1.0),
+            );
+        }
+        hits.push(Hit {
+            x0: bx,
+            x1: bx + b,
+            action: Action::Update,
+        });
+    }
+
     // Then the power profile's gauge (module power): the needle low, level or
     // high, accent at performance; a click moves to the next profile.
     if let Some(p) = v.power {
@@ -426,6 +483,19 @@ fn spark(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: Rgba) {
         let (dx, dy) = (a.cos(), a.sin());
         c.line((cx, cy), (cx + dx * len, cy + dy * len), 0.1 * r, color);
     }
+}
+
+/// An arrow down into a tray, `half` tall either side.
+fn update_icon(c: &mut Canvas, cx: f32, cy: f32, half: f32, s: f32, col: Rgba) {
+    let t = 0.9 * s;
+    let (tip, w) = (cy + half * 0.4, half * 0.45);
+    c.line((cx, cy - half), (cx, tip), t, col);
+    c.line((cx - w, tip - w), (cx, tip), t, col);
+    c.line((cx, tip), (cx + w, tip - w), t, col);
+    let (y, x) = (cy + half * 0.9, half * 0.8);
+    c.line((cx - x, cy + half * 0.2), (cx - x, y), t, col);
+    c.line((cx - x, y), (cx + x, y), t, col);
+    c.line((cx + x, y), (cx + x, cy + half * 0.2), t, col);
 }
 
 /// The Bluetooth rune: a stem with two arrow heads, `half` tall either side.

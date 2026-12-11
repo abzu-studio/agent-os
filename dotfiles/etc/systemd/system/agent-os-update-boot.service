@@ -1,0 +1,18 @@
+# Module "updates": after an update, count the boots until the desktop starts;
+# on the third without it, roll the update back and restart (scripts/update boot).
+# Skipped by its condition on every other boot: nothing is started.
+[Unit]
+Description=Agent OS: check the boot after an update
+ConditionPathExists=/var/lib/agent-os/update
+DefaultDependencies=no
+After=local-fs.target
+Before=display-manager.service ly@tty1.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/local/lib/agent-os/update boot
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

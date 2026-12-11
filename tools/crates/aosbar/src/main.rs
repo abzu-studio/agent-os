@@ -2,8 +2,9 @@
 //!
 //! A single-threaded Wayland layer-shell client. It blocks in poll(2) on the
 //! Wayland socket, the Hyprland event socket, an inotify watch for the
-//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`) and aoslive's state
-//! (`$XDG_RUNTIME_DIR/aoslive`), and BlueZ's signals on
+//! companion app's marker (`$XDG_RUNTIME_DIR/aospad`), aoslive's state
+//! (`$XDG_RUNTIME_DIR/aoslive`) and the update state
+//! (`~/.config/agent-os/update.state`), and BlueZ's signals on
 //! the system bus (the Bluetooth icon), and wakes on its own only
 //! once a minute for the clock. It redraws only when something visible
 //! changed, into a shared-memory buffer, with no GPU context.
@@ -120,6 +121,8 @@ struct Bar {
     live: (usize, usize, usize),
     /// Module power's profile (ui::View::power).
     power: Option<u8>,
+    /// scripts/update's state, when it has something to show.
+    update: Option<ui::Upd>,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
 
@@ -194,6 +197,7 @@ fn run() -> Res<()> {
         companion: companion_marker().exists(),
         live: live(),
         power: power(),
+        update: update(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
@@ -277,9 +281,10 @@ fn run() -> Res<()> {
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
                 let on = companion_marker().exists();
-                let (l, p) = (live(), power());
-                bar.dirty |= on != bar.companion || l != bar.live || p != bar.power;
-                (bar.companion, bar.live, bar.power) = (on, l, p);
+                let (l, p, u) = (live(), power(), update());
+                bar.dirty |=
+                    on != bar.companion || l != bar.live || p != bar.power || u != bar.update;
+                (bar.companion, bar.live, bar.power, bar.update) = (on, l, p, u);
             }
             (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
         };
@@ -373,6 +378,7 @@ impl Bar {
             live: self.live,
             power: self.power,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
+            update: self.update,
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
             font: self.font.as_ref(),
@@ -453,6 +459,7 @@ impl Bar {
             Action::DayNight => spawn("~/.config/agent-os/repo/scripts/daynight toggle"),
             Action::Power => spawn("~/.config/agent-os/repo/scripts/power next"),
             Action::Center => spawn("~/.local/bin/aoslive center"),
+            Action::Update => spawn("~/.local/bin/aosset updates"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
                     h.dispatch(&hypr::Dispatch::Fullscreen);
@@ -523,14 +530,25 @@ fn live() -> (usize, usize, usize) {
     )
 }
 
+/// scripts/update's state (module `updates`; absent without it).
+fn update() -> Option<ui::Upd> {
+    let p = std::path::Path::new(&std::env::var_os("HOME")?).join(".config/agent-os/update.state");
+    ui::Upd::from_state(&std::fs::read_to_string(p).ok()?)
+}
+
 /// inotify on the runtime dir: aospad creates and removes its marker there,
-/// aoslive rewrites its state there.
+/// aoslive rewrites its state there; and on ~/.config/agent-os, where
+/// scripts/update moves its new state into place.
 fn companion_watch() -> Option<rustix::fd::OwnedFd> {
     use rustix::fs::inotify::{CreateFlags, WatchFlags, add_watch, init};
     let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).ok()?;
     let dir = companion_marker();
     let w = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::CLOSE_WRITE;
     add_watch(&fd, dir.parent()?, w).ok()?;
+    if let Some(h) = std::env::var_os("HOME") {
+        let aos = std::path::Path::new(&h).join(".config/agent-os");
+        let _ = add_watch(&fd, aos, WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE);
+    }
     Some(fd)
 }
 
@@ -602,6 +620,7 @@ fn preview(out: &str) -> ExitCode {
             live: (2, 1, 1),
             power: Some(1),
             bluetooth: Some((true, 1)),
+            update: Some(ui::Upd::Ready),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {
                 let t = ui::slots(f, cfg.font_size, s as f32, h as f32, &ws)[1];

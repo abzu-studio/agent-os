@@ -8,16 +8,20 @@
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"mods":
 //! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
-//! last,state,why],"power":[ready,profile,sleep,game,gaming],"profiles":[names],
+//! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
+//! release,[change,..],[[name,from,to],..],undo],"profiles":[names],
 //! "sleeps":[names],"busy":bool,"err":".."}` (backup: module installed, destination
 //! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed;
 //! power: module installed, indexes into profiles and sleeps, a game holds
-//! performance, the gaming module is on).
+//! performance, the gaming module is on; update: module installed, a line on
+//! where it stands, scripts/update's state, the newer release or "", its
+//! changes, package updates, can roll back).
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
 //! `hdr m 0|1`, `bright m pct`, `night i`, `warm kelvin`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
 //! `wall 0|1` (1 keybinds), `module i`, `install`, `rescan`, `session 0|1`, `backup`,
-//! `backup setup`, `profile i`, `sleep i`, `suspend`:
+//! `backup setup`, `profile i`, `sleep i`, `suspend`, `update check`,
+//! `update run`, `update rollback`, `restart`:
 //! [`aosset::Act`], same indexes.
 
 use std::io::{self, Read};
@@ -134,6 +138,20 @@ impl Settings {
             js(&b.state),
             js(&b.why)
         );
+        let u = &st.update;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let update = format!(
+            "[{},{},{},{},{},{},{}]",
+            ready("updates"),
+            js(&u.summary(now)),
+            js(&u.state),
+            js(&u.release),
+            list(u.os.iter().map(|c| js(c))),
+            list(u.pkgs.iter().map(|p| list(p.iter().map(|x| js(x))))),
+            u.undo
+        );
         let p = st.power;
         let power = format!(
             "[{},{},{},{},{}]",
@@ -144,7 +162,7 @@ impl Settings {
             has("gaming", &st.on)
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,
@@ -213,6 +231,13 @@ impl crate::Module for Settings {
             "profile" => Act::Profile(n().unwrap_or(usize::MAX)),
             "sleep" => Act::Sleep(n().unwrap_or(usize::MAX)),
             "suspend" => Act::Suspend,
+            "update" => match w.next() {
+                Some("check") => Act::Check,
+                Some("run") => Act::Update(false),
+                Some("rollback") => Act::Update(true),
+                _ => return,
+            },
+            "restart" => Act::Restart,
             _ => return,
         };
         self.err = self.st.act(a).err().unwrap_or_default();

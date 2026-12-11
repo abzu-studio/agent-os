@@ -7,7 +7,8 @@
 //! The rest already has an owner: sound devices are the mixer's picks,
 //! networks are NetworkManager's, the theme is `scripts/theme`'s, session
 //! restore is Hyprland's own config (see `session`), backups are
-//! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`).
+//! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`),
+//! updates `scripts/update`'s (see `update`).
 
 pub mod backup;
 pub mod bright;
@@ -19,6 +20,7 @@ pub mod power;
 pub mod session;
 pub mod sound;
 pub mod themes;
+pub mod update;
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -177,6 +179,11 @@ pub enum Act {
     Sleep(usize),
     /// Sleep now.
     Suspend,
+    /// Look for updates.
+    Check,
+    /// Update, or (true) roll the last update back, in a terminal on the desktop.
+    Update(bool),
+    Restart,
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -196,6 +203,7 @@ pub struct State {
     /// Session restore on, and how many apps it would reopen.
     pub session: (bool, usize),
     pub backup: backup::Status,
+    pub update: update::Status,
     pub night: night::Night,
     pub power: power::Power,
     pub jobs: Jobs,
@@ -218,6 +226,7 @@ impl State {
             applied: Vec::new(),
             session: (true, 0),
             backup: backup::status(),
+            update: update::status(),
             night: night::load(),
             power: power::load(),
             jobs: Jobs::default(),
@@ -235,6 +244,7 @@ impl State {
         self.applied = host::applied();
         self.session = (session::on(), session::apps());
         self.backup = backup::status();
+        self.update = update::status();
         self.night = night::load();
         self.power = power::load();
     }
@@ -336,6 +346,9 @@ impl State {
             Act::Profile(i) => power::set(i).map_err(e),
             Act::Sleep(i) => power::sleep(i).map_err(e),
             Act::Suspend => power::suspend().map_err(e),
+            Act::Check => update::check().map_err(e),
+            Act::Update(undo) => update::run(undo).map_err(e),
+            Act::Restart => update::restart().map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Agent OS: look for updates daily
+
+[Timer]
+# Not at login: ten minutes in, then once a day while the session lasts.
+OnStartupSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

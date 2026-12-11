@@ -29,3 +29,5 @@ user    enable   aosmusic.socket                 # module music: starts per comm
 user    enable   agent-os-daynight.service       # light/dark switch at login; oneshot, exits
 user    enable   agent-os-daynight.timer         # 07:00 and 19:00 switches
 user    enable   agent-os-backup.timer           # module backup: hourly check, backs up daily
+user    enable   agent-os-update.timer           # module updates: looks for updates daily; changes nothing
+system  enable   agent-os-update-boot.service    # module updates: runs at boot only while an update is unconfirmed
