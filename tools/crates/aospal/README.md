@@ -37,7 +37,8 @@ opens it on the Apps filter. Press the key again, or Esc, to close it.
 - **Keys** lists every Hyprland bind that has a description. Running one
   presses it: after the palette closes, a short-lived virtual keyboard sends
   the combo, so it does exactly what the shortcut does.
-- **Files**: recently used files, or type a path (`~/`, `/`) to browse a
+- **Files**: recently used files (apps that keep `recently-used.xbel`, and what
+  you opened from the palette), or type a path (`~/`, `/`) to browse a
   folder. Enter opens it with its default app.
 - **Clips**: the clipboard history ([aosclip](../aosclip)); Enter copies one again.
 - **Ask** your agent is always the last row ("Ask Claude", "Ask Codex"...):

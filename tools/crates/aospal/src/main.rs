@@ -92,6 +92,11 @@ fn main() -> ExitCode {
         Some("--list") => {
             let mut v = items::all();
             v.extend(items::files(""));
+            for f in items::History::load().files() {
+                if !v.iter().any(|r| r.id == f.id) {
+                    v.push(f);
+                }
+            }
             // The companion app asks with this row's title and id prefix.
             v.extend(items::ask(""));
             print!("{}", items::json(&v));
@@ -128,7 +133,6 @@ fn main() -> ExitCode {
 /// `--detail ID`: one item's preview, for the companion app.
 fn detail(id: &str) -> Res<()> {
     let mut v = items::all();
-    v.extend(items::files(""));
     if let Some(p) = id.strip_prefix("f:") {
         v.extend(items::files(p));
     }
@@ -658,8 +662,13 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     // Read what to search after the window is asked for, so it shows at once.
     if app.pick.is_none() {
         app.items = items::all();
-        app.recent = items::files("");
         app.used = items::History::load();
+        app.recent = items::files("");
+        for f in app.used.files() {
+            if !app.recent.iter().any(|r| r.id == f.id) {
+                app.recent.push(f);
+            }
+        }
         app.agent = aosagent::active()
             .filter(|a| a.installed())
             .map(|a| (a.label.clone(), a.color));
@@ -874,7 +883,11 @@ fn preview(out: &str) -> Res<()> {
             Kind::App => {
                 d.verb = "Launch";
                 d.body = vec![i.sub.clone()];
-                d.facts = f(&[("Command", "kitty"), ("Runs", "214"), ("Last", "3 min ago")]);
+                d.facts = f(&[
+                    ("Command", &i.id[2..]),
+                    ("Runs", "214"),
+                    ("Last", "3 min ago"),
+                ]);
             }
             Kind::Window => {
                 d.verb = "Focus";

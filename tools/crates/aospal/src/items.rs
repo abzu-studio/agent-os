@@ -786,6 +786,18 @@ impl History {
         )
     }
 
+    /// Files opened from the palette, most used first, that still exist: the
+    /// recent files where no app keeps `recently-used.xbel`.
+    pub fn files(&self) -> Vec<Item> {
+        self.0
+            .iter()
+            .filter_map(|e| e.id.strip_prefix("f:"))
+            .map(PathBuf::from)
+            .filter(|p| p.exists())
+            .map(file)
+            .collect()
+    }
+
     pub fn get(&self, id: &str) -> Option<&Use> {
         self.0.iter().find(|e| e.id == id)
     }
