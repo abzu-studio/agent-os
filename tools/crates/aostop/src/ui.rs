@@ -397,7 +397,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
     let (t, sys) = (v.t, v.sys);
     let mut p = P { c, v };
     // Flat ink, ticked at the window's corners.
-    p.c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
+    p.c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.scale);
     let mut hits = Vec::new();
     let (x0, right) = (PAD, v.w - PAD);
     let gs = graphs(v);

@@ -898,7 +898,7 @@ impl P<'_, '_> {
 pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     let t = v.t;
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
-    c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
+    c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.scale);
     let mut p = P {
         c,
         v,

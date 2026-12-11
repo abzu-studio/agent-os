@@ -2,7 +2,7 @@
    Agent OS design, Instrument: flat ink (no blur), no borders, square, mono type,
    a prompt in the accent, the selection washed in the accent with a marker. */
 * { font-family: "JetBrainsMono Nerd Font", monospace; font-size: 14px; outline: none; }
-window { background-color: alpha({{ dark_background }}, 0.97); border: none; border-radius: 0; }
+window { background-color: {{ dark_background }}; border: none; border-radius: 0; }
 #outer-box { padding: 12px; }
 #input {
   margin-bottom: 8px;

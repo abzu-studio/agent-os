@@ -154,7 +154,7 @@ fn paint(
 ) -> Vec<((f32, f32, f32, f32), Hit)> {
     let (w, h) = (c.w as f32, c.h as f32);
     let pad = 22.0 * z;
-    c.sheet(Rgba(t.bg.0, t.bg.1, t.bg.2, 0.97), t.dim, z);
+    c.sheet(Rgba(t.bg.0, t.bg.1, t.bg.2, 1.0), t.dim, z);
     let mut hits = Vec::new();
     let phase = state;
     let live = !phase.is_empty() && phase != "idle";
