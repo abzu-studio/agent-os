@@ -168,8 +168,9 @@ fn send(args: Vec<String>) -> io::Result<()> {
                     p["id"].as_str().unwrap_or(""),
                     p["name"].as_str().unwrap_or(""),
                 );
-                if !id.is_empty() && !shown.iter().any(|s| s == id) {
-                    shown.push(id.into());
+                // One row per device (aosdrop keeps one id per name).
+                if !id.is_empty() && !shown.iter().any(|s| s == name) {
+                    shown.push(name.into());
                     if let Some(i) = &mut to_pick {
                         let _ = writeln!(i, "{id}\t{name}\t\tAirDrop");
                     }
@@ -735,11 +736,16 @@ impl D {
                         let found: Vec<Value> = ls.iter().filter_map(|l| self.peer(l)).collect();
                         for e in found {
                             let id = e["id"].as_str().unwrap_or_default().to_string();
-                            if e["event"] == "receiver" && !self.peers.iter().any(|p| p.0 == id) {
-                                let n = e["name"].as_str().unwrap_or(&id).to_string();
-                                self.peers.push((id, n));
-                                self.dirty = true;
+                            let n = e["name"].as_str().unwrap_or(&id).to_string();
+                            // A device answers by its service ID and its AWDL
+                            // address: one row per name, the service ID kept.
+                            match self.peers.iter_mut().find(|p| p.1 == n) {
+                                Some(p) if p.0.contains(':') && !id.contains(':') => p.0 = id,
+                                Some(_) => continue,
+                                None if e["event"] == "receiver" => self.peers.push((id, n)),
+                                None => continue,
                             }
+                            self.dirty = true;
                         }
                     }
                     None => self.browse = None,
