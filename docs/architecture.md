@@ -55,7 +55,8 @@ idle:
 - **Boot oneshots:** the firewall (`nftables.service`) loads its rules into the
   kernel and exits.
 - **Idle:** `hypridle` (about 4 MB) sleeps until the session goes idle, then
-  starts the lock screen (`hyprlock`) and turns the screens off.
+  starts the lock screen (`scripts/lock`, which restarts `hyprlock` if it
+  dies so the session never sits behind a dead lock) and turns the screens off.
 
 `scripts/lean` enforces this. In CI (`scripts/lean repo`) it rejects an enabled
 service that isn't a oneshot unless its `units.txt` line says why it stays

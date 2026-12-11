@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Lock the screen (Super+L, hypridle, the companion app) and keep it locked.
+# hyprlock exits 0 only on unlock. If it dies instead (on NVIDIA, a screen that
+# blanks and comes back can drop its Wayland connection and abort it), the
+# session stays locked (allow_session_lock_restore) and this starts a fresh one
+# that takes the lock over, instead of leaving a "lock screen died" page that
+# only a TTY gets you out of. A second call while locked does nothing.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/aoslock"
+flock -n 9 || exit 0
+for _ in 1 2 3 4 5; do
+    hyprlock 9>&- && exit
+    sleep 0.5
+done
