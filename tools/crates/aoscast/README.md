@@ -25,8 +25,11 @@ and one encode. Built so your AI agent can run it as easily as you can.
   (`Cast <date>.marks`), ready for chapters and highlight clips.
 - **Stop:** the bar shows **REC** / **LIVE** while either runs; click it, or
   `aoscast stop` (`stop record`, `stop stream` for one).
-- **Companion app:** the Cast tab records, goes live, marks, and shows the
-  stream's bitrate and dropped data, with quick bitrate and frame-rate picks.
+- **Scenes:** **Super+Shift+C** or `aoscast scene next` (or `aoscast scene
+  Talk`) glides to another layout while you record or stream; see *Scenes*.
+- **Companion app:** the Cast tab records, goes live, marks, switches scenes
+  from a deck of big buttons, and shows the stream's bitrate and dropped data,
+  with quick bitrate and frame-rate picks.
 
 ## For agents
 
@@ -41,6 +44,32 @@ $ aoscast status
 `rec` and `live` are seconds running (null when off); `err` is empty when the
 last command worked (the exit status says the same). `aoscast watch` streams a
 line a second while something runs.
+
+## Scenes
+
+A scene is a layout of sources on the canvas, in `~/.config/aoscast/scenes`.
+Each source line is a kind, its box as `x y width height` in percent of the
+canvas, then its argument; later lines draw on top:
+
+```
+scene Screen
+screen 0 0 100 100
+
+scene Talk
+color  0 0 100 100 #1a1f4a
+screen 3 10 62 62
+camera 68 30 28 40 /dev/video0
+
+scene Be right back
+image 0 0 100 100 ~/Pictures/brb.png
+```
+
+Kinds: `screen` (what you picked), `camera` (a V4L2 device, `/dev/video0` if
+none is given), `image` (PNG or JPEG) and `color` (`#rrggbb`). Pictures keep
+their shape inside the box; a colour fills it. A source used in several scenes
+is opened once, and switching glides each one to its new box (and fades the
+ones that leave) in about a third of a second. With no file, Cast records the
+screen alone. The file is read when a recording or stream starts.
 
 ## Settings
 
@@ -65,10 +94,13 @@ line a second while something runs.
   next time. The picker is the OS command palette (`aospal --pick`) listing
   screens and windows, for every app that shares the screen while the module
   is on.
+- **Compose:** every source is uploaded to OpenGL and the scene is drawn on the
+  GPU (`glvideomixer`); boxes and fades move only while a scene changes, then
+  nothing is recomputed.
 - **Encode:** H.264 on NVIDIA NVENC, VA-API (AMD, Intel) or x264 when there is
-  no GPU encoder, at constant bitrate with a keyframe every 2 s. On NVIDIA,
-  OpenGL takes the screen's frames straight from the compositor and scales
-  them on the GPU before NVENC (no CUDA toolkit needed). Audio is the desktop and the mic mixed into AAC.
+  no GPU encoder, at constant bitrate with a keyframe every 2 s. On NVIDIA the
+  composed frame goes from OpenGL straight into NVENC (no CUDA toolkit
+  needed). Audio is the desktop and the mic mixed into AAC.
 - **Outputs:** each is a branch hung off the encoded stream, started on the
   next keyframe and closed with its own end-of-stream: fragmented MP4 to disk,
   FLV over RTMP(S), or MPEG-TS over SRT.
@@ -79,6 +111,5 @@ line a second while something runs.
 
 ## Coming next
 
-Scenes and sources composited on the GPU (screen, window, camera, image,
-text), scene changes driven by your agent's activity, a live agent-trace
-overlay, and highlight clips cut from the marks.
+Scene changes driven by your agent's activity, a live agent-trace overlay,
+and highlight clips cut from the marks.
