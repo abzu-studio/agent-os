@@ -78,7 +78,7 @@ aoslive     size    1792
 aosmix      size    1408
 aosmusic    size    640
 aospad      size    1408
-aospal      size    1216
+aospal      size    1870
 aosset      size    1728
 aostop      size    1280
 aosvoice    size    1536

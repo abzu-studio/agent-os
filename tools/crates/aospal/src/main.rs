@@ -195,8 +195,8 @@ struct App {
     thumb: Option<(std::path::PathBuf, Thumb)>,
     /// What a question is about: Ctrl+Enter on a result.
     ctx: Option<(Item, Detail)>,
-    /// Your agent's name and colour.
-    agent: Option<(String, u32)>,
+    /// Your agent's name.
+    agent: Option<String>,
     /// Glides: the selection, the filter marker, unfolding, the preview fading in.
     sel_at: Spring,
     tab_at: Spring,
@@ -606,7 +606,8 @@ impl App {
                 fade: self.fade.x,
                 count: self.found.len(),
                 took: self.took,
-                agent: self.agent.as_ref().map(|a| (a.0.as_str(), a.1)),
+                // Agents wear the theme's signal colour.
+                agent: self.agent.as_deref().map(|a| (a, self.theme.signal)),
                 beat: aoskit::pulse(),
                 sending: self.sending.is_some(),
             },
@@ -671,7 +672,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
         }
         app.agent = aosagent::active()
             .filter(|a| a.installed())
-            .map(|a| (a.label.clone(), a.color));
+            .map(|a| a.label.clone());
     }
     app.refresh();
     // Picking: items arrive on stdin while the palette is open.
@@ -1013,7 +1014,7 @@ fn preview(out: &str) -> Res<()> {
             fade: num("AOSPAL_FADE", 1.0),
             count: found.len(),
             took: if pick { 0.0 } else { 0.4 },
-            agent: (!pick).then_some(("Claude", 0xd97757)),
+            agent: (!pick).then_some(("Claude", t.signal)),
             beat: num("AOSPAL_BEAT", 0.3),
             sending: env("AOSPAL_SEND").is_some(),
         },
