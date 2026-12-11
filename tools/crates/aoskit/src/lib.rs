@@ -60,9 +60,14 @@ pub const MOVE: (f32, f32) = (22.0, 1.0);
 pub const FADE: (f32, f32) = (26.0, 1.0);
 /// Spacing step in logical pixels: every gap and padding is a multiple of it.
 pub const STEP: f32 = 4.0;
-/// How often a working agent's trace steps. Only the trace's own pixels are drawn
-/// again ([`draw::LiveTrace`]), and only while an agent works and the trace is seen.
-pub const PULSE_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
+/// How often a working agent's trace steps: 15 times a second, a scope's stepped
+/// sweep, at half the wakeups of 30. Only the trace's own pixels are drawn again
+/// ([`draw::LiveTrace`]), and only while an agent works and the trace is seen.
+pub const PULSE_FRAME: std::time::Duration = std::time::Duration::from_millis(66);
+/// Every this many steps, the trace asks the compositor to say when it shows the step
+/// (a frame callback), and waits for that before going on: a hidden or locked trace
+/// stops within a quarter second, and the other steps cost no callback wakeup.
+pub const SEEN_EVERY: u32 = 4;
 
 /// Where a working agent's trace is in its beat (0..1): one beat a second on the wall
 /// clock, so the bar and the cards beat together.
