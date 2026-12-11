@@ -1,6 +1,7 @@
 # aospad: the companion app's tabs. Linked to ~/.config/aospad/config.
 # Each module is on or off. An off module serves nothing and runs nothing;
 # an on module starts only while the companion app has its tab open.
+# A module's tab (music, airdrop) shows only where that module is installed.
 # Takes effect on the next connection (aospad exits a minute after the last).
 
 mixer = on

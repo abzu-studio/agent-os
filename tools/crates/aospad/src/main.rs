@@ -504,10 +504,20 @@ fn enabled() -> Vec<usize> {
         .filter(|(_, v)| matches!(v.trim(), "on" | "true" | "yes" | "1"))
         .map(|(k, _)| k.trim())
         .collect();
+    // A tab of an opt-in module shows only where that module is installed.
+    let has = |m: &str| {
+        NEEDS
+            .iter()
+            .find(|n| n.0 == m)
+            .is_none_or(|n| home.join(".local/bin").join(n.1).exists())
+    };
     (0..MODULES.len())
-        .filter(|&m| on.contains(&MODULES[m].0))
+        .filter(|&m| on.contains(&MODULES[m].0) && has(MODULES[m].0))
         .collect()
 }
+
+/// Tabs of opt-in modules, and the program each module installs.
+const NEEDS: [(&str, &str); 2] = [("music", "aosmusic"), ("airdrop", "aosdrop")];
 
 /// A JSON string literal.
 pub fn js(s: &str) -> String {
