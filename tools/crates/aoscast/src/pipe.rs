@@ -59,22 +59,17 @@ fn video(cfg: &Cfg) -> Result<(&'static str, String), String> {
         format!(",width={w},height={h},pixel-aspect-ratio=1/1")
     });
     let want = |n: &str| cfg.encoder == "auto" || cfg.encoder == n;
-    if want("nvenc") && has("nvh264enc") && has("cudaupload") {
-        // NVENC takes the screen's BGRx as it is. Scaling runs in CUDA where
-        // the toolkit's runtime compiler is installed, else on the CPU.
-        let scale = match cfg.size {
-            None => String::new(),
-            Some(_) if has("cudaconvertscale") => {
-                format!("cudaconvertscale ! video/x-raw(memory:CUDAMemory),format=NV12{size} ! ")
-            }
-            Some(_) => format!("videoconvertscale ! video/x-raw,format=NV12{size} ! "),
-        };
-        let up = if scale.starts_with("cuda") || scale.is_empty() {
-            "cudaupload ! "
+    if want("nvenc") && has("nvh264enc") {
+        // OpenGL hands NVENC the frames: it imports the portal's DMA-BUFs
+        // without a copy, and scales on the GPU with no CUDA toolkit needed.
+        let chain = if has("glcolorscale") {
+            format!(
+                "glupload ! glcolorconvert ! glcolorscale ! video/x-raw(memory:GLMemory),format=RGBA{size} ! nvh264enc name=venc"
+            )
         } else {
-            ""
+            "cudaupload ! nvh264enc name=venc".into()
         };
-        return Ok(("nvenc", format!("{up}{scale}nvh264enc name=venc")));
+        return Ok(("nvenc", chain));
     }
     if want("vaapi") && has("vapostproc") {
         for e in ["vah264enc", "vah264lpenc"] {
