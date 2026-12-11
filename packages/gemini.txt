@@ -1,0 +1,2 @@
+# Module "gemini": Google's Gemini CLI.
+gemini-cli

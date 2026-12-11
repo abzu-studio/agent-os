@@ -13,6 +13,8 @@ smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event"] }
 aosglass.workspace = true
+# The Agent section: which AI agents are installed, and which one is yours.
+aosagent.workspace = true
 # Sound: the mixer's own device picks (its output and microphone).
 aosmix.workspace = true
 # Hyprland's monitor list is JSON; already in the workspace (aosvoice).

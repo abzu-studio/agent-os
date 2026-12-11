@@ -1,5 +1,5 @@
 //! What the palette finds and how it runs it: apps (.desktop files), open
-//! windows, Agent OS settings, keybinds, files, and "ask Claude". Plain std,
+//! windows, Agent OS settings, keybinds, files, and "ask your agent". Plain std,
 //! no Wayland: `aospal --list` and `--run` (the companion app) use it too.
 //!
 //! An item's id says how to run it, so a list printed once can be run later:
@@ -18,7 +18,8 @@ pub enum Kind {
     Setting,
     Key,
     File,
-    Claude,
+    /// A question for your AI agent (aosagent).
+    Agent,
 }
 
 /// The filter tabs, in Tab order. `None` is everything.
@@ -39,7 +40,7 @@ impl Kind {
             Kind::Setting => "Setting",
             Kind::Key => "Keybind",
             Kind::File => "File",
-            Kind::Claude => "Claude",
+            Kind::Agent => "Agent",
         }
     }
 }
@@ -494,16 +495,17 @@ fn percent(s: &str) -> String {
     String::from_utf8_lossy(&o).into_owned()
 }
 
-/// The fallback row: hand the query to Claude Code.
-pub fn ask(q: &str) -> Item {
-    Item {
-        kind: Kind::Claude,
-        title: "Ask Claude".into(),
+/// The fallback row: hand the query to your AI agent, if one is installed.
+pub fn ask(q: &str) -> Option<Item> {
+    let a = aosagent::active().filter(|a| a.installed())?;
+    Some(Item {
+        kind: Kind::Agent,
+        title: format!("Ask {}", a.label),
         sub: q.into(),
         extra: String::new(),
-        hint: String::new(),
+        hint: a.label.clone(),
         id: format!("c:{q}"),
-    }
+    })
 }
 
 // ---- matching ----
@@ -638,7 +640,7 @@ pub fn run(id: &str) -> io::Result<Option<(u32, String)>> {
             lua_str(&format!("address:{v}"))
         ))?,
         "f:" => exec(format!("xdg-open {}", sh(v)))?,
-        "c:" => exec(format!("cd ~ && {term} -e claude -- {}", sh(v)))?,
+        "c:" => exec(format!("aosagent ask {}", sh(v)))?,
         "k:" => {
             let (m, key) = v.split_once(':').unwrap_or(("0", v));
             return Ok(Some((m.parse().unwrap_or(0), key.into())));

@@ -1,5 +1,9 @@
 # Optional modules: <name> <what it adds>. A host turns them on in
 # hosts/<name>/host.conf (MODULES=(...)); Settings lists them from here.
+# Agents (dotfiles/agents.txt): turn on any; Settings > Agent picks the one you use.
+claude     Claude Code and the Claude app, their sessions on live cards, and voice control (default)
+codex      OpenAI Codex CLI, its sessions on live cards with Allow and Deny
+gemini     Google Gemini CLI, its sessions on live cards
 gaming     Low-latency game rules, NTSYNC, performance profile while a game runs, Epic Games Launcher
 1password  1Password app, CLI and SSH agent for ssh and git
 music      YouTube Music without a browser (Super+Y, companion tab)

@@ -20,7 +20,7 @@ cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr
 [[ $(readlink "$AOS/repo") == "$REPO" ]] || echo "! $AOS/repo"
 [[ $(<"$AOS/hypr-layers") == "$(hyprlayers)" ]] 2>/dev/null || echo "! $AOS/hypr-layers"
 [[ ! -s $PACKAGES/cachyos.txt ]] || grep -q '^\[cachyos' /etc/pacman.conf || echo "! /etc/pacman.conf: no [cachyos] repo"
-[[ -x ~/.local/bin/claude ]] || echo "! Claude Code not installed"
+! on claude || [[ -x ~/.local/bin/claude ]] || echo "! Claude Code not installed (module claude)"
 # Tools: each enabled crate installed (setgid where it asks), its models fetched and its
 # .desktop in the launcher (wofi rescans every open); no dead launcher links.
 while read -r c; do

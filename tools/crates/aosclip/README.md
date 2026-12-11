@@ -8,7 +8,7 @@ Clipboard history and screenshots for Agent OS.
 | Print | Capture a region: saved to `Pictures/Screenshots` and copied |
 | Shift+Print | Capture the focused screen |
 | Ctrl+Print | Copy the text in a region (OCR) |
-| Super+Print | Capture a region and ask Claude Code about it |
+| Super+Print | Capture a region and ask your AI agent about it |
 
 - **History.** Every copy, text or image, is kept in
   `~/.local/state/aosclip` (private to you), newest first, up to 100 entries
@@ -18,8 +18,9 @@ Clipboard history and screenshots for Agent OS.
   clear, with no outline. Esc cancels.
 - **OCR** runs tesseract in every language it has installed: add one with,
   for example, `pacman -S tesseract-data-spa`.
-- **Ask Claude** opens Claude Code in a terminal with the capture and your
-  question (Enter alone asks what it shows).
+- **Ask** opens your AI agent (Settings > Agent) in a terminal in the
+  screenshots folder, with the capture and your question (Enter alone asks
+  what it shows).
 - **Companion app.** The clipboard tab lists the history: tap an entry to
   copy it on the desktop, write or paste text to send it to the desktop
   clipboard, or capture the desktop.

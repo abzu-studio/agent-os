@@ -163,6 +163,8 @@ pub enum Act {
     Auto(bool),
     /// The keybinds wallpaper (true) or Depth.
     Wall(bool),
+    /// Use this agent of [`State::agents`] (Super+A, the bar, the palette).
+    Agent(usize),
     /// Turn a module of the catalog on or off.
     Module(usize),
     Install,
@@ -197,6 +199,10 @@ pub struct State {
     pub auto: bool,
     /// The wallpaper shows the keybinds rather than Depth.
     pub wall: bool,
+    /// The AI agents installed (aosagent's registry): id, label, command.
+    pub agents: Vec<(String, String, String)>,
+    /// The id of the one in use.
+    pub agent: String,
     pub catalog: Vec<host::Module>,
     pub on: Vec<String>,
     pub applied: Vec<String>,
@@ -221,6 +227,8 @@ impl State {
             current: String::new(),
             auto: true,
             wall: false,
+            agents: Vec::new(),
+            agent: String::new(),
             catalog: host::catalog(),
             on: Vec::new(),
             applied: Vec::new(),
@@ -235,8 +243,15 @@ impl State {
         s
     }
 
-    /// What lives in ~/.config/agent-os: the theme, its schedule, the host's modules.
+    /// What lives in ~/.config/agent-os: the theme, its schedule, the host's
+    /// modules, the agent in use.
     pub fn agent_os(&mut self) {
+        self.agents = aosagent::all()
+            .iter()
+            .filter(|a| a.installed())
+            .map(|a| (a.id.clone(), a.label.clone(), a.command(None).join(" ")))
+            .collect();
+        self.agent = aosagent::active().map(|a| a.id.clone()).unwrap_or_default();
         self.current = themes::current();
         self.auto = themes::auto();
         self.wall = themes::wall();
@@ -331,6 +346,10 @@ impl State {
             Act::Mode(light) if light != self.light() => themes::toggle().map_err(e),
             Act::Auto(on) if on != self.auto => themes::set_auto(on).map_err(e),
             Act::Wall(keys) => themes::set_wall(keys).map_err(e),
+            Act::Agent(i) => match self.agents.get(i) {
+                Some((id, ..)) => std::fs::write(aos().join("agent"), format!("{id}\n")).map_err(e),
+                None => Ok(()),
+            },
             Act::Module(i) => match self.catalog.get(i) {
                 Some(m) => host::set(&m.name, !self.on.contains(&m.name)).map_err(e),
                 None => Ok(()),
@@ -356,6 +375,7 @@ impl State {
                 self.mons = display::monitors()
             }
             Act::Module(_)
+            | Act::Agent(_)
             | Act::Auto(_)
             | Act::Wall(_)
             | Act::Session(_)

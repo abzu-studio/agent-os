@@ -18,17 +18,17 @@ cargo build --profile profiling  # release speed, with symbols for perf
 
 | Crate | What it does |
 |-------|--------------|
-| [`aosagent`](crates/aosagent) | Agent registry library: which AI agents the system knows (Claude Code, Codex, Gemini CLI, your own), which one is yours, and which processes are agents. |
-| [`aosbar`](crates/aosbar) | Top bar: workspaces with live previews, Claude in the centre, Bluetooth, fullscreen toggle and clock. Wakes once a minute. |
+| [`aosagent`](crates/aosagent) | Agent registry: which AI agents the system knows (Claude Code, Codex, Gemini CLI, your own), which one is yours, and which processes are agents; `aosagent open` and `ask` for Super+A, the bar, the palette and screenshots. |
+| [`aosbar`](crates/aosbar) | Top bar: workspaces with live previews, your AI agent in the centre, Bluetooth, fullscreen toggle and clock. Wakes once a minute. |
 | [`aosblue`](crates/aosblue) | Bluetooth panel: pair, connect, trust and forget devices; lets phones play audio through the PC. Its library is the D-Bus client the bar and companion app use. |
-| [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to Claude. No daemon of its own. |
+| [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to your AI agent. No daemon of its own. |
 | [`aosglass`](crates/aosglass) | Library every panel draws with: the software renderer, the theme loader and the liquid-glass controls (lens, springs, press morph). |
-| [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS; hide under fullscreen windows. |
+| [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS, notifications, and every AI agent's sessions with Allow and Deny; hide under fullscreen windows. |
 | [`aosmix`](crates/aosmix) | Virtual mixing desk on PipeWire: strips, buses, noise suppression, EQ. The engine is a LADSPA plugin inside PipeWire. |
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |
-| [`aospal`](crates/aospal) | Command palette (Super+K): apps, windows, settings, keybinds, files and ask Claude in one box. Runs only while open. |
+| [`aospal`](crates/aospal) | Command palette (Super+K): apps, windows, settings, keybinds, files and ask your AI agent in one box. Runs only while open. |
 | [`aospad`](crates/aospad) | Companion app: a touch web app for any phone, tablet or browser, served on the LAN with a tab per desktop module; socket-activated. |
 | [`aosset`](crates/aosset) | Settings: display, sound, network, theme and modules, saved to the host's files (Super+I). Its library is the companion app's settings tab. |
 | [`aostop`](crates/aostop) | Task manager: CPU, memory, GPU and power graphs that open into their processes. |
-| [`aosvoice`](crates/aosvoice) | Voice control: push-to-talk speech recognition on your GPU, Claude Code with an Agent OS MCP server, spoken replies. |
+| [`aosvoice`](crates/aosvoice) | Voice control (module `claude`): push-to-talk speech recognition on your machine, Claude Code with an Agent OS MCP server, spoken replies. |
 | [`keywall`](crates/keywall) | The wallpaper: Depth, the theme's accent as glows of pigment in glass, or the live Hyprland keybinds (Super+Shift+W). Redraws only when what it shows changes. |

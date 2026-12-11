@@ -1,7 +1,8 @@
 # aosvoice
 
 Talk to Agent OS. Hold **Super+Space** and speak, or tap it, speak, and tap
-again. Claude does it and answers aloud.
+again. Claude does it and answers aloud. Part of the `claude` module: voice
+drives Claude Code's streaming session, so it installs with it.
 
 - **Hearing:** on this machine, one model: Parakeet TDT 0.6B v3 (int8,
   ONNX Runtime) on the CPU, so the GPU stays free for games. English,

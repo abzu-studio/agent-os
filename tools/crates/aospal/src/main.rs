@@ -1,7 +1,7 @@
 //! `aospal`: the Agent OS command palette (Super+K; Super+R opens it on apps).
 //!
 //! One box for apps, open windows, settings, keybinds, files and "ask
-//! Claude". A glass overlay near the top of the focused screen that takes the
+//! your agent". A glass overlay near the top of the focused screen that takes the
 //! keyboard until it runs something or Esc closes it; nothing stays running.
 //! Single-threaded: it blocks in poll(2) on the Wayland socket.
 //!
@@ -63,7 +63,7 @@ const HELP: &str = "\
 usage: aospal [apps | --list | --run ID | --preview FILE.ppm | --version]
 
 Agent OS command palette: apps, windows, settings, keybinds, files, and ask
-Claude. Type to search, Enter runs, Tab switches the filter, Esc closes.
+your AI agent. Type to search, Enter runs, Tab switches the filter, Esc closes.
   apps            open on the Apps filter (the app launcher)
   --list          print every item as JSON lines (for the companion app)
   --run ID        run one item by its id from --list
@@ -86,6 +86,8 @@ fn main() -> ExitCode {
         Some("--list") => {
             let mut v = items::all();
             v.extend(items::files(""));
+            // The companion app asks with this row's title and id prefix.
+            v.extend(items::ask(""));
             print!("{}", items::json(&v));
             Ok(())
         }
@@ -251,7 +253,7 @@ impl App {
             .cloned()
             .collect();
         if kind.is_none() && !self.query.trim().is_empty() {
-            self.found.push(items::ask(self.query.trim()));
+            self.found.extend(items::ask(self.query.trim()));
         }
         self.sel = 0;
         self.top = 0;
@@ -579,7 +581,7 @@ fn paint(c: &mut Canvas, v: &View) {
     let qx = PAD + 10.0;
     let room = filters - qx - 16.0;
     if v.query.is_empty() {
-        let hint = fit(f, 20.0, "Search, or ask Claude", room);
+        let hint = fit(f, 20.0, "Search, or ask your agent", room);
         text(c, 20.0, qx, TOP / 2.0, &hint, t.dim, 0.8);
         c.rect(
             qx * k,
@@ -632,7 +634,7 @@ fn paint(c: &mut Canvas, v: &View) {
         };
         let rs = 12.5;
         let rw = text_width(f, rs, right);
-        let accent = matches!(it.kind, Kind::Claude);
+        let accent = matches!(it.kind, Kind::Agent);
         text(
             c,
             rs,
@@ -696,7 +698,7 @@ fn preview(out: &str) -> Res<()> {
             "",
         ),
         it(Kind::File, "notes.md", "~/Documents", ""),
-        it(Kind::Claude, "Ask Claude", "te", ""),
+        it(Kind::Agent, "Ask Claude", "te", "Claude"),
     ];
     let (t, font, k) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
     let (w, h) = ((W * k) as usize, (H * k) as usize);

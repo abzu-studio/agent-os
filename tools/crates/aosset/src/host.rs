@@ -62,9 +62,16 @@ pub fn ensure() -> io::Result<String> {
     fs::create_dir_all(&d)?;
     let c = d.join("host.conf");
     if !c.is_file() {
+        // It starts with what the last install applied (the distro defaults, on a new machine).
+        let cat = catalog();
+        let mut on = applied();
+        on.retain(|m| cat.iter().any(|c| c.name == *m));
         fs::write(
             &c,
-            "# This machine's modules. Settings writes this line; editing it by hand works too.\nMODULES=()\n",
+            format!(
+                "# This machine's modules. Settings writes this line; editing it by hand works too.\nMODULES=({})\n",
+                on.join(" ")
+            ),
         )?;
     }
     fs::write(crate::aos().join("host"), format!("{h}\n"))?;

@@ -54,9 +54,9 @@ const HELP: &str = "\
 usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
 
 Agent OS Settings: display, sound, network, power, theme, session, backups,
-updates and modules. Esc closes it.
+updates, agent and modules. Esc closes it.
   SECTION          open at display, sound, network, power, theme, session, backups,
-                   updates or modules
+                   updates, agent or modules
   --preview        render a section to a PPM image (no Wayland needed)
 ";
 
@@ -343,6 +343,8 @@ impl App {
             current: &st.current,
             auto: st.auto,
             wall: st.wall,
+            agents: &st.agents,
+            agent: &st.agent,
             catalog: &st.catalog,
             on: &st.on,
             applied: &st.applied,
@@ -553,6 +555,11 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         current: "agent-os",
         auto: true,
         wall: false,
+        agents: &[
+            ("claude".into(), "Claude".into(), "claude".into()),
+            ("codex".into(), "Codex".into(), "codex".into()),
+        ],
+        agent: "claude",
         catalog: &catalog,
         on: &on,
         applied: &applied,

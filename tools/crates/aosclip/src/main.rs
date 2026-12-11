@@ -4,7 +4,7 @@
 //! sleeps on the Wayland socket and runs `aosclip store` once per copy.
 //! Everything else is a short command bound to a key: a menu of the history
 //! (wofi), a region or screen capture (slurp, grim), text from a region
-//! (tesseract), or a region handed to Claude Code in a terminal.
+//! (tesseract), or a region handed to your AI agent in a terminal.
 
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
@@ -23,7 +23,7 @@ const USAGE: &str = "usage: aosclip <command>
   shot           capture a region: saved to Pictures/Screenshots and copied
   shot screen    capture the focused screen
   ocr            copy the text in a region
-  ask            capture a region and ask Claude Code about it
+  ask            capture a region and ask your AI agent about it
   store          keep the copy on stdin (what watch runs)";
 
 fn main() -> ExitCode {
@@ -243,10 +243,19 @@ fn ocr() -> io::Result<()> {
     Ok(())
 }
 
-/// A region, then a question, then Claude Code in a terminal with both.
+/// A region, then a question, then your agent in a terminal with both, in
+/// the screenshots folder so it may read the capture.
 fn ask() -> io::Result<()> {
+    let Some(a) = aosagent::active().filter(|a| a.installed()) else {
+        notify(
+            "No AI agent installed",
+            "Turn one on in Settings > Modules",
+            None,
+        );
+        return Ok(());
+    };
     let Some(p) = shot(false)? else { return Ok(()) };
-    let Some(q) = wofi("Ask Claude about it", "")? else {
+    let Some(q) = wofi(&format!("Ask {} about it", a.label), "")? else {
         return Ok(());
     };
     let q = if q.trim().is_empty() {
@@ -254,10 +263,8 @@ fn ask() -> io::Result<()> {
     } else {
         q.trim()
     };
-    Command::new("kitty")
-        .args(["--title", "Claude"])
-        .arg("claude")
-        .arg("--add-dir")
+    Command::new("aosagent")
+        .args(["ask", "--dir"])
         .arg(folder())
         .arg(format!("{q}\n\n{}", p.display()))
         .stdin(Stdio::null())

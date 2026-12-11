@@ -6,7 +6,7 @@
 //! kelvin],"nights":[names],"warm":[lo,hi],"sound":[[[names],in
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
-//! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"mods":
+//! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"agents":[[label,command,in use],..],"mods":
 //! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
 //! release,[change,..],[[name,from,to],..],undo],"profiles":[names],
@@ -19,7 +19,7 @@
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
 //! `hdr m 0|1`, `bright m pct`, `night i`, `warm kelvin`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
-//! `wall 0|1` (1 keybinds), `module i`, `install`, `rescan`, `session 0|1`, `backup`,
+//! `wall 0|1` (1 keybinds), `agent i`, `module i`, `install`, `rescan`, `session 0|1`, `backup`,
 //! `backup setup`, `profile i`, `sleep i`, `suspend`, `update check`,
 //! `update run`, `update rollback`, `restart`:
 //! [`aosset::Act`], same indexes.
@@ -119,6 +119,10 @@ impl Settings {
                 hex(t.accent)
             )
         }));
+        let agents =
+            list(st.agents.iter().map(|(id, label, cmd)| {
+                format!("[{},{},{}]", js(label), js(cmd), *id == st.agent)
+            }));
         let mods = list(st.catalog.iter().map(|m| {
             format!(
                 "[{},{},{}]",
@@ -162,7 +166,7 @@ impl Settings {
             has("gaming", &st.on)
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,
@@ -222,6 +226,7 @@ impl crate::Module for Settings {
             "mode" => Act::Mode(n() == Some(1)),
             "auto" => Act::Auto(n() == Some(1)),
             "wall" => Act::Wall(n() == Some(1)),
+            "agent" => Act::Agent(n().unwrap_or(usize::MAX)),
             "module" => Act::Module(n().unwrap_or(usize::MAX)),
             "install" => Act::Install,
             "rescan" => Act::Rescan,

@@ -15,4 +15,24 @@ instead of naming one.
   executable's name (a truncated 15-byte `comm` by prefix), or for a CLI run
   by node, bun, deno or python, its script's name.
 
+## The command
+
+| | |
+|---|---|
+| `aosagent open` | Open your agent: its desktop app, else a terminal (Super+A, the bar) |
+| `aosagent ask [--dir DIR] PROMPT` | A terminal with your agent and a first prompt (the palette, Super+Print); an agent that takes none opens with the prompt on the clipboard |
+| `aosagent list` | Known agents: id, label, installed, yours |
+| `aosagent use ID` | Make ID yours (Settings > Agent does the same) |
+
+## Agents as modules
+
+Each agent's own module installs it and its hooks, so its sessions show as
+live cards ([aoslive](../aoslive)): `claude` (Claude Code and the Claude app,
+plus voice control; the default with no host), `codex`, `gemini`. Any other
+agent in the list works with Super+A, the bar, the palette and the task
+manager once it is installed.
+
+## Cost
+
 The list is read once per process (two small files), with no dependencies.
+The command runs only to open or ask, and exits.
