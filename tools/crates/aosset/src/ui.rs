@@ -3,7 +3,7 @@
 //! and scrolls when it is taller than the window.
 
 use ab_glyph::FontVec;
-use aosset::{Act, backup, display::Monitor, host::Module, net, themes};
+use aosset::{Act, backup, display, display::Monitor, host::Module, net, night, themes};
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
@@ -53,6 +53,32 @@ impl Sec {
 pub enum Hit {
     Tab(Sec),
     Do(Act),
+    /// A slider, set by where it is pressed and dragged.
+    Slide(Slide),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Slide {
+    /// A monitor's brightness.
+    Bright(usize),
+    /// Night light warmth.
+    Warm,
+}
+
+impl Slide {
+    /// What setting the slider to `f` (0 to 1, left to right) asks for.
+    pub fn act(self, f: f32) -> Act {
+        let f = f.clamp(0.0, 1.0);
+        match self {
+            Slide::Bright(m) => Act::Bright(m, (f * 100.0).round() as u8),
+            // Warmer to the right, in steps of 100 K.
+            Slide::Warm => {
+                let (lo, hi) = night::WARM;
+                let k = f32::from(hi) - f * f32::from(hi - lo);
+                Act::Warm(((k / 100.0).round() * 100.0) as u16)
+            }
+        }
+    }
 }
 
 pub type Rect = (f32, f32, f32, f32);
@@ -87,6 +113,9 @@ pub struct View<'a> {
     pub applied: &'a [String],
     pub session: (bool, usize),
     pub backup: &'a backup::Status,
+    pub night: night::Night,
+    /// The slider being dragged.
+    pub drag: Option<Slide>,
     /// Seconds since the epoch, for "3 h ago".
     pub now: u64,
     pub status: &'a str,
@@ -260,8 +289,62 @@ impl P<'_, '_> {
         *y += ROW;
     }
 
+    /// A label with its value on the right, and a full-width Slider under it
+    /// filled to `f`: track and fill at rest, a clear lens on hover and drag.
+    fn slider(&mut self, y: &mut f32, label: &str, value: &str, f: f32, s: Slide) {
+        let (v, t) = (self.v, self.v.t);
+        self.label(y, label);
+        let w = self.width(11.0, value);
+        self.text(self.x1 - w, *y - 14.0, 11.0, value, t.text);
+        let bar = (self.x0, *y + 6.0, self.x1 - self.x0, 6.0);
+        self.rect(bar, Rgba::hex(t.text, 0.1));
+        let at = bar.0 + bar.2 * f.clamp(0.0, 1.0);
+        self.c.grad(
+            bar.0 * v.scale,
+            bar.1 * v.scale,
+            (at - bar.0) * v.scale,
+            bar.3 * v.scale,
+            (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0)),
+            false,
+        );
+        let press = if v.drag == Some(s) {
+            1.0
+        } else if self.hovered(Hit::Slide(s)) {
+            0.5
+        } else {
+            0.0
+        };
+        if let Some(mut l) = aosglass::thumb(press, (bar.3 * 3.0, bar.3), false) {
+            (l.x, l.y) = (at, bar.1 + bar.3 / 2.0);
+            let (w, h) = (self.c.w, self.c.h);
+            aosglass::lens(self.c.buf, w, h, v.scale, &l, t.bg);
+        }
+        self.hits
+            .push(((bar.0, *y - 4.0, bar.2, 26.0), Hit::Slide(s)));
+        *y += 18.0 + 14.0;
+    }
+
     fn display(&mut self, y: &mut f32) {
         let v = self.v;
+        let n = v.night;
+        self.chips(
+            y,
+            "Night light",
+            &night::MODES.map(String::from),
+            n.mode,
+            |i| Hit::Do(Act::Night(i)),
+        );
+        if n.mode > 0 {
+            let (lo, hi) = night::WARM;
+            self.slider(
+                y,
+                "Warmth",
+                &format!("{} K", n.kelvin),
+                f32::from(hi - n.kelvin) / f32::from(hi - lo),
+                Slide::Warm,
+            );
+        }
+        *y += 10.0;
         if v.mons.is_empty() {
             self.note(y, "Hyprland reports no monitors.", v.t.dim);
         }
@@ -270,6 +353,23 @@ impl P<'_, '_> {
             let head = self.fit(13.0, &head, self.x1 - self.x0);
             self.text(self.x0, *y + 10.0, 13.0, &head, v.t.text);
             *y += 30.0;
+            match mon.bright {
+                Some(b) => self.slider(
+                    y,
+                    "Brightness",
+                    &format!("{b}%"),
+                    f32::from(b) / 100.0,
+                    Slide::Bright(m),
+                ),
+                None => {
+                    self.label(y, "Brightness");
+                    self.note(
+                        y,
+                        "Not reachable: turn on DDC/CI in the monitor's own menu.",
+                        v.t.dim,
+                    );
+                }
+            }
             let res: Vec<String> = mon
                 .modes
                 .iter()
@@ -302,6 +402,24 @@ impl P<'_, '_> {
                 .position(|s| (s - mon.scale).abs() < 0.01)
                 .unwrap_or(usize::MAX);
             self.chips(y, "Scale", &sc, on, |i| Hit::Do(Act::Scale(m, i)));
+            if mon.vrr_ok {
+                self.chips(
+                    y,
+                    "Adaptive sync",
+                    &display::VRR.map(String::from),
+                    mon.vrr,
+                    |i| Hit::Do(Act::Vrr(m, i)),
+                );
+            }
+            if mon.hdr_ok {
+                self.chips(
+                    y,
+                    "HDR",
+                    &["On".into(), "Off".into()],
+                    !mon.hdr as usize,
+                    |i| Hit::Do(Act::Hdr(m, i == 0)),
+                );
+            }
             *y += 6.0;
         }
     }

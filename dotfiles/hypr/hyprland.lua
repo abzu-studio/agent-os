@@ -47,6 +47,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
     -- Clipboard history: wl-paste sleeps on Wayland and runs aosclip once per copy
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosclip watch")
+    -- Night light (Settings > Display): holds the colour transform; exits at once when off
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosdisplay night")
     -- Booted from a snapshot (scripts/snapshots): offer to keep it. Exits at once otherwise.
     hl.exec_cmd("command -v limine-snapper-restore >/dev/null && limine-snapper-restore --notify")
 end)
@@ -416,7 +418,12 @@ hl.bind("SHIFT + Print",          hl.dsp.exec_cmd(clip .. "shot screen"), { desc
 hl.bind("CTRL + Print",           hl.dsp.exec_cmd(clip .. "ocr"),         { description = "Copy the text in a region" })
 hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask Claude about a region" })
 
--- Multimedia keys for volume (brightness keys: dotfiles/hypr/backlight.lua)
+-- Brightness keys: every screen, a laptop panel through logind and a monitor over DDC/CI
+local display = os.getenv("HOME") .. "/.local/bin/aosdisplay "
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd(display .. "bright +5"), { locked = true, repeating = true, description = "Brightness up" })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(display .. "bright -5"), { locked = true, repeating = true, description = "Brightness down" })
+
+-- Multimedia keys for volume
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true , description = "Volume up" })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true , description = "Volume down" })
 hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true , description = "Mute audio" })

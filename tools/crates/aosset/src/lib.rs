@@ -10,9 +10,11 @@
 //! `scripts/backup`'s (see `backup`).
 
 pub mod backup;
+pub mod bright;
 pub mod display;
 pub mod host;
 pub mod net;
+pub mod night;
 pub mod session;
 pub mod sound;
 pub mod themes;
@@ -136,6 +138,16 @@ pub enum Act {
     Rate(usize, usize),
     /// Monitor, index into [`display::SCALES`].
     Scale(usize, usize),
+    /// Monitor, index into [`display::VRR`].
+    Vrr(usize, usize),
+    /// Monitor, HDR on.
+    Hdr(usize, bool),
+    /// Monitor, brightness in percent.
+    Bright(usize, u8),
+    /// Night light: index into [`night::MODES`].
+    Night(usize),
+    /// Night light warmth in kelvin.
+    Warm(u16),
     /// Mixer slot ([`sound::OUT`] or [`sound::MIC`]), choice.
     Dev(usize, usize),
     Mixer,
@@ -173,12 +185,14 @@ pub struct State {
     /// Session restore on, and how many apps it would reopen.
     pub session: (bool, usize),
     pub backup: backup::Status,
+    pub night: night::Night,
     pub jobs: Jobs,
 }
 
 impl State {
     /// `name`: the sound-server client name.
     pub fn load(name: &str) -> Self {
+        bright::retry();
         let mut s = State {
             mons: display::monitors(),
             sound: sound::Sound::open(name),
@@ -191,6 +205,7 @@ impl State {
             applied: Vec::new(),
             session: (true, 0),
             backup: backup::status(),
+            night: night::load(),
             jobs: Jobs::default(),
         };
         s.agent_os();
@@ -205,6 +220,7 @@ impl State {
         self.applied = host::applied();
         self.session = (session::on(), session::apps());
         self.backup = backup::status();
+        self.night = night::load();
     }
 
     pub fn light(&self) -> bool {
@@ -223,22 +239,54 @@ impl State {
     pub fn act(&mut self, a: Act) -> Result<(), String> {
         let e = |e: io::Error| e.to_string();
         let mon = |m: usize| self.mons.get(m);
+        let set = |x: &display::Monitor, r: display::Rule| display::set(&x.name, &r).map_err(e);
         let r = match a {
             Act::Res(m, i) => match mon(m).and_then(|x| Some((x, x.modes.get(i)?))) {
-                Some((x, (res, rates))) => display::set(&x.name, res, rates[0], x.scale).map_err(e),
+                Some((x, (res, rates))) => set(
+                    x,
+                    display::Rule {
+                        res,
+                        hz: rates[0],
+                        ..x.rule()
+                    },
+                ),
                 None => Ok(()),
             },
             Act::Rate(m, i) => match mon(m).and_then(|x| {
-                let (res, rates) = x.modes.iter().find(|(r, _)| *r == x.res)?;
-                Some((x, res, *rates.get(i)?))
+                let (_, rates) = x.modes.iter().find(|(r, _)| *r == x.res)?;
+                Some((x, *rates.get(i)?))
             }) {
-                Some((x, res, hz)) => display::set(&x.name, res, hz, x.scale).map_err(e),
+                Some((x, hz)) => set(x, display::Rule { hz, ..x.rule() }),
                 None => Ok(()),
             },
             Act::Scale(m, i) => match (mon(m), display::SCALES.get(i)) {
-                (Some(x), Some(&s)) => display::set(&x.name, &x.res, x.hz, s).map_err(e),
+                (Some(x), Some(&scale)) => set(x, display::Rule { scale, ..x.rule() }),
                 _ => Ok(()),
             },
+            Act::Vrr(m, vrr) => match mon(m) {
+                Some(x) if vrr < display::VRR.len() => set(x, display::Rule { vrr, ..x.rule() }),
+                _ => Ok(()),
+            },
+            Act::Hdr(m, hdr) => match mon(m) {
+                Some(x) if x.hdr_ok => set(x, display::Rule { hdr, ..x.rule() }),
+                _ => Ok(()),
+            },
+            Act::Bright(m, v) => match self.mons.get_mut(m) {
+                Some(x) => bright::set(&x.name, v)
+                    .map(|()| x.bright = Some(v.min(100)))
+                    .map_err(e),
+                None => Ok(()),
+            },
+            Act::Night(mode) if mode < night::MODES.len() => {
+                night::save(night::Night { mode, ..self.night })
+                    .and_then(|()| if mode > 0 { night::start() } else { Ok(()) })
+                    .map_err(e)
+            }
+            Act::Warm(k) => night::save(night::Night {
+                kelvin: k.clamp(night::WARM.0, night::WARM.1),
+                ..self.night
+            })
+            .map_err(e),
             Act::Dev(slot, i) => self.sound.as_mut().map_or(Ok(()), |s| s.pick(slot, i)),
             // The mixer lives on the modules workspace, which starts it.
             Act::Mixer => hypr(r#"dispatch hl.dsp.focus({ workspace = "name:modules" })"#)
@@ -268,11 +316,18 @@ impl State {
             Act::Session(on) => session::set(on).map_err(e),
             Act::Backup => backup::now().map_err(e),
             Act::BackupSetup => backup::setup().map_err(e),
-            Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) => Ok(()),
+            Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {
-            Act::Res(..) | Act::Rate(..) | Act::Scale(..) => self.mons = display::monitors(),
-            Act::Module(_) | Act::Auto(_) | Act::Session(_) | Act::Backup => self.agent_os(),
+            Act::Res(..) | Act::Rate(..) | Act::Scale(..) | Act::Vrr(..) | Act::Hdr(..) => {
+                self.mons = display::monitors()
+            }
+            Act::Module(_)
+            | Act::Auto(_)
+            | Act::Session(_)
+            | Act::Backup
+            | Act::Night(_)
+            | Act::Warm(_) => self.agent_os(),
             _ => {}
         }
         r

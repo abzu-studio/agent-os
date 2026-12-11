@@ -17,6 +17,9 @@ aosglass.workspace = true
 aosmix.workspace = true
 # Hyprland's monitor list is JSON; already in the workspace (aosvoice).
 serde_json.workspace = true
+# Night light (aosdisplay): Hyprland's colour transform protocol; already in
+# the workspace (aosbar).
+wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
 
 [lints]
 workspace = true

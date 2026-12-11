@@ -1,14 +1,17 @@
 //! The settings tab: Agent OS Settings (`aosset`'s library) in the companion app.
 //!
 //! To the page, whenever it changes: `{"mons":[{"name","about","res","hz",
-//! "scale","modes":[["WxH",[hz,..]],..]}],"scales":[..],"sound":[[[names],in
+//! "scale","modes":[["WxH",[hz,..]],..],"vrr":[i,capable],"hdr":[on,capable],
+//! "bright":percent or null}],"scales":[..],"vrrs":[names],"night":[mode,
+//! kelvin],"nights":[names],"warm":[lo,hi],"sound":[[[names],in
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"mods":
 //! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
 //! last,state,why],"busy":bool,"err":".."}` (backup: module installed, destination
 //! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed).
-//! From the page, text: `res m i`, `rate m i`, `scale m i`, `dev slot i`,
+//! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
+//! `hdr m 0|1`, `bright m pct`, `night i`, `warm kelvin`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
 //! `module i`, `install`, `rescan`, `session 0|1`, `backup`, `backup setup`:
 //! [`aosset::Act`], same indexes.
@@ -18,7 +21,7 @@ use std::os::fd::AsFd;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use aosset::{Act, State, display, net, themes};
+use aosset::{Act, State, display, net, night, themes};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::js;
@@ -66,12 +69,17 @@ impl Settings {
                 format!("[{},{}]", js(r), list(hz.iter().map(|h| display::hz(*h))))
             }));
             format!(
-                r#"{{"name":{},"about":{},"res":{},"hz":{},"scale":{},"modes":{modes}}}"#,
+                r#"{{"name":{},"about":{},"res":{},"hz":{},"scale":{},"modes":{modes},"vrr":[{},{}],"hdr":[{},{}],"bright":{}}}"#,
                 js(&m.name),
                 js(&m.about),
                 js(&m.res),
                 display::hz(m.hz),
                 display::hz(m.scale),
+                m.vrr,
+                m.vrr_ok,
+                m.hdr,
+                m.hdr_ok,
+                m.bright.map_or("null".into(), |b| b.to_string()),
             )
         }));
         let sound = st.sound.as_ref().map_or("null".into(), |s| {
@@ -122,8 +130,14 @@ impl Settings {
             js(&b.why)
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
+            list(display::VRR.map(js)),
+            st.night.mode,
+            st.night.kelvin,
+            list(night::MODES.map(js)),
+            night::WARM.0,
+            night::WARM.1,
             n.wifi.map_or("null".into(), |w| w.to_string()),
             n.wired.as_deref().map_or("null".into(), js),
             js(&st.current),
@@ -150,7 +164,7 @@ impl crate::Module for Settings {
         let cmd = w.next().unwrap_or_default();
         let mut n = || w.next().and_then(|x| x.parse::<usize>().ok());
         let a = match cmd {
-            "res" | "rate" | "scale" | "dev" => {
+            "res" | "rate" | "scale" | "vrr" | "hdr" | "bright" | "dev" => {
                 let (Some(a), Some(b)) = (n(), n()) else {
                     return;
                 };
@@ -158,9 +172,14 @@ impl crate::Module for Settings {
                     "res" => Act::Res(a, b),
                     "rate" => Act::Rate(a, b),
                     "scale" => Act::Scale(a, b),
+                    "vrr" => Act::Vrr(a, b),
+                    "hdr" => Act::Hdr(a, b == 1),
+                    "bright" => Act::Bright(a, b.min(100) as u8),
                     _ => Act::Dev(a, b),
                 }
             }
+            "night" => Act::Night(n().unwrap_or(usize::MAX)),
+            "warm" => Act::Warm(n().unwrap_or(0).min(u16::MAX as usize) as u16),
             "mixer" => Act::Mixer,
             "wifi" => Act::Wifi(n() == Some(1)),
             "net" => Act::Net(n().unwrap_or(usize::MAX)),

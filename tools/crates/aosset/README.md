@@ -7,9 +7,24 @@ window, instead of editing config files.
 
 - **Open it** with Super+I or from the app launcher. Esc closes it; nothing
   of it runs while it is closed. `aosset network` opens a section directly.
-- **Display:** each monitor's resolution, refresh rate and scale. A choice is
-  saved as an `hl.monitor` block in the host's `hosts/<name>/hypr.lua` and
-  Hyprland reloads, so a rebuild keeps it.
+- **Display:** each monitor's brightness, resolution, refresh rate, scale,
+  adaptive sync (off, always, fullscreen, or only games and videos) and HDR
+  (shown when the screen has it). Mode, scale, sync and HDR are saved as an
+  `hl.monitor` block in the host's `hosts/<name>/hypr.lua` and Hyprland
+  reloads, so a rebuild keeps them.
+  - **Brightness:** a laptop panel's backlight through logind; an external
+    monitor's over DDC/CI, the control channel on its cable (`i2c-dev`,
+    opened to the user at the seat by `60-ddc.rules` for graphics-card buses
+    only). The monitor is asked once per login; after that the last value is
+    read from `$XDG_RUNTIME_DIR/aos-brightness`. A monitor that doesn't
+    answer usually has DDC/CI turned off in its own menu. The brightness
+    keys step every screen by 5 % (`aosdisplay bright +5`).
+  - **Night light:** off, on, or with dark mode (follows the theme's
+    day/night schedule), and its warmth from 6000 K to 2500 K. Hyprland
+    applies it as a colour transform, in hardware where the GPU can, while
+    `aosdisplay night` holds it. That process starts at login only when the
+    night light is on, sleeps until the choice or the theme changes, and
+    exits when it is turned off. Saved in `~/.config/agent-os/night`.
 - **Sound:** the output and microphone. These are the mixer's own device
   picks ([aosmix](../aosmix) A1 and Mic), so the two always agree.
 - **Network:** Wi-Fi on or off, nearby networks, the wired link, through
@@ -45,3 +60,6 @@ Single-threaded, CPU-rendered like the other modules. It blocks in poll(2)
 on the Wayland socket, the sound server, `nmcli monitor` and the Agent OS
 state folder, and reads a section again only when one of them reports a
 change. `--preview SECTION FILE.ppm` renders a section without Wayland.
+While a slider is dragged it sends at most a value per 60 ms, the pace a
+monitor's DDC/CI takes. `aosdisplay` (night light holder, brightness keys)
+is a second, small binary of the same crate with no window.

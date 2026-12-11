@@ -72,9 +72,10 @@ and Deny.
 <tr>
 <td>
 
-**Settings.** **Super+I**: display, sound, network, theme, session restore,
-backups and modules, saved to your machine's host file so a reinstall gets
-them back.
+**Settings.** **Super+I**: display (brightness, resolution, refresh rate,
+scale, adaptive sync, HDR, night light), sound, network, theme, session
+restore, backups and modules, saved to your machine's host file so a
+reinstall gets them back.
 
 </td>
 <td>
