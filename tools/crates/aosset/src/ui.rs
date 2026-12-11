@@ -10,7 +10,7 @@ use aosset::{
     update,
 };
 
-use crate::draw::{Canvas, Rgba, text_width};
+use crate::draw::{Canvas, Rgba, caps_width, text_width};
 use crate::theme::Theme;
 
 const PAD: f32 = 18.0;
@@ -217,7 +217,7 @@ impl P<'_, '_> {
     /// A chip at (x, cy) wide enough for `label`; returns its width.
     fn chip(&mut self, x: f32, cy: f32, label: &str, on: bool, h: Hit) -> f32 {
         let t = self.v.t;
-        let w = self.width(12.0, label) + 22.0;
+        let w = caps_width(self.v.font, 10.0, label) + 24.0;
         let r = (x, cy - 14.0, w, 28.0);
         let hov = self.hovered(h);
         if on {
@@ -232,9 +232,22 @@ impl P<'_, '_> {
         } else {
             t.fg
         };
-        self.text(x + 11.0, cy, 12.0, label, fg);
+        self.caps(10.0, x + 12.0, cy, label, fg, false);
         self.hits.push((r, h));
         w
+    }
+    /// Spaced capitals at (x, cy), or ending at x when `right`; returns the width.
+    fn caps(&mut self, size: f32, x: f32, cy: f32, s: &str, col: u32, right: bool) -> f32 {
+        let (k, f) = (self.v.scale, self.v.font);
+        let w = caps_width(f, size, s);
+        let x = if right { x - w } else { x };
+        self.c
+            .caps(f, size * k, x * k, cy * k, s, Rgba::hex(col, 1.0));
+        w
+    }
+    /// A titled line with the kit's OFF/ON toggle; a press asks `mk(!on)`.
+    fn switch(&mut self, y: &mut f32, title: &str, sub: &str, on: bool, mk: impl Fn(bool) -> Hit) {
+        self.row(y, title, sub, false, mk(!on), "", false, Some(on));
     }
     /// A label, then chips that wrap to the column's width.
     fn chips(
@@ -248,7 +261,7 @@ impl P<'_, '_> {
         self.label(y, label);
         let mut x = self.x0;
         for (i, s) in items.iter().enumerate() {
-            let w = self.width(12.0, s) + 22.0;
+            let w = caps_width(self.v.font, 10.0, s) + 24.0;
             if x + w > self.x1 && x > self.x0 {
                 x = self.x0;
                 *y += 32.0;
@@ -259,7 +272,7 @@ impl P<'_, '_> {
     }
     fn label(&mut self, y: &mut f32, s: &str) {
         let t = self.v.t;
-        self.text(self.x0, *y + 8.0, 11.0, s, t.dim);
+        self.caps(10.0, self.x0, *y + 8.0, s, t.dim, false);
         *y += 22.0;
     }
     fn note(&mut self, y: &mut f32, s: &str, col: u32) {
@@ -267,8 +280,9 @@ impl P<'_, '_> {
         self.text(self.x0, *y + 10.0, 12.0, &s, col);
         *y += 26.0;
     }
-    /// A full-width row: a title and a line under it, a mark when chosen, and
-    /// an action on the right that shows while the row is hovered or `always`.
+    /// A full-width row: a title and a line under it, an accent wash and marker
+    /// when chosen, and on the right an OFF/ON `toggle` or an action that shows
+    /// while the row is hovered or `always`.
     #[allow(clippy::too_many_arguments)]
     fn row(
         &mut self,
@@ -279,6 +293,7 @@ impl P<'_, '_> {
         h: Hit,
         act: &str,
         always: bool,
+        toggle: Option<bool>,
     ) {
         let (v, t) = (self.v, self.v.t);
         let r = (self.x0 - 10.0, *y, self.x1 - self.x0 + 20.0, ROW);
@@ -287,25 +302,33 @@ impl P<'_, '_> {
             self.rect(r, Rgba::hex(t.text, aoskit::HOVER * 0.6));
         }
         if chosen {
-            self.c.grad(
-                r.0 * v.scale,
-                r.1 * v.scale,
-                3.0 * v.scale,
-                ROW * v.scale,
-                (Rgba::hex(t.deep, 1.0), Rgba::hex(t.accent, 1.0)),
-                true,
-            );
+            self.rect(r, Rgba::hex(t.accent, 0.14));
+            self.rect((r.0, r.1, 2.0, r.3), Rgba::hex(t.accent, 1.0));
         }
         let cy = *y + ROW / 2.0;
         let mut right = self.x1;
-        if !act.is_empty() && (hov || always) {
-            let w = self.width(11.0, act);
-            self.text(
-                right - w,
+        if let Some(on) = toggle {
+            let k = v.scale;
+            let sw = (right - 64.0, cy - 10.0, 64.0, 20.0);
+            let off = Rgba::hex(if hov { t.text } else { t.dim }, 1.0);
+            self.c.toggle(
+                v.font,
+                (sw.0 * k, sw.1 * k, sw.2 * k, sw.3 * k),
+                on,
+                Rgba::hex(t.text, 0.07),
+                Rgba::hex(t.accent, 1.0),
+                Rgba::hex(t.bg, 1.0),
+                off,
+            );
+            right -= 64.0 + 12.0;
+        } else if !act.is_empty() && (hov || always) {
+            let w = self.caps(
+                10.0,
+                right,
                 cy,
-                11.0,
                 act,
                 if hov { t.text } else { t.accent },
+                true,
             );
             right -= w + 12.0;
         }
@@ -455,13 +478,7 @@ impl P<'_, '_> {
                 );
             }
             if mon.hdr_ok {
-                self.chips(
-                    y,
-                    "HDR",
-                    &["On".into(), "Off".into()],
-                    !mon.hdr as usize,
-                    |i| Hit::Do(Act::Hdr(m, i == 0)),
-                );
+                self.switch(y, "HDR", "", mon.hdr, |b| Hit::Do(Act::Hdr(m, b)));
             }
             *y += 6.0;
         }
@@ -483,7 +500,16 @@ impl P<'_, '_> {
             self.label(y, label);
             let (list, on) = &s[k];
             for (i, d) in list.iter().enumerate() {
-                self.row(y, d, "", i == *on, Hit::Do(Act::Dev(slot, i)), "Use", false);
+                self.row(
+                    y,
+                    d,
+                    "",
+                    i == *on,
+                    Hit::Do(Act::Dev(slot, i)),
+                    "Use",
+                    false,
+                    None,
+                );
             }
             *y += 12.0;
         }
@@ -517,16 +543,11 @@ impl P<'_, '_> {
                 Hit::Tab(Sec::Network),
                 "",
                 false,
+                None,
             );
             *y += 8.0;
         }
-        self.chips(
-            y,
-            "Wi-Fi",
-            &["On".into(), "Off".into()],
-            !on as usize,
-            |i| Hit::Do(Act::Wifi(i == 0)),
-        );
+        self.switch(y, "Wi-Fi", "", on, |b| Hit::Do(Act::Wifi(b)));
         if !on {
             return;
         }
@@ -565,6 +586,7 @@ impl P<'_, '_> {
                 Hit::Do(Act::Net(i)),
                 act,
                 n.active,
+                None,
             );
         }
     }
@@ -579,13 +601,9 @@ impl P<'_, '_> {
             !light as usize,
             |i| Hit::Do(Act::Mode(i == 0)),
         );
-        self.chips(
-            y,
-            "Light by day, dark by night",
-            &["On".into(), "Off".into()],
-            !v.auto as usize,
-            |i| Hit::Do(Act::Auto(i == 0)),
-        );
+        self.switch(y, "Light by day, dark by night", "", v.auto, |b| {
+            Hit::Do(Act::Auto(b))
+        });
         self.chips(
             y,
             "Wallpaper",
@@ -632,13 +650,9 @@ impl P<'_, '_> {
     fn session(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         let (on, n) = v.session;
-        self.chips(
-            y,
-            "Reopen apps at login",
-            &["On".into(), "Off".into()],
-            !on as usize,
-            |i| Hit::Do(Act::Session(i == 0)),
-        );
+        self.switch(y, "Reopen apps at login", "", on, |b| {
+            Hit::Do(Act::Session(b))
+        });
         let line = match (on, n) {
             (false, _) => "Each login starts with an empty desktop.".into(),
             (true, 0) => "Apps open when you log out come back on their workspaces.".into(),
@@ -646,13 +660,7 @@ impl P<'_, '_> {
             (true, n) => format!("{n} apps come back on their workspaces at the next login."),
         };
         self.note(y, &line, t.dim);
-        self.chips(
-            y,
-            "Live cards",
-            &["On".into(), "Off".into()],
-            !v.cards as usize,
-            |i| Hit::Do(Act::Cards(i == 0)),
-        );
+        self.switch(y, "Live cards", "", v.cards, |b| Hit::Do(Act::Cards(b)));
         let line = if v.cards {
             "Players and agents show as cards. Super+Shift+N hides them."
         } else {
@@ -897,6 +905,7 @@ impl P<'_, '_> {
                 Hit::Do(Act::Pick(k)),
                 if on { "" } else { "Use" },
                 false,
+                None,
             );
         }
         let none = v.picked.is_none();
@@ -909,6 +918,7 @@ impl P<'_, '_> {
             Hit::Do(Act::Pick(usize::MAX)),
             act,
             false,
+            None,
         );
         *y += 12.0;
         self.note(y, "It installs when you finish. Super+A opens it.", t.dim);
@@ -932,7 +942,16 @@ impl P<'_, '_> {
         for (i, (id, label, cmd)) in v.agents.iter().enumerate() {
             let on = id == v.agent;
             let h = Hit::Do(Act::Agent(i));
-            self.row(y, label, cmd, on, h, if on { "" } else { "Use" }, false);
+            self.row(
+                y,
+                label,
+                cmd,
+                on,
+                h,
+                if on { "" } else { "Use" },
+                false,
+                None,
+            );
         }
         *y += 12.0;
         self.note(
@@ -971,6 +990,7 @@ impl P<'_, '_> {
                 Hit::Do(Act::Forget(d.id())),
                 "Forget",
                 true,
+                None,
             );
         }
     }
@@ -986,15 +1006,7 @@ impl P<'_, '_> {
         self.label(y, "Optional");
         for (i, m) in v.catalog.iter().enumerate() {
             let on = v.on.contains(&m.name);
-            self.row(
-                y,
-                &m.name,
-                &m.about,
-                on,
-                Hit::Do(Act::Module(i)),
-                if on { "Turn off" } else { "Turn on" },
-                false,
-            );
+            self.switch(y, &m.name, &m.about, on, |_| Hit::Do(Act::Module(i)));
         }
         *y += 12.0;
         if v.pending {
@@ -1035,11 +1047,11 @@ impl P<'_, '_> {
             Some(&s) => ("Next", Hit::Tab(s)),
             None => ("Finish", Hit::Do(Act::Finish(true))),
         };
-        let w = self.width(12.0, label) + 22.0;
+        let w = caps_width(v.font, 10.0, label) + 24.0;
         let mut x = self.x1 - w;
         self.chip(x, cy, label, true, next);
         if i > 0 {
-            x -= self.width(12.0, "Back") + 22.0 + 4.0;
+            x -= caps_width(v.font, 10.0, "Back") + 24.0 + 4.0;
             self.chip(x, cy, "Back", false, Hit::Tab(STEPS[i - 1]));
         }
         // Over the section scrolled under it: these win the hit test.
@@ -1054,6 +1066,14 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     let t = v.t;
     c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
     c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.scale);
+    // The kit's hairline grid under everything, aligned with the other surfaces.
+    let (w, h) = (c.w as f32, c.h as f32);
+    c.grid(
+        (0.0, 0.0, w, h),
+        24.0 * v.scale,
+        v.scale.round().max(1.0),
+        Rgba::hex(t.text, 0.025),
+    );
     let mut p = P {
         c,
         v,
@@ -1072,8 +1092,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         p.c.caps(v.font, 10.0 * k, p.x0 * k, (y + 4.0) * k, &s, c);
         y += 16.0;
     }
-    p.text(p.x0, y + 14.0, 15.0, v.sec.name(), t.text);
-    y += 40.0;
+    p.text(p.x0, y + 16.0, 19.0, v.sec.name(), t.text);
+    y += 44.0;
     if !v.status.is_empty() {
         p.note(&mut y, v.status, t.signal);
     }
