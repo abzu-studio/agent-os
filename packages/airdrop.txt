@@ -1,0 +1,3 @@
+# Module "airdrop": Owly, AirDrop's Wi-Fi radio (AWDL) and protocol on Linux
+# (AUR, MIT, Rust). owlyd starts over D-Bus when aosdrop takes the radio.
+owly

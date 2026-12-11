@@ -20,3 +20,5 @@ settings = on
 activity = on
 # System snapshots and boot rollback; needs scripts/snapshots
 snapshots = on
+# AirDrop with iPhones, iPads and Macs; needs the "airdrop" module (aosdrop)
+airdrop = on

@@ -26,6 +26,9 @@ opens it on the Apps filter. Press the key again, or Esc, to close it.
   [aosagent](../aosagent)). No agent installed, no row.
 - The companion app's Palette tab lists the same items and runs them on the
   desktop (`aospal --list`, `aospal --run ID`).
+- `aospal --pick TITLE` is a chooser for other tools: it lists the
+  `id<TAB>title<TAB>sub<TAB>hint` lines on stdin as they arrive and prints the
+  picked id (AirDrop's device picker, `aosdrop send`).
 
 ## How it works
 

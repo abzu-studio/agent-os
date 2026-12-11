@@ -17,6 +17,9 @@ link  config/aospad                         ~/.config/aospad
 link  config/wofi/config                    ~/.config/wofi/config
 link  config/systemd/aosmusic.socket        ~/.config/systemd/user/aosmusic.socket                  music
 link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.service                 music
+link  config/systemd/aosdrop.socket        ~/.config/systemd/user/aosdrop.socket                   airdrop
+link  config/systemd/aosdrop.service       ~/.config/systemd/user/aosdrop.service                  airdrop
+link  config/kio/aosdrop.desktop           ~/.local/share/kio/servicemenus/aosdrop.desktop         airdrop
 link  config/kitty                          ~/.config/kitty
 link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup
 link  config/systemd/agent-os-backup.timer  ~/.config/systemd/user/agent-os-backup.timer         backup
@@ -40,5 +43,6 @@ copy  etc/gemini-cli/settings.json          /etc/gemini-cli/settings.json       
 copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
 copy  etc/systemd/system/agent-os-update-boot.service /etc/systemd/system/agent-os-update-boot.service updates
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
+copy  etc/polkit-1/rules.d/50-aosdrop.rules /etc/polkit-1/rules.d/50-aosdrop.rules              airdrop
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
 copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming

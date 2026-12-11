@@ -53,6 +53,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "aosdrop"
+version = "0.1.0"
+dependencies = [
+ "aosblue",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "aosglass"
 version = "0.1.0"
 dependencies = [

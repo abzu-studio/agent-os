@@ -60,13 +60,15 @@ use xkbcommon::xkb::{self, Keysym};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aospal [apps | --list | --run ID | --preview FILE.ppm | --version]
+usage: aospal [apps | --list | --run ID | --pick TITLE [EMPTY] | --preview FILE.ppm | --version]
 
 Agent OS command palette: apps, windows, settings, keybinds, files, and ask
 your AI agent. Type to search, Enter runs, Tab switches the filter, Esc closes.
   apps            open on the Apps filter (the app launcher)
   --list          print every item as JSON lines (for the companion app)
   --run ID        run one item by its id from --list
+  --pick TITLE    choose one of the lines on stdin (`id<TAB>title<TAB>sub<TAB>hint`,
+                  read as they arrive) and print its id; EMPTY shows until one does
   --preview FILE  render the palette with sample items to a PPM image
 ";
 
@@ -92,6 +94,10 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("--run") => run_id(&args.next().unwrap_or_default()),
+        Some("--pick") => {
+            let title = args.next().unwrap_or_default();
+            run_pick(title, args.next().unwrap_or_default())
+        }
         Some("--preview") => preview(&args.next().unwrap_or_else(|| "aospal.ppm".into())),
         Some("-V" | "--version") => {
             println!("aospal {}", env!("CARGO_PKG_VERSION"));
@@ -171,6 +177,8 @@ struct App {
     pos: (f32, f32),
     /// A keybind to press once the palette is gone.
     then_press: Option<(u32, String)>,
+    /// Picking (`--pick`): its title and what shows while there's nothing.
+    pick: Option<(String, String)>,
 }
 
 impl App {
@@ -223,6 +231,7 @@ impl App {
             exit: false,
             pos: (0.0, 0.0),
             then_press: None,
+            pick: None,
         };
         Ok((app, queue, globals))
     }
@@ -230,12 +239,12 @@ impl App {
     /// Rebuild the results for the query and filter.
     fn refresh(&mut self) {
         let (kind, q) = (TABS[self.tab].0, self.query.trim());
-        let path = q.starts_with(['/', '~']);
+        let path = self.pick.is_none() && q.starts_with(['/', '~']);
         let mut pool: Vec<Item> = Vec::new();
         if !path {
             pool.extend(self.items.iter().cloned());
         }
-        if matches!(kind, None | Some(Kind::File)) {
+        if self.pick.is_none() && matches!(kind, None | Some(Kind::File)) {
             if path {
                 pool.extend(items::files(q));
             } else {
@@ -252,7 +261,7 @@ impl App {
             .into_iter()
             .cloned()
             .collect();
-        if kind.is_none() && !self.query.trim().is_empty() {
+        if self.pick.is_none() && kind.is_none() && !self.query.trim().is_empty() {
             self.found.extend(items::ask(self.query.trim()));
         }
         self.sel = 0;
@@ -276,6 +285,11 @@ impl App {
 
     fn activate(&mut self, i: usize) {
         let Some(it) = self.found.get(i) else { return };
+        if self.pick.is_some() {
+            println!("{}", it.id);
+            self.exit = true;
+            return;
+        }
         match items::run(&it.id) {
             Ok(k) => self.then_press = k,
             Err(e) => eprintln!("aospal: {}: {e}", it.title),
@@ -299,7 +313,7 @@ impl App {
             Keysym::Down | Keysym::KP_Down => self.select(s + 1),
             Keysym::Page_Up => self.select(s - page),
             Keysym::Page_Down => self.select(s + page),
-            Keysym::Tab | Keysym::ISO_Left_Tab => {
+            Keysym::Tab | Keysym::ISO_Left_Tab if self.pick.is_none() => {
                 let back = sym == Keysym::ISO_Left_Tab;
                 self.tab = (self.tab + if back { TABS.len() - 1 } else { 1 }) % TABS.len();
                 self.refresh();
@@ -399,6 +413,7 @@ impl App {
                 sel_at: self.sel_at.x,
                 tab_at: self.tab_at.x,
                 tab: self.tab,
+                pick: self.pick.as_ref().map(|p| (p.0.as_str(), p.1.as_str())),
             },
         );
         self.dirty = false;
@@ -412,7 +427,32 @@ impl App {
 }
 
 fn run(tab: Option<Kind>) -> Res<()> {
+    run_with(tab, None)
+}
+
+/// `--pick`: the palette's look and keys over items read from stdin.
+fn run_pick(title: String, empty: String) -> Res<()> {
+    run_with(None, Some((title, empty)))
+}
+
+/// One `id<TAB>title<TAB>sub<TAB>hint` line from `--pick`'s stdin.
+fn pick_item(l: &str) -> Option<Item> {
+    let mut f = l.split('\t');
+    let id = f.next().filter(|s| !s.is_empty())?.to_string();
+    let title = f.next().unwrap_or(&id).to_string();
+    Some(Item {
+        kind: Kind::App,
+        sub: f.next().unwrap_or_default().into(),
+        hint: f.next().unwrap_or_default().into(),
+        extra: String::new(),
+        title,
+        id,
+    })
+}
+
+fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     let (mut app, mut queue, globals) = App::new(tab)?;
+    app.pick = pick;
     let qh = queue.handle();
     let shell = LayerShell::bind(&globals, &qh)?;
     let layer = shell.create_layer_surface(
@@ -430,10 +470,15 @@ fn run(tab: Option<Kind>) -> Res<()> {
     layer.commit();
     app.layer = Some(layer);
     // Read what to search after the window is asked for, so it shows at once.
-    app.items = items::all();
-    app.recent = items::files("");
-    app.used = items::History::load();
+    if app.pick.is_none() {
+        app.items = items::all();
+        app.recent = items::files("");
+        app.used = items::History::load();
+    }
     app.refresh();
+    // Picking: items arrive on stdin while the palette is open.
+    let mut stdin = app.pick.is_some().then(std::io::stdin);
+    let mut part = String::new();
 
     let watch = aosglass::ThemeWatch::new()?;
     loop {
@@ -456,12 +501,15 @@ fn run(tab: Option<Kind>) -> Res<()> {
             let r = at.saturating_duration_since(Instant::now());
             wait = Some(wait.map_or(r, |w| w.min(r)));
         }
-        let (wl, th) = {
+        let (wl, th, inp) = {
             let fd = guard.connection_fd();
-            let mut fds = [
+            let mut fds = vec![
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
+            if let Some(i) = &stdin {
+                fds.push(PollFd::new(i, PollFlags::IN));
+            }
             let ts = wait.map(|w| Timespec {
                 tv_sec: w.as_secs() as _,
                 tv_nsec: w.subsec_nanos() as _,
@@ -470,8 +518,28 @@ fn run(tab: Option<Kind>) -> Res<()> {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            (!fds[0].revents().is_empty(), !fds[1].revents().is_empty())
+            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
+            (r(0), r(1), r(2))
         };
+        if inp && let Some(i) = &stdin {
+            let mut b = [0; 4096];
+            // Straight from the fd: std's buffer would hide lines from poll.
+            let n = rustix::io::read(i.as_fd(), &mut b).unwrap_or(0);
+            if n == 0 {
+                stdin = None;
+            }
+            part.push_str(&String::from_utf8_lossy(&b[..n]));
+            while let Some(e) = part.find('\n') {
+                let l: String = part.drain(..=e).collect();
+                app.items.extend(pick_item(l.trim_end_matches('\n')));
+            }
+            let sel = app.found.get(app.sel).map(|i| i.id.clone());
+            app.refresh();
+            // New rows don't steal the selection.
+            if let Some(at) = sel.and_then(|id| app.found.iter().position(|i| i.id == id)) {
+                app.select(at as isize);
+            }
+        }
         if th && watch.fired() {
             app.theme = theme::Theme::load();
             app.dirty = true;
@@ -522,6 +590,8 @@ struct View<'a> {
     sel_at: f32,
     tab_at: f32,
     tab: usize,
+    /// Picking: the title in place of the search hint, and the empty text.
+    pick: Option<(&'a str, &'a str)>,
 }
 
 /// Fit `s` into `max` logical px at `size`, ending in "…" when cut.
@@ -548,7 +618,8 @@ fn paint(c: &mut Canvas, v: &View) {
     let fs = 13.0;
     let widths: Vec<f32> = TABS.iter().map(|t| text_width(f, fs, t.1) + 20.0).collect();
     let mut x = W - PAD - widths.iter().sum::<f32>();
-    let filters = x;
+    // Picking has no filters: the title takes the row.
+    let filters = if v.pick.is_some() { W - PAD } else { x };
     let at = |i: f32| -> (f32, f32) {
         let i0 = (i.floor() as usize).min(TABS.len() - 1);
         let i1 = (i0 + 1).min(TABS.len() - 1);
@@ -562,8 +633,10 @@ fn paint(c: &mut Canvas, v: &View) {
     };
     let (mx, mw) = at(v.tab_at.clamp(0.0, (TABS.len() - 1) as f32));
     let l = aosglass::button((mx, TOP / 2.0 - 15.0, mw, 30.0), 0.0, 0.0, (t.text, 0.08));
-    aosglass::lens(c.buf, pw, ph, k, &l, t.bg);
-    for (i, tb) in TABS.iter().enumerate() {
+    if v.pick.is_none() {
+        aosglass::lens(c.buf, pw, ph, k, &l, t.bg);
+    }
+    for (i, tb) in TABS.iter().enumerate().filter(|_| v.pick.is_none()) {
         let on = i == v.tab;
         text(
             c,
@@ -581,7 +654,12 @@ fn paint(c: &mut Canvas, v: &View) {
     let qx = PAD + 10.0;
     let room = filters - qx - 16.0;
     if v.query.is_empty() {
-        let hint = fit(f, 20.0, "Search, or ask your agent", room);
+        let hint = fit(
+            f,
+            20.0,
+            v.pick.map_or("Search, or ask your agent", |p| p.0),
+            room,
+        );
         text(c, 20.0, qx, TOP / 2.0, &hint, t.dim, 0.8);
         c.rect(
             qx * k,
@@ -610,7 +688,11 @@ fn paint(c: &mut Canvas, v: &View) {
     }
 
     if v.found.is_empty() {
-        text(c, 15.0, qx, TOP + ROW / 2.0, "Nothing matches", t.dim, 1.0);
+        let none = match v.pick {
+            Some((_, e)) if v.query.is_empty() && !e.is_empty() => e,
+            _ => "Nothing matches",
+        };
+        text(c, 15.0, qx, TOP + ROW / 2.0, none, t.dim, 1.0);
         return;
     }
     // The selection: the kit's glass button, accent rising deep to bright.
@@ -681,6 +763,13 @@ fn preview(out: &str) -> Res<()> {
         hint: h.into(),
         id: String::new(),
     };
+    // AOSPAL_PICK=1: the picker (`--pick`), as `aosdrop send` shows it.
+    let pick = std::env::var_os("AOSPAL_PICK").is_some();
+    let devices = [
+        it(Kind::App, "Alex's iPhone", "", "AirDrop"),
+        it(Kind::App, "Studio MacBook Air", "", "AirDrop"),
+        it(Kind::App, "Living Room iPad", "", "AirDrop"),
+    ];
     let found = [
         it(Kind::App, "Terminal", "Use the command line", ""),
         it(
@@ -717,11 +806,12 @@ fn preview(out: &str) -> Res<()> {
             t: &t,
             font: &font,
             k,
-            query: "te",
-            found: &found,
+            query: if pick { "" } else { "te" },
+            found: if pick { &devices } else { &found },
             sel_at: sel,
             tab_at: 0.0,
             tab: 0,
+            pick: pick.then_some(("AirDrop photo.jpg", "")),
         },
     );
     let mut ppm = format!("P6 {w} {h} 255\n").into_bytes();

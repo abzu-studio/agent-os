@@ -1,0 +1,11 @@
+// Module "airdrop": Owly's radio service (owlyd) starts over D-Bus but
+// doesn't exit when idle. aosdrop stops it once AirDrop is off; this lets
+// the active local session do just that: stop owlyd.service, nothing else.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "owlyd.service" &&
+        action.lookup("verb") == "stop" &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
