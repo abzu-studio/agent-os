@@ -1,0 +1,2 @@
+# Module "updates": checkupdates lists package updates without touching the system.
+pacman-contrib

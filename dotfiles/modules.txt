@@ -4,5 +4,6 @@ gaming     Low-latency game rules, NTSYNC, performance profile while a game runs
 1password  1Password app, CLI and SSH agent for ssh and git
 music      YouTube Music without a browser (Super+Y, companion tab)
 nopasswd   sudo without a password, for unattended agents; understand the risk first
+updates    One-command OS updates with a snapshot first, a changelog, and rollback if the desktop stops starting
 backup     Encrypted daily backups (restic) of your files and keys, to a drive or the cloud
 power      Power profiles (saver, balanced, performance) and sleep when idle

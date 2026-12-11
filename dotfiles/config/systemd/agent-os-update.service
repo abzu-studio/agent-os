@@ -1,0 +1,8 @@
+[Unit]
+Description=Agent OS: look for updates (scripts/update check)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/agent-os/repo/scripts/update check auto
+Nice=19
+IOSchedulingClass=idle

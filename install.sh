@@ -86,6 +86,7 @@ links() {
     while read -r kind src dst; do
         ours "$kind" "$src" "$dst" || continue
         [[ $dst != "$HOME"/.config/systemd/user/* ]] || systemctl --user disable --now -q -- "${dst##*/}" || true
+        [[ $dst != /etc/systemd/system/* ]] || sudo systemctl disable -q -- "${dst##*/}" || true
         s=sudo; [[ $dst == "$HOME"/* ]] && s=
         $s rm -f -- "$dst" && ok "removed $dst"
     done < <(manifest off)

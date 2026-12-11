@@ -1,7 +1,8 @@
 # <kind> <repo path under dotfiles/> <target> [layer]
 #   layer: installed only when that hardware is detected or the host opts into that module
 #   link  symlinked; edits land in the repo
-#   copy  copied (sudo for targets outside ~); for files other programs rewrite in place
+#   copy  copied (sudo for targets outside ~); for files other programs rewrite in place,
+#         and root-owned copies of what root runs
 # Boot files are not here: scripts/secureboot owns them.
 link  hypr/hyprland.lua                     ~/.config/hypr/hyprland.lua
 link  hypr/hypridle.conf                    ~/.config/hypr/hypridle.conf
@@ -19,9 +20,12 @@ link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.serv
 link  config/kitty                          ~/.config/kitty
 link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup
 link  config/systemd/agent-os-backup.timer  ~/.config/systemd/user/agent-os-backup.timer         backup
+link  config/systemd/agent-os-update.service ~/.config/systemd/user/agent-os-update.service       updates
+link  config/systemd/agent-os-update.timer  ~/.config/systemd/user/agent-os-update.timer         updates
 link  ssh/config                            ~/.ssh/config                                           1password
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
 link  bash/bashrc                           ~/.bashrc
+link  ../scripts/agent-os                   ~/.local/bin/agent-os
 copy  mimeapps.list                         ~/.config/mimeapps.list
 copy  etc/nftables.conf                     /etc/nftables.conf
 copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
@@ -31,6 +35,8 @@ copy  etc/udev/rules.d/60-ddc.rules         /etc/udev/rules.d/60-ddc.rules
 copy  etc/modules-load.d/i2c-dev.conf       /etc/modules-load.d/i2c-dev.conf
 copy  etc/tmpfiles.d/power.conf             /etc/tmpfiles.d/power.conf
 copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/managed-settings.d/50-agent-os.json
+copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
+copy  etc/systemd/system/agent-os-update-boot.service /etc/systemd/system/agent-os-update-boot.service updates
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
 copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming
