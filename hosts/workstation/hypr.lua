@@ -4,4 +4,5 @@ hl.monitor({
     mode     = "3440x1440@165",
     position = "auto",
     scale    = 1,
+    vrr      = 2,
 })
