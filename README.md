@@ -160,8 +160,8 @@ reboot
 | **Super+Shift+W** | Wallpaper: Depth or the keybinds |
 | **Super+L** | Lock (also after 5 idle minutes, never under a fullscreen game or video) |
 
-To pair the companion app, run `aospad url` and open the address on your
-tablet or laptop.
+To pair the companion app, open the address in Settings, Companion (or
+`aospad url`) on your tablet or laptop and type the code the desktop shows.
 
 **Update** with `agent-os update` (module `updates`: a snapshot first, a
 changelog, and rollback if the desktop stops starting; see

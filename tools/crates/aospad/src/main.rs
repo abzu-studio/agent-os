@@ -3,9 +3,9 @@
 //!
 //! systemd holds the port (`aospad.socket`) and starts this on the first
 //! connection; it exits after a minute without clients. Single-threaded: it
-//! blocks in poll(2) on the listener and the clients. Every page and the
-//! WebSocket live under `/<token>/`, so the URL is the pairing: open it once
-//! in a phone or tablet browser and add it to the home screen.
+//! blocks in poll(2) on the listener and the clients. A device pairs once by
+//! typing a code the desktop shows; it then holds its own key in a cookie,
+//! and the desktop's Settings can forget it (see `aosset::companion`).
 //!
 //! Each tab is a module, switched on in `~/.config/aospad/config`. A module
 //! starts when the first client opens its tab and stops when the last leaves,
@@ -28,12 +28,11 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Child, Command, ExitCode};
 use std::time::{Duration, Instant};
 
+use aosset::companion;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-
-pub const PORT: u16 = 7700;
 const TICK: Duration = Duration::from_millis(33);
 const IDLE: Duration = Duration::from_secs(60);
 
@@ -74,13 +73,138 @@ struct Client {
     buf: Vec<u8>,
     /// The module whose WebSocket this is; None while still HTTP.
     m: Option<usize>,
+    /// The paired device it speaks for: its key's hash.
+    dev: Option<String>,
     born: Instant,
+}
+
+/// A code lives this long, allows this many guesses, and a new one is made at
+/// most once a minute. After `STRIKES` codes in a row guessed wrong, pairing
+/// pauses for an hour. The count lives in `$XDG_RUNTIME_DIR/aospad-strikes`, so
+/// waiting for aospad to exit resets nothing. Each code shows on the desktop,
+/// so a guesser is seen; at worst ~110 codes a day, a 1-in-3,000 chance.
+const CODE_LIFE: Duration = Duration::from_secs(120);
+const TRIES: u8 = 3;
+const STRIKES: u8 = 5;
+const PAUSE: Duration = Duration::from_secs(3600);
+
+#[derive(Default)]
+struct Pairing {
+    code: Option<(String, Instant)>,
+    tries: u8,
+    made: Option<Instant>,
+    /// notify-send runs, reaped as they finish.
+    kids: Vec<Child>,
+}
+
+impl Pairing {
+    /// Codes guessed wrong in a row; 0 once a pause is over.
+    fn strikes() -> u8 {
+        let f = runtime().join("aospad-strikes");
+        let n = fs::read_to_string(&f)
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0);
+        let old = fs::metadata(&f)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|e| e >= PAUSE));
+        if n >= STRIKES && old { 0 } else { n }
+    }
+
+    fn paused(&self) -> bool {
+        Self::strikes() >= STRIKES
+    }
+
+    /// Tell the desktop, as a notification.
+    fn notify(&mut self, title: &str, body: &str) {
+        self.kids
+            .retain_mut(|k| k.try_wait().ok().flatten().is_none());
+        if let Ok(k) = Command::new("notify-send")
+            .args(["-a", "Companion app", "-u", "critical", "-t", "120000"])
+            .args([title, body])
+            .spawn()
+        {
+            self.kids.push(k);
+        }
+    }
+
+    /// A device asks for a code: HTTP status.
+    fn start(&mut self, who: &str) -> &'static str {
+        let live = self
+            .code
+            .as_ref()
+            .is_some_and(|c| c.1.elapsed() < CODE_LIFE);
+        if self.paused() {
+            "423 Locked"
+        } else if live {
+            "204 No Content"
+        } else if self
+            .made
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
+            "429 Too Many Requests"
+        } else {
+            let n = u32::from_le_bytes(random::<4>()) % 1_000_000;
+            let code = format!("{n:06}");
+            self.notify(
+                &format!("Pairing code {} {}", &code[..3], &code[3..]),
+                &format!("{who} wants to pair with the companion app. Type this code there. Not yours? Ignore it."),
+            );
+            (self.code, self.tries, self.made) =
+                (Some((code, Instant::now())), 0, Some(Instant::now()));
+            "204 No Content"
+        }
+    }
+
+    /// A device types a code: its new key when right, else the HTTP status.
+    fn check(&mut self, typed: &str, name: &str, who: &str) -> Result<String, &'static str> {
+        if self.paused() {
+            return Err("423 Locked");
+        }
+        let Some((code, made)) = self.code.take_if(|c| c.1.elapsed() < CODE_LIFE) else {
+            return Err("410 Gone");
+        };
+        let same = typed.len() == code.len()
+            && typed
+                .bytes()
+                .zip(code.bytes())
+                .fold(0, |d, (a, b)| d | (a ^ b))
+                == 0;
+        if same {
+            let key: String = random::<16>().iter().map(|x| format!("{x:02x}")).collect();
+            companion::add(&hex(&sha1(key.as_bytes())), name)
+                .map_err(|_| "500 Internal Server Error")?;
+            let _ = fs::remove_file(runtime().join("aospad-strikes"));
+            self.notify(
+                "Device paired",
+                &format!("{who} is paired. Settings, Companion lists it and can forget it."),
+            );
+            return Ok(key);
+        }
+        self.tries += 1;
+        if self.tries < TRIES {
+            self.code = Some((code, made));
+            return Err("403 Forbidden");
+        }
+        let n = Self::strikes() + 1;
+        let _ = fs::write(runtime().join("aospad-strikes"), n.to_string());
+        if n >= STRIKES {
+            self.notify(
+                "Pairing paused",
+                &format!("Wrong codes from {who}. Pairing stays paused for an hour."),
+            );
+        }
+        Err("410 Gone")
+    }
 }
 
 fn main() -> ExitCode {
     let r = match std::env::args().nth(1).as_deref() {
         None => serve(),
-        Some("url") => token().map(|t| println!("http://{}:{PORT}/{t}/", lan_ip())),
+        Some("url") => {
+            println!("{}", companion::address());
+            Ok(())
+        }
         Some(_) => {
             println!("usage: aospad [url]\n  url   print the address to open on a phone or tablet");
             Ok(())
@@ -96,8 +220,9 @@ fn main() -> ExitCode {
 }
 
 fn serve() -> io::Result<()> {
-    let token = token()?;
     let on = enabled();
+    let mut pair = Pairing::default();
+    let mut stamp = None;
     let (l, activated) = listener()?;
     l.set_nonblocking(true)?;
     let marker = runtime().join("aospad");
@@ -143,7 +268,7 @@ fn serve() -> io::Result<()> {
                 Ok(n) if n > 0 => {
                     c.buf.extend_from_slice(&b[..n]);
                     match c.m {
-                        None => http(c, &token, &on, &mut live).unwrap_or(false),
+                        None => http(c, &mut pair, &on, &mut live).unwrap_or(false),
                         Some(m) => ws(c, live[m].as_mut()),
                     }
                 }
@@ -161,6 +286,7 @@ fn serve() -> io::Result<()> {
                         s,
                         buf: Vec::new(),
                         m: None,
+                        dev: None,
                         born: Instant::now(),
                     });
                 }
@@ -177,6 +303,19 @@ fn serve() -> io::Result<()> {
                     clients.retain_mut(|c| c.m != Some(m) || c.s.write_all(&f).is_ok());
                 }
             }
+        }
+        // A device forgotten in Settings loses its connections at once.
+        let t = fs::metadata(companion::path())
+            .and_then(|m| m.modified())
+            .ok();
+        if t != stamp {
+            stamp = t;
+            let all = companion::list();
+            clients.retain(|c| {
+                c.dev
+                    .as_ref()
+                    .is_none_or(|h| all.iter().any(|d| d.hash == *h))
+            });
         }
         // Stop modules nobody has open.
         for (m, slot) in live.iter_mut().enumerate() {
@@ -203,7 +342,7 @@ fn serve() -> io::Result<()> {
 /// Answer one HTTP request; true if the connection became a WebSocket.
 fn http(
     c: &mut Client,
-    token: &str,
+    pair: &mut Pairing,
     on: &[usize],
     live: &mut [Option<Box<dyn Module>>],
 ) -> io::Result<bool> {
@@ -211,43 +350,62 @@ fn http(
         return Ok(c.buf.len() < 8192);
     };
     let req = String::from_utf8_lossy(&c.buf[..end]).into_owned();
-    let path = req.split(' ').nth(1).unwrap_or_default();
-    // The token, forgiving case (typed on a keyboard that capitalises), compared in
-    // constant time so the reply's timing tells a guesser nothing.
-    let p = path.strip_prefix('/').unwrap_or_default();
-    let after = p
-        .get(..token.len())
-        .filter(|t| {
-            t.bytes().zip(token.bytes()).fold(0, |d, (a, b)| {
-                d | (a.to_ascii_lowercase() ^ b.to_ascii_lowercase())
-            }) == 0
+    let head = |name: &str| {
+        req.lines().skip(1).find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim().eq_ignore_ascii_case(name).then(|| v.trim())
         })
-        .map(|_| &p[token.len()..]);
-    if after == Some("") {
-        c.s.write_all(format!("HTTP/1.1 301 Moved Permanently\r\nLocation: /{token}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())?;
-        return Ok(false);
-    }
-    let rest = after.and_then(|p| p.strip_prefix('/'));
+    };
+    let (path, query) = req
+        .split(' ')
+        .nth(1)
+        .unwrap_or_default()
+        .split_once('?')
+        .unwrap_or((req.split(' ').nth(1).unwrap_or_default(), ""));
+    c.dev = paired(head("cookie").unwrap_or_default());
+    let who = c.s.peer_addr().map_or("A device".into(), |a| {
+        format!("{} at {}", query_name(query), a.ip())
+    });
     let module = |n: &str| on.iter().copied().find(|&m| MODULES[m].0 == n);
-    let (kind, body) = match rest {
-        Some("") => ("text/html; charset=utf-8", page(on).into()),
-        Some("manifest.json") => ("application/manifest+json", MANIFEST.into()),
-        Some("icon.png") => ("image/png", icon()),
+    let rest = path.strip_prefix('/').unwrap_or_default();
+    let mut cookie = String::new();
+    let (status, kind, body): (&str, &str, Vec<u8>) = match rest {
+        "" if c.dev.is_some() => ("200 OK", "text/html; charset=utf-8", page(on).into()),
+        "" => (
+            "200 OK",
+            "text/html; charset=utf-8",
+            theme(include_str!("../web/pair.html")).into(),
+        ),
+        "manifest.json" => ("200 OK", "application/manifest+json", MANIFEST.into()),
+        "icon.png" => ("200 OK", "image/png", icon()),
         // The desktop's monospace (ttf-jetbrains-mono-nerd), so the companion app matches it.
-        Some("mono.ttf")
+        "mono.ttf"
             if let Ok(f) = fs::read("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf") =>
         {
             c.s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: font/ttf\r\nContent-Length: {}\r\nCache-Control: max-age=31536000\r\nConnection: close\r\n\r\n", f.len()).as_bytes())?;
             c.s.write_all(&f)?;
             return Ok(false);
         }
-        Some(r) if let Some(m) = r.strip_prefix("ws/").and_then(module) => {
-            let key = req.lines().find_map(|l| {
-                let (k, v) = l.split_once(':')?;
-                k.eq_ignore_ascii_case("sec-websocket-key")
-                    .then(|| v.trim())
-            });
-            let Some(key) = key else { return Ok(false) };
+        "pair" => (pair.start(&who), "text/plain", Vec::new()),
+        r if let Some(code) = r.strip_prefix("pair/") => {
+            match pair.check(code, &query_name(query), &who) {
+                Ok(key) => {
+                    cookie = format!(
+                        "Set-Cookie: aospad={key}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Strict\r\n"
+                    );
+                    ("200 OK", "text/plain", Vec::new())
+                }
+                Err(st) => (st, "text/plain", Vec::new()),
+            }
+        }
+        // A page of the same origin only: another site's script gets no socket.
+        r if c.dev.is_some()
+            && head("origin").is_none_or(|o| o.split_once("://").map(|x| x.1) == head("host"))
+            && let Some(m) = r.strip_prefix("ws/").and_then(module) =>
+        {
+            let Some(key) = head("sec-websocket-key") else {
+                return Ok(false);
+            };
             let accept = b64(&sha1(
                 format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
             ));
@@ -262,23 +420,90 @@ fn http(
             c.m = Some(m);
             return Ok(true);
         }
-        Some(r) if let Some(m) = r.strip_suffix(".js").and_then(module) => {
-            ("text/javascript; charset=utf-8", MODULES[m].2.into())
+        r if c.dev.is_some()
+            && let Some(m) = r.strip_suffix(".js").and_then(module) =>
+        {
+            (
+                "200 OK",
+                "text/javascript; charset=utf-8",
+                MODULES[m].2.into(),
+            )
         }
+        // Anything else, such as an address from before pairing by code, starts over.
         _ => {
-            eprintln!("aospad: not found: {path}");
-            ("text/plain", "not here\n".into())
+            c.s.write_all(b"HTTP/1.1 302 Found\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+            return Ok(false);
         }
     };
-    let body: Vec<u8> = body;
-    let status = if kind == "text/plain" {
-        "404 Not Found"
-    } else {
-        "200 OK"
-    };
-    c.s.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", body.len()).as_bytes())?;
+    c.s.write_all(format!("HTTP/1.1 {status}\r\n{cookie}Content-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", body.len()).as_bytes())?;
     c.s.write_all(&body)?;
     Ok(false)
+}
+
+/// The paired device a request's cookie speaks for: its key's hash.
+fn paired(cookies: &str) -> Option<String> {
+    let key = cookies
+        .split(';')
+        .find_map(|c| c.trim().strip_prefix("aospad="))?;
+    let h = hex(&sha1(key.as_bytes()));
+    companion::list()
+        .into_iter()
+        .any(|d| {
+            d.hash
+                .bytes()
+                .zip(h.bytes())
+                .fold(0, |x, (a, b)| x | (a ^ b))
+                == 0
+        })
+        .then_some(h)
+}
+
+/// The device's name for itself, `n=` in the query ("iPad").
+fn query_name(q: &str) -> String {
+    let v = q
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("n="))
+        .unwrap_or_default();
+    let mut o = Vec::new();
+    let mut b = v.bytes();
+    while let Some(x) = b.next() {
+        o.push(match x {
+            b'%' => {
+                let h = [b.next().unwrap_or(b'0'), b.next().unwrap_or(b'0')];
+                std::str::from_utf8(&h)
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+                    .unwrap_or(b' ')
+            }
+            b'+' => b' ',
+            x => x,
+        });
+    }
+    let n: String = String::from_utf8_lossy(&o)
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .take(32)
+        .collect();
+    match n.trim() {
+        "" => "A device".into(),
+        n => n.into(),
+    }
+}
+
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0; N];
+    if fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .is_err()
+    {
+        // No randomness, no pairing: an all-zero key matches nothing paired with one.
+        std::process::abort();
+    }
+    b
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 const MANIFEST: &str = r#"{"name":"Agent OS","short_name":"Agent OS","display":"standalone","orientation":"any","icons":[{"src":"icon.png","sizes":"180x180","type":"image/png"}]}"#;
@@ -368,19 +593,22 @@ fn icon() -> Vec<u8> {
     png
 }
 
-/// The shell page, with the theme's colours and the enabled tabs filled in.
-fn page(on: &[usize]) -> String {
+/// A page with the theme's colours filled in.
+fn theme(html: &str) -> String {
     let css: String = colors()
         .iter()
         .map(|(k, v)| format!("--{k}:{v};"))
         .collect();
+    html.replace("/*THEME*/", &css)
+}
+
+/// The shell page, with the theme's colours and the enabled tabs filled in.
+fn page(on: &[usize]) -> String {
     let tabs: Vec<String> = on
         .iter()
         .map(|&m| format!("\"{}\"", MODULES[m].0))
         .collect();
-    include_str!("../web/index.html")
-        .replace("/*THEME*/", &css)
-        .replace("/*TABS*/", &tabs.join(","))
+    theme(include_str!("../web/index.html")).replace("/*TABS*/", &tabs.join(","))
 }
 
 /// Read WebSocket frames from the client's buffer; false closes it.
@@ -453,13 +681,6 @@ fn lan(ip: IpAddr) -> bool {
     }
 }
 
-/// The address the companion app reaches this machine on (a UDP connect sends nothing).
-fn lan_ip() -> IpAddr {
-    std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| s.connect("192.0.2.1:9").and(s.local_addr()))
-        .map_or([127, 0, 0, 1].into(), |a| a.ip())
-}
-
 /// systemd's socket (fd 3) when socket-activated, else bind the port ourselves.
 fn listener() -> io::Result<(TcpListener, bool)> {
     if std::env::var("LISTEN_FDS").as_deref() == Ok("1") {
@@ -469,31 +690,7 @@ fn listener() -> io::Result<(TcpListener, bool)> {
         #[allow(unsafe_code)]
         return Ok((unsafe { TcpListener::from_raw_fd(3) }, true));
     }
-    Ok((TcpListener::bind(("::", PORT))?, false))
-}
-
-/// The pairing token: 128 random bits, made on first run, kept private.
-fn token() -> io::Result<String> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let p = home.join(".local/state/aospad/token");
-    if let Ok(t) = fs::read_to_string(&p)
-        && t.trim().len() == 32
-    {
-        return Ok(t.trim().into());
-    }
-    let mut b = [0u8; 16];
-    fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
-    let t: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    fs::create_dir_all(home.join(".local/state/aospad"))?;
-    use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&p)?
-        .write_all(t.as_bytes())?;
-    Ok(t)
+    Ok((TcpListener::bind(("::", companion::PORT))?, false))
 }
 
 /// Modules switched on in `~/.config/aospad/config` (`mixer = on`).
@@ -608,5 +805,15 @@ mod tests {
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
         assert_eq!(super::b64(&super::sha1(&[b'a'; 119])).len(), 28);
+    }
+
+    #[test]
+    fn device_name() {
+        assert_eq!(
+            super::query_name("x=1&n=Android%20tablet"),
+            "Android tablet"
+        );
+        assert_eq!(super::query_name("n=a%0Ab+c%"), "ab c");
+        assert_eq!(super::query_name(""), "A device");
     }
 }

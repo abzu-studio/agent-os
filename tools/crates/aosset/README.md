@@ -1,7 +1,8 @@
 # aosset
 
-Agent OS Settings: display, sound, network, theme, session, backups, your AI agent and modules in one
-window, instead of editing config files.
+Agent OS Settings: display, sound, network, theme, session, backups, updates,
+companion, your AI agent and modules in one window, instead of editing config
+files.
 
 ![aosset preview](preview.png)
 
@@ -45,6 +46,9 @@ window, instead of editing config files.
   "Back up now", and the destination. `scripts/backup` does the work; the
   destination and password are asked in a terminal (`scripts/backup init`),
   never in Settings, and kept in `~/.config/agent-os/backup.env`.
+- **Companion:** the address to open on a phone, tablet or laptop, and the
+  devices paired with the [companion app](../aospad), each with Forget. A
+  forgotten device is cut off at once and has to pair with a new code.
 - **Agent:** the AI agents installed (from [aosagent](../aosagent)'s
   registry); tap one to make it yours. Super+A, the bar, the palette and
   Super+Print follow it (`~/.config/agent-os/agent`). Agents themselves are

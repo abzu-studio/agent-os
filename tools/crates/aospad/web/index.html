@@ -60,7 +60,8 @@ const link = (url, onmsg) => {
     // Every (re)connect refreshes the theme colours: daynight drops the socket to push a switch.
     ws.onopen = () => (status(true), early?.forEach(b => ws.send(b)), early = null, fetch('./').then(r => r.text()).then(t => document.documentElement.style.cssText = t.match(/:root\{([^}]*)\}/)[1]))
     ws.onmessage = e => onmsg(e.data)
-    ws.onclose = () => (status(false), setTimeout(connect, 1000))
+    // Forgotten in Settings: the page is the pairing page again.
+    ws.onclose = () => (status(false), fetch('./').then(r => r.text()).then(t => t.includes('id=c ') && location.reload(), () => {}), setTimeout(connect, 1000))
   }
   const vis = () => document.hidden ? ws?.close() : connect()
   document.addEventListener('visibilitychange', vis)

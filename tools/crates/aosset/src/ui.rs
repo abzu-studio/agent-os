@@ -4,7 +4,8 @@
 
 use ab_glyph::FontVec;
 use aosset::{
-    Act, backup, display, display::Monitor, host::Module, net, night, power, themes, update,
+    Act, backup, companion, display, display::Monitor, host::Module, net, night, power, themes,
+    update,
 };
 
 use crate::draw::{Canvas, Rgba, text_width};
@@ -26,11 +27,12 @@ pub enum Sec {
     Session,
     Backups,
     Updates,
+    Companion,
     Agent,
     Modules,
 }
 
-pub const SECS: [Sec; 10] = [
+pub const SECS: [Sec; 11] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
@@ -39,6 +41,7 @@ pub const SECS: [Sec; 10] = [
     Sec::Session,
     Sec::Backups,
     Sec::Updates,
+    Sec::Companion,
     Sec::Agent,
     Sec::Modules,
 ];
@@ -54,6 +57,7 @@ impl Sec {
             Sec::Session => "Session",
             Sec::Backups => "Backups",
             Sec::Updates => "Updates",
+            Sec::Companion => "Companion",
             Sec::Agent => "Agent",
             Sec::Modules => "Modules",
         }
@@ -134,6 +138,7 @@ pub struct View<'a> {
     pub cards: bool,
     pub backup: &'a backup::Status,
     pub update: &'a update::Status,
+    pub devices: &'a [companion::Device],
     pub night: night::Night,
     pub power: power::Power,
     /// The slider being dragged.
@@ -872,6 +877,34 @@ impl P<'_, '_> {
         );
     }
 
+    fn companion(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        self.label(y, "Pair a phone, tablet or laptop on this network");
+        self.note(y, &companion::address(), t.text);
+        self.note(
+            y,
+            "Open it there, then type the code this desktop shows.",
+            t.dim,
+        );
+        *y += 12.0;
+        self.label(y, "Paired devices");
+        if v.devices.is_empty() {
+            self.note(y, "None yet.", t.dim);
+        }
+        for d in v.devices {
+            let when = format!("Paired {}", backup::ago(d.when, v.now));
+            self.row(
+                y,
+                &d.name,
+                &when,
+                false,
+                Hit::Do(Act::Forget(d.id())),
+                "Forget",
+                true,
+            );
+        }
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         // What this machine was detected with: installed for it, nothing to pick.
@@ -938,6 +971,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),
         Sec::Updates => p.updates(&mut y),
+        Sec::Companion => p.companion(&mut y),
         Sec::Agent => p.agent(&mut y),
         Sec::Modules => p.modules(&mut y),
     }

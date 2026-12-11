@@ -10,16 +10,25 @@ Snapshots and AirDrop.
 ## Use it
 
 ```sh
-aospad url      # prints http://<this machine>:7700/<token>/
+aospad url      # prints http://<this machine>:7700/ (also in Settings, Companion)
 ```
 
-Open that address in the browser of a phone or tablet, then add it to the home
-screen (Safari: Share, **Add to Home Screen**; Chrome: **Install app**).
-The token in the address is the pairing: only someone with it gets anything
-but a 404, so don't share it. To pair again from scratch, delete
-`~/.local/state/aospad/token` (made on first run, mode 0600) and open the new
-address. The address uses the machine's DHCP address, so reserve it in the
-router to keep the home-screen app working.
+Open that address in the browser of a phone, tablet or laptop and add it to
+the home screen (Safari: Share, **Add to Home Screen**; Chrome: **Install
+app**). The first time, it asks for a code: the desktop shows a six-digit
+code as a notification; type it, and that device is paired. It keeps its own
+random key in a cookie and stays paired until you forget it.
+
+**Settings, Companion** (desktop and the companion's own Settings tab) lists
+the paired devices; **Forget** closes that device's connections at once and
+sends it back to the code. A code works for two minutes and three tries, a
+new one comes at most once a minute, and after five codes guessed wrong in
+a row pairing pauses for an hour. Every code shows on the desktop, so someone
+guessing is seen. Paired devices live in `~/.local/state/aospad/devices`
+(mode 0600), which holds only a hash of each key.
+
+The address uses the machine's DHCP address, so reserve it in the router to
+keep the home-screen app working.
 
 The top bar's tablet outline, right of your agent's spark, lights up while the companion app
 is connected. The home-screen icon is the same tablet, drawn in the theme's
@@ -134,9 +143,11 @@ phone/tablet ──HTTP/WebSocket──> aospad.socket :7700 ──> aospad ─�
   next quantum. Meters have their own copy for aospad, so the window and the
   companion app never steal each other's peaks. Messages are a few bytes of binary;
   meters are 25 bytes per frame and only sent when they move.
-- **LAN only.** Peers outside private, link-local and loopback addresses are
-  dropped. Plain HTTP, so no service worker; the manifest and Apple's meta tags
-  make the standalone app.
+- **LAN only, paired devices only.** Peers outside private, link-local and
+  loopback addresses are dropped; everything but the pairing page needs a
+  paired device's cookie (`HttpOnly`, `SameSite=Strict`), and a WebSocket from
+  another site's page is refused. Plain HTTP, so no service worker; the
+  manifest and Apple's meta tags make the standalone app.
 - **Theme.** The page's colours are the active theme's `colors.toml`, read on
   every page load. Square corners, monospace, like the rest of Agent OS.
 

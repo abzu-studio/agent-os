@@ -21,8 +21,9 @@ and how AUR packages, crates and CI actions are pinned:
 In scope: everything in this repository, including the Rust tools, the
 install and boot scripts, and the configs they install. Notably:
 
-- `aospad` serves the companion app on the local network. Only run it on
-  networks you trust.
+- `aospad` serves the companion app on the local network. Each device pairs
+  with a code shown on the desktop; the connection is plain HTTP, so only run
+  it on networks you trust.
 - The `nopasswd` module gives your user sudo without a password, for
   unattended agents. It is off unless your host file turns it on.
 - `scripts/secureboot` changes how the machine boots and enrolls Secure Boot

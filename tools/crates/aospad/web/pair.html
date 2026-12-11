@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
+<meta name=apple-mobile-web-app-title content="Agent OS">
+<link rel=manifest href=manifest.json>
+<link rel=apple-touch-icon href=icon.png>
+<title>Pair · Agent OS</title>
+<style>
+:root{/*THEME*/}
+@font-face{font-family:Mono;font-weight:100 900;font-display:swap;src:local("JetBrains Mono"),local("JetBrainsMono Nerd Font"),url(mono.ttf)}
+*{box-sizing:border-box;margin:0;padding:0;border:0;border-radius:0;font:inherit;color:inherit;background:none;-webkit-appearance:none;appearance:none}
+html,body{height:100%}
+/* Instrument, as the app: flat ink on a hairline grid. */
+body{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:0 max(24px,calc(50% - 260px));background:var(--background);--g:color-mix(in srgb,var(--accent) 6%,transparent);background-image:linear-gradient(var(--g) 1px,transparent 1px),linear-gradient(90deg,var(--g) 1px,transparent 1px);background-size:24px 24px;color:var(--foreground);font:500 15px/1.45 Mono,monospace}
+h1{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--bright_foreground)}
+p{color:var(--dark_foreground)}
+input{width:100%;height:84px;padding:0 20px;font:600 44px/1 Mono,monospace;letter-spacing:.4em;font-variant-numeric:tabular-nums;color:var(--bright_foreground);background:var(--dark_background);outline:0;box-shadow:inset 0 -2px 0 var(--accent)}
+button{align-self:start;height:48px;padding:0 20px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bright_foreground);background:var(--dark_background)}
+button:active{color:var(--background);background:var(--accent)}
+#m{min-height:24px}
+</style>
+</head>
+<body>
+<h1>Pair this device</h1>
+<p>The desktop shows a six-digit code. Type it here once; this device then stays paired until Settings forgets it.</p>
+<input id=c inputmode=numeric autocomplete=one-time-code maxlength=6 autofocus aria-label="Pairing code">
+<p id=m></p>
+<button id=n>New code</button>
+<script>
+const ua = navigator.userAgent, c = document.getElementById('c'), m = document.getElementById('m')
+// A name for Settings' list (iPadOS says Macintosh, but has touch).
+const name = /iPad/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? 'iPad'
+  : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet')
+  : /CrOS/.test(ua) ? 'Chromebook' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : /Linux/.test(ua) ? 'Linux PC' : 'Device'
+const n = `n=${encodeURIComponent(name)}`
+const say = (s, t) => m.textContent = t[s] ?? 'The desktop did not answer. Try again.'
+const ask = () => fetch(`pair?${n}`).then(r => say(r.status, {
+  204: 'A code is on the desktop now.',
+  429: 'A code was just made. A new one can be asked for in a minute.',
+  423: 'Pairing is paused for an hour after wrong codes.',
+}), () => say(0, {}))
+c.oninput = () => {
+  c.value = c.value.replace(/\D/g, '')
+  if (c.value.length < 6) return
+  fetch(`pair/${c.value}?${n}`).then(r => {
+    if (r.ok) return location.replace('./')
+    c.value = ''
+    say(r.status, {
+      403: 'Wrong code. Try again.',
+      410: 'That code is used up. Ask for a new one.',
+      423: 'Pairing is paused for an hour after wrong codes.',
+    })
+  }, () => say(0, {}))
+}
+document.getElementById('n').onclick = ask
+ask()
+</script>
+</body>
+</html>
