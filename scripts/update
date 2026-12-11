@@ -150,7 +150,7 @@ run)
         git -C "$REPO" diff --quiet HEAD -- || die "$REPO has changes of yours; commit or stash them, then update"
         git -C "$REPO" merge-base --is-ancestor HEAD "$t" || die "$REPO has commits that $t doesn't; update it with git yourself"
     fi
-    sudo -v
+    $S true  # sudo up front; "sudo -v" asks for a password even under a NOPASSWD rule
     mark run
     set -E; trap 'mark fail "stopped: see the terminal"' ERR
     from=$(git -C "$REPO" rev-parse HEAD)
@@ -189,7 +189,7 @@ run)
     fi ;;
 rollback)
     [[ -s $V/update.before ]] || die "no update to roll back"
-    sudo -v
+    $S true
     mark run "rolling back"
     set -E; trap 'mark fail "the rollback stopped: see the terminal"' ERR
     undo
