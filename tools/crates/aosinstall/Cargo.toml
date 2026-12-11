@@ -1,0 +1,20 @@
+[package]
+name = "aosinstall"
+description = "The Agent OS installer: full screen, on the installer image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "fs"] }
+xkbcommon = { version = "0.8", default-features = false }
+# The Instrument kit: drawing, springs, the theme and the font.
+aoskit.workspace = true
+# The Wi-Fi list (nmcli) and the module catalog, shared with Settings.
+aosset.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+# The installer image: what it takes to boot any PC, get online and install.
+# Boot and hardware
+base
+linux
+linux-firmware
+sof-firmware
+intel-ucode
+amd-ucode
+mkinitcpio
+mkinitcpio-archiso
+syslinux
+# Disks
+arch-install-scripts
+btrfs-progs
+dosfstools
+gptfdisk
+parted
+# Network: NetworkManager, as on the installed system (the installer's Wi-Fi list)
+networkmanager
+wpa_supplicant
+wireless-regdb
+git
+# The graphical installer: cage, a one-window Wayland compositor (wlroots)
+cage
+mesa
+ttf-jetbrains-mono
+# A shell for repairs
+nano
+less

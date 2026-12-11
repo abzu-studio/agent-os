@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Prove the installer image works end to end in a VM (QEMU/KVM): boot it on a
+# blank disk with an unattended install config (docs/install.md), let it install,
+# boot the installed disk, log in at ly and check the desktop started.
+#
+#   scripts/isotest ISO [uefi|bios|gui] [DIR]   results and screenshots in DIR (default ./isotest)
+#
+# Exit 0 = installed, booted, logged in, Hyprland running, no failed units.
+# gui: boot the image alone and walk the graphical installer's first screens
+# (screenshots), without installing.
+# Needs qemu (system-x86 and img/nbd tools), OVMF for uefi, mtools, dosfstools,
+# socat; sudo for qemu-nbd and mount (reading the disk afterwards). KVM if present.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+iso=$(realpath "${1:?usage: isotest ISO [uefi|bios] [DIR]}") fw=${2:-uefi} d=$(realpath -m "${3:-isotest}")
+mkdir -p "$d"; cd "$d"
+user=tester pass=agentos1
+
+qemu-img create -q -f qcow2 disk.qcow2 64G
+printf 'disk=auto\nuser=%s\npassword=%s\nhostname=aos-test\ntimezone=UTC\nsnapshots=yes\nafter=poweroff\n' $user $pass > install.conf
+rm -f auto.img; mkfs.vfat -n AOS-AUTO -C auto.img 4096 >/dev/null; mcopy -i auto.img install.conf ::
+fwargs=()
+if [[ $fw != bios ]]; then
+    # Ubuntu's or Arch's OVMF.
+    c='' v=''
+    for f in /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd /usr/share/edk2/x64/OVMF_{CODE,VARS}.4m.fd; do
+        [[ -f $f ]] || continue
+        if [[ $f == *CODE* ]]; then c=${c:-$f}; else v=${v:-$f}; fi
+    done
+    [[ -n $c && -n $v ]] || die "no OVMF"
+    cp "$v" vars.fd
+    fwargs=(-drive "if=pflash,format=raw,readonly=on,file=$c" -drive "if=pflash,format=raw,file=vars.fd")
+fi
+kvm=(); [[ -w /dev/kvm ]] && kvm=(-enable-kvm -cpu host)
+vm() {
+    qemu-system-x86_64 "${kvm[@]}" -machine q35 -m 8G -smp "$(nproc)" "${fwargs[@]}" \
+        -drive file=disk.qcow2,if=virtio -nic user,model=virtio-net-pci -vga virtio \
+        -display none -monitor unix:mon.sock,server,nowait "$@"
+}
+mon() { echo "$*" | socat - UNIX-CONNECT:mon.sock >/dev/null; }
+shot() { mon "screendump $PWD/$1.ppm"; }
+
+type() {
+    local c k i
+    for (( i = 0; i < ${#1}; i++ )); do
+        c=${1:i:1}
+        case $c in [a-z0-9]) k=$c ;; -) k=minus ;; *) die "type: $c" ;; esac
+        mon "sendkey $k"; sleep 0.1
+    done
+}
+# Is a screenshot more than a black screen? (some text or more: ly is a dark TUI)
+lit() { [[ $(convert "$1" -colorspace gray -threshold 30% -format '%[fx:mean>0.003]' info:) == 1 ]]; }
+
+if [[ $fw == gui ]]; then
+    vm -cdrom "$iso" -boot order=d &
+    q=$!
+    sleep 75; shot gui-1-welcome
+    mon "sendkey ret"; sleep 3; shot gui-2-next
+    mon "sendkey ret"; sleep 3; shot gui-3-next
+    kill $q; wait $q || true
+    for f in gui-*.ppm; do convert "$f" "${f%.ppm}.png" && rm "$f"; done
+    lit gui-1-welcome.png || die "the installer did not show (gui-1-welcome.png is black)"
+    ok "the graphical installer starts"
+    exit 0
+fi
+
+# 1. Install: the image boots, installs unattended and powers off (up to 2 h).
+echo "installing ($fw)..."
+vm -cdrom "$iso" -drive file=auto.img,format=raw,if=virtio -boot order=d &
+q=$!
+for i in $(seq 1 720); do
+    kill -0 $q 2>/dev/null || break
+    (( i % 30 )) || shot "install-$((i / 30))"
+    sleep 10
+done
+kill -0 $q 2>/dev/null && { shot install-timeout; kill $q; }
+wait $q || true
+mcopy -o -i auto.img ::install.out install.out 2>/dev/null || die "nothing on the AOS-AUTO volume: the installer never ran"
+mcopy -o -i auto.img ::install.log install.log 2>/dev/null || true
+grep -q '^@100 ' install.out || { cat install.out; tail -40 install.log 2>/dev/null; die "install failed"; }
+echo "installed"
+
+# 2. Boot the disk, log in at ly, give the desktop time to start, shut down.
+vm &
+q=$!
+sleep 90; shot ly
+# ly: user name, Tab to the password, password, Enter (Enter anywhere logs in).
+type $user; mon "sendkey tab"; sleep 1; type $pass; mon "sendkey ret"
+sleep 60; shot desktop
+mon system_powerdown
+for _ in {1..60}; do kill -0 $q 2>/dev/null || break; sleep 2; done
+kill $q 2>/dev/null || true; wait $q || true
+
+# 3. Read the installed system's journal from the disk.
+sudo modprobe nbd max_part=8
+sudo qemu-nbd -r -c /dev/nbd0 disk.qcow2
+trap 'sudo umount -R /tmp/aos-isotest 2>/dev/null; sudo qemu-nbd -d /dev/nbd0 >/dev/null' EXIT
+sleep 2
+sudo mount --mkdir -o ro,subvol=@log /dev/nbd0p3 /tmp/aos-isotest
+# The last boot in it is the real one (the install's container boots come first).
+sudo journalctl -D /tmp/aos-isotest/journal --list-boots --no-pager | tee boots.txt
+# Up to the shutdown this test asked for: units stopping after it don't count.
+sudo journalctl -D /tmp/aos-isotest/journal -b --no-pager -o short-monotonic |
+    awk '/Stopped target Graphical Interface|System is powering down/ {exit} 1' > journal.txt || true
+fail=0
+lit ly.ppm || { echo "the installed disk showed a black screen (ly.png)"; fail=1; }
+grep -q ' ly-dm\[' journal.txt || { echo "ly did not start"; fail=1; }
+grep -q 'authentication failure' journal.txt && { echo "ly refused the login"; fail=1; }
+grep -qiE 'hyprland|wayland-wm' journal.txt || { echo "no sign of Hyprland in the journal"; fail=1; }
+grep -iE 'Failed to start|failed with result' journal.txt > failed.txt && { echo "failed units:"; cat failed.txt; fail=1; }
+for f in *.ppm; do [[ -s $f ]] || continue; command -v convert >/dev/null && convert "$f" "${f%.ppm}.png" && rm "$f"; done
+if (( fail )); then
+    # What a failed boot needs to be read from the job log alone.
+    set +eo pipefail
+    echo "--- install.sh's steps"; grep -aE '^(ok|!!|warn|fail|==|@)' install.log | tail -50
+    sudo mount --mkdir -o ro,subvol=@ /dev/nbd0p3 /tmp/aos-isotest-root
+    echo "--- enabled units"; (cd /tmp/aos-isotest-root/etc/systemd/system && ls -d ./*.wants/* && ls -l default.target) 2>&1 | head -60
+    echo "--- the last boot: display manager, targets and errors"
+    grep -iE ' ly|graphical|default\.target|error|fail|denied|seat' journal.txt | head -80
+    echo "--- end of the last boot's journal"; tail -30 journal.txt
+    sudo umount /tmp/aos-isotest-root
+fi
+(( fail )) || ok "installed, booted and logged in ($fw)"
+exit $fail

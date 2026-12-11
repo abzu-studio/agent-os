@@ -1,0 +1,77 @@
+# The installer image: built, then installed in a VM from a blank disk and
+# booted to the desktop, on UEFI and on BIOS, and the graphical installer
+# started (scripts/iso, scripts/isotest).
+# Runs on pull requests that touch what an install is made of, and from the
+# weekly release, which attaches the image to the release.
+name: iso
+on:
+  pull_request:
+    paths: [iso/**, install.sh, scripts/**, packages/**, dotfiles/**, hosts/**, tools/**, .github/workflows/iso.yml]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag: {type: string, description: release to attach the image to}
+    secrets:
+      RELEASE_SIGNING_KEY: {required: false}
+permissions: {contents: read}
+concurrency: {group: 'iso-${{ github.ref }}-${{ inputs.tag }}', cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # mkarchiso mounts and chroots: a privileged Arch container.
+      - run: |
+          docker run --rm --privileged -v "$PWD:/repo" -w /repo archlinux:latest bash -c '
+            pacman -Syu --noconfirm --needed archiso rust git libxkbcommon >/dev/null &&
+            git config --global --add safe.directory "*" &&
+            scripts/iso /repo/out'
+          sudo chown -R "$USER" out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: iso, path: out/*.iso, retention-days: 7, compression-level: 0}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: {firmware: [uefi, bios, gui]}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {name: iso, path: out}
+      - name: KVM and tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf mtools dosfstools socat imagemagick >/dev/null
+          # The installed disk grows past what the runner has free.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+      - run: scripts/isotest out/*.iso ${{ matrix.firmware }} isotest
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: isotest-${{ matrix.firmware }}
+          path: |
+            isotest/*.png
+            isotest/*.log
+            isotest/*.out
+            isotest/*.txt
+  release:
+    if: inputs.tag
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {name: iso, path: out}
+      # Checksums signed with the release key, like the source tarball's.
+      - env: {GH_TOKEN: '${{ github.token }}', KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'}
+        run: |
+          [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned images"; exit 1; }
+          k=$RUNNER_TEMP/release
+          (umask 077; printf '%s\n' "$KEY" > "$k")
+          trap 'rm -f "$k"' EXIT
+          cd out && sha256sum agent-os-*.iso > SHA256SUMS-iso
+          ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS-iso
+          gh release upload '${{ inputs.tag }}' agent-os-*.iso SHA256SUMS-iso SHA256SUMS-iso.sig --repo '${{ github.repository }}' --clobber

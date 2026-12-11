@@ -4,6 +4,13 @@ Agent OS installs on top of a fresh Arch Linux. You install Arch with its own
 guided installer, then one script adds everything else: packages, drivers for
 the hardware it finds, configs, the desktop tools and your AI agent.
 
+## From the installer image
+
+The quickest way onto a blank machine: boot the Agent OS image and its
+graphical installer does all of this page for you, Arch included. See
+[Installer](installer.md). The rest of this page is for adding Agent OS to an
+Arch you already have.
+
 ## What you need
 
 - An x86-64 PC with UEFI firmware (snapshots and boot rollback need it).

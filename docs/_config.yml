@@ -28,7 +28,7 @@ defaults:
 # Sidebar, in reading order; Previous and Next follow it too.
 nav:
   - group: Start
-    pages: [index.md, install.md, first-steps.md, keybindings.md]
+    pages: [index.md, installer.md, install.md, first-steps.md, keybindings.md]
   - group: Use
     pages: [modules.md, agents.md, companion.md, updates.md, snapshots.md, troubleshooting.md]
   - group: Modules

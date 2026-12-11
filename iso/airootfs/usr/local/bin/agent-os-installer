@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The installer image's session on tty1. With a volume labelled AOS-AUTO that
+# holds install.conf: an unattended install (docs/install.md), then the machine
+# does what its "after" line says (reboot, poweroff or shell). Otherwise the
+# graphical installer, full screen in cage; quitting it leaves this root shell.
+udevadm settle -t 10 || true
+a=/dev/disk/by-label/AOS-AUTO
+if [[ -e $a ]]; then
+    mount --mkdir "$a" /run/aos-auto
+    after=$(sed -n 's/^after=//p' /run/aos-auto/install.conf)
+    # Progress and errors on screen and next to the config (install.out), the
+    # full log too (install.log): a look afterwards from any machine.
+    /usr/share/agent-os/scripts/install-os /run/aos-auto/install.conf 2>&1 | tee /run/aos-auto/install.out
+    r=${PIPESTATUS[0]}
+    cp /tmp/agent-os-install.log /run/aos-auto/install.log 2>/dev/null; umount /run/aos-auto
+    (( r == 0 )) || echo "The install failed; its log is install.log on the AOS-AUTO volume."
+    case $after in poweroff) systemctl poweroff ;; shell) ;; *) (( r )) || systemctl reboot ;; esac
+    exit
+fi
+# The GPU's own driver first; failing that, software rendering (any display).
+cage -s -- aosinstall || WLR_RENDERER=pixman cage -s -- aosinstall ||
+    echo "The graphical installer could not start. Install from here: /usr/share/agent-os/scripts/install-os CONFIG (see docs/install.md)."

@@ -28,6 +28,7 @@ README is the mirror's page, so write it for someone who only uses that tool.
 | [`aosblue`](crates/aosblue) | Bluetooth panel: pair, connect, trust and forget devices; lets phones play audio through the PC. Its library is the D-Bus client the bar and companion app use. |
 | [`aosclip`](crates/aosclip) | Clipboard history (Super+Ctrl+V), region and screen captures (Print), text from a region by OCR, and a region sent to your AI agent. No daemon of its own. |
 | [`aoskit`](crates/aoskit) | Library every panel draws with: the software renderer, the theme loader, the font and the Instrument controls (corner ticks, segmented meters, toggles, agent scope traces, springs). |
+| [`aosinstall`](crates/aosinstall) | The installer on the Agent OS ISO: full-screen, animated, from welcome to a finished install. Layer `iso`: built only into the image, never installed. |
 | [`aoslive`](crates/aoslive) | Floating now-playing cards with controls on hover, from MPRIS, notifications, and every AI agent's sessions as scope traces with Allow and Deny; hide under fullscreen windows. |
 | [`aosmix`](crates/aosmix) | Virtual mixing desk on PipeWire: strips, buses, noise suppression, EQ. The engine is a LADSPA plugin inside PipeWire. |
 | [`aosmusic`](crates/aosmusic) | YouTube Music without a browser (module `music`): yt-dlp finds the stream, mpv plays it; socket-activated. |

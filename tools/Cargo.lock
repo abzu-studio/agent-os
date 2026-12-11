@@ -63,6 +63,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "aosinstall"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "aoskit",
+ "aosset",
+ "rustix",
+ "smithay-client-toolkit",
+ "xkbcommon",
+]
+
+[[package]]
 name = "aoskit"
 version = "0.1.0"
 dependencies = [

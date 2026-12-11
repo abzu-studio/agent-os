@@ -164,9 +164,16 @@ Every tool is documented in [`tools/`](tools/README.md).
 
 ## Install
 
-**Requirements:** an x86-64 PC with UEFI and a fresh Arch Linux install. In
-`archinstall`, choose the Limine bootloader, btrfs, NetworkManager, zram, your
-time zone, and a user in `wheel`. Then, logged in as that user:
+**With the installer** (recommended): download the ISO from the latest
+[release](https://github.com/abzu-studio/agent-os/releases), write it to a USB
+stick, boot it with Secure Boot off, and follow the screens. It sets up the
+disk (btrfs, snapshots, Limine), detects your hardware, and installs
+everything below for you. See [Installer](docs/installer.md), also for
+unattended installs.
+
+**On an existing Arch install:** an x86-64 PC with UEFI and a fresh Arch
+Linux. In `archinstall`, choose the Limine bootloader, btrfs, NetworkManager,
+zram, your time zone, and a user in `wheel`. Then, logged in as that user:
 
 ```sh
 sudo pacman -S --needed git
@@ -264,6 +271,7 @@ The full guide is at **[abzu-studio.github.io/agent-os](https://abzu-studio.gith
 [troubleshooting](docs/troubleshooting.md). Also:
 
 - [Roadmap](https://abzu-studio.github.io/agent-os/roadmap/): a live map of every area and where its work stands, from ideas to released
+- [Installer](docs/installer.md): the bootable ISO, what it sets up, unattended installs
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
 - [Updates](docs/updates.md): one-command updates, the boot check and automatic rollback
