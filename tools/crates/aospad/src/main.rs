@@ -16,6 +16,7 @@ mod blue;
 mod clip;
 mod desktop;
 mod drop;
+mod home;
 mod mixer;
 mod music;
 mod palette;
@@ -45,7 +46,8 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 12] = [
+const MODULES: [(&str, Open, &str); 13] = [
+    ("home", home::open, include_str!("../web/home.js")),
     ("mixer", mixer::open, include_str!("../web/mixer.js")),
     ("task", task::open, include_str!("../web/task.js")),
     ("bluetooth", blue::open, include_str!("../web/bluetooth.js")),
@@ -376,8 +378,11 @@ fn http(
             "text/html; charset=utf-8",
             theme(include_str!("../web/pair.html")).into(),
         ),
-        "manifest.json" => ("200 OK", "application/manifest+json", MANIFEST.into()),
+        "manifest.json" => ("200 OK", "application/manifest+json", manifest().into()),
         "icon.png" => ("200 OK", "image/png", icon()),
+        "icon.svg" => ("200 OK", "image/svg+xml", icon_svg().into()),
+        // The theme's colours alone: the page refreshes them on every reconnect.
+        "theme" if c.dev.is_some() => ("200 OK", "text/plain", vars().into()),
         // The desktop's monospace (ttf-jetbrains-mono-nerd), so the companion app matches it.
         "mono.ttf"
             if let Ok(f) = fs::read("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf") =>
@@ -506,7 +511,34 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-const MANIFEST: &str = r#"{"name":"Agent OS","short_name":"Agent OS","display":"standalone","orientation":"any","icons":[{"src":"icon.png","sizes":"180x180","type":"image/png"}]}"#;
+/// The installed app: full screen where the browser allows it, in the theme's colours.
+fn manifest() -> String {
+    let bg = rgb("background", 0x0b0c11);
+    format!(
+        r##"{{"id":"/","name":"Agent OS","short_name":"Agent OS","start_url":"/","scope":"/","display":"fullscreen","display_override":["fullscreen","standalone"],"orientation":"any","background_color":"{bg}","theme_color":"{bg}","icons":[{{"src":"icon.png","sizes":"180x180","type":"image/png"}},{{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}}]}}"##
+    )
+}
+
+/// A theme colour as "#rrggbb", or `or`.
+fn rgb(name: &str, or: u32) -> String {
+    colors()
+        .into_iter()
+        .find(|(k, _)| k == name)
+        .map_or(format!("#{or:06x}"), |c| c.1)
+}
+
+/// The icon as a vector, for any size the launcher wants: the same tablet,
+/// inside the maskable safe zone.
+fn icon_svg() -> String {
+    let (bg, edge, lit) = (
+        rgb("dark_background", 0x13141c),
+        rgb("bright_foreground", 0xc0caf5),
+        rgb("accent", 0x8a93ff),
+    );
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><path fill="{bg}" d="M0 0h180v180H0z"/><path fill="{edge}" d="M51 38h78v104H51z"/><path fill="{bg}" d="M57 44h66v92H57z"/><path fill="{lit}" d="M64 51h52v72H64z"/></svg>"#
+    )
+}
 
 /// The theme's colours, as (name, "#rrggbb").
 fn colors() -> Vec<(String, String)> {
@@ -527,13 +559,9 @@ fn colors() -> Vec<(String, String)> {
 /// its screen lit. A 180 px PNG, stored without compression (it is 98 KB).
 fn icon() -> Vec<u8> {
     const W: usize = 180;
-    let all = colors();
     let rgb = |name: &str, or: u32| {
-        let v = all
-            .iter()
-            .find(|(k, _)| k == name)
-            .and_then(|(_, v)| u32::from_str_radix(&v[1..], 16).ok());
-        v.unwrap_or(or).to_be_bytes()[1..].to_vec()
+        let v = u32::from_str_radix(&rgb(name, or)[1..], 16).unwrap_or(or);
+        v.to_be_bytes()[1..].to_vec()
     };
     let (bg, edge, lit) = (
         rgb("dark_background", 0x13141c),
@@ -593,13 +621,18 @@ fn icon() -> Vec<u8> {
     png
 }
 
-/// A page with the theme's colours filled in.
-fn theme(html: &str) -> String {
-    let css: String = colors()
+/// The theme's colours as CSS variables.
+fn vars() -> String {
+    colors()
         .iter()
         .map(|(k, v)| format!("--{k}:{v};"))
-        .collect();
-    html.replace("/*THEME*/", &css)
+        .collect()
+}
+
+/// A page with the theme's colours filled in.
+fn theme(html: &str) -> String {
+    html.replace("/*THEME*/", &vars())
+        .replace("/*BG*/", &rgb("background", 0x0b0c11))
 }
 
 /// The shell page, with the theme's colours and the enabled tabs filled in.

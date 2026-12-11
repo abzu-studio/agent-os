@@ -7,8 +7,10 @@
 <meta name=mobile-web-app-capable content=yes>
 <meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
 <meta name=apple-mobile-web-app-title content="Agent OS">
+<meta name=theme-color content="/*BG*/">
 <link rel=manifest href=manifest.json>
 <link rel=apple-touch-icon href=icon.png>
+<link rel=icon href=icon.svg>
 <title>Agent OS</title>
 <style>
 :root{/*THEME*/}
@@ -19,75 +21,194 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 /* Instrument, as aoskit: flat ink on a hairline grid, no blur, no shadows. */
 body{display:flex;flex-direction:column;background:var(--background);--g:color-mix(in srgb,var(--accent) 6%,transparent);background-image:linear-gradient(var(--g) 1px,transparent 1px),linear-gradient(90deg,var(--g) 1px,transparent 1px);background-size:24px 24px;color:var(--foreground);font:500 13px/1.25 Mono,monospace;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 h2,h3{text-transform:uppercase;letter-spacing:.14em}
-/* .gl: a flat slab whose corner ticks light up under the finger (aoskit::draw::button).
+/* .gl: a flat slab whose corner ticks light up and snap longer under the finger (aoskit::draw::button).
    .th: a slider's hairline knob, thicker while .held. Segmented tracks (aoskit's meter). */
-.gl{--t:transparent;--k:linear-gradient(var(--t),var(--t));background-image:var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k);background-repeat:no-repeat;background-size:10px 1px,1px 10px;background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;transition:background-color .12s}
+.gl{--t:transparent;--k:linear-gradient(var(--t),var(--t));background-image:var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k),var(--k);background-repeat:no-repeat;background-size:10px 1px,1px 10px;background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;transition:background-color .12s,background-size .3s var(--spring)}
 .gl:not(.on){background-color:color-mix(in srgb,var(--dark_background) 94%,transparent)}
-.gl:active{--t:var(--accent)}
+.gl:active{--t:var(--accent);background-size:16px 1px,1px 16px;transition-duration:.12s,.06s}
 @media (hover:hover){.gl:hover{--t:var(--accent)}}
 .th{position:absolute;z-index:1;pointer-events:none;background:var(--bright_foreground);transition:transform .14s var(--ease)}
 .held .th{transform:scaleX(2)}
 .sk i,.sk::before,.sl .tr i,.col .fill{-webkit-mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px)}
 .col .fill{-webkit-mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-/* Nav: caps tab names over a solid accent marker that slides to the open one.
-   Connection state shows only when it is lost. */
-nav{position:relative;display:flex;align-items:stretch;height:52px;flex:none;padding:8px}
+/* Nav: caps tab names over a solid accent marker that springs to the open one; the strip scrolls
+   sideways when the tabs outrun the screen. Right: the agents' scope traces and the link. */
+nav{display:flex;align-items:stretch;height:52px;flex:none;padding:8px 8px 8px 0}
+#tabs{position:relative;display:flex;flex:1;min-width:0;padding-left:8px;overflow-x:auto;scroll-padding-inline:16px 32px;scrollbar-width:none;touch-action:pan-x;-webkit-mask:linear-gradient(90deg,transparent,#000 8px calc(100% - 24px),transparent);mask:linear-gradient(90deg,transparent,#000 8px calc(100% - 24px),transparent)}
+#tabs::-webkit-scrollbar{display:none}
 nav button{position:relative;z-index:1;padding:0 16px;font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:var(--dark_foreground);transition:color .2s}
 nav button.on{color:var(--background)}
-nav s{position:absolute;top:8px;bottom:8px;left:var(--x,0);width:var(--w,0);background:var(--accent);transition:left .3s var(--ease),width .3s var(--ease)}
-nav i{display:flex;align-items:center;margin-left:auto;padding:0 14px;font-style:normal;text-transform:uppercase;letter-spacing:.14em;color:var(--red);transition:opacity .3s}
-nav i.up{opacity:0}
-main{flex:1;min-height:0;display:flex;flex-direction:column}
+#tabs button{flex:none;touch-action:pan-x}
+#tabs s{position:absolute;top:0;bottom:0;left:0;width:var(--w,0);transform:translateX(var(--x,0));background:var(--accent);transition:transform .42s var(--spring),width .42s var(--spring)}
+#scope{display:flex;align-items:center;gap:2px;padding:0 6px 0 12px}
+#scope svg{width:44px;height:28px;padding:4px;fill:none;stroke-width:1.5;background:var(--dark_background);overflow:hidden}
+#link{display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;font-style:normal;font-size:11px;letter-spacing:.14em;color:var(--dark_foreground)}
+#link::before{content:"";width:6px;height:6px;background:var(--green)}
+#link.down{color:var(--red)}
+#link.down::before{background:var(--red)}
+#link b{display:none;font-weight:inherit}
+#link.down b{display:inline}
+/* The stage: the open tab, and the one leaving it while it slides out. A lost link keeps the last
+   picture, dimmed, until the desktop answers again. */
+#stage{flex:1;min-height:0;display:grid;overflow:hidden}
+main{grid-area:1/1;min-height:0;display:flex;flex-direction:column;transition:opacity .3s,filter .3s}
+main.out{pointer-events:none}
+body.off main{opacity:.45;filter:grayscale(1)}
+/* The edge pull: the next tab's name waits at the edge while a finger drags the stage sideways. */
+#peek{position:fixed;z-index:5;top:50%;padding:14px 18px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--background);background:var(--accent);pointer-events:none;opacity:0}
+#hap{display:none}
 </style>
 </head>
 <body>
-<nav><s></s><i>Offline</i></nav>
-<main></main>
+<nav><div id=tabs><s></s></div><span id=scope></span><i id=link><b>Reconnecting</b></i></nav>
+<div id=stage><main></main></div>
+<span id=peek></span>
+<label id=hap><input type=checkbox switch></label>
 <script type=module>
 // Tabs are modules: a tab's script loads, and its server side starts, only when it is opened.
-const TABS = [/*TABS*/], main = document.querySelector('main'), dot = document.querySelector('nav i')
-const status = up => dot.classList.toggle('up', up)
-const mark = b => b && (document.querySelector('nav s').style.cssText = `--x:${b.offsetLeft}px;--w:${b.offsetWidth}px`)
-// One socket per open tab, while the companion app is awake; it reconnects after drops.
+// A tab is `default(root, send, os)`, returning what to do with each frame; `os` is the shell:
+// it may carry `stop()`, called when the tab closes. `go(name)` opens a tab, `tap(name, fn)` follows another module's frames, `buzz()` ticks the
+// finger, `trace(state, w, h)` draws an aoskit scope trace.
+const TABS = [/*TABS*/], $ = s => document.querySelector(s)
+const tabs = $('#tabs'), mark = $('#tabs s'), stage = $('#stage'), dot = $('#link'), peek = $('#peek')
+let main = $('main')
+// aoskit's critically damped spring, x(t) = 1 - (1 + wt)e^-wt, sampled for CSS and WAAPI.
+const SPRING = `linear(${[...Array(24)].map((_, i) => { const t = i / 23 * 7.5; return i < 23 ? (1 - (1 + t) * Math.exp(-t)).toFixed(3) : 1 })})`
+document.documentElement.style.setProperty('--spring', SPRING)
+// A tick under the finger: vibrate where the browser can, else iOS's switch haptic.
+const hap = $('#hap')
+const buzz = () => navigator.vibrate?.(6) || hap.click()
+addEventListener('click', e => e.isTrusted && e.target.closest?.('button,.gl,[data-tap]') && buzz(), true)
+// aoskit::Trace as an SVG path w x h: Run spikes a beat every 26 px, Wait a square wave, the rest flat.
+const trace = (s, w, h) => {
+  const m = h / 2, a = h * .42
+  if (s == 'working') return `M0 ${m}` + `h7l3 ${-a}l4 ${2 * a}l3 ${-a}h9`.repeat(Math.ceil(w / 26))
+  if (s == 'waiting') return `M0 ${m + a / 2}` + `h6V${m - a / 2}h13V${m + a / 2}h7`.repeat(Math.ceil(w / 26))
+  return `M0 ${m}H${w}`
+}
+const TINT = { working: 'var(--accent)', waiting: 'var(--yellow)', ask: 'var(--yellow)', done: 'var(--dark_foreground)' }
+// Every (re)connect refreshes the theme (daynight drops the socket to push a switch); a device
+// forgotten in Settings is sent to the pairing page.
+const sync = () => fetch('theme').then(r => r.redirected ? location.reload() : r.text()).then(t => {
+  if (!t) return
+  document.documentElement.style.cssText = t + `--spring:${SPRING}`
+  $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--background')
+}, () => {})
+// One socket per open module, while the companion app is awake; it reconnects after drops.
 // What a tab sends while it starts up waits for the first connect.
-const link = (url, onmsg) => {
+const link = (n, onmsg, state) => {
   let ws, live = true, early = []
   const connect = () => {
     if (!live || document.hidden || ws?.readyState < 2) return
-    ws = new WebSocket(url)
+    ws = new WebSocket(`${location.protocol == 'https:' ? 'wss' : 'ws'}://${location.host}${location.pathname}ws/${n}`)
     ws.binaryType = 'arraybuffer'
-    // Every (re)connect refreshes the theme colours: daynight drops the socket to push a switch.
-    ws.onopen = () => (status(true), early?.forEach(b => ws.send(b)), early = null, fetch('./').then(r => r.text()).then(t => document.documentElement.style.cssText = t.match(/:root\{([^}]*)\}/)[1]))
+    ws.onopen = () => (state?.(true), early?.forEach(b => ws.send(b)), early = null, sync())
     ws.onmessage = e => onmsg(e.data)
-    // Forgotten in Settings: the page is the pairing page again.
-    ws.onclose = () => (status(false), fetch('./').then(r => r.text()).then(t => t.includes('id=c ') && location.reload(), () => {}), setTimeout(connect, 1000))
+    ws.onclose = () => live && (state?.(false), sync(), setTimeout(connect, 1000))
   }
   const vis = () => document.hidden ? ws?.close() : connect()
   document.addEventListener('visibilitychange', vis)
   connect()
   return { send: b => ws?.readyState == 1 ? ws.send(b) : early?.push(b), close: () => (live = false, document.removeEventListener('visibilitychange', vis), ws?.close()) }
 }
-let stop
-const open = async n => {
-  stop?.()
-  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.textContent == n) && mark(b)
-  localStorage.tab = n
+// Shared followers of a module (the nav's scope, the home tab), with its last frame for late joiners.
+const taps = {}
+const tap = (n, f) => {
+  if (!TABS.includes(n)) return
+  const t = taps[n] ??= { subs: new Set, last: null }
+  t.l ??= link(n, d => (t.last = d, t.subs.forEach(g => g(d))))
+  t.subs.add(f)
+  t.last && f(t.last)
+  return { send: t.l.send, close: () => (t.subs.delete(f), t.subs.size || (t.l.close(), delete taps[n])) }
+}
+// The link shows only when lost: after a second without the open tab's socket, the stage dims.
+let lost
+const status = up => (clearTimeout(lost), up ? (dot.className = '', document.body.classList.remove('off')) : lost = setTimeout(() => (dot.className = 'down', document.body.classList.add('off')), 1000))
+const os = { go: n => go(n), tap, buzz, trace }
+let cur, idx = -1, stop
+const place = b => (mark.style.cssText = `--x:${b.offsetLeft}px;--w:${b.offsetWidth}px`, b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }))
+// Open a tab: the old one slides out one way while the new one springs in from the other.
+const go = async (n, dir) => {
+  if (n == cur || !TABS.includes(n)) return
+  const i = TABS.indexOf(n)
+  dir ??= Math.sign(i - idx)
+  cur = n, idx = i, localStorage.tab = n
+  for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.textContent == n) && place(b)
   const mod = await import(`./${n}.js`)
+  if (cur != n) return
+  stop?.()
+  const old = main, fresh = document.createElement('main')
+  old.classList.add('out')
+  old.inert = true
+  stage.append(main = fresh)
+  const motion = !matchMedia('(prefers-reduced-motion:reduce)').matches && idx >= 0 && old.childNodes.length
+  if (motion) {
+    old.animate([{ transform: old.style.transform || 'none', opacity: 1 }, { transform: `translateX(${-dir * 64}px)`, opacity: 0 }], { duration: 220, easing: 'ease-in' }).onfinish = () => old.remove()
+    fresh.animate([{ transform: `translateX(${dir * 64}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: SPRING })
+  } else old.remove()
   let onmsg
-  const l = link(`${location.protocol == 'https:' ? 'wss' : 'ws'}://${location.host}${location.pathname}ws/${n}`, d => onmsg(d))
-  onmsg = mod.default(main, l.send)
-  stop = () => (l.close(), main.className = '', main.replaceChildren())
+  const l = link(n, d => onmsg(d), status)
+  onmsg = mod.default(fresh, l.send, os)
+  stop = () => (l.close(), onmsg.stop?.())
 }
 for (const n of TABS) {
   const b = document.createElement('button')
   b.textContent = n
-  b.onclick = () => open(n)
-  dot.before(b)
+  b.onclick = () => go(n)
+  tabs.append(b)
 }
-onresize = () => mark(document.querySelector('nav button.on'))
-if (TABS.length) open(TABS.includes(localStorage.tab) ? localStorage.tab : TABS[0])
-else main.textContent = 'No tabs are on. Turn one on in ~/.config/aospad/config.'
+// The strip's width moves with the screen and the scope beside it: keep the open tab in view.
+new ResizeObserver(() => { const b = tabs.querySelector('.on'); b && place(b) }).observe(tabs)
+// The scope: each agent session's still trace, from the activity module, on every tab. Tap: Activity.
+const scope = $('#scope')
+tap('activity', d => {
+  const s = JSON.parse(new TextDecoder().decode(d))
+  scope.replaceChildren(...(s.agents || []).slice(0, 4).map(a => {
+    const k = a.ask ? 'ask' : a.state, e = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    e.setAttribute('viewBox', '0 0 36 20')
+    e.innerHTML = `<path stroke="${TINT[k] || TINT.done}" d="${trace(a.ask ? 'waiting' : a.state, 36, 20)}"/>`
+    e.onclick = () => (buzz(), go('activity'))
+    return e
+  }))
+})
+// Swipe in from a screen edge to the tab beside the open one; the stage follows the finger.
+addEventListener('pointerdown', e => {
+  const side = e.clientX < 24 ? -1 : e.clientX > innerWidth - 24 ? 1 : 0, n = TABS[idx + side]
+  if (!side || !n || e.clientY < 52) return
+  e.stopPropagation()
+  const x0 = e.clientX, t0 = e.timeStamp, el = main
+  let dx = 0
+  peek.textContent = side < 0 ? `‹ ${n}` : `${n} ›`
+  peek.style.cssText = side < 0 ? 'left:0' : 'right:0'
+  const move = m => {
+    dx = Math.max(-1, Math.min(1, (m.clientX - x0) / innerWidth)) * innerWidth
+    const p = Math.min(1, Math.abs(dx) / 160)
+    el.style.transform = `translateX(${dx * .55}px)`
+    peek.style.opacity = p
+    peek.style.transform = `translateY(-50%) translateX(${side * (1 - p) * 40}px)`
+  }
+  const up = u => {
+    removeEventListener('pointermove', move, true)
+    removeEventListener('pointerup', up, true)
+    removeEventListener('pointercancel', up, true)
+    peek.style.opacity = 0
+    const fast = Math.abs(dx) / (u.timeStamp - t0) > .5
+    if (u.type == 'pointerup' && -dx * side > 0 && (Math.abs(dx) > 120 || fast)) buzz(), go(n, side)
+    else el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 420, easing: SPRING })
+    el.style.transform = ''
+  }
+  addEventListener('pointermove', move, true)
+  addEventListener('pointerup', up, true)
+  addEventListener('pointercancel', up, true)
+}, true)
+// Laptops: Alt+Left and Alt+Right step through the tabs.
+addEventListener('keydown', e => { const d = e.altKey && { ArrowLeft: -1, ArrowRight: 1 }[e.key]; d && TABS[idx + d] && go(TABS[idx + d], d) })
+if (TABS.length) {
+  await go(TABS.includes(localStorage.tab) ? localStorage.tab : TABS[0], 0)
+  // Every tab's script is small: fetch them all once the first is up, so later switches are instant.
+  setTimeout(() => TABS.forEach(n => import(`./${n}.js`)), 1200)
+} else main.textContent = 'No tabs are on. Turn one on in ~/.config/aospad/config.'
 </script>
 </body>
 </html>

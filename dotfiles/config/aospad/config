@@ -4,6 +4,8 @@
 # A module's tab (music, airdrop) shows only where that module is installed.
 # Takes effect on the next connection (aospad exits a minute after the last).
 
+# At a glance: agents and their asks, CPU and memory, the desktop, notifications
+home = on
 mixer = on
 task = on
 bluetooth = on
