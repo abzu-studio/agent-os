@@ -19,7 +19,7 @@ Everything the desktop needs is a small Rust tool drawn in one sharp,
 liquid-glass design language, nothing runs until it is needed, and every
 update can be undone from the boot menu.
 
-![Agent OS: the task manager and Bluetooth panel tiled under the top bar](docs/media/desktop.png)
+![Agent OS: the command palette over the task manager, with the notification center open beside the keybind wallpaper](docs/media/desktop.png)
 
 ## Highlights
 
@@ -66,8 +66,8 @@ and Deny.
 </td>
 </tr>
 <tr>
-<td><img src="tools/crates/aospal/preview.png" alt="The command palette searching apps, windows, settings, keybinds and files"></td>
-<td><img src="tools/crates/aoslive/preview.png" alt="The notification center with now playing, Claude sessions and notifications"></td>
+<td><img src="docs/media/palette.png" alt="The command palette searching apps, windows, settings, keybinds and files"></td>
+<td><img src="docs/media/notifications.png" alt="The notification center with now playing, Claude sessions and notifications"></td>
 </tr>
 <tr>
 <td>
@@ -86,8 +86,8 @@ priority, noise suppression, EQ and per-app routing.
 </td>
 </tr>
 <tr>
-<td><img src="tools/crates/aosset/preview.png" alt="Settings, open on the theme section"></td>
-<td><img src="tools/crates/aosmix/preview.png" alt="aosmix, the mixer"></td>
+<td><img src="docs/media/settings.png" alt="Settings in the light theme, open on modules"></td>
+<td><img src="docs/media/mixer.png" alt="aosmix, the mixer"></td>
 </tr>
 </table>
 
@@ -101,9 +101,11 @@ module you can switch off, and runs nothing on the desktop until it is opened:
 Mixer, Task, Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings,
 Activity and Snapshots.
 
-![The companion app's mixer tab](docs/media/companion.png)
+![A tour of the companion app: Activity, Clipboard, Palette, Settings and Snapshots](docs/media/companion-tour.gif)
 
-![The companion app's Activity tab in light mode, and the Clipboard, Snapshots and Settings tabs in dark mode](docs/media/companion-tabs.png)
+| | |
+|---|---|
+| ![The companion app's mixer tab](docs/media/companion.png) | ![The companion app's Activity tab in light mode, and the Clipboard, Snapshots and Settings tabs in dark mode](docs/media/companion-tabs.png) |
 
 **And the rest.** **Print** captures a region, **Ctrl+Print** copies the text
 in it, and **Super+Print** asks Claude about it; **Super+Ctrl+V** is the
@@ -113,8 +115,8 @@ performance profile and pauses background work until it exits.
 
 | | |
 |---|---|
-| ![Top bar](tools/crates/aosbar/preview.png) **aosbar**, the top bar | ![Bluetooth](tools/crates/aosblue/preview.png) **aosblue**, Bluetooth |
-| ![Task manager](tools/crates/aostop/preview.png) **aostop**, the task manager | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper |
+| ![Task manager](docs/media/task.png) **aostop**, the task manager | ![Bluetooth](docs/media/bluetooth.png) **aosblue**, Bluetooth, here in the light theme |
+| ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the live keybind wallpaper | ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, speaking a reply |
 
 Every tool is documented in [`tools/`](tools/README.md).
 
@@ -217,8 +219,8 @@ module, host) every change is sorted into, and follow the
 [code of conduct](CODE_OF_CONDUCT.md). Report security issues privately as
 described in [SECURITY.md](SECURITY.md).
 
-Screenshots are rendered from each tool's `--preview` mode and the companion
-app, with demo data only.
+Screenshots are the tools' own renders (`--preview`) and the companion app's
+own pages, staged with fictional demo data only.
 
 ## License and credits
 
