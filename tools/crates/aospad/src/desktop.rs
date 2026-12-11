@@ -120,15 +120,13 @@ impl crate::Module for Desktop {
             [2] => r#"hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })"#.into(),
             [3] => r#"hl.dsp.window.float({ action = "toggle" })"#.into(),
             [4] => "hl.dsp.window.close()".into(),
-            // Run by Hyprland: daynight restarts aospad, so it must not be our child.
-            [5] => {
-                let home = std::env::var_os("HOME").unwrap_or_default();
-                format!(
-                    r#"hl.dsp.exec_cmd("{}/.config/agent-os/repo/scripts/daynight toggle")"#,
-                    home.display()
-                )
-            }
-            [6] => r#"hl.dsp.exec_cmd("pidof hyprlock || hyprlock")"#.into(),
+            // Run by Hyprland: daynight restarts aospad, and the lock outlives
+            // it, so neither may be our child.
+            [k @ (5 | 6)] => format!(
+                r#"hl.dsp.exec_cmd("{}/.config/agent-os/repo/scripts/{}")"#,
+                std::env::var_os("HOME").unwrap_or_default().display(),
+                if k == 5 { "daynight toggle" } else { "lock" }
+            ),
             _ => return,
         };
         let _ = hypr(&format!("dispatch {lua}"));

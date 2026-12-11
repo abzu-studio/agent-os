@@ -201,8 +201,8 @@ hl.config({
         -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
         -- games: smooth frame pacing under the 165 Hz cap, no desktop flicker. 0 = off.
         vrr = 2,
-        -- If the lock screen ever crashes, the session stays locked and a fresh
-        -- hyprlock can take it over.
+        -- If the lock screen ever crashes, the session stays locked and
+        -- scripts/lock starts a fresh hyprlock that takes it over.
         allow_session_lock_restore = true,
     },
     -- Scan fullscreen "game" windows straight out, skipping composition
@@ -300,9 +300,8 @@ hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local
 -- Settings (agent-os/tools/crates/aosset): display, sound, network, theme, modules
 hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("HOME") .. "/.local/bin/aosset"), { description = "Settings" })
 
--- Lock screen (themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
-local lock = "pidof hyprlock || hyprlock"
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock), { description = "Lock screen" })
+-- Lock screen (scripts/lock, themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/lock"), { description = "Lock screen" })
 
 -- Your AI agent (aosagent: Settings > Agent picks it): its desktop app, else a terminal
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosagent open"), { description = "Open your AI agent" })
