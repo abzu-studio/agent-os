@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# The "no idle services" rule as a check. Prints only problems; exit 0 = lean.
+#   scripts/lean              this machine: enabled units, running services, active timers
+#   scripts/lean repo         the repo alone (CI): dotfiles/units.txt and the unit files it ships
+#   scripts/lean wakeups [s]  processes waking more than once a second over s seconds (default 10);
+#                             meant for an idle machine (cleantest, or with nothing open)
+#
+# The rule: a unit enabled at boot starts on demand (socket, path, D-Bus) or exits when
+# done (Type=oneshot). In dotfiles/units.txt, a service that stays running says why with
+# "# resident: <why>"; a package's oneshot, whose unit file the repo doesn't ship, with
+# "# oneshot: <what>". A timer fires at most twice a day and never wakes the machine from
+# sleep, unless "# wakes: <why>".
+set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+GAP=43200   # seconds between two firings of a timer, at least
+
+# The tag the units.txt line of a unit gives it: resident, oneshot, wakes, or nothing.
+tag() { awk -v u="$1" '$3 == u && match($0, /#[[:space:]]*(resident|oneshot|wakes):/) {
+    s = substr($0, RSTART, RLENGTH); gsub(/[#:[:space:]]/, "", s); print s; exit}' "$DOTFILES/units.txt"; }
+# Shortest time in seconds between two firings of the timer whose unit text is on stdin
+# (drop-ins included); 0 if it wakes the machine from sleep.
+gap() {
+    local k v s min=$GAP t=()
+    while IFS='=' read -r k v; do
+        case $k in
+            OnCalendar) [[ -z $v ]] && t=() || mapfile -t -O "${#t[@]}" t < <(
+                systemd-analyze calendar --iterations=5 -- "$v" | sed -n 's/^ *\(Next elapse\|Iteration #[0-9]*\): //p' |
+                    while read -r d; do date -d "$d" +%s; done) ;;
+            OnUnitActiveSec|OnUnitInactiveSec) [[ -z $v ]] && continue
+                s=$(systemd-analyze timespan -- "$v" | sed -n 's/^ *μs: //p'); (( s / 1000000 < min )) && min=$(( s / 1000000 )) ;;
+            WakeSystem) [[ ${v,,} == @(yes|true|on|1) ]] && min=0 ;;
+        esac
+    done
+    printf '%s\n' "${t[@]}" | sort -nu | awk -v m="$min" 'NR > 1 && $1 - p < m {m = $1 - p} {p = $1} END {print m}'
+}
+# A timer that fires too often or wakes the machine: what's wrong with it, or nothing.
+timer_bad() {
+    local g; g=$(gap)
+    (( g >= GAP )) || [[ $(tag "$1") == wakes ]] && return
+    (( g )) && echo "fires every $(( g / 60 )) min" || echo "wakes the machine from sleep"
+}
+hint="(make it start on demand, or say why in units.txt: # resident: <why>)"
+
+case ${1-} in
+repo)
+    while read -r _ state unit; do
+        [[ $state == enable ]] || continue
+        f=$(find "$DOTFILES" -path '*systemd*' -name "$unit" -print -quit)
+        case $unit in
+            *.socket|*.path|*.target) ;;
+            *.timer) [[ -z $f ]] && continue; w=$(timer_bad "$unit" < "$f")
+                [[ -z $w ]] || echo "x $unit $w (make it rarer, or say why in units.txt: # wakes: <why>)" ;;
+            *.service)
+                [[ -n $f ]] && grep -qx 'Type=oneshot' "$f" && continue
+                t=$(tag "$unit")
+                if [[ -n $f ]]; then [[ $t == resident ]] || echo "x $unit is enabled and stays running $hint"
+                else [[ $t == @(resident|oneshot) ]] || echo "x $unit (a package's): say in units.txt whether it stays running (# resident: <why>) or exits (# oneshot: <what>)"; fi ;;
+            *) echo "x $unit: enable only sockets, paths, timers and services" ;;
+        esac
+    done < <(unitlist) ;;
+wakeups)
+    # Wakeups = context switches of all a process's threads; kernel threads left out.
+    snap() { awk '/^Name:/ {n = $2} /^Tgid:/ {g = $2} /^PPid:/ {k = ($2 == 2 || g == 2)}
+                  /ctxt_switches:/ && !k {c[g] += $2; if (!(g in name)) name[g] = n}
+                  END {for (g in c) print g, c[g], name[g]}' /proc/[0-9]*/task/*/status 2>/dev/null | LC_ALL=C sort -k1,1; }
+    s=${2:-10}; a=$(snap); sleep "$s"
+    LC_ALL=C join <(echo "$a") <(snap) | awk -v s="$s" '($4 - $2) / s > 1 {printf "~ %s (%s): %.1f wakeups/s\n", $3, $1, ($4 - $2) / s}' ;;
+'')
+    # Enabled at boot: only what units.txt asks for. Besides: getty@ (ly falls back to it),
+    # NetworkManager-dispatcher (an alias NetworkManager starts on demand).
+    want=" $(unitlist | awk '$2 == "enable" || $2 == "dbus" {print $3}' | xargs) getty@.service NetworkManager-dispatcher.service "
+    for f in "" --user; do
+        systemctl $f list-unit-files --state=enabled --no-legend --type=service,timer | awk '{print $1}' |
+            while read -r u; do [[ $want == *" $u "* ]] || echo "~ enabled but not in units.txt: $u"; done
+        # Running: started on demand (a socket, path or timer, or a D-Bus name), resident by
+        # units.txt, or the session itself.
+        systemctl $f list-units --type=service --state=running --no-legend --plain | awk '{print $1}' |
+            while read -r u; do
+                case $u in user@*|getty@*|*-getty@*|console-getty.service) continue ;; esac
+                [[ $(tag "$u") == resident || -n $(systemctl $f show -p TriggeredBy -p BusName --value -- "$u" | tr -d '[:space:]') ]] ||
+                    echo "x running, not on demand: $u $hint"
+            done
+        systemctl $f list-units --type=timer --state=active --no-legend --plain | awk '{print $1}' |
+            while read -r u; do w=$(systemctl $f cat -- "$u" 2>/dev/null | timer_bad "$u"); [[ -z $w ]] || echo "x timer $u $w"; done
+    done ;;
+*) sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1 ;;
+esac | { out=$(cat); [[ -z $out ]] || { echo "$out"; exit 1; }; }

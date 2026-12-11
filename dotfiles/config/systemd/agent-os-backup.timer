@@ -1,11 +1,12 @@
-# Checks hourly; scripts/backup only backs up when the last one is a day old,
-# so a PC that is off, asleep or gaming at a set hour still gets its daily backup.
+# Daily. Persistent: a backup missed while the PC was off runs at the next login,
+# one missed while asleep at resume. scripts/backup waits out a game, then runs.
 [Unit]
-Description=Agent OS backup check
+Description=Agent OS daily backup
 
 [Timer]
-OnCalendar=hourly
-RandomizedDelaySec=10min
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
 
 [Install]
 WantedBy=timers.target
