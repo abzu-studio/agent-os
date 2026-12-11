@@ -50,6 +50,8 @@ pub struct Sess {
     pub scenes: Scenes,
     pub scene: usize,
     _bus: gst::bus::BusWatchGuard,
+    /// The agents' state (0 idle, 1 working, 2 asking) and its watch, while this runs.
+    pub agent: (u8, Option<gio::FileMonitor>),
     // Last: the portal session closes after the graph has stopped.
     _cast: Option<Screen>,
 }
@@ -271,6 +273,7 @@ impl Sess {
             scenes,
             scene: 0,
             _bus: watch,
+            agent: (0, None),
             _cast: cast,
         };
         s.show(0);

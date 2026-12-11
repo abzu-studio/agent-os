@@ -25,9 +25,13 @@ and one encode. Built so your AI agent can run it as easily as you can.
   (`Cast <date>.marks`), ready for chapters and highlight clips.
 - **Stop:** the bar shows **REC** / **LIVE** while either runs; click it, or
   `aoscast stop` (`stop record`, `stop stream` for one).
+- **Highlights:** `aoscast clips` cuts a clip for each mark of your newest
+  recording (20 s before the mark to 10 s after), copied without re-encoding,
+  next to it as `Cast <date> · 01 <label>.mp4`. `aoscast clips FILE` for an
+  older one; *Cut highlights* in the companion app does the same.
 - **Scenes:** **Super+Shift+C** or `aoscast scene next` (or `aoscast scene
   Talk`) glides to another layout while you record or stream; see *Scenes*.
-- **Companion app:** the Cast tab records, goes live, marks, switches scenes
+- **Companion app:** the Cast tab records, goes live, marks, cuts highlights, switches scenes
   from a deck of big buttons, and shows the stream's bitrate and dropped data,
   with quick bitrate and frame-rate picks.
 
@@ -44,6 +48,21 @@ $ aoscast status
 `rec` and `live` are seconds running (null when off); `err` is empty when the
 last command worked (the exit status says the same). `aoscast watch` streams a
 line a second while something runs.
+
+Cast also follows your agents by itself, whichever agent you use. While it
+records or streams it watches the notification centre's agent state (one
+inotify watch, nothing polls) and:
+
+- **marks the recording** when an agent starts working (`agent starts`), asks
+  you something (`agent asks`) and finishes (`agent done`), so `aoscast clips`
+  gives you the highlights of a session without touching a key;
+- **switches scenes** when the scenes file says so:
+
+  ```
+  on working Talk     # an agent is working: show the Talk scene
+  on asking Screen    # it needs you: back to the full screen
+  on idle Screen
+  ```
 
 ## Scenes
 
@@ -111,5 +130,4 @@ screen alone. The file is read when a recording or stream starts.
 
 ## Coming next
 
-Scene changes driven by your agent's activity, a live agent-trace overlay,
-and highlight clips cut from the marks.
+A live agent-trace overlay source.
