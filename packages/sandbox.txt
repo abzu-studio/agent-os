@@ -1,0 +1,3 @@
+# Module "sandbox": what Claude Code's sandbox needs on Linux
+bubblewrap   # filesystem and network namespaces for each command (no daemon)
+socat        # relays the sandbox's proxy; runs only while a command does

@@ -1,0 +1,40 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "excludedCommands": [
+      "sudo *",
+      "pacman *",
+      "yay *",
+      "systemctl *",
+      "journalctl *",
+      "docker *",
+      "podman *"
+    ],
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "*.github.com",
+        "*.githubusercontent.com",
+        "crates.io",
+        "*.crates.io",
+        "static.rust-lang.org",
+        "registry.npmjs.org",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "archlinux.org",
+        "*.archlinux.org"
+      ]
+    }
+  },
+  "permissions": {
+    "deny": [
+      "Read(~/.config/agent-os/backup.env)",
+      "Read(~/.local/share/keyrings/**)",
+      "Read(~/.config/BraveSoftware/**/Login Data*)",
+      "Read(~/.config/BraveSoftware/**/Cookies*)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.1password/**)"
+    ]
+  }
+}
