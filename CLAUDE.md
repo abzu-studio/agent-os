@@ -61,7 +61,7 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 ## A public product
 
 The repo is public and every change ships to strangers. Follow
-`CONTRIBUTING.md`:
+`docs/CONTRIBUTING.md`:
 - Frame every change as a product feature for any user, never as one
   person's setup: name things by what they do (`game-low-latency`, not after
   one game), and put one machine's choices only in `hosts/`.

@@ -1,0 +1,80 @@
+# Companion app
+
+The companion app puts every desktop module on a tablet or laptop as a touch
+surface: the mixer's faders, the task manager, Bluetooth, your agents'
+sessions with Allow and Deny, the clipboard, the command palette, Settings
+and more. It is a web app your machine serves on the local network, so there
+is nothing to install from a store, and it looks and themes like the desktop.
+
+![The companion app's Settings tab, and the Activity, AirDrop, Updates and Snapshots tabs](media/companion-tabs.png)
+
+## Pair a device
+
+1. On the desktop, open Settings, Companion (**Super+I**), or run `aospad url`.
+   It shows an address such as `http://192.168.1.20:7700/`.
+2. Open that address in the browser of a tablet or laptop on the same network.
+3. The desktop shows a six-digit code in a notification. Type it on the
+   device. That device is now paired and stays paired.
+4. Add it to the home screen so it opens full screen like an app: in Safari,
+   Share, **Add to Home Screen**; in Chrome or Edge, **Install app**.
+
+The address uses the machine's address on your network. Reserve that address
+in your router (a DHCP reservation) so the home-screen app keeps working.
+
+The bar's tablet outline, beside your agent's spark, lights up while a device
+is connected.
+
+## The tabs
+
+| Tab | What it does |
+|---|---|
+| Home | The machine at a glance: agent sessions (answer their requests right there), CPU, memory, the workspace and focused window, the newest notifications |
+| Activity | Every agent session with Allow and Deny, then the notification center |
+| Mixer | Every strip and bus of the mixer, live both ways; drag apps between Game, Chat and Music |
+| Task | The task manager's graphs; tap one for its processes, hold End to stop one |
+| Bluetooth | Power, scan, connect, disconnect and forget devices |
+| Voice | What voice is doing, the conversation and its settings; **Talk** is a tap of Super+Space (module `claude`) |
+| Desktop | Workspaces as tiles, move the focused window, fullscreen, float, close, light or dark, lock |
+| Music | YouTube Music: now playing, your feed, library, likes and up next (module `music`) |
+| Clipboard | The desktop's clipboard history; send text to the desktop's clipboard |
+| Palette | The command palette; tap a result to run it on the desktop |
+| Settings | The desktop's Settings: display, sound, network, theme, updates, agent, modules, companion |
+| Snapshots | System snapshots, and **Take a snapshot** ([snapshots](snapshots.md)) |
+| AirDrop | Receive on or off, Accept or Decline, send received files on (module `airdrop`) |
+
+Swipe in from the left or right edge for the next tab, or press Alt+Left and
+Alt+Right on a laptop. Your agents' sessions show as live traces on every tab.
+If the desktop stops answering, the last picture stays on screen, dimmed,
+until it reconnects by itself.
+
+To hide a tab, set it to `off` in `~/.config/aospad/config`. Tabs for modules
+you haven't turned on don't show.
+
+## Security
+
+- **Local network only.** The firewall opens the companion's port (7700) only
+  to private and local addresses, and the app drops anything else.
+- **Paired devices only.** Everything but the pairing page needs a paired
+  device's key, kept in a cookie that other sites can't use. The machine
+  stores only a hash of each key.
+- **Codes are hard to guess and easy to see.** A code works for two minutes
+  and three tries; after five wrong codes in a row, pairing pauses for an
+  hour. Every code shows on the desktop, so someone guessing is seen.
+- **Forget a device** in Settings, Companion (on the desktop or in the app):
+  its connections close at once and it has to pair again.
+
+The connection is plain HTTP on your own network. Don't open port 7700 on
+your router.
+
+## Cost
+
+Nothing runs while no device is connected: systemd holds the port and starts
+the companion server on the first connection, and it exits a minute after the
+last device leaves. A tab starts its desktop side only while it is open.
+Serving uses about 3 MB of memory.
+
+## Turn it off
+
+```sh
+systemctl --user disable --now aospad.socket
+```

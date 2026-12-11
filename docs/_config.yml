@@ -1,0 +1,43 @@
+# The documentation site, built by GitHub Pages (Jekyll) from docs/ on main:
+# https://abzu-studio.github.io/agent-os/. Pages stay plain Markdown that reads the
+# same on GitHub; the layout adds the Instrument look and the navigation below.
+title: Agent OS
+description: An Arch-based Linux distribution built around AI agents, and obsessively optimized.
+repo: https://github.com/abzu-studio/agent-os
+baseurl: /agent-os
+permalink: pretty
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  syntax_highlighter_opts:
+    disable: true
+# Rendered too, though the plugin skips files named like this by default.
+include: [CONTRIBUTING.md]
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-relative-links
+  - jekyll-titles-from-headings
+relative_links:
+  enabled: true
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+# Sidebar, in reading order; Previous and Next follow it too.
+nav:
+  - group: Start
+    pages: [index.md, install.md, first-steps.md, keybindings.md]
+  - group: Use
+    pages: [modules.md, agents.md, companion.md, updates.md, snapshots.md, troubleshooting.md]
+  - group: Modules
+    pages: [gaming.md, power.md, 1password.md, sandbox.md, hardware.md, secrets.md]
+  - group: Project
+    pages: [CONTRIBUTING.md, architecture.md, performance.md, supply-chain.md]
+# Shorter sidebar names where a page's own title is long.
+labels:
+  index.md: Overview
+  snapshots.md: Snapshots
+  sandbox.md: Agent sandbox
+  CONTRIBUTING.md: Contributing

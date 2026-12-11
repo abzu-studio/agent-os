@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/abzu-studio/agent-os?color=3341c9)](https://github.com/abzu-studio/agent-os/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3341c9)](LICENSE)
 
-[Install](#install) · [Tour](#tour) · [Modules](#modules-and-hosts) · [Docs](#documentation) · [Releases](https://github.com/abzu-studio/agent-os/releases) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [Tour](#tour) · [Modules](#modules-and-hosts) · [Docs](#documentation) · [Releases](https://github.com/abzu-studio/agent-os/releases) · [Contributing](docs/CONTRIBUTING.md)
 
 </div>
 
@@ -255,6 +255,12 @@ Not automated: downloading the Epic Games Launcher AppImage to
 
 ## Documentation
 
+The full guide is at **[abzu-studio.github.io/agent-os](https://abzu-studio.github.io/agent-os/)**:
+[install](docs/install.md), [first steps](docs/first-steps.md),
+[keybindings](docs/keybindings.md), [modules](docs/modules.md),
+[agents](docs/agents.md), [the companion app](docs/companion.md) and
+[troubleshooting](docs/troubleshooting.md). Also:
+
 - [Roadmap](https://abzu-studio.github.io/agent-os/roadmap/): a live map of every area and where its work stands, from ideas to released
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
@@ -280,7 +286,7 @@ changed in a release.
 ## Contributing
 
 Issues and pull requests are welcome. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md), which explains the layers (base, hardware,
+[CONTRIBUTING.md](docs/CONTRIBUTING.md), which explains the layers (base, hardware,
 module, host) every change is sorted into, and follow the
 [code of conduct](CODE_OF_CONDUCT.md). Report security issues privately as
 described in [SECURITY.md](SECURITY.md).
