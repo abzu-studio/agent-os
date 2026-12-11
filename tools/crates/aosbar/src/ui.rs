@@ -62,6 +62,8 @@ pub enum Action {
     Claude,
     Bluetooth,
     DayNight,
+    /// The power profile's gauge: the next profile.
+    Power,
     Fullscreen,
     /// The notification center (aoslive), from the bell or the session count.
     Center,
@@ -95,6 +97,8 @@ pub struct View<'a> {
     pub companion: bool,
     /// aoslive: (unread notifications, Claude sessions working, requests waiting).
     pub live: (usize, usize, usize),
+    /// Module power: 0 saver, 1 balanced, 2 performance; None when it is off.
+    pub power: Option<u8>,
     /// BlueZ: None without an adapter, else (powered, devices connected).
     pub bluetooth: Option<(bool, usize)>,
     /// What the pointer is over, and how far its tint has faded in (0..1).
@@ -264,6 +268,26 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         });
     }
 
+    // Then the power profile's gauge (module power): the needle low, level or
+    // high, accent at performance; a click moves to the next profile.
+    if let Some(p) = v.power {
+        bx -= 4.0 + b;
+        if let Some(f) = hover_on(Action::Power) {
+            chip(c, bx, b, f);
+        }
+        let col = match p {
+            0 => Rgba::hex(t.dim, 1.0),
+            1 => fg,
+            _ => Rgba::hex(t.accent, 1.0),
+        };
+        gauge_icon(c, (bx + b / 2.0) * s, cy, 6.5 * s, p, col);
+        hits.push(Hit {
+            x0: bx,
+            x1: bx + b,
+            action: Action::Power,
+        });
+    }
+
     // Then light/dark: the sun by day, the moon by night; a click flips it
     // until the next scheduled switch (scripts/daynight toggle).
     bx -= 4.0 + b;
@@ -301,6 +325,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
     });
 
     hits
+}
+
+/// A gauge: the upper half of a ring and a needle from its hub, pointing left
+/// (level 0), up (1) or right (2), a little above level at the sides; `r` in radius.
+fn gauge_icon(c: &mut Canvas, cx: f32, cy: f32, r: f32, level: u8, col: Rgba) {
+    let (hy, w) = (cy + r * 0.35, r * 0.16);
+    let bb = (cx - r - 1.0, hy - r - 1.0, cx + r + 1.0, hy + w + 1.0);
+    c.shape(bb, col, |x, y| {
+        let ring = ((x - cx).hypot(y - hy) - r * 0.95).abs() - w;
+        ring.max(y - hy)
+    });
+    let a = std::f32::consts::PI * (1.1 + 0.4 * f32::from(level.min(2)));
+    let (dy, dx) = a.sin_cos();
+    c.line((cx, hy), (cx + dx * r * 0.62, hy + dy * r * 0.62), w, col);
 }
 
 /// A sun (disc and eight rays) or a crescent moon, `r` in radius.

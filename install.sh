@@ -77,6 +77,8 @@ links() {
             cmp -s -- "$src" "$dst" && { ok "$dst"; continue; }
             s=sudo; [[ $dst == "$HOME"/* ]] && s=
             $s install -Dm644 -- "$src" "$dst"
+            # Permissions on /sys and the like: now, not only from the next boot.
+            [[ $dst != /etc/tmpfiles.d/* ]] || sudo systemd-tmpfiles --create -- "$dst"
         fi
         ok "$dst"
     done < <(manifest)

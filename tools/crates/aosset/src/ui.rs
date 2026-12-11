@@ -3,7 +3,7 @@
 //! and scrolls when it is taller than the window.
 
 use ab_glyph::FontVec;
-use aosset::{Act, backup, display, display::Monitor, host::Module, net, night, themes};
+use aosset::{Act, backup, display, display::Monitor, host::Module, net, night, power, themes};
 
 use crate::draw::{Canvas, Rgba, text_width};
 use crate::theme::Theme;
@@ -19,16 +19,18 @@ pub enum Sec {
     Display,
     Sound,
     Network,
+    Power,
     Theme,
     Session,
     Backups,
     Modules,
 }
 
-pub const SECS: [Sec; 7] = [
+pub const SECS: [Sec; 8] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
+    Sec::Power,
     Sec::Theme,
     Sec::Session,
     Sec::Backups,
@@ -41,6 +43,7 @@ impl Sec {
             Sec::Display => "Display",
             Sec::Sound => "Sound",
             Sec::Network => "Network",
+            Sec::Power => "Power",
             Sec::Theme => "Theme",
             Sec::Session => "Session",
             Sec::Backups => "Backups",
@@ -115,6 +118,7 @@ pub struct View<'a> {
     pub session: (bool, usize),
     pub backup: &'a backup::Status,
     pub night: night::Night,
+    pub power: power::Power,
     /// The slider being dragged.
     pub drag: Option<Slide>,
     /// Seconds since the epoch, for "3 h ago".
@@ -671,6 +675,64 @@ impl P<'_, '_> {
         self.note(y, "After a reinstall: scripts/backup restore", t.dim);
     }
 
+    fn power(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let pw = v.power;
+        let has = |l: &[String]| l.iter().any(|m| m == "power");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the power module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        self.chips(
+            y,
+            "Power profile",
+            &power::NAMES.map(String::from),
+            pw.profile,
+            |i| Hit::Do(Act::Profile(i)),
+        );
+        let line = match pw.profile {
+            0 => "Quieter and cooler: the fans and the CPU hold back.",
+            1 => "Fast when you work, efficient when you don't.",
+            _ => "Highest clocks and power limits, louder fans.",
+        };
+        self.note(y, line, t.dim);
+        if pw.game {
+            self.note(
+                y,
+                "A game is running: Performance until it exits.",
+                t.accent,
+            );
+        } else if v.on.iter().any(|m| m == "gaming") {
+            self.note(y, "Games always run at Performance.", t.dim);
+        }
+        *y += 10.0;
+        self.chips(
+            y,
+            "Sleep when idle",
+            &power::SLEEPS.map(String::from),
+            pw.sleep,
+            |i| Hit::Do(Act::Sleep(i)),
+        );
+        self.note(
+            y,
+            "Never while a video plays, a game runs or a window is fullscreen.",
+            t.dim,
+        );
+        *y += 10.0;
+        self.chip(
+            self.x0,
+            *y + 14.0,
+            "Sleep now",
+            false,
+            Hit::Do(Act::Suspend),
+        );
+        *y += 34.0;
+    }
+
     fn modules(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         for (i, m) in v.catalog.iter().enumerate() {
@@ -732,6 +794,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Display => p.display(&mut y),
         Sec::Sound => p.sound(&mut y),
         Sec::Network => p.network(&mut y),
+        Sec::Power => p.power(&mut y),
         Sec::Theme => p.theme(&mut y),
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),

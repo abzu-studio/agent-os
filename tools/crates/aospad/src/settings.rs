@@ -8,12 +8,16 @@
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"wall":bool,"mods":
 //! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
-//! last,state,why],"busy":bool,"err":".."}` (backup: module installed, destination
-//! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed).
+//! last,state,why],"power":[ready,profile,sleep,game,gaming],"profiles":[names],
+//! "sleeps":[names],"busy":bool,"err":".."}` (backup: module installed, destination
+//! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed;
+//! power: module installed, indexes into profiles and sleeps, a game holds
+//! performance, the gaming module is on).
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
 //! `hdr m 0|1`, `bright m pct`, `night i`, `warm kelvin`, `dev slot i`,
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
-//! `wall 0|1` (1 keybinds), `module i`, `install`, `rescan`, `session 0|1`, `backup`, `backup setup`:
+//! `wall 0|1` (1 keybinds), `module i`, `install`, `rescan`, `session 0|1`, `backup`,
+//! `backup setup`, `profile i`, `sleep i`, `suspend`:
 //! [`aosset::Act`], same indexes.
 
 use std::io::{self, Read};
@@ -21,7 +25,7 @@ use std::os::fd::AsFd;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use aosset::{Act, State, display, net, night, themes};
+use aosset::{Act, State, display, net, night, power, themes};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::js;
@@ -119,18 +123,28 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
-        let has = |l: &[String]| l.iter().any(|m| m == "backup");
+        let has = |m: &str, l: &[String]| l.iter().any(|x| x == m);
+        let ready = |m: &str| has(m, &st.on) && has(m, &st.applied);
         let b = &st.backup;
         let backup = format!(
             "[{},{},{},{},{}]",
-            has(&st.on) && has(&st.applied),
+            ready("backup"),
             b.set,
             b.last,
             js(&b.state),
             js(&b.why)
         );
+        let p = st.power;
+        let power = format!(
+            "[{},{},{},{},{}]",
+            ready("power"),
+            p.profile,
+            p.sleep,
+            p.game,
+            has("gaming", &st.on)
+        );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"power":{power},"profiles":{},"sleeps":{},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,
@@ -146,6 +160,8 @@ impl Settings {
             st.pending(),
             st.session.0,
             st.session.1,
+            list(power::NAMES.map(js)),
+            list(power::SLEEPS.map(js)),
             st.jobs.busy(),
             js(&self.err),
         )
@@ -194,6 +210,9 @@ impl crate::Module for Settings {
             "session" => Act::Session(n() == Some(1)),
             "backup" if m == "backup setup" => Act::BackupSetup,
             "backup" => Act::Backup,
+            "profile" => Act::Profile(n().unwrap_or(usize::MAX)),
+            "sleep" => Act::Sleep(n().unwrap_or(usize::MAX)),
+            "suspend" => Act::Suspend,
             _ => return,
         };
         self.err = self.st.act(a).err().unwrap_or_default();

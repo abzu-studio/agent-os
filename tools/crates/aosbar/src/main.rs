@@ -118,6 +118,8 @@ struct Bar {
     companion: bool,
     /// aoslive's notifications and Claude sessions (ui::View::live).
     live: (usize, usize, usize),
+    /// Module power's profile (ui::View::power).
+    power: Option<u8>,
     /// BlueZ's state, kept current from its signals; None without a system bus.
     bt: Option<(aosblue::dbus::Bus, aosblue::bluez::Bt)>,
 
@@ -191,6 +193,7 @@ fn run() -> Res<()> {
         watch: companion_watch(),
         companion: companion_marker().exists(),
         live: live(),
+        power: power(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
@@ -274,9 +277,9 @@ fn run() -> Res<()> {
                     .is_some_and(|w| rustix::io::read(w, &mut b).is_ok())
                 {}
                 let on = companion_marker().exists();
-                let l = live();
-                bar.dirty |= on != bar.companion || l != bar.live;
-                (bar.companion, bar.live) = (on, l);
+                let (l, p) = (live(), power());
+                bar.dirty |= on != bar.companion || l != bar.live || p != bar.power;
+                (bar.companion, bar.live, bar.power) = (on, l, p);
             }
             (ready(&fds[0]), ev.is_some() && ready(&fds[1]), bt_ready)
         };
@@ -368,6 +371,7 @@ impl Bar {
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             companion: self.companion,
             live: self.live,
+            power: self.power,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
             hover: self.tinted.map(|a| (a, self.glide[2].x)),
             marker: (self.glide[0].x, self.glide[1].x),
@@ -447,6 +451,7 @@ impl Bar {
                 spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
             Action::DayNight => spawn("~/.config/agent-os/repo/scripts/daynight toggle"),
+            Action::Power => spawn("~/.config/agent-os/repo/scripts/power next"),
             Action::Center => spawn("~/.local/bin/aoslive center"),
             Action::Fullscreen => {
                 if let Some(h) = self.hypr.as_mut() {
@@ -489,6 +494,21 @@ fn companion_marker() -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map_or_else(std::env::temp_dir, Into::into)
         .join("aospad")
+}
+
+/// Module power: the profile in use (0 saver, 1 balanced, 2 performance, also
+/// while a game holds it), from `scripts/power`'s and game mode's runtime files;
+/// None when the module is off.
+fn power() -> Option<u8> {
+    let p = std::fs::read_to_string(companion_marker().with_file_name("aospower")).ok()?;
+    if companion_marker().with_file_name("aosgame").exists() {
+        return Some(2);
+    }
+    Some(match p.trim() {
+        "power-saver" => 0,
+        "performance" => 2,
+        _ => 1,
+    })
 }
 
 /// aoslive's state file: "<unread> <working> <asking>".
@@ -580,6 +600,7 @@ fn preview(out: &str) -> ExitCode {
             clock: Some(&clock),
             companion: true,
             live: (2, 1, 1),
+            power: Some(1),
             bluetooth: Some((true, 1)),
             hover: Some((Action::Workspace(3), 1.0)),
             marker: font.as_ref().map_or((0.0, 0.0), |f| {

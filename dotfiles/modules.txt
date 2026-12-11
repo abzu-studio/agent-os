@@ -1,7 +1,8 @@
 # Optional modules: <name> <what it adds>. A host turns them on in
 # hosts/<name>/host.conf (MODULES=(...)); Settings lists them from here.
-gaming     Low-latency game rules, NTSYNC, performance CPU preference, Epic Games Launcher
+gaming     Low-latency game rules, NTSYNC, performance profile while a game runs, Epic Games Launcher
 1password  1Password app, CLI and SSH agent for ssh and git
 music      YouTube Music without a browser (Super+Y, companion tab)
 nopasswd   sudo without a password, for unattended agents; understand the risk first
 backup     Encrypted daily backups (restic) of your files and keys, to a drive or the cloud
+power      Power profiles (saver, balanced, performance) and sleep when idle
