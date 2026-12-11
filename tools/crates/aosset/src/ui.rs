@@ -1,6 +1,8 @@
 //! Layout, painting and hit testing, in layout units (times `scale` when
 //! drawn). A rail of sections on the left; the open section fills the rest
-//! and scrolls when it is taller than the window.
+//! and scrolls when it is taller than the window. The first-run setup
+//! (`aosset welcome`) shows a few sections as numbered steps instead, with
+//! Back, Next and Skip under them.
 
 use ab_glyph::FontVec;
 use aosset::{
@@ -16,6 +18,18 @@ const RAIL: f32 = 150.0;
 /// The narrowest layout.
 pub const W: f32 = 620.0;
 const ROW: f32 = 44.0;
+/// The first-run setup's button strip.
+const FOOT: f32 = 60.0;
+
+/// The first-run setup's steps (aosset::welcome), in order.
+pub const STEPS: [Sec; 6] = [
+    Sec::Network,
+    Sec::Agent,
+    Sec::Modules,
+    Sec::Theme,
+    Sec::Companion,
+    Sec::Backups,
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sec {
@@ -127,6 +141,11 @@ pub struct View<'a> {
     /// Installed agents (id, label, command) and the id of the one in use.
     pub agents: &'a [(String, String, String)],
     pub agent: &'a str,
+    /// The first-run setup is showing.
+    pub welcome: bool,
+    /// Agents that come as modules (catalog index, label), and the one picked.
+    pub picks: &'a [(usize, String)],
+    pub picked: Option<usize>,
     pub catalog: &'a [Module],
     pub on: &'a [String],
     pub applied: &'a [String],
@@ -646,10 +665,26 @@ impl P<'_, '_> {
         let (v, t) = (self.v, self.v.t);
         let b = v.backup;
         let has = |l: &[String]| l.iter().any(|m| m == "backup");
+        if v.welcome && !has(v.on) {
+            self.note(
+                y,
+                "Encrypted daily backups to a drive, a server or the cloud.",
+                t.dim,
+            );
+            if let Some(i) = v.catalog.iter().position(|m| m.name == "backup") {
+                self.chip(self.x0, *y + 14.0, "Turn on", true, Hit::Do(Act::Module(i)));
+                *y += 34.0;
+            }
+            return;
+        }
         if !has(v.on) || !has(v.applied) {
             self.note(
                 y,
-                "Turn on the backup module in Modules, then install it.",
+                if v.welcome {
+                    "On: it installs when you finish. Choose where backups go in Settings then."
+                } else {
+                    "Turn on the backup module in Modules, then install it."
+                },
                 t.dim,
             );
             return;
@@ -848,8 +883,43 @@ impl P<'_, '_> {
         );
     }
 
+    /// The first-run setup's agent step: an agent module, or none.
+    fn pick(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        for (k, (i, label)) in v.picks.iter().enumerate() {
+            let on = v.picked == Some(k);
+            let about = &v.catalog[*i].about;
+            self.row(
+                y,
+                label,
+                about,
+                on,
+                Hit::Do(Act::Pick(k)),
+                if on { "" } else { "Use" },
+                false,
+            );
+        }
+        let none = v.picked.is_none();
+        let act = if none { "" } else { "Use" };
+        self.row(
+            y,
+            "None",
+            "No AI agent for now",
+            none,
+            Hit::Do(Act::Pick(usize::MAX)),
+            act,
+            false,
+        );
+        *y += 12.0;
+        self.note(y, "It installs when you finish. Super+A opens it.", t.dim);
+        self.note(y, "Any other agent: ~/.config/agent-os/agents.txt", t.dim);
+    }
+
     fn agent(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
+        if v.welcome {
+            return self.pick(y);
+        }
         if v.agents.is_empty() {
             self.note(y, "No AI agent is installed.", t.signal);
             self.note(
@@ -941,6 +1011,43 @@ impl P<'_, '_> {
     }
 }
 
+impl P<'_, '_> {
+    /// The setup's strip under step `i`: Skip on the left; Back and Next (on
+    /// the last step, Finish) on the right.
+    fn footer(&mut self, i: usize) {
+        let (v, t) = (self.v, self.v.t);
+        let y = v.h - FOOT;
+        self.rect((RAIL, y, v.w - RAIL, FOOT), Rgba::hex(t.bg, 1.0));
+        self.rect(
+            (RAIL + PAD - 10.0, y, v.w - RAIL - 2.0 * PAD + 6.0, 1.0),
+            Rgba::hex(t.dim, 0.3),
+        );
+        let cy = y + FOOT / 2.0;
+        let n = self.hits.len();
+        self.chip(
+            self.x0 - 11.0,
+            cy,
+            "Skip setup",
+            false,
+            Hit::Do(Act::Finish(false)),
+        );
+        let (label, next) = match STEPS.get(i + 1) {
+            Some(&s) => ("Next", Hit::Tab(s)),
+            None => ("Finish", Hit::Do(Act::Finish(true))),
+        };
+        let w = self.width(12.0, label) + 22.0;
+        let mut x = self.x1 - w;
+        self.chip(x, cy, label, true, next);
+        if i > 0 {
+            x -= self.width(12.0, "Back") + 22.0 + 4.0;
+            self.chip(x, cy, "Back", false, Hit::Tab(STEPS[i - 1]));
+        }
+        // Over the section scrolled under it: these win the hit test.
+        let f: Vec<_> = self.hits.drain(n..).collect();
+        self.hits.splice(0..0, f);
+    }
+}
+
 /// Paint the panel into `c` (physical pixels); returns the hit regions and
 /// the height the open section needs, in layout units.
 pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
@@ -957,6 +1064,14 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
     // The open section, scrolled.
     let top = PAD - v.scroll;
     let mut y = top;
+    let step = STEPS.iter().position(|s| *s == v.sec).filter(|_| v.welcome);
+    if let Some(i) = step {
+        let k = v.scale;
+        let c = Rgba::hex(t.dim, 1.0);
+        let s = format!("Step {} of {}", i + 1, STEPS.len());
+        p.c.caps(v.font, 10.0 * k, p.x0 * k, (y + 4.0) * k, &s, c);
+        y += 16.0;
+    }
     p.text(p.x0, y + 14.0, 15.0, v.sec.name(), t.text);
     y += 40.0;
     if !v.status.is_empty() {
@@ -975,10 +1090,18 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Agent => p.agent(&mut y),
         Sec::Modules => p.modules(&mut y),
     }
-    let need = y - top + PAD;
-    // The rail: section names; the open one washed in the accent with a marker.
+    let need = y - top + PAD + if v.welcome { FOOT } else { 0.0 };
+    // The rail: section names (in the setup, its numbered steps); the open one
+    // washed in the accent with a marker.
     let mut ry = PAD;
-    for s in SECS {
+    if v.welcome {
+        let k = v.scale;
+        let c = Rgba::hex(t.accent, 1.0);
+        p.c.caps(v.font, 11.0 * k, 22.0 * k, (ry + 10.0) * k, "Welcome", c);
+        ry += 32.0;
+    }
+    let rail: &[Sec] = if v.welcome { &STEPS } else { &SECS };
+    for (i, &s) in rail.iter().enumerate() {
         let r = (8.0, ry, RAIL - 16.0, 36.0);
         let h = Hit::Tab(s);
         let open = s == v.sec;
@@ -988,8 +1111,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         } else if p.hovered(h) {
             p.slab(r, true, (t.text, aoskit::HOVER));
         }
+        let mut x = 22.0;
+        if v.welcome {
+            // Steps already passed number in the accent.
+            let n = format!("{}  ", i + 1);
+            let c = if step.is_some_and(|k| i < k) {
+                t.accent
+            } else {
+                t.dim
+            };
+            p.text(x, ry + 18.0, 13.0, &n, c);
+            x += p.width(13.0, &n);
+        }
         p.text(
-            22.0,
+            x,
             ry + 18.0,
             13.0,
             s.name(),
@@ -997,6 +1132,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         );
         p.hits.push((r, h));
         ry += 40.0;
+    }
+    if let Some(i) = step {
+        p.footer(i);
     }
     // A scroll hint: a thin bar at the right edge while there is more.
     if need > v.h {

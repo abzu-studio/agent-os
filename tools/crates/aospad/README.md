@@ -48,6 +48,12 @@ the desktop stops answering, the last picture stays on screen, dimmed, under
 **Reconnecting**, and comes back by itself. A tab's script is fetched once,
 so after the first second every switch is instant.
 
+**Setup tab** (module `welcome`): the first-run setup, the same steps as the
+desktop's (network, agent, modules, theme, companion, backups) with Back, Next
+and Skip. It is first while the setup waits, so a device paired during it
+lands there, and it goes away once the setup is finished on either side. Its
+page and module are the Settings tab's, shown as steps.
+
 **Home tab**: the machine at a glance. Each agent session with its trace and
 state, and a permission request answered right there (Deny, Allow); CPU as a
 big number over the last minute's trace, memory as a segmented meter, load and
@@ -131,6 +137,7 @@ on to a device nearby.
 `~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
 
 ```
+setup = on
 home = on
 mixer = on
 task = on

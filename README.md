@@ -174,7 +174,9 @@ git clone https://github.com/abzu-studio/agent-os ~/agent-os   # any path works
 reboot
 ```
 
-**First steps.** Log in at the ly screen, then:
+**First steps.** Log in at the ly screen. The first login opens a short
+setup (Wi-Fi, your AI agent, modules, light or dark, the companion app,
+backups); skip it any time, and change everything later in Settings. Then:
 
 | Keys | Does |
 |---|---|
@@ -212,6 +214,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 
 | Module | Adds |
 |---|---|
+| `welcome` | The first-run setup at the first login, on the desktop and in the companion app. On by default |
 | `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
 | `updates` | One-command updates (`agent-os update`, Settings, the companion app) with a snapshot first, a changelog, a daily check and a bar indicator; rolls itself back if the desktop doesn't start after it ([guide](docs/updates.md)) |
 | `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
