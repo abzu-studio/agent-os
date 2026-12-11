@@ -2,7 +2,8 @@
 # Every tool in tools/crates with a README gets a public face of its own: a
 # read-only mirror, github.com/abzu-studio/mini-releases-<tool>, with its page,
 # history and signed standalone builds. The code stays in this repository.
-# Run by CI (.github/workflows/mini-releases.yml and release.yml), never by hand.
+# Run by CI (.github/workflows/mini-releases.yml and release.yml) from the top of
+# a checkout, never by hand.
 #
 #   mini-releases sync                      mirror every tool's history, creating missing mirrors
 #   mini-releases release <tag> [<last>]    after the build: a signed release on each mirror
@@ -13,7 +14,7 @@
 set -euo pipefail
 shopt -s nullglob
 OWNER=abzu-studio MAIN=https://github.com/abzu-studio/agent-os
-cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+cd "$(git rev-parse --show-toplevel)"   # the checkout it runs in, which may be an older release
 
 tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs ]] && basename "$c"; done; }
 # The tool's sources and the workspace crates it links (aoskit, aosblue...).

@@ -43,11 +43,13 @@ jobs:
     steps:
       - run: pacman -Syu --noconfirm --needed rust git github-cli openssh libxkbcommon
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {fetch-depth: 0, persist-credentials: false, ref: '${{ inputs.tag }}'}
+        with: {fetch-depth: 0, persist-credentials: false}
       - run: |
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: no tool releases"; exit 0; }
           [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
           git config --global --add safe.directory "$PWD"
-          [ -n "$TAG" ] || { TAG=$(git describe --tags --abbrev=0) && git checkout -q "$TAG"; }
+          # This commit's script, run on the release's checkout (older ones have none).
+          cp scripts/mini-releases "$RUNNER_TEMP/"
+          git checkout -q "${TAG:=$(git describe --tags --abbrev=0)}"
           (cd tools && cargo build -q --release --locked --workspace)
-          scripts/mini-releases release "$TAG" "$LAST"
+          "$RUNNER_TEMP/mini-releases" release "$TAG" "$LAST"
