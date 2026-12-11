@@ -129,6 +129,7 @@ name = "aostop"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosagent",
  "aosglass",
  "rustix",
  "smithay-client-toolkit",
