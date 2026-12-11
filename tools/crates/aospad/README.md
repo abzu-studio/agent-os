@@ -3,7 +3,7 @@
 The Agent OS companion app: a web app the machine serves on the LAN for any
 phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
-is a module you switch on or off, one for each desktop module: Mixer, Task,
+is a module you switch on or off, one for each desktop module: Home, Mixer, Task,
 Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings, Activity,
 Snapshots and AirDrop.
 
@@ -33,6 +33,27 @@ keep the home-screen app working.
 The top bar's tablet outline, right of your agent's spark, lights up while the companion app
 is connected. The home-screen icon is the same tablet, drawn in the theme's
 colours when it is fetched (`icon.png`).
+
+**Moving around**: the tab strip scrolls sideways when the tabs outrun the
+screen; the open tab's marker springs to it. Swipe in from the left or right
+edge for the tab beside it (the next tab's name waits at the edge), or press
+Alt+Left/Right on a laptop. Tabs slide in and out on aoskit's critically
+damped spring, and every tap ticks the finger (vibration on Android, the
+switch haptic on iOS 18 and later). Right of the tabs, every AI agent session
+on the desktop is a still scope trace (spikes while it works, a square wave
+when it waits for you, flat when done) on every tab; tap one for Activity. If
+the desktop stops answering, the last picture stays on screen, dimmed, under
+**Reconnecting**, and comes back by itself. A tab's script is fetched once,
+so after the first second every switch is instant.
+
+**Home tab**: the machine at a glance. Each agent session with its trace and
+state, and a permission request answered right there (Deny, Allow); CPU as a
+big number over the last minute's trace, memory as a segmented meter, load and
+uptime (tap for Task); the workspace and focused window with Light/Dark and
+Lock; the newest notifications (tap for Activity); and every tab as a
+numbered tile. Its own numbers are four reads of `/proc` a second while it is
+open; the rest follows the Activity and Desktop modules, so each number has one
+source.
 
 **Mixer tab**: every strip and bus of aosmix, live both ways with the desktop
 window. Drag a fader from where your finger lands (several at once), double-tap
@@ -108,6 +129,7 @@ on to a device nearby.
 `~/.config/aospad/config` (linked from `dotfiles/config/aospad/config`):
 
 ```
+home = on
 mixer = on
 task = on
 bluetooth = on
@@ -146,8 +168,10 @@ phone/tablet ──HTTP/WebSocket──> aospad.socket :7700 ──> aospad ─�
 - **LAN only, paired devices only.** Peers outside private, link-local and
   loopback addresses are dropped; everything but the pairing page needs a
   paired device's cookie (`HttpOnly`, `SameSite=Strict`), and a WebSocket from
-  another site's page is refused. Plain HTTP, so no service worker; the
-  manifest and Apple's meta tags make the standalone app.
+  another site's page is refused. Plain HTTP, so no service worker (browsers
+  allow one only over HTTPS); the manifest (full screen where the browser
+  allows it, in the theme's colours, with a vector icon that fits any launcher
+  mask) and Apple's meta tags make the standalone app.
 - **Theme.** The page's colours are the active theme's `colors.toml`, read on
   every page load. Square corners, monospace, like the rest of Agent OS.
 
