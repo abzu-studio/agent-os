@@ -26,8 +26,8 @@ jobs:
   macos:
     # The tools' macOS apps (scripts/macos-app) on a real Mac: the Rust code for
     # macOS passes clippy, each app builds into a .dmg, and its engine works
-    # there (aostop reads this machine, aosclip keeps a copy). The .dmg files
-    # are kept for a week, to try a PR.
+    # there (aostop reads this machine, aosclip keeps a copy, aosmusic serves).
+    # The .dmg files are kept for a week, to try a PR.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -54,6 +54,11 @@ jobs:
           export XDG_STATE_HOME=$RUNNER_TEMP/state
           printf 'copied on a Mac' | $c store && $c list | grep -q 'copied on a Mac' && $c get "$($c list | cut -f1)" | grep -q Mac
           hdiutil detach -quiet /tmp/aosclip
+          hdiutil attach -quiet -mountpoint /tmp/aosmusic dist/aosmusic-macos.dmg
+          m=/tmp/aosmusic/aosmusic.app/Contents/Helpers/aosmusic
+          $m serve & d=$! && sleep 2
+          $m state | grep -q '"account"' && kill $d
+          hdiutil detach -quiet /tmp/aosmusic
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: {name: macos-apps, path: dist/*.dmg, retention-days: 7}
   lint:
