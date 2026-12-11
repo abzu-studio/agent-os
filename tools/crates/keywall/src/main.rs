@@ -172,7 +172,10 @@ struct Wall {
     compositor: CompositorState,
     shm: Shm,
     pool: aoskit::shm::Pool,
+    shell: LayerShell,
     layer: LayerSurface,
+    /// The layer closed with no screen to move to: open it when one comes.
+    lost: bool,
     fonts: paint::Fonts,
     groups: Vec<binds::Group>,
     theme: theme::Theme,
@@ -180,7 +183,6 @@ struct Wall {
     size: (u32, u32),
     scale: i32,
     dirty: bool,
-    exit: bool,
 }
 
 fn run() -> Res<()> {
@@ -201,17 +203,7 @@ fn run() -> Res<()> {
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh)?;
     let shell = LayerShell::bind(&globals, &qh)?;
-    let surface = compositor.create_surface(&qh);
-    let layer = shell.create_layer_surface(&qh, surface, Layer::Background, Some("keywall"), None);
-    layer.set_anchor(Anchor::all());
-    layer.set_size(0, 0);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-    // Empty input region: clicks fall through to the desktop.
-    if let Ok(r) = Region::new(&compositor) {
-        layer.wl_surface().set_input_region(Some(r.wl_region()));
-    }
-    layer.commit();
+    let layer = new_layer(&compositor, &shell, &qh);
 
     let mut w = Wall {
         registry: RegistryState::new(&globals),
@@ -219,7 +211,9 @@ fn run() -> Res<()> {
         shm: Shm::bind(&globals, &qh)?,
         pool: Default::default(),
         compositor,
+        shell,
         layer,
+        lost: false,
         fonts: fonts()?,
         groups: read_binds(&dir),
         theme: theme::Theme::load(),
@@ -227,11 +221,10 @@ fn run() -> Res<()> {
         size: (0, 0),
         scale: 1,
         dirty: false,
-        exit: false,
     };
 
     let mut ev = Vec::new();
-    while !w.exit {
+    loop {
         queue.dispatch_pending(&mut w)?;
         if w.dirty {
             w.draw()?;
@@ -304,10 +297,39 @@ fn run() -> Res<()> {
             }
         }
     }
-    Ok(())
+}
+
+/// The wallpaper layer: full screen, under everything, clicks fall through.
+fn new_layer(c: &CompositorState, shell: &LayerShell, qh: &QueueHandle<Wall>) -> LayerSurface {
+    let layer = shell.create_layer_surface(
+        qh,
+        c.create_surface(qh),
+        Layer::Background,
+        Some("keywall"),
+        None,
+    );
+    layer.set_anchor(Anchor::all());
+    layer.set_size(0, 0);
+    layer.set_exclusive_zone(-1);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+    if let Ok(r) = Region::new(c) {
+        layer.wl_surface().set_input_region(Some(r.wl_region()));
+    }
+    layer.commit();
+    layer
 }
 
 impl Wall {
+    /// Open the layer again after its screen went away (unplugged, or woken from
+    /// sleep and re-added): on another screen now, or on the next one to appear.
+    fn reopen(&mut self, qh: &QueueHandle<Self>) {
+        self.lost = self.output.outputs().next().is_none();
+        if !self.lost {
+            self.layer = new_layer(&self.compositor, &self.shell, qh);
+            self.size = (0, 0);
+        }
+    }
+
     fn draw(&mut self) -> Res<()> {
         self.dirty = false;
         let s = self.scale.max(1);
@@ -387,14 +409,18 @@ impl OutputHandler for Wall {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.output
     }
-    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: wl_output::WlOutput) {
+        if self.lost {
+            self.reopen(qh);
+        }
+    }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
 impl LayerShellHandler for Wall {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
-        self.exit = true;
+    fn closed(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &LayerSurface) {
+        self.reopen(qh);
     }
     fn configure(
         &mut self,
