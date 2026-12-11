@@ -15,9 +15,10 @@
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aosblue::dbus::{Arg, Bus, RETURN, SIGNAL, Val};
@@ -41,6 +42,8 @@ AirDrop with iPhones, iPads and Macs nearby (their AirDrop set to Everyone).
 const VISIBLE: u64 = 600;
 /// A `browse` command keeps the radio browsing this long.
 const BROWSE: Duration = Duration::from_secs(30);
+/// Owly 0.5.0's receiver prompt (it has no JSON interface yet).
+const PROMPT: &str = "accept? [y/N] ";
 /// Quiet this long with the radio given back, and the daemon exits.
 const IDLE: Duration = Duration::from_secs(30);
 
@@ -193,18 +196,33 @@ fn send(args: Vec<String>) -> io::Result<()> {
 /// A running Owly command and what it has printed so far.
 struct Proc {
     child: Child,
-    out: ChildStdout,
+    out: fs::File,
     buf: Vec<u8>,
 }
 
 impl Proc {
-    fn spawn(args: &[&str], stdin: bool) -> io::Result<(Proc, Option<ChildStdin>)> {
-        let mut child = Command::new("owly")
-            .args(args)
-            .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let (out, i) = (child.stdout.take().expect("piped"), child.stdin.take());
+    /// `merged`: stderr into the same pipe (Owly 0.5.0 prints its progress
+    /// there, as text).
+    fn spawn(args: &[&str], stdin: bool, merged: bool) -> io::Result<(Proc, Option<ChildStdin>)> {
+        let mut c = Command::new("owly");
+        c.args(args)
+            .stdin(if stdin { Stdio::piped() } else { Stdio::null() });
+        let pipe = if merged {
+            let (r, w) = io::pipe()?;
+            c.stdout(w.try_clone()?).stderr(w);
+            Some(r)
+        } else {
+            c.stdout(Stdio::piped());
+            None
+        };
+        let mut child = c.spawn()?;
+        // The write end's parent copies go with `c`: EOF comes when Owly exits.
+        drop(c);
+        let out: OwnedFd = match pipe {
+            Some(r) => r.into(),
+            None => child.stdout.take().expect("piped").into(),
+        };
+        let (out, i) = (fs::File::from(out), child.stdin.take());
         Ok((
             Proc {
                 child,
@@ -224,6 +242,11 @@ impl Proc {
         while let Some(i) = self.buf.iter().position(|&c| c == b'\n') {
             let l: Vec<u8> = self.buf.drain(..=i).collect();
             v.push(String::from_utf8_lossy(&l).trim().to_string());
+        }
+        // Owly 0.5.0's receiver asks without a newline.
+        if self.buf.ends_with(PROMPT.as_bytes()) {
+            self.buf.clear();
+            v.push(PROMPT.trim().into());
         }
         if n == 0 {
             let _ = self.child.wait();
@@ -293,6 +316,11 @@ struct D {
     /// Notifications: (D-Bus serial of the Notify call, its id once known, what it does).
     notes: Vec<(u32, u32, Act)>,
     dirty: bool,
+    /// Owly speaks JSON Lines (after 0.5.0); else its text is read.
+    json: bool,
+    /// Text mode: the request being printed, and the last request's id.
+    asking: Option<Req>,
+    last: u64,
 }
 
 fn history() -> PathBuf {
@@ -395,7 +423,11 @@ impl D {
             return;
         }
         if let Some((_, i)) = &mut self.recv {
-            let _ = writeln!(i, "{}", json!({"id": id, "accept": yes}));
+            let _ = if self.json {
+                writeln!(i, "{}", json!({"id": id, "accept": yes}))
+            } else {
+                writeln!(i, "{}", if yes { "y" } else { "n" })
+            };
         }
         self.reqs.retain(|r| r.id != id);
         self.close_note(|a| matches!(a, Act::Answer(r) if *r == id));
@@ -571,16 +603,16 @@ impl D {
         let sending = self.outs.iter().any(|o| o.done.is_none());
         let want = self.visible > t || self.browse_until.is_some() || sending;
         match (&mut self.radio, want) {
-            (None, true) if !json_cli() => self.fail(
-                "AirDrop needs Owly newer than 0.5.0 (for its --json interface): install or update owly.",
-            ),
-            (None, true) => match Proc::spawn(&["radio", "up", "--json"], false) {
-                Ok((p, _)) => {
-                    self.radio = Some(p);
-                    self.dirty = true;
+            (None, true) => {
+                self.json = json_cli();
+                match Proc::spawn(&self.flags(&["radio", "up"]), false, !self.json) {
+                    Ok((p, _)) => {
+                        self.radio = Some(p);
+                        self.dirty = true;
+                    }
+                    Err(e) => self.fail(&format!("owly isn't installed or won't start: {e}")),
                 }
-                Err(e) => self.fail(&format!("owly isn't installed or won't start: {e}")),
-            },
+            }
             (Some(r), false) => r.term(),
             _ => {}
         }
@@ -590,7 +622,8 @@ impl D {
             let dir = home().join("Downloads");
             let _ = fs::create_dir_all(&dir);
             let d = dir.display().to_string();
-            if let Ok((p, Some(i))) = Proc::spawn(&["receive", "--json", "--dir", &d], true) {
+            let a = self.flags(&["receive", "--dir", &d]);
+            if let Ok((p, Some(i))) = Proc::spawn(&a, true, !self.json) {
                 self.recv = Some((p, i));
             }
         } else if !(ready && self.visible > t)
@@ -604,7 +637,7 @@ impl D {
             }
         }
         if ready && self.browse_until.is_some() && self.browse.is_none() {
-            self.browse = Proc::spawn(&["browse", "--json", "--seconds", "12"], false)
+            self.browse = Proc::spawn(&self.flags(&["browse", "--seconds", "12"]), false, false)
                 .ok()
                 .map(|p| p.0);
         }
@@ -623,7 +656,7 @@ impl D {
                     a.push("--");
                     a.extend(o.what.iter().map(String::as_str));
                 }
-                match Proc::spawn(&a, false) {
+                match Proc::spawn(&a, false, false) {
                     Ok((p, _)) => (o.proc, o.status) = (Some(p), "sending"),
                     Err(_) => (o.status, o.done) = ("failed", Some(Instant::now())),
                 }
@@ -651,7 +684,10 @@ impl D {
             if ready[i] {
                 match self.radio.as_mut().and_then(Proc::lines) {
                     Some(ls) => {
-                        if ls.iter().any(|l| l.contains("\"ready\"")) {
+                        if ls
+                            .iter()
+                            .any(|l| l.contains("\"ready\"") || l.contains(" is up: "))
+                        {
                             self.ready = true;
                             self.dirty = true;
                         }
@@ -680,10 +716,13 @@ impl D {
         if self.recv.is_some() {
             if ready[i] {
                 match self.recv.as_mut().and_then(|r| r.0.lines()) {
-                    Some(ls) => ls
-                        .iter()
-                        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-                        .for_each(|e| self.received(&e)),
+                    Some(ls) => {
+                        for l in ls {
+                            if let Some(e) = self.event(&l) {
+                                self.received(&e);
+                            }
+                        }
+                    }
                     None => self.recv = None,
                 }
             }
@@ -693,10 +732,8 @@ impl D {
             if ready[i] {
                 match self.browse.as_mut().and_then(Proc::lines) {
                     Some(ls) => {
-                        for e in ls
-                            .iter()
-                            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-                        {
+                        let found: Vec<Value> = ls.iter().filter_map(|l| self.peer(l)).collect();
+                        for e in found {
                             let id = e["id"].as_str().unwrap_or_default().to_string();
                             if e["event"] == "receiver" && !self.peers.iter().any(|p| p.0 == id) {
                                 let n = e["name"].as_str().unwrap_or(&id).to_string();
@@ -815,9 +852,80 @@ impl D {
         }
     }
 
+    /// Owly's arguments, with `--json` where it has it.
+    fn flags<'a>(&self, a: &[&'a str]) -> Vec<&'a str> {
+        let mut v = a.to_vec();
+        if self.json {
+            v.insert(if a[0] == "radio" { 2 } else { 1 }, "--json");
+        }
+        v
+    }
+
+    /// One receiver line as a JSON event; Owly 0.5.0's text turned into
+    /// the same events.
+    fn event(&mut self, l: &str) -> Option<Value> {
+        if self.json {
+            return serde_json::from_str(l).ok();
+        }
+        if let Some(who) = l.strip_suffix(" wants to send:") {
+            let sender = unquote(who.split(" (").next().unwrap_or(who));
+            self.last += 1;
+            self.asking = Some(Req {
+                id: self.last,
+                sender,
+                items: Vec::new(),
+            });
+            return None;
+        }
+        if l == PROMPT.trim() {
+            let r = self.asking.take()?;
+            return Some(
+                json!({"event": "request", "id": r.id, "sender": r.sender, "items": r.items, "timeout": 15}),
+            );
+        }
+        if let Some(a) = &mut self.asking {
+            // `"name" type size`, or `"url"` (the lines are trimmed).
+            let end = l
+                .strip_prefix('"')
+                .and_then(|t| t.find("\" ").or(t.rfind('"')))?;
+            a.items.push(unquote(&l[..end + 2]));
+            return None;
+        }
+        let id = self.last;
+        Some(match l {
+            "the request was withdrawn" | "timed out" => json!({"event": "withdrawn", "id": id}),
+            l if l.starts_with("transfer failed: ") => {
+                json!({"event": "failed", "id": id, "reason": &l[17..]})
+            }
+            l if l.starts_with('/') => json!({"event": "received", "id": id, "paths": [l]}),
+            l if l.starts_with('"') => json!({"event": "urls", "id": id, "urls": [unquote(l)]}),
+            _ => return None,
+        })
+    }
+
+    /// One browse line as a peer: JSON, or 0.5.0's `id "name" (address)`.
+    fn peer(&self, l: &str) -> Option<Value> {
+        if self.json {
+            return serde_json::from_str(l).ok();
+        }
+        let (id, rest) = l.split_once(' ')?;
+        let name = unquote(rest.trim_start().rsplit_once(" (")?.0);
+        Some(json!({"event": "receiver", "id": id, "name": name}))
+    }
+
     fn busy(&self) -> bool {
         self.radio.is_some() || !self.reqs.is_empty() || !self.outs.is_empty()
     }
+}
+
+/// A Rust `{:?}` string, as Owly 0.5.0 prints names.
+fn unquote(s: &str) -> String {
+    let s = s.trim();
+    let s = s
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(s);
+    s.replace("\\\"", "\"").replace("\\\\", "\\")
 }
 
 /// Whether the installed Owly has the JSON Lines interface aosdrop speaks
@@ -966,5 +1074,58 @@ fn serve() -> io::Result<()> {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_owly_050_text() {
+        let mut d = D::default();
+        assert!(
+            d.event(r#""Alex's \"Phone\"" ("iPhone15,2") wants to send:"#)
+                .is_none()
+        );
+        assert!(
+            d.event(r#""IMG 1.HEIC" public.heic 2400000 bytes"#)
+                .is_none()
+        );
+        assert!(d.event(r#""https://example.com/a""#).is_none());
+        let r = d.event("accept? [y/N]").expect("a request");
+        assert_eq!(r["event"], "request");
+        assert_eq!(r["sender"], r#"Alex's "Phone""#);
+        assert_eq!(r["items"], json!(["IMG 1.HEIC", "https://example.com/a"]));
+        let got = d.event("/home/u/Downloads/IMG 1.HEIC").expect("received");
+        assert_eq!(
+            (got["event"].as_str(), got["id"].as_u64()),
+            (Some("received"), Some(1))
+        );
+        assert_eq!(
+            d.event("timed out").expect("withdrawn")["event"],
+            "withdrawn"
+        );
+        assert!(d.event("seen by [fe80::1]").is_none());
+        let p = d
+            .peer(r#"a4432b5c90d3   "Studio Mac (2)" ([fe80::1%4]:8770)"#)
+            .expect("a peer");
+        assert_eq!(
+            (p["id"].as_str(), p["name"].as_str()),
+            (Some("a4432b5c90d3"), Some("Studio Mac (2)"))
+        );
+    }
+
+    #[test]
+    fn json_flags_go_after_the_command() {
+        let d = D {
+            json: true,
+            ..D::default()
+        };
+        assert_eq!(d.flags(&["radio", "up"]), ["radio", "up", "--json"]);
+        assert_eq!(
+            d.flags(&["receive", "--dir", "x"]),
+            ["receive", "--json", "--dir", "x"]
+        );
     }
 }

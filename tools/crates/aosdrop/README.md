@@ -49,6 +49,8 @@ Dolphin / palette / companion ──unix socket──> aosdrop (on demand) ─�
   only while visible, and exits half a minute after the radio is given back.
   owlyd doesn't exit by itself, so aosdrop stops it then (a polkit rule,
   `dotfiles/etc/polkit-1/rules.d/50-aosdrop.rules`, allows exactly that).
+- **Owly's CLI.** aosdrop reads its JSON Lines events (`--json`, after
+  Owly 0.5.0) and, from 0.5.0 itself, the same events from its text output.
 - **One small process.** Single-threaded, blocked in `poll(2)` over the
   socket, Owly's JSON Lines pipes and the session bus. Notifications go
   straight to `org.freedesktop.Notifications` with aosblue's D-Bus client.
