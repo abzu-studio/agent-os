@@ -14,6 +14,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 (( EUID )) || die "run as your user, not root (sudo is called when needed)"
 [[ -f /etc/arch-release ]] || die "Agent OS installs on top of Arch Linux"
 mkdir -p "$AOS"
+# One run at a time: two at once race on the same files and start the desktop twice.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/agent-os-install.lock"
+flock -n 9 || { warn "another install.sh is running, waiting for it"; flock 9; }
 [[ -z $HOST ]] || echo "$HOST" > "$AOS/host"
 ok "layers:$LAYERS(host ${HOST:-none})"
 # With scripts/snapshots set up: a snapshot to boot back to if this run breaks something.
@@ -192,9 +195,9 @@ tools() {
     # Hyprland itself, since a copy started from this shell would die with it.
     if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]] && ! game; then
         for n in $(grep -oP 'exec_cmd\(os.getenv\("HOME"\) \.\. "/.local/bin/\K[a-z]+(?="\))' "$DOTFILES/hypr/hyprland.lua"); do
-            d=$(pgrep -nxu "$USER" "$n") || true
-            [[ -n $d && $(readlink "/proc/$d/exe") != *" (deleted)" ]] && continue
-            [[ -z $d ]] || kill "$d"
+            d=$(pgrep -xu "$USER" "$n") || true
+            [[ $d == +([0-9]) && $(readlink "/proc/$d/exe") != *" (deleted)" ]] && continue
+            [[ -z $d ]] || kill $d   # every copy: two left running draw twice
             hyprctl -q dispatch "hl.dsp.exec_cmd(\"$HOME/.local/bin/$n\")" && ok "${d:+re}started $n"
         done
     fi
