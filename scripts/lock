@@ -11,3 +11,4 @@ for _ in 1 2 3 4 5; do
     hyprlock 9>&- && exit
     sleep 0.5
 done
+exit 1
