@@ -52,9 +52,9 @@ repo)
                 [[ -z $w ]] || echo "x $unit $w (make it rarer, or say why in units.txt: # wakes: <why>)" ;;
             *.service)
                 [[ -n $f ]] && grep -qx 'Type=oneshot' "$f" && continue
-                t=$(tag "$unit")
-                if [[ -n $f ]]; then [[ $t == resident ]] || echo "x $unit is enabled and stays running $hint"
-                else [[ $t == @(resident|oneshot) ]] || echo "x $unit (a package's): say in units.txt whether it stays running (# resident: <why>) or exits (# oneshot: <what>)"; fi ;;
+                tg=$(tag "$unit")
+                if [[ -n $f ]]; then [[ $tg == resident ]] || echo "x $unit is enabled and stays running $hint"
+                else [[ $tg == @(resident|oneshot) ]] || echo "x $unit (a package's): say in units.txt whether it stays running (# resident: <why>) or exits (# oneshot: <what>)"; fi ;;
             *) echo "x $unit: enable only sockets, paths, timers and services" ;;
         esac
     done < <(unitlist) ;;
