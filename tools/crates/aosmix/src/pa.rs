@@ -461,7 +461,18 @@ pub fn apply(c: &mut Conn, m: &Model, set: Set) -> Res<()> {
 /// device, point every device stream at its saved pick, and set the defaults
 /// (`defaults`).
 pub fn restore() -> Res<()> {
-    let mut c = Conn::open("aosmix")?;
+    // At login, or when the audio services restart together, the Pulse server
+    // can come up after the engine: wait for it (5 s) rather than leave the
+    // device streams unpointed.
+    let mut c = Conn::open("aosmix");
+    for _ in 0..50 {
+        if c.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        c = Conn::open("aosmix");
+    }
+    let mut c = c?;
     let mut m = Model::load(&mut c)?;
     for _ in 0..50 {
         if m.dev.iter().all(Option::is_some) {
