@@ -215,6 +215,8 @@ fn run() -> Res<()> {
         power: power(),
         update: update(),
         bt: aosblue::dbus::Bus::system().ok().map(|mut b| {
+            // The bar only watches: bluetoothd starts when something uses it.
+            b.start = false;
             let bt = aosblue::bluez::Bt::open(&mut b).unwrap_or_default();
             (b, bt)
         }),

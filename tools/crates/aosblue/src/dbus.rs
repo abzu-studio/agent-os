@@ -114,6 +114,9 @@ pub struct Bus {
     serial: u32,
     /// Messages read while waiting for a reply.
     held: Vec<Msg>,
+    /// Calls may start the service they name (D-Bus activation). Off for a
+    /// watcher such as the bar, which must not wake a daemon by looking.
+    pub start: bool,
 }
 
 impl AsFd for Bus {
@@ -164,6 +167,7 @@ impl Bus {
             buf: Vec::new(),
             serial: 0,
             held: Vec::new(),
+            start: true,
         };
         let hello = bus.call(
             "org.freedesktop.DBus",
@@ -278,7 +282,9 @@ impl Bus {
         }
         self.serial += 1;
         let mut m = W::default();
-        m.0.extend_from_slice(&[b'l', kind, 0, 1]);
+        // Flag 2: NO_AUTO_START.
+        let flags = if kind == CALL && !self.start { 2 } else { 0 };
+        m.0.extend_from_slice(&[b'l', kind, flags, 1]);
         m.u32(body.0.len() as u32);
         m.u32(self.serial);
         let mut f = W::default();
@@ -304,9 +310,13 @@ impl Bus {
         Ok(self.serial)
     }
 
-    /// Block until the reply to `serial` (holding other messages for `read`).
+    /// Block until the reply to `serial` (holding other messages for `read`),
+    /// at most 25 s (D-Bus's own reply timeout): a stuck service must not freeze
+    /// the caller.
     pub fn wait(&mut self, serial: u32) -> io::Result<Msg> {
         let nb = self.s.set_nonblocking(false);
+        self.s
+            .set_read_timeout(Some(std::time::Duration::from_secs(25)))?;
         let r = loop {
             match self.next(true) {
                 Ok(Some(m)) if m.reply == serial && matches!(m.kind, RETURN | ERROR) => {
@@ -317,6 +327,7 @@ impl Bus {
                 Err(e) => break Err(e),
             }
         };
+        self.s.set_read_timeout(None)?;
         if nb.is_ok() {
             self.s.set_nonblocking(true)?;
         }
