@@ -63,8 +63,13 @@ fn video(cfg: &Cfg) -> Result<(&'static str, String), String> {
         // OpenGL hands NVENC the frames: it imports the portal's DMA-BUFs
         // without a copy, and scales on the GPU with no CUDA toolkit needed.
         let chain = if has("glcolorscale") {
+            let scale = if size.is_empty() {
+                ""
+            } else {
+                "glcolorscale ! "
+            };
             format!(
-                "glupload ! glcolorconvert ! glcolorscale ! video/x-raw(memory:GLMemory),format=RGBA{size} ! nvh264enc name=venc"
+                "glupload ! glcolorconvert ! {scale}video/x-raw(memory:GLMemory),format=RGBA{size} ! nvh264enc name=venc"
             )
         } else {
             "cudaupload ! nvh264enc name=venc".into()
