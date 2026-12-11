@@ -9,6 +9,7 @@
 #                            of the session has no budget.
 #
 # what: "system" (the whole machine), "<program>" (your processes, by name, all threads;
+# "<program>@<unit>" when a service runs another's program, such as the mixer engine;
 # not this command's shell session, nor the terminal or ssh that runs it), or "<tool>" for binary sizes.
 # metrics: boot ms (kernel + initrd + userspace; not firmware or loader), mem MB
 # (system: used; program: PSS), cpu % of one core, wake /s (context switches),
@@ -40,12 +41,15 @@ skip=" $(awk '{sub(/.*\) /, ""); print $2}' "/proc/$sid/stat" 2>/dev/null) "
 # One sample: "pid name cpu-ticks ctxt-switches" for this user's processes, then the
 # system's busy ticks and context switches.
 sample() {
-    local p n x st
+    local p n u x st
     for p in /proc/[0-9]*; do
         [[ -O $p && -e $p/exe && $skip != *" ${p#/proc/} "* ]] || continue   # no kernel threads
         # stat after "(comm) ": state ppid pgrp session ... utime (12th) stime (13th)
         { read -r n <"$p/comm"; read -ra st < <(sed 's/.*) //' "$p/stat"); } 2>/dev/null || continue
         [[ ${st[3]} != "$sid" ]] || continue
+        # A program run as another service's (pipewire as the mixer engine): <name>@<unit>.
+        read -r u <"$p/cgroup" 2>/dev/null; u=${u##*/}
+        [[ $u != *.service ]] || { u=${u%.service}; [[ $u == "$n"* || $n == "$u"* ]] || n+=@$u; }
         x=$(awk '/ctxt_switches/ {s += $2} END {print s + 0}' "$p"/task/*/status 2>/dev/null) || continue
         echo "${p#/proc/} ${n// /_} $(( st[11] + st[12] )) $x"
     done
@@ -60,9 +64,9 @@ awk -v secs="$secs" -v hz="$hz" '
     END { for (n in cpu) printf "%s cpu %.1f\n%s wake %.1f\n", n, cpu[n] / hz / secs * 100, n, w[n] / secs }
 ' <(echo "$a") <(echo "$b")
 # Memory: PSS per program (shared pages split fairly), and what the system uses.
-for p in $(awk '$1 != "sys" {print $1}' <<<"$b"); do
-    n=$(cat "/proc/$p/comm" 2>/dev/null) && awk -v n="${n// /_}" '/^Pss:/ {print n, $2}' "/proc/$p/smaps_rollup" 2>/dev/null || true
-done | awk '{k[$1] += $2} END {for (n in k) printf "%s mem %.1f\n", n, k[n] / 1024}'
+while read -r p n _; do
+    [[ $p == sys ]] || awk -v n="$n" '/^Pss:/ {print n, $2}' "/proc/$p/smaps_rollup" 2>/dev/null || true
+done <<<"$b" | awk '{k[$1] += $2} END {for (n in k) printf "%s mem %.1f\n", n, k[n] / 1024}'
 awk '/^MemTotal/ {t = $2} /^MemAvailable/ {a = $2} END {printf "system mem %d\n", (t - a) / 1024}' /proc/meminfo
 # Installed tool binaries.
 for c in $(crates); do

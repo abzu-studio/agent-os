@@ -155,6 +155,8 @@ struct Bar {
     /// The compositor showed the last trace step: false while a step waits unseen
     /// (locked or hidden), so the trace stops until the bar is on screen again.
     shown: bool,
+    /// Trace steps so far, for [`aoskit::SEEN_EVERY`].
+    steps: u32,
 }
 
 /// Frame interval while something glides (~165 Hz).
@@ -239,6 +241,7 @@ fn run() -> Res<()> {
         trace: None,
         beat: Instant::now(),
         shown: true,
+        steps: 0,
     };
 
     while !bar.exit {
@@ -469,11 +472,14 @@ impl Bar {
         let surface = self.layer.wl_surface();
         let (x, y, w, h) = l.px;
         surface.damage_buffer(x as i32, y as i32, w as i32, h as i32);
-        surface.frame(
-            qh,
-            smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
-        );
-        self.shown = false;
+        self.steps = self.steps.wrapping_add(1);
+        if self.steps.is_multiple_of(aoskit::SEEN_EVERY) {
+            surface.frame(
+                qh,
+                smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
+            );
+            self.shown = false;
+        }
         if b.attach_to(surface).is_ok() {
             self.layer.commit();
         }
