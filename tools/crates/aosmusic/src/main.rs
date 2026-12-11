@@ -193,13 +193,31 @@ fn pick() -> io::Result<()> {
 }
 
 /// Wayland when there is one: a systemd unit lacks XDG_SESSION_TYPE, so
-/// Brave's own guess would be XWayland.
+/// Brave's own guess would be XWayland. (macOS has no such choice.)
 fn ozone() -> &'static str {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    if cfg!(target_os = "macos") {
+        "--no-default-browser-check"
+    } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         "--ozone-platform=wayland"
     } else {
         "--ozone-platform-hint=auto"
     }
+}
+
+/// The Chromium the sign-in runs in: Brave Origin on Agent OS; on macOS the
+/// first of Brave, Chrome or Edge that is installed.
+fn browser() -> &'static str {
+    if cfg!(not(target_os = "macos")) {
+        return "brave-origin";
+    }
+    [
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ]
+    .into_iter()
+    .find(|p| std::path::Path::new(p).exists())
+    .unwrap_or("Brave Browser")
 }
 
 /// Sign in on Google's own page, in a plain Brave window with a throwaway
@@ -210,7 +228,7 @@ fn ozone() -> &'static str {
 fn login() -> io::Result<()> {
     let dir = runtime().join("aosmusic-login");
     let _ = std::fs::remove_dir_all(&dir);
-    let brave = std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| "brave-origin".into());
+    let brave = std::env::var("AOSMUSIC_BROWSER").unwrap_or_else(|_| browser().into());
     // A fixed cookie key, the same for both runs: the profile never leaves $XDG_RUNTIME_DIR.
     let common = [
         format!("--user-data-dir={}", dir.display()),
@@ -483,9 +501,10 @@ impl Mpv {
                 "--ytdl=no",
                 // The name in MPRIS (Identity) and in the mixer's Now playing.
                 "--audio-client-name=YouTube Music",
-                // --no-config skips /etc/mpv/scripts, so load MPRIS by hand.
-                "--script=/usr/lib/mpv-mpris/mpris.so",
             ])
+            // --no-config skips /etc/mpv/scripts, so load MPRIS by hand (Linux;
+            // the macOS app publishes Now Playing itself).
+            .args(cfg!(target_os = "linux").then_some("--script=/usr/lib/mpv-mpris/mpris.so"))
             .arg(format!("--volume={vol}"))
             .arg(format!("--input-ipc-server={}", ipc.display()))
             .stdin(Stdio::null())
