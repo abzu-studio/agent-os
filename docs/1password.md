@@ -26,5 +26,4 @@ no-Electron rule: there is no native 1Password client).
 (Secret Service).
 
 ## Keyring
-The Secret Service keyring is `gnome-keyring` (needed by the Claude desktop app). `/etc/pam.d/ly`
-already unlocks it at login; no config change.
+1Password is not the system keyring; that is `gnome-keyring`, see [secrets](secrets.md).

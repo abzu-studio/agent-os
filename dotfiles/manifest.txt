@@ -21,6 +21,7 @@ link  config/systemd/aosdrop.socket        ~/.config/systemd/user/aosdrop.socket
 link  config/systemd/aosdrop.service       ~/.config/systemd/user/aosdrop.service                  airdrop
 link  config/kio/aosdrop.desktop           ~/.local/share/kio/servicemenus/aosdrop.desktop         airdrop
 link  config/kitty                          ~/.config/kitty
+link  config/brave-origin-flags.conf        ~/.config/brave-origin-flags.conf
 link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup
 link  config/systemd/agent-os-backup.timer  ~/.config/systemd/user/agent-os-backup.timer         backup
 link  config/systemd/agent-os-update.service ~/.config/systemd/user/agent-os-update.service       updates
@@ -40,6 +41,7 @@ copy  etc/udev/rules.d/60-ddc.rules         /etc/udev/rules.d/60-ddc.rules
 copy  etc/modules-load.d/i2c-dev.conf       /etc/modules-load.d/i2c-dev.conf
 copy  etc/tmpfiles.d/power.conf             /etc/tmpfiles.d/power.conf
 copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/managed-settings.d/50-agent-os.json  claude
+copy  etc/claude-code/managed-settings.d/60-sandbox.json /etc/claude-code/managed-settings.d/60-sandbox.json  sandbox
 copy  etc/codex/hooks.json                  /etc/codex/hooks.json                                   codex
 copy  etc/gemini-cli/settings.json          /etc/gemini-cli/settings.json                           gemini
 copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
