@@ -4,7 +4,8 @@
 //! itself out to fill its tile, closed with Esc. Single-threaded: it blocks in poll(2) on the
 //! Wayland socket and a PulseAudio connection (devices and apps). The mix
 //! itself and the meters live in shared memory with the engine (`aosmix::mix`).
-//! Meters repaint only their own rectangles, at most 30 times a second.
+//! Meters repaint only their own rectangles, at most 30 times a second, and only
+//! while the mixer is on screen.
 
 use aoskit::draw;
 use aoskit::theme;
@@ -226,16 +227,19 @@ fn run() -> Res<()> {
         }
         // Knobs: thicken while held, settle after; a frame each while they move.
         let moving = mx.step_press();
-        // Meters: read the engine's peaks once a frame, fall smoothly between.
-        // Timed from the last read, not the last draw: quiet meters draw nothing,
-        // and a draw-based wait would stay 0 and spin.
-        let wait = METER_FRAME.saturating_sub(mx.tick.elapsed());
-        if wait.is_zero() {
+        // Meters: read the engine's peaks at most once per METER_FRAME, and only after
+        // the compositor has shown the last frame. A hidden or locked mixer gets no
+        // frame callbacks, so it sleeps in poll until it is on screen again.
+        // Timed from the last read, not the last draw: quiet meters draw nothing.
+        let wait = (!mx.frame_pending).then(|| METER_FRAME.saturating_sub(mx.tick.elapsed()));
+        let due = wait.is_some_and(|w| w.is_zero());
+        if due {
             mx.meter();
         }
-        if !mx.frame_pending && (mx.dirty || mx.strips != 0 || (mx.meters_dirty && wait.is_zero()))
-        {
+        if !mx.frame_pending && (mx.dirty || mx.strips != 0 || (mx.meters_dirty && due)) {
             mx.draw(&qh);
+        } else if due {
+            mx.next_frame(&qh);
         }
         queue.flush()?;
         if mx.pa.buffered() {
@@ -245,16 +249,17 @@ fn run() -> Res<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
-        let ts = Timespec {
-            tv_sec: 0,
-            tv_nsec: if moving {
-                wait.min(Duration::from_millis(6))
-            } else {
-                wait
-            }
-            .max(Duration::from_millis(1))
-            .as_nanos() as _,
+        let wait = if moving {
+            Some(wait.map_or(Duration::from_millis(6), |w| {
+                w.min(Duration::from_millis(6))
+            }))
+        } else {
+            wait
         };
+        let ts = wait.map(|w| Timespec {
+            tv_sec: 0,
+            tv_nsec: w.max(Duration::from_millis(1)).as_nanos() as _,
+        });
         let (wl, ctl, th) = {
             let wl_fd = guard.connection_fd();
             let mut fds = [
@@ -262,7 +267,7 @@ fn run() -> Res<()> {
                 PollFd::new(mx.pa.fd(), PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
-            match poll(&mut fds, Some(&ts)) {
+            match poll(&mut fds, ts.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -376,6 +381,20 @@ impl Mixer {
             press: self.press.map(|p| p.x),
             kpress: (self.kpress.0, self.kpress.1.x),
         }
+    }
+
+    /// Nothing to draw: only ask to hear when the compositor shows the next frame.
+    fn next_frame(&mut self, qh: &QueueHandle<Self>) {
+        if !self.configured {
+            return;
+        }
+        let surface = self.window.wl_surface();
+        surface.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
+        );
+        surface.commit();
+        self.frame_pending = true;
     }
 
     fn draw(&mut self, qh: &QueueHandle<Self>) {

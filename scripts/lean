@@ -60,11 +60,14 @@ repo)
     done < <(unitlist) ;;
 wakeups)
     # Wakeups = context switches of all a process's threads; kernel threads left out.
-    snap() { awk '/^Name:/ {n = $2} /^Tgid:/ {g = $2} /^PPid:/ {k = ($2 == 2 || g == 2)}
-                  /ctxt_switches:/ && !k {c[g] += $2; if (!(g in name)) name[g] = n}
-                  END {for (g in c) print g, c[g], name[g]}' /proc/[0-9]*/task/*/status 2>/dev/null | LC_ALL=C sort -k1,1; }
-    s=${2:-10}; a=$(snap); sleep "$s"
-    LC_ALL=C join <(echo "$a") <(snap) | awk -v s="$s" '($4 - $2) / s > 1 {printf "~ %s (%s): %.1f wakeups/s\n", $3, $1, ($4 - $2) / s}' ;;
+    # cat, not awk on the files: a process gone mid-read must not end the scan.
+    snap() { cat /proc/[0-9]*/task/*/status 2>/dev/null | awk -v me="$me" '/^Name:/ {n = $2} /^Tgid:/ {g = $2} /^Pid:/ && $2 == g {name[g] = n}
+                  /^PPid:/ {k = $2 == 2 || g == 2 || g == me}   # kernel threads, this script
+                  /ctxt_switches:/ && !k {c[g] += $2}
+                  END {for (g in c) print g, c[g], name[g]}' | LC_ALL=C sort -k1,1; }
+    me=$BASHPID s=${2:-10}; a=$(snap); sleep "$s"; b=$(snap)
+    [[ -n $a && -n $b ]] || { echo "x could not read /proc"; exit; }
+    LC_ALL=C join <(echo "$a") <(echo "$b") | awk -v s="$s" '($4 - $2) / s > 1 {printf "~ %s (%s): %.1f wakeups/s\n", $3, $1, ($4 - $2) / s}' ;;
 '')
     # Enabled at boot: only what units.txt asks for. Besides: getty@ (ly falls back to it),
     # NetworkManager-dispatcher (an alias NetworkManager starts on demand).

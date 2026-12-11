@@ -238,7 +238,7 @@ fn run() -> Res<()> {
                 Card::Agent(_) => None,
             }));
             app.draw(&cards, notes.center, !notes.list.is_empty(), now, &arts);
-            app.pulse();
+            app.pulse(&q.handle());
             q.flush()?;
         }
         let wait = [
@@ -252,7 +252,7 @@ fn run() -> Res<()> {
         // An agent at work: its trace's next step. Not a redraw of the cards.
         let beat = ui
             .as_ref()
-            .filter(|u| !u.1.live.is_empty())
+            .filter(|u| !u.1.live.is_empty() && u.1.shown)
             .map(|u| aoskit::PULSE_FRAME.saturating_sub(u.1.beat.elapsed()));
         drop(cards);
         let mut changed = false;
@@ -678,6 +678,9 @@ struct App {
     live: Vec<draw::LiveTrace>,
     /// When the traces last moved.
     beat: Instant,
+    /// The compositor showed the last trace step: false while a step waits unseen
+    /// (locked or hidden), so the traces stop until the cards are on screen again.
+    shown: bool,
 }
 
 impl App {
@@ -738,6 +741,7 @@ impl App {
             last: None,
             live: Vec::new(),
             beat: Instant::now(),
+            shown: true,
         };
         Ok((queue, app))
     }
@@ -794,8 +798,12 @@ impl App {
 
     /// Step the traces of agents at work, when due: only their pixels are drawn
     /// and sent. If the compositor still holds the last frame, draw it all.
-    fn pulse(&mut self) {
-        if self.live.is_empty() || self.dirty || self.beat.elapsed() < aoskit::PULSE_FRAME {
+    fn pulse(&mut self, qh: &QueueHandle<Self>) {
+        if self.live.is_empty()
+            || !self.shown
+            || self.dirty
+            || self.beat.elapsed() < aoskit::PULSE_FRAME
+        {
             return;
         }
         self.beat = Instant::now();
@@ -813,6 +821,11 @@ impl App {
             let (x, y, w, h) = l.px;
             surface.damage_buffer(x as i32, y as i32, w as i32, h as i32);
         }
+        surface.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(surface.clone()),
+        );
+        self.shown = false;
         if b.attach_to(surface).is_ok() {
             self.layer.commit();
         }
@@ -1068,7 +1081,9 @@ impl CompositorHandler for App {
         _: wl_output::Transform,
     ) {
     }
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        self.shown = true;
+    }
     fn surface_enter(
         &mut self,
         _: &Connection,
