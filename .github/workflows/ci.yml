@@ -52,7 +52,7 @@ jobs:
       - name: layer tags are known layers
         shell: bash
         run: |
-          known=" $(grep -oP "printf '\K[a-z-]+(?=\\\\t)" scripts/hardware | xargs) $(awk '!/^#/ && NF {printf "%s ", $1}' dotfiles/modules.txt)"
+          known=" iso $(grep -oP "printf '\K[a-z-]+(?=\\\\t)" scripts/hardware | xargs) $(awk '!/^#/ && NF {printf "%s ", $1}' dotfiles/modules.txt)"
           bad=0
           while read -r where l; do
             [[ $known == *" $l "* ]] || { echo "$where: unknown layer $l"; bad=1; }

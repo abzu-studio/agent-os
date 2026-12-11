@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# Install Agent OS on a whole disk from the live installer image (iso/). The
+# graphical installer (aosinstall) runs it with the answers it collected; on its
+# own it installs unattended from a config file (docs/install.md).
+#
+#   scripts/install-os CONFIG     erase CONFIG's disk and install Agent OS on it
+#
+# CONFIG is key=value lines:
+#   disk=/dev/nvme0n1      the whole disk to erase; "auto" = the only fixed disk big enough
+#   user=  password=       password plain, or a crypt(3) hash (starts with $)
+#   hostname=agent-os  timezone=Region/City  locale=en_US.UTF-8  keyboard=us (XKB layout)
+#   modules=gaming music   snapshots=yes|no
+#
+# Layout: GPT with a 1 MiB BIOS boot partition, a 2 GiB EFI system partition
+# (/boot: kernels and snapshot entries) and btrfs for the rest, subvolumes @ (/),
+# @home, @log and @pkg (left out of system snapshots). Limine boots it, on UEFI
+# or BIOS. Then it is what every Agent OS install is: install.sh as the new
+# user (hardware layers detected there), and scripts/snapshots on UEFI.
+#
+# Progress goes to stdout as "@<percent> <what>"; the commands' output to
+# /tmp/agent-os-install.log. Run as root on the live system.
+set -Eeuo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+(( EUID == 0 )) || die "run as root, from the Agent OS installer"
+[[ -d /run/archiso ]] || die "runs from the Agent OS installer image only: it erases a whole disk"
+[[ -r ${1-} ]] || die "usage: install-os CONFIG"
+
+log=/tmp/agent-os-install.log m=agent-os-install t=/mnt
+disk='' user='' password='' hostname=agent-os timezone=UTC locale=en_US.UTF-8 keyboard=us modules='' snapshots=yes
+while IFS= read -r l; do
+    [[ $l =~ ^[[:space:]]*(disk|user|password|hostname|timezone|locale|keyboard|modules|snapshots)=(.*)$ ]] || continue
+    v=${BASH_REMATCH[2]}; v=${v%\"}; v=${v#\"}
+    printf -v "${BASH_REMATCH[1]}" %s "$v"
+done < "$1"
+
+# The disks the system could go on: whole, fixed, writable, 30 GB or more, not the
+# one this installer runs from.
+live=$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null)" 2>/dev/null || true)
+disks() { lsblk -dnbpo NAME,SIZE,TYPE,RO,RM | awk -v l="/dev/$live" '$3 == "disk" && !$4 && !$5 && $2 >= 30e9 && $1 != l {print $1}'; }
+[[ $disk != auto ]] || { disk=$(disks); [[ $(wc -w <<<"$disk") == 1 ]] || die "disk=auto needs exactly one fixed disk of 30 GB or more; found: ${disk:-none}"; }
+grep -qx -- "$disk" <<<"$(disks)" || die "$disk is not a fixed disk of 30 GB or more"
+[[ $user =~ ^[a-z_][a-z0-9_-]{0,31}$ && $user != root ]] || die "user name: lowercase letters, digits, - and _"
+[[ -n $password ]] || die "no password"
+[[ $hostname =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "hostname: lowercase letters, digits and -"
+[[ -f /usr/share/zoneinfo/$timezone ]] || die "unknown time zone $timezone"
+grep -q "^#\?${locale//./\\.} " /etc/locale.gen || die "unknown locale $locale"
+[[ $keyboard =~ ^[a-z]{2,8}(\([a-z0-9_]+\))?$ ]] || die "keyboard: an XKB layout like us, de or fr(azerty)"
+for x in $modules; do grep -q "^$x " "$DOTFILES/modules.txt" || die "unknown module $x"; done
+efi=; [[ -d /sys/firmware/efi ]] && efi=1
+
+# From here: progress on stdout (fd 3), all output to the log; a failure shows the log's end.
+exec 3>&1 >$log 2>&1
+step() { printf '@%s %s\n' "$1" "$2" >&3; printf '\n== %s\n' "$2"; }
+fail() { tail -n 25 $log >&3; die "$*" 2>&3; }
+trap 'fail "failed at line $LINENO: $BASH_COMMAND"' ERR
+
+cleanup() {
+    machinectl terminate $m 2>/dev/null || true
+    for _ in {1..20}; do machinectl show $m &>/dev/null || break; sleep 0.5; done
+    umount -R $t 2>/dev/null || true
+}
+trap cleanup EXIT
+cleanup
+
+step 2 "Preparing $disk"
+swapoff -a || true
+wipefs -af "$disk"
+sgdisk -Z -n1:0:+1M -t1:ef02 -c1:bios -n2:0:+2G -t2:ef00 -c2:boot -n3:0:0 -t3:8304 -c3:agent-os "$disk"
+partprobe "$disk"; udevadm settle
+mapfile -t p < <(lsblk -nrpo NAME "$disk" | tail -n +2)
+(( ${#p[@]} == 3 )) || fail "partitions did not appear on $disk"
+mkfs.fat -F32 -n BOOT "${p[1]}"
+mkfs.btrfs -f -L agent-os "${p[2]}"
+mount "${p[2]}" $t
+for s in @ @home @log @pkg; do btrfs -q subvolume create "$t/$s"; done
+umount $t
+o=noatime,compress=zstd:1
+mount -o "$o,subvol=@" "${p[2]}" $t
+mount --mkdir -o "$o,subvol=@home" "${p[2]}" $t/home
+mount --mkdir -o "$o,subvol=@log" "${p[2]}" $t/var/log
+mount --mkdir -o "$o,subvol=@pkg" "${p[2]}" $t/var/cache/pacman/pkg
+mount --mkdir "${p[1]}" $t/boot
+
+step 6 "Installing the base system"
+# The distro's [core] and [extra] packages and the CPU's microcode: the rest
+# (hardware layers, [cachyos], AUR, modules) is install.sh's.
+# shellcheck disable=SC2046
+pacstrap -K $t $(list pacman) $(for l in $LAYERS; do [[ $l != cpu-* ]] || list "$l"; done)
+# /boot on demand (lib.sh ESP_OPTS); no subvolid, so a restored snapshot mounts as @.
+genfstab -U $t | sed -E "s/subvolid=[0-9]+,//; /\s\/boot\s+vfat\s/ s/^(\S+\s+\S+\s+\S+\s+)(\S+)/\1\2,$ESP_OPTS/" > $t/etc/fstab
+
+step 30 "Setting up $hostname for $user"
+uuid=$(blkid -s UUID -o value "${p[2]}")
+ln -sf "/usr/share/zoneinfo/$timezone" $t/etc/localtime
+sed -i -E "s/^#(($(sed 's/\./\\./g' <<<"$locale")|en_US\.UTF-8) )/\1/" $t/etc/locale.gen
+echo "LANG=$locale" > $t/etc/locale.conf
+echo "XKBLAYOUT=${keyboard%%(*}" > $t/etc/vconsole.conf
+echo "$hostname" > $t/etc/hostname
+printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 %s\n' "$hostname" > $t/etc/hosts
+mkdir -p $t/etc/kernel
+echo "root=UUID=$uuid rootflags=subvol=@ rw quiet" > $t/etc/kernel/cmdline
+# limine-entry-tool's settings (scripts/snapshots and scripts/secureboot add theirs).
+printf 'ESP_PATH=/boot\nENABLE_UKI=no\nENABLE_LIMINE_FALLBACK=yes\n' > $t/etc/default/limine
+echo '%wheel ALL=(ALL:ALL) ALL' > $t/etc/sudoers.d/00-wheel
+# Only while installing: install.sh runs unattended. Removed at the end.
+echo "$user ALL=(ALL) NOPASSWD: ALL" > $t/etc/sudoers.d/99-installer
+chmod 440 $t/etc/sudoers.d/00-wheel $t/etc/sudoers.d/99-installer
+arch-chroot $t /bin/bash -e <<EOF
+hwclock --systohc || true
+locale-gen
+useradd -m -G wheel -s /bin/bash "$user"
+passwd -l root
+EOF
+if [[ $password == \$* ]]; then echo "$user:$password" | arch-chroot $t chpasswd -e
+else echo "$user:$password" | arch-chroot $t chpasswd; fi
+# Wi-Fi and wired settings made in the installer, so the first boot is online.
+[[ ! -d /etc/NetworkManager/system-connections ]] ||
+    cp -a /etc/NetworkManager/system-connections/. $t/etc/NetworkManager/system-connections/
+
+# The repo this image was built from, as a git clone that updates from GitHub.
+h=/home/$user r=$h/agent-os
+git clone -q "$REPO" $t$r
+git -C $t$r remote set-url origin "$(git -C "$REPO" remote get-url origin)"
+# This machine's host: its modules, and its keyboard when it isn't US.
+mkdir -p "$t$r/hosts/$hostname" $t$h/.config/agent-os
+[[ -f $t$r/hosts/$hostname/host.conf ]] ||
+    printf '# This machine'"'"'s modules. Settings writes this line; editing it by hand works too.\nMODULES=(%s)\n' "$modules" > "$t$r/hosts/$hostname/host.conf"
+[[ $keyboard == us || -f $t$r/hosts/$hostname/hypr.lua ]] || {
+    l=${keyboard%%(*} v=; [[ $keyboard == *\(* ]] && v=${keyboard#*(} v=${v%)}
+    printf '-- Keyboard picked at install\nhl.config({ input = { kb_layout = "%s", kb_variant = "%s" } })\n' "$l" "$v" > "$t$r/hosts/$hostname/hypr.lua"
+}
+arch-chroot $t chown -R "$user:$user" "$h"
+
+# The new system, booted in a container on this machine: install.sh runs there
+# as on any Arch install, with systemd and the user's session bus. It sees this
+# machine's /sys, so it detects the same hardware.
+container() {
+    systemd-run -q --unit=$m -p KillMode=mixed systemd-nspawn -q -b -D $t -M $m \
+        --bind=$t/boot:/boot --bind=$t/home:/home --bind=$t/var/log:/var/log \
+        --bind=$t/var/cache/pacman/pkg:/var/cache/pacman/pkg "$@"
+    for _ in {1..60}; do [[ $(machinectl show $m -p State --value 2>/dev/null) == running ]] && break; sleep 1; done
+    sleep 2
+}
+as_user() { machinectl shell -q "$user@$m" /bin/bash -lc "cd ~/agent-os && $*"; }
+stop() { machinectl poweroff $m; for _ in {1..60}; do machinectl show $m &>/dev/null || return 0; sleep 1; done; machinectl terminate $m; }
+
+step 34 "Installing Agent OS"
+container
+# install.sh's own steps as progress: packages, links, tools (the longest: every
+# tool is built for this CPU), units.
+as_user "AOS_HOST=$hostname ./install.sh" < /dev/null | while IFS= read -r l; do
+    echo "$l"
+    case $l in
+        *"ok   packages and services"*) step 60 "Building the desktop tools for this machine" ;;
+        *"ok   tools"*) step 88 "Turning on services" ;;
+    esac
+done
+grep -q 'Agent OS is installed' $log || fail "install.sh did not finish"
+stop
+
+step 90 "Installing the boot loader"
+# limine-mkinitcpio-hook (from [cachyos], which install.sh added) writes the menu
+# for every kernel from /etc/kernel/cmdline and keeps Limine current on /boot.
+d=--asexplicit; [[ $snapshots == yes && $efi ]] || d=--asdeps
+arch-chroot $t pacman -S --needed --noconfirm $d limine-mkinitcpio-hook
+if [[ $efi ]]; then
+    arch-chroot $t limine-install
+    arch-chroot $t limine-install --fallback
+else
+    install -m644 $t/usr/share/limine/limine-bios.sys $t/boot/
+    arch-chroot $t limine bios-install "$disk" 1
+fi
+arch-chroot $t limine-update
+grep -q "^/" $t/boot/limine.conf || fail "no boot menu in /boot/limine.conf"
+
+if [[ $snapshots == yes && $efi ]]; then
+    step 94 "Turning on snapshots and boot rollback"
+    container --bind-ro=/sys/firmware/efi/efivars
+    as_user ./scripts/snapshots < /dev/null
+    stop
+fi
+
+step 98 "Finishing"
+rm $t/etc/sudoers.d/99-installer
+cp $log $t/var/log/agent-os-install.log
+sync
+step 100 "Agent OS is installed"

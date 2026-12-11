@@ -128,10 +128,10 @@ limine_first() {
     local lim order h
     lim=$(efientry Limine)
     [[ -n $lim ]] || die "no \"Limine\" firmware entry; run: sudo limine-update"
+    order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+    [[ $order == "$lim"* ]] && return   # already first (the Agent OS installer puts it there)
     [[ $(efibootmgr | sed -n 's/^BootCurrent: //p') == "$lim" ]] ||
         next "test the new entry once: sudo efibootmgr --bootnext $lim && reboot (a failed boot recovers on the next restart)"
-    order=$(efibootmgr | sed -n 's/^BootOrder: //p')
-    [[ $order == "$lim"* ]] && return
     echo "Make Limine ($lim) first in the boot order (now $order), stock kernel preselected."
     confirm "Continue?" || exit 1
     sudo grep -q '^default_entry:' /boot/limine.conf || sudo sed -i '1i default_entry: Arch Linux/linux' /boot/limine.conf

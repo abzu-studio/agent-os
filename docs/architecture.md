@@ -16,7 +16,9 @@ sync with the repo.
 | `tools` | Builds every crate in `tools/crates/` (release, LTO) into `~/.local/bin`, uninstalls crates the repo no longer ships, installs or updates Claude Code (module `claude`) |
 | `units` | Applies `dotfiles/units.txt`: the enabled, disabled, masked or D-Bus-only state of every unit that differs from its package default |
 
-It never touches the bootloader. Boot changes belong to two scripts run after
+It never touches the bootloader. On a blank disk, the installer image
+(`iso/`, [installer.md](installer.md)) does the part before it: partitions,
+base system, user and Limine, then runs it. Boot changes belong to two scripts run after
 it: `scripts/snapshots` (snapshots in the boot menu; see
 [snapshots.md](snapshots.md)) and `scripts/secureboot` (Secure Boot, the
 anti-cheat kernel; see [gaming.md](gaming.md)).

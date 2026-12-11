@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build the Agent OS installer image (iso/, an archiso profile) from this repo's HEAD.
+#
+#   scripts/iso [OUT]    writes OUT/agent-os-YYYY.MM.DD-x86_64.iso (default: ./out)
+#
+# Needs Arch with archiso, rust and git; runs mkarchiso as root (sudo if needed).
+# ~4 GB in /var/tmp. The image carries the repo at HEAD (committed work only),
+# which is the version it installs; the installed system updates from GitHub.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+out=$(realpath -m "${1:-out}") w=/var/tmp/aos-iso
+s=; (( EUID )) && s=sudo
+command -v mkarchiso >/dev/null || die "needs archiso: sudo pacman -S archiso"
+$s rm -rf --one-file-system $w
+mkdir -p $w "$out"
+cp -a "$REPO/iso" $w/profile
+r=$w/profile/airootfs
+
+# The installer, built for any x86-64 CPU (the tools on an installed system are
+# built for its own CPU instead).
+(cd "$REPO/tools" && RUSTFLAGS="-C target-cpu=x86-64" cargo build -q --release --locked -p aosinstall --target-dir $w/target)
+install -Dm755 $w/target/release/aosinstall $r/usr/local/bin/aosinstall
+
+# The repo, a clone whose origin is the public repo (what the installed system updates from).
+git clone -q --no-hardlinks "$REPO" $r/usr/share/agent-os
+u=$(git -C "$REPO" remote get-url origin 2>/dev/null) || u=https://github.com/abzu-studio/agent-os
+[[ $u != git@github.com:* ]] || u=https://github.com/${u#git@github.com:}
+git -C $r/usr/share/agent-os checkout -qB main
+git -C $r/usr/share/agent-os remote set-url origin "${u%.git}"
+git -C $r/usr/share/agent-os config branch.main.remote origin
+git -C $r/usr/share/agent-os config branch.main.merge refs/heads/main
+
+$s mkarchiso -w $w/work -o "$out" $w/profile
+$s rm -rf --one-file-system $w
+ok "$(ls "$out"/agent-os-*.iso)"

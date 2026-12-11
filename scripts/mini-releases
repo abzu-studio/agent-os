@@ -16,7 +16,8 @@ shopt -s nullglob inherit_errexit
 OWNER=abzu-studio MAIN=https://github.com/abzu-studio/agent-os
 cd "$(git rev-parse --show-toplevel)"   # the checkout it runs in, which may be an older release
 
-tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs ]] && basename "$c"; done; }
+# Not the installer (layer iso): it only runs inside the installer image.
+tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs && $(cat "$c/layer" 2>/dev/null) != iso ]] && basename "$c"; done; }
 # The tool's sources and the workspace crates it links (aoskit, aosblue...).
 paths() {
     echo "tools/crates/$1" tools/Cargo.lock

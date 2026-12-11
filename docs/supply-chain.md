@@ -30,6 +30,9 @@ ssh-keygen -Y verify -f release-signers -I release@agent-os -n file -s SHA256SUM
 sha256sum -c SHA256SUMS
 ```
 
+The installer image is checked the same way with `SHA256SUMS-iso` and its
+`.sig` ([installer](installer.md)).
+
 A new key ships in a release signed by the current one. If the key leaks, delete
 the secret, publish a new key and say so in the release notes.
 

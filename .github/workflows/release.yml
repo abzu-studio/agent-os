@@ -3,7 +3,8 @@
 # The tag is SSH-signed with the release key (secret RELEASE_SIGNING_KEY, public
 # half in .github/release-signers), which agent-os update checks before it installs
 # a release; the source tarball's SHA256SUMS is signed with the same key.
-# Each tool that changed then gets its own signed release (mini-releases.yml).
+# Each tool that changed then gets its own signed release (mini-releases.yml), and
+# the installer image is built, tested and attached (iso.yml).
 name: release
 on:
   schedule: [{cron: '0 13 * * 1'}]
@@ -42,4 +43,10 @@ jobs:
     if: needs.release.outputs.tag
     uses: ./.github/workflows/mini-releases.yml
     with: {tag: '${{ needs.release.outputs.tag }}', last: '${{ needs.release.outputs.last }}'}
+    secrets: inherit
+  iso:
+    needs: release
+    if: needs.release.outputs.tag
+    uses: ./.github/workflows/iso.yml
+    with: {tag: '${{ needs.release.outputs.tag }}'}
     secrets: inherit
