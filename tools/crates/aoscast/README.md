@@ -6,12 +6,12 @@ and one encode. Built so your AI agent can run it as easily as you can.
 
 ## Use it
 
-- **Record:** **Alt+Print**, or `aoscast record`. The first time, pick a
+- **Record:** **Super+Shift+R** (or *Cast: record the screen* in the palette), or `aoscast record`. The first time, pick a
   screen or a window; Cast remembers it (`aoscast pick` asks again). Files land
   in `~/Videos/Cast` as MP4 that stays playable even if the machine crashes
   mid-recording.
 - **Go live:** set your service's ingest URL once, keep the key in the keyring,
-  then **Alt+Shift+Print** or `aoscast stream`:
+  then **Super+Shift+L** or `aoscast stream`:
 
   ```sh
   aoscast set server rtmp://live.twitch.tv/app   # or rtmps://…, srt://host:port
@@ -20,7 +20,7 @@ and one encode. Built so your AI agent can run it as easily as you can.
 
   A stream can start and end while a recording runs, and a slow network drops
   stream data instead of holding the recording up.
-- **Mark a moment:** **Ctrl+Alt+Print** or `aoscast mark "agent finished the
+- **Mark a moment:** **Super+Shift+M** or `aoscast mark "agent finished the
   refactor"` writes the time and label next to the recording
   (`Cast <date>.marks`), ready for chapters and highlight clips.
 - **Stop:** the bar shows **REC** / **LIVE** while either runs; click it, or
