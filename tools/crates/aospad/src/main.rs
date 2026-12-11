@@ -364,7 +364,7 @@ fn http(
         .unwrap_or((req.split(' ').nth(1).unwrap_or_default(), ""));
     c.dev = paired(head("cookie").unwrap_or_default());
     let who = c.s.peer_addr().map_or("A device".into(), |a| {
-        format!("{} at {}", query_name(query), a.ip())
+        format!("{} at {}", query_name(query), a.ip().to_canonical())
     });
     let module = |n: &str| on.iter().copied().find(|&m| MODULES[m].0 == n);
     let rest = path.strip_prefix('/').unwrap_or_default();
