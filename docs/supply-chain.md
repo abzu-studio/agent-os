@@ -33,6 +33,27 @@ sha256sum -c SHA256SUMS
 A new key ships in a release signed by the current one. If the key leaks, delete
 the secret, publish a new key and say so in the release notes.
 
+## Tool releases
+
+Each tool in `tools/crates` with a README has a read-only mirror,
+`abzu-studio/mini-releases-<tool>`, kept by
+[`scripts/mini-releases`](../scripts/mini-releases): its folder's history
+(`git subtree split`) plus one commit that adds the license and a note on top
+of its README pointing back here. Every push to `main` that touches a tool
+updates its mirror; a new tool gets one on its first push.
+
+After each Agent OS release, every tool whose folder, linked workspace crates
+or `Cargo.lock` changed gets a release of the same tag on its mirror:
+`<tool>-x86_64.tar.gz` (the binaries built for any x86-64 CPU, its `.desktop`
+files, README and license), `SHA256SUMS` and `SHA256SUMS.sig`, signed with
+the same release key. Check one as above, with `<tool>-x86_64.tar.gz` in
+`SHA256SUMS`.
+
+The workflow (`.github/workflows/mini-releases.yml`) pushes with the secret
+`MIRROR_TOKEN`: a fine-grained token of `abzu-studio` for all repositories
+with Administration and Contents read and write, the least that can create a
+mirror for a new tool. Without it the mirrors stand still and nothing fails.
+
 ## Pinned AUR packages
 
 AUR packages run their maintainer's build script, so each one is pinned to a

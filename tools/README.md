@@ -16,6 +16,11 @@ cargo build --profile profiling  # release speed, with symbols for perf
 
 ## Crates
 
+Every crate with a README (all but `aoskit`) also has a public page of its own:
+a read-only mirror, `abzu-studio/mini-releases-<crate>`, with its history and
+signed standalone builds ([how](../docs/supply-chain.md#tool-releases)). Its
+README is the mirror's page, so write it for someone who only uses that tool.
+
 | Crate | What it does |
 |-------|--------------|
 | [`aosagent`](crates/aosagent) | Agent registry: which AI agents the system knows (Claude Code, Codex, Gemini CLI, your own), which one is yours, and which processes are agents; `aosagent open` and `ask` for Super+A, the bar, the palette and screenshots. |

@@ -7,6 +7,8 @@ is a module you switch on or off, one for each desktop module: Home, Mixer, Task
 Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings, Activity,
 Snapshots and AirDrop.
 
+![A tour of the companion app's tabs](../../../docs/media/companion-tour.gif)
+
 ## Use it
 
 ```sh

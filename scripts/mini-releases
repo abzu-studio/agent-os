@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Every tool in tools/crates with a README gets a public face of its own: a
+# read-only mirror, github.com/abzu-studio/mini-releases-<tool>, with its page,
+# history and signed standalone builds. The code stays in this repository.
+# Run by CI (.github/workflows/mini-releases.yml and release.yml), never by hand.
+#
+#   mini-releases sync                      mirror every tool's history, creating missing mirrors
+#   mini-releases release <tag> [<last>]    after the build: a signed release on each mirror
+#                                           whose tool changed since <last> (or has none yet)
+#
+# Needs GH_TOKEN (a token that may create and push abzu-studio's repositories) and,
+# for release, KEY (the release signing key) and a release build in tools/target.
+set -euo pipefail
+shopt -s nullglob
+OWNER=abzu-studio MAIN=https://github.com/abzu-studio/agent-os
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+
+tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs ]] && basename "$c"; done; }
+# The tool's sources and the workspace crates it links (aoskit, aosblue...).
+paths() {
+    echo "tools/crates/$1" tools/Cargo.lock
+    grep -oP '^\s*\K[\w-]+(?=\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true)' "tools/crates/$1/Cargo.toml" |
+        while read -r d; do [[ -d tools/crates/$d ]] && echo "tools/crates/$d"; done
+}
+
+# The mirror's README: the tool's own, a note on where it lives and how to install
+# it on its own, and links that leave the tool's folder pointed back here.
+page() {
+    local c=$1 m=$OWNER/mini-releases-$1 f=tools/crates/$1/README.md
+    sed -n 1p "$f"
+    cat <<EOF
+
+> Part of [Agent OS]($MAIN). This repository mirrors [\`tools/crates/$c\`]($MAIN/tree/main/tools/crates/$c), read-only:
+> issues and pull requests go to [Agent OS]($MAIN/issues).
+
+**Install it on its own** (x86-64 Linux, Wayland): the [latest release](https://github.com/$m/releases/latest) is signed with the Agent OS release key.
+
+\`\`\`sh
+u=https://github.com/$m/releases/latest/download
+curl -fLO \$u/$c-x86_64.tar.gz -fLO \$u/SHA256SUMS -fLO \$u/SHA256SUMS.sig
+curl -fLo release-signers https://raw.githubusercontent.com/abzu-studio/agent-os/main/.github/release-signers
+ssh-keygen -Y verify -f release-signers -I release@agent-os -n file -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c SHA256SUMS
+tar xf $c-x86_64.tar.gz && install -Dm755 -t ~/.local/bin $c/$c
+\`\`\`
+
+It looks and works best inside Agent OS, which installs it for you.
+EOF
+    sed -E -e 1d -e "s#(!\[[^]]*\]\()\.\./\.\./\.\./#\1$MAIN/raw/main/#g" \
+        -e "s#\]\(\.\./\.\./\.\./#]($MAIN/blob/main/#g" -e "s#\]\(\.\./#]($MAIN/tree/main/tools/crates/#g" "$f"
+}
+
+# The split history of the tool's folder, plus one commit that adds the page and
+# the license. Dated like the split, so an unchanged tool gives the same commit.
+mirror_commit() {
+    local c=$1 s t i
+    s=$(git subtree split -q --prefix="tools/crates/$c" HEAD)
+    i=$(mktemp)
+    GIT_INDEX_FILE=$i git read-tree "$s"
+    GIT_INDEX_FILE=$i git update-index --add --cacheinfo "100644,$(page "$c" | git hash-object -w --stdin),README.md" \
+        --cacheinfo "100644,$(git rev-parse HEAD:LICENSE),LICENSE"
+    t=$(GIT_INDEX_FILE=$i git write-tree); rm -f "$i"
+    GIT_AUTHOR_DATE=$(git log -1 --format=%cI "$s") GIT_COMMITTER_DATE=$(git log -1 --format=%cI "$s") \
+        git commit-tree "$t" -p "$s" -m "Mirror of tools/crates/$c in Agent OS"
+}
+
+# The tool's mirror, created on first use. Prints its push URL.
+mirror() {
+    local d
+    if ! gh api "repos/$OWNER/mini-releases-$1" --silent 2>/dev/null; then
+        d=$(sed -n 's/^description = "\(.*\)"/\1/p' "tools/crates/$1/Cargo.toml")
+        gh api user/repos --silent -f name="mini-releases-$1" -f description="$d (mirror of abzu-studio/agent-os)" \
+            -f homepage="$MAIN/tree/main/tools/crates/$1" -F has_issues=false -F has_wiki=false -F has_projects=false
+        gh api -X PUT "repos/$OWNER/mini-releases-$1/topics" --silent -f 'names[]=agent-os' -f 'names[]=rust' -f 'names[]=wayland'
+        echo "created mini-releases-$1" >&2
+    fi
+    echo "https://github.com/$OWNER/mini-releases-$1.git"
+}
+
+sync() {
+    local c
+    for c in $(tools); do git push -qf "$(mirror "$c")" "$(mirror_commit "$c"):refs/heads/main"; done
+}
+
+release() {
+    local tag=$1 last=${2-} c b k d=$RUNNER_TEMP/mini
+    sync   # every mirror exists and is at the release
+    k=$RUNNER_TEMP/key; (umask 077; printf '%s\n' "$KEY" >"$k")
+    trap 'rm -f "$k"' RETURN
+    for c in $(tools); do
+        if [[ -n $last ]] && gh release view -R "$OWNER/mini-releases-$c" >/dev/null 2>&1; then
+            git diff --quiet "$last" "$tag" -- $(paths "$c") && continue
+            git log --format='- %s' "$last..$tag" -- $(paths "$c") >"$d.notes"
+        else
+            echo "The first standalone release of $c." >"$d.notes"
+        fi
+        printf '\nBuilt from [Agent OS %s](%s/releases/tag/%s).\n' "$tag" "$MAIN" "$tag" >>"$d.notes"
+        rm -rf "$d"; mkdir -p "$d/$c"
+        for b in tools/crates/"$c"/src/bin/*.rs; do b=${b##*/}; cp "tools/target/release/${b%.rs}" "$d/$c/"; done
+        [[ ! -f tools/target/release/lib$c.so ]] || cp "tools/target/release/lib$c.so" "$d/$c/"
+        cp "tools/target/release/$c" LICENSE "tools/crates/$c/README.md" tools/crates/"$c"/*.desktop "$d/$c/"
+        (cd "$d" && tar czf "$c-x86_64.tar.gz" "$c" && sha256sum "$c-x86_64.tar.gz" >SHA256SUMS &&
+            ssh-keygen -Y sign -q -f "$k" -n file SHA256SUMS)
+        git push -q "https://github.com/$OWNER/mini-releases-$c.git" "$(mirror_commit "$c"):refs/tags/$tag"
+        gh release create "$tag" -R "$OWNER/mini-releases-$c" --verify-tag -t "$c $tag" -F "$d.notes" \
+            "$d/$c-x86_64.tar.gz" "$d/SHA256SUMS" "$d/SHA256SUMS.sig"
+        echo "released $c $tag"
+    done
+}
+
+git config user.name "$OWNER"
+git config user.email 347988316+abzu-studio@users.noreply.github.com
+case ${1-} in
+sync) gh auth setup-git; sync ;;
+release) gh auth setup-git; release "${2:?tag}" "${3-}" ;;
+*) sed -n '2,12p' "$0" >&2; exit 2 ;;
+esac

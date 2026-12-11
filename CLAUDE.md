@@ -91,6 +91,9 @@ The repo is public and every change ships to strangers. Follow
   switched off is uninstalled.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.
+- `scripts/mini-releases` (CI only) mirrors each crate with a README to
+  `abzu-studio/mini-releases-<crate>` and gives it signed standalone releases;
+  its README is that repo's page, so write it for someone using only that tool.
 - `scripts/drift` shows what differs between the machine and the repo.
 - `.github/workflows/release.yml` cuts a `vYYYY.MM.DD` GitHub release every
   Monday 13:00 UTC with notes from merged PRs, sorted by label
