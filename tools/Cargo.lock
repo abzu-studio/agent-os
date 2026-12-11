@@ -25,6 +25,7 @@ dependencies = [
  "ab_glyph",
  "aosblue",
  "aosglass",
+ "aosset",
  "rustix",
  "smithay-client-toolkit",
  "wayland-protocols-hyprland",

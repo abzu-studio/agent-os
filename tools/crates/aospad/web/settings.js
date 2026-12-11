@@ -26,6 +26,7 @@ const CSS = `
 .st .sw.cur::after{content:'';position:absolute;top:16px;right:16px;width:10px;height:10px;background:var(--ac)}
 .st .go{margin-top:12px;height:52px;padding:0 22px;font-size:16px}
 .st .none{color:var(--dark_foreground);padding:16px 0}
+.st .hw{font-size:16px;color:var(--foreground);padding:6px 0}
 .st .sl h3{display:flex;justify-content:space-between}
 .st .sl h3 span{color:var(--bright_foreground);letter-spacing:0;text-transform:none;font-size:16px}
 .st .sk{position:relative;height:44px;touch-action:none}
@@ -166,6 +167,10 @@ export default (root, post) => {
       h('button', 'go gl', p, 'Change destination on the desktop').onclick = () => send('backup setup')
     },
     Modules(p) {
+      // What this machine was detected with: installed for it, nothing to pick.
+      h('h3', '', p, 'This machine')
+      s.hw.forEach(a => h('p', 'hw', p, a))
+      h('h3', '', p, 'Optional')
       const ls = h('div', 'ls', p)
       s.mods.forEach(([name, about, on], i) => item(ls, name, about, on, `module ${i}`))
       if (s.pending) {

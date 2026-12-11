@@ -12,7 +12,28 @@ hl.monitor({
     scale    = "auto",
 })
 
--- A host's own monitor modes go in hosts/<name>/hypr.lua (see the end of this file)
+-- Every screen at its native resolution and fastest refresh rate: "preferred" is the
+-- EDID's pick, often 60 Hz (or 100 on some 165 Hz monitors). New screens go to the
+-- right of the others. A screen with its own block keeps it: Settings > Display
+-- writes one to hosts/<name>/hypr.lua, which loads at the end of this file.
+local own, monitor = {}, hl.monitor
+hl.monitor = function(rule)
+    own[rule.output] = true
+    monitor(rule)
+end
+local function fastest(m)
+    if own[m.name] or own["desc:" .. m.description] then return end
+    local w, h, hz = nil, nil, 0
+    for _, x in ipairs(m.available_modes) do
+        if x.preferred then w, h = x.width, x.height end
+    end
+    for _, x in ipairs(m.available_modes) do
+        if x.width == w and x.height == h and x.refresh_rate > hz then hz = x.refresh_rate end
+    end
+    if hz > 0 then
+        monitor({ output = m.name, mode = string.format("%dx%d@%.3f", w, h, hz), position = "auto", scale = "auto" })
+    end
+end
 
 
 ---------------------
@@ -521,3 +542,8 @@ if layers then
     for f in layers:lines() do dofile(f) end
     layers:close()
 end
+
+-- After the host's own monitor blocks: the rest of the screens at their fastest
+-- (see MONITORS), now and as they are plugged in.
+for _, m in ipairs(hl.get_monitors()) do fastest(m) end
+hl.on("monitor.added", fastest)

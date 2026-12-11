@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# scripts/hardware on fake machines: each case builds a /sys and /proc tree and
+# checks the layers it detects. Run by CI; needs nothing but bash.
+set -euo pipefail
+hw=$(dirname "${BASH_SOURCE[0]}")/../scripts/hardware
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+fail=0
+
+# machine <name> <cpu vendor> <expected layers> -- <parts>...
+# Parts: gpu:<vendor>:<device>, bat:<name>[:Device].
+machine() {
+    local name=$1 cpu=$2 want=$3 r=$t/$1 p n=0 got; shift 4
+    mkdir -p "$r/proc" "$r/sys/bus/pci/devices" "$r/sys/class/power_supply"
+    echo "vendor_id	: $cpu" > "$r/proc/cpuinfo"
+    for p; do
+        IFS=: read -r kind a b <<<"$p"
+        case $kind in
+            gpu) d=$r/sys/bus/pci/devices/0000:0$((n++)):00.0; mkdir -p "$d"
+                 echo 0x030000 > "$d/class"; echo "0x$a" > "$d/vendor"; echo "0x$b" > "$d/device" ;;
+            bat) d=$r/sys/class/power_supply/$a; mkdir -p "$d"; echo Battery > "$d/type"
+                 [[ -z $b ]] || echo "$b" > "$d/scope" ;;
+        esac
+    done
+    # A non-display PCI device (a NIC) must be ignored.
+    mkdir -p "$r/sys/bus/pci/devices/0000:09:00.0"
+    echo 0x020000 > "$r/sys/bus/pci/devices/0000:09:00.0/class"
+    got=$(AOS_ROOT=$r "$hw" | xargs)
+    if [[ $got == "$want" ]]; then echo "ok   $name: $got"
+    else echo "FAIL $name: got '$got', want '$want'"; fail=1; fi
+}
+
+machine rtx-desktop     GenuineIntel "gpu-nvidia-open gpu-nvidia cpu-intel"                         -- gpu:10de:2484
+machine gtx1080-desktop AuthenticAMD "gpu-nvidia-legacy gpu-nvidia cpu-amd"                         -- gpu:10de:1b80
+machine gtx750-desktop  GenuineIntel "gpu-nvidia-legacy gpu-nvidia cpu-intel"                       -- gpu:10de:1380
+machine kepler-desktop  GenuineIntel "gpu-nouveau cpu-intel"                                        -- gpu:10de:1180
+machine mixed-nvidia    GenuineIntel "gpu-nvidia-legacy gpu-nvidia cpu-intel"                       -- gpu:10de:2484 gpu:10de:1b80
+machine hybrid-laptop   GenuineIntel "gpu-intel gpu-nvidia-open gpu-hybrid gpu-nvidia cpu-intel laptop" -- gpu:8086:9a49 gpu:10de:25a2 bat:BAT0
+machine amd-hybrid      AuthenticAMD "gpu-amd gpu-nvidia-open gpu-hybrid gpu-nvidia cpu-amd laptop" -- gpu:1002:1638 gpu:10de:2520 bat:BAT1
+machine amd-desktop     AuthenticAMD "gpu-amd cpu-amd"                                              -- gpu:1002:73bf bat:hidpp_battery_0:Device
+machine two-amd         AuthenticAMD "gpu-amd cpu-amd"                                              -- gpu:1002:73bf gpu:1002:164e
+machine intel-laptop    GenuineIntel "gpu-intel cpu-intel laptop"                                   -- gpu:8086:a7a0 bat:BAT0
+machine vm              GenuineIntel "cpu-intel"                                                    -- gpu:1af4:1050
+
+# --packages: each layer's list, in layer order.
+got=$(AOS_ROOT=$t/rtx-desktop "$hw" --packages | xargs)
+want="nvidia-open libva-nvidia-driver intel-ucode"
+[[ $got == "$want" ]] && echo "ok   packages: $got" || { echo "FAIL packages: got '$got', want '$want'"; fail=1; }
+exit $fail

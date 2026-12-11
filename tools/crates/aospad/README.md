@@ -49,7 +49,7 @@ conversation, and its settings (voice, hearing, Claude model, spoken or text
 replies), as the aostalk module. **Talk** starts or stops listening, as a tap
 of Super+Space.
 
-**Desktop tab**: workspaces 1-9 as large tiles showing what is on each; tap
+**Desktop tab**: on a laptop, the battery's charge (as in the bar); workspaces 1-9 as large tiles showing what is on each; tap
 one to go there (the modules workspace is the tile below), or tap
 **Move to workspace** first to send the focused window
 there instead. The focused window's fullscreen and float toggles, and hold to

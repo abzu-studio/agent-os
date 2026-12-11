@@ -19,7 +19,8 @@ The Agent OS top bar for Hyprland.
   same inotify watch as the companion marker: no polling. Then light/dark (a sun by day, a moon by night; click to flip it until
   the next scheduled switch, as Super+Shift+T does), the Bluetooth rune (lit while a device is connected, dim
   while the radio is off; click it for [aosblue](../aosblue)), a fullscreen
-  toggle for the focused window, and the clock. The rune follows BlueZ's
+  toggle for the focused window, on a laptop the battery (its charge in
+  percent; the accent while charging, yellow when low), and the clock. The rune follows BlueZ's
   signals on the system bus, with aosblue's small D-Bus client: no polling.
 
 ## Why a custom bar
@@ -28,7 +29,7 @@ The Agent OS top bar for Hyprland.
 |---|---|---|
 | Toolkit | none: Wayland shm buffer, own anti-aliased shapes | GTK 4 / GTK 3 |
 | Idle memory | ~4.3 MB RSS (measured on a 3440 px wide output) | tens of MB |
-| Idle CPU | wakes once a minute for the clock, otherwise blocked in `poll(2)` | timers and polling per module |
+| Idle CPU | wakes once a minute for the clock (and a laptop's charge), otherwise blocked in `poll(2)`; a charger plugged in or out wakes it through the kernel's uevent socket | timers and polling per module |
 | Binary | ~0.9 MB, pure Rust, no C libraries linked | large dependency tree |
 
 ironbar and Waybar are good general bars. This one does only what we need,

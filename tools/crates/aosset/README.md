@@ -44,7 +44,8 @@ window, instead of editing config files.
   "Back up now", and the destination. `scripts/backup` does the work; the
   destination and password are asked in a terminal (`scripts/backup init`),
   never in Settings, and kept in `~/.config/agent-os/backup.env`.
-- **Modules:** the optional modules in `dotfiles/modules.txt`, switched on
+- **Modules:** first what this machine was detected with
+  ([hardware](../../../docs/hardware.md)), then the optional modules in `dotfiles/modules.txt`, switched on
   in the host's `host.conf`. They apply when the installer runs; Settings
   says when that is still to do and can start it in a terminal.
 

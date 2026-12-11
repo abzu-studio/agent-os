@@ -1,0 +1,3 @@
+# NVIDIA Turing (RTX 20, GTX 16) and newer (detected): open kernel modules, built for
+# the stock kernel. Another kernel needs its own module package or nvidia-open-dkms.
+nvidia-open

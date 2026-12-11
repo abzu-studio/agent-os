@@ -1,10 +1,11 @@
 //! The desktop tab: Hyprland's workspaces and focused window, over its IPC.
 //!
-//! To the page: `{"ws":[..],"on":{..},"win":{..},"light":bool,"game":name|null}`,
-//! hyprctl's own JSON for workspaces, the active workspace and the active
-//! window, whether the day theme is on, and the game auto game mode holds
-//! (scripts/gamemode), whenever Hyprland reports a change on its event
-//! socket or game mode starts or ends. From the page: `[0, n]` go to
+//! To the page: `{"ws":[..],"on":{..},"win":{..},"light":bool,"game":name|null,
+//! "bat":[percent,charging,plugged]|null}`, hyprctl's own JSON for workspaces,
+//! the active workspace and the active window, whether the day theme is on,
+//! the game auto game mode holds (scripts/gamemode) and a laptop's battery,
+//! whenever Hyprland reports a change on its event socket, game mode starts
+//! or ends, or the charge changes (read every 30 s, as the bar does a minute). From the page: `[0, n]` go to
 //! workspace n (0: the modules workspace), `[1, n]` move the window there,
 //! `[2]` fullscreen, `[3]` float, `[4]` close, `[5]` flip light/dark (as the bar's sun/moon does), `[6]` lock
 //! the screen (as Super+L does; unlocking takes the password at the desktop).
@@ -12,11 +13,16 @@
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Instant;
+
+use aosset::power::{self, Battery};
 
 struct Desktop {
     events: UnixStream,
     dirty: bool,
     game: Option<String>,
+    /// The battery as last sent and when it was read; None on a desktop.
+    bat: Option<(Battery, Instant)>,
 }
 
 /// The game auto game mode is on for, from its state file.
@@ -54,6 +60,7 @@ pub fn open() -> io::Result<Box<dyn crate::Module>> {
         events,
         dirty: true,
         game: None,
+        bat: power::battery().map(|b| (b, Instant::now())),
     }))
 }
 
@@ -85,9 +92,14 @@ impl crate::Module for Desktop {
                     .filter_map(|l| l.split_once('='))
                     .any(|(k, v)| k.trim() == "mode" && v.trim().trim_matches('"') == "light")
             });
+        let bat = self.bat.map_or("null".into(), |(b, _)| {
+            format!("[{},{},{}]", b.pct, b.charging, b.plugged)
+        });
         vec![
-            format!(r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light},"game":{g}}}"#)
-                .into_bytes(),
+            format!(
+                r#"{{"ws":{ws},"on":{on},"win":{win},"light":{light},"game":{g},"bat":{bat}}}"#
+            )
+            .into_bytes(),
         ]
     }
 
@@ -127,6 +139,14 @@ impl crate::Module for Desktop {
         let mut b = [0; 4096];
         while let Ok(1..) = self.events.read(&mut b) {
             self.dirty = true;
+        }
+        if let Some((b, at)) = self.bat.as_mut()
+            && at.elapsed().as_secs() >= 30
+        {
+            *at = Instant::now();
+            let now = power::battery().unwrap_or(*b);
+            self.dirty |= now != *b;
+            *b = now;
         }
         if self.dirty || game() != self.game {
             out.extend(self.hello());

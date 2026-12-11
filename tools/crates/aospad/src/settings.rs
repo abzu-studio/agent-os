@@ -7,7 +7,7 @@
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
 //! [[name,title,light,bg,fg,accent],..],"current":name,"auto":bool,"mods":
-//! [[name,about,on],..],"pending":bool,"session":[on,apps],"backup":[ready,set,
+//! [[name,about,on],..],"hw":[what was detected],"pending":bool,"session":[on,apps],"backup":[ready,set,
 //! last,state,why],"busy":bool,"err":".."}` (backup: module installed, destination
 //! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed).
 //! From the page, text: `res m i`, `rate m i`, `scale m i`, `vrr m i`,
@@ -119,6 +119,7 @@ impl Settings {
                 st.on.contains(&m.name)
             )
         }));
+        let hw = list(st.hw.iter().map(|(_, about)| js(about)));
         let has = |l: &[String]| l.iter().any(|m| m == "backup");
         let b = &st.backup;
         let backup = format!(
@@ -130,7 +131,7 @@ impl Settings {
             js(&b.why)
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"mods":{mods},"hw":{hw},"pending":{},"session":[{},{}],"backup":{backup},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,

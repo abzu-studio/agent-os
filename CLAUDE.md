@@ -20,8 +20,9 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
     what every Agent OS install gets. No user names, home paths, IPs, time
     zones, monitor names or modes, or vendor-specific drivers here.
   - **Hardware** (`packages/gpu-*.txt`, `cpu-*.txt`, `dotfiles/hypr/<layer>.lua`,
-    manifest lines tagged with the layer): detected by `hardware()` in
-    `scripts/lib.sh`. Add detection rather than assuming this machine's parts.
+    manifest lines tagged with the layer): detected by `scripts/hardware`,
+    tested on fake machines by `tests/hardware`. Add detection and a test
+    case rather than assuming this machine's parts.
   - **Module** (opt-in feature such as `gaming`, `1password`, `nopasswd`):
     `packages/<module>.txt`, manifest lines tagged `<module>`,
     `dotfiles/hypr/<module>.lua`, `on <module>` checks in scripts, and a

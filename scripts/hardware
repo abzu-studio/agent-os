@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# The hardware layers of this machine: which drivers and settings Agent OS installs
+# for it, and which it leaves out. install.sh (hardware() in lib.sh) asks this
+# script, and so can an installer that puts the drivers in before first boot.
+#
+#   scripts/hardware             the layers, one per line
+#   scripts/hardware --about     layer<TAB>what was found, for people (Settings)
+#   scripts/hardware --packages  the packages of those layers (packages/<layer>.txt)
+#
+# Reads only /sys and /proc, so it works on a live ISO and in a chroot. AOS_ROOT
+# points it at another tree (tests/hardware fakes machines that way).
+#
+#   gpu-nvidia          an NVIDIA GPU on NVIDIA's driver: VA-API, Hyprland settings
+#   gpu-nvidia-open       Turing (RTX 20, GTX 16) and newer: the open kernel modules
+#   gpu-nvidia-legacy     Maxwell, Pascal, Volta (GTX 750 to 10, Titan V): driver 580,
+#                         the last for them, from the AUR
+#   gpu-nouveau         Kepler and older NVIDIA: Mesa's nouveau, no NVIDIA driver
+#   gpu-hybrid          NVIDIA beside an integrated GPU (most gaming laptops): the
+#                       integrated GPU drives the screens; prime-run offloads a game
+#   gpu-amd, gpu-intel  Mesa's Vulkan and video drivers
+#   cpu-intel, cpu-amd  CPU microcode (loaded early by mkinitcpio's microcode hook)
+#   laptop              a system battery: battery in the bar, lid handling when docked
+set -euo pipefail
+R=${AOS_ROOT-}
+
+# A PCI device's marketing name from hwdata's pci.ids, when it is installed.
+pciname() {
+    local f=$R/usr/share/hwdata/pci.ids n
+    [[ -r $f ]] || return 0
+    n=$(awk -v v="$1" -v d="$2" '!/^[\t#]/ {iv = ($1 == v); next}
+        iv && /^\t[^\t]/ && $1 == d {print substr($0, 8); exit}' "$f")
+    [[ $n == *\[*\]* ]] && { n=${n#*\[}; n=${n%%\]*}; }
+    [[ -z $n ]] || echo "$n "
+}
+
+detect() {
+    local d v id nv=0 open=0 legacy=0 old=0 igpu=0 n=
+    for d in "$R"/sys/bus/pci/devices/*/; do
+        [[ -r $d/class && $(<"$d/class") == 0x03* ]] || continue   # display controllers
+        v=$(<"$d/vendor") id=$(<"$d/device")
+        case $v in
+            0x10de)
+                n+=$(pciname "${v#0x}" "${id#0x}")
+                if (( id >= 0x1e00 )); then open=1
+                elif (( id >= 0x1340 )); then legacy=1
+                else old=1; fi ;;
+            0x1002) igpu=1; printf 'gpu-amd\tAMD %sGPU: Mesa (RADV Vulkan, VA-API)\n' "$(pciname 1002 "${id#0x}")" ;;
+            0x8086) igpu=1; printf 'gpu-intel\tIntel %sGPU: Mesa (ANV Vulkan, VA-API)\n' "$(pciname 8086 "${id#0x}")" ;;
+        esac
+    done
+    # One NVIDIA driver serves every NVIDIA card: 580 still runs Turing and newer,
+    # the open modules don't run anything older. Kepler is left to nouveau.
+    if (( legacy )); then nv=1
+        printf 'gpu-nvidia-legacy\tNVIDIA %s(Maxwell to Volta): driver 580\n' "$n"
+    elif (( open )); then nv=1
+        printf 'gpu-nvidia-open\tNVIDIA %s: open kernel modules\n' "${n% }"
+    elif (( old )); then
+        printf 'gpu-nouveau\tNVIDIA %s(Kepler or older): Mesa nouveau\n' "$n"
+    fi
+    if (( nv )); then
+        (( igpu )) && printf 'gpu-hybrid\tIntegrated GPU drives the screens; prime-run for games\n'
+        printf 'gpu-nvidia\tNVIDIA driver: VA-API video, Hyprland settings\n'
+    fi
+    case $(grep -m1 '^vendor_id' "$R/proc/cpuinfo" 2>/dev/null) in
+        *GenuineIntel) printf 'cpu-intel\tIntel CPU: microcode\n' ;;
+        *AuthenticAMD) printf 'cpu-amd\tAMD CPU: microcode\n' ;;
+    esac
+    # A battery that powers the machine (a mouse's or a phone's has scope Device).
+    for d in "$R"/sys/class/power_supply/*/; do
+        [[ -r $d/type && $(<"$d/type") == Battery && $(cat "$d/scope" 2>/dev/null) != Device ]] || continue
+        printf 'laptop\tBattery %s: battery in the bar, lid handling\n' "$(basename "$d")"
+        break
+    done
+}
+
+# Same layer twice (two AMD GPUs): the first line stands. gpu-hybrid comes before
+# gpu-nvidia on purpose: Hyprland loads the layers in this order.
+layers() { detect | awk -F'\t' '!seen[$1]++'; }
+
+case ${1-} in
+    "") layers | cut -f1 ;;
+    --about) layers ;;
+    --packages)
+        p=$(cd "$(dirname "${BASH_SOURCE[0]}")/../packages" && pwd)
+        layers | cut -f1 | while read -r l; do
+            [[ ! -f $p/$l.txt ]] || sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$p/$l.txt"
+        done ;;
+    *) echo "usage: ${0##*/} [--about|--packages]" >&2; exit 2 ;;
+esac

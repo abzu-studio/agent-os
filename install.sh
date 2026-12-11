@@ -48,6 +48,14 @@ packages() {
     # Listed packages count as explicit, even ones the base install pulled in as a
     # dependency: drift compares against explicit packages, and nothing autoremoves them.
     sudo pacman -D -q --asexplicit $(list pacman) $(list cachyos) $(list aur) $(layerpkgs) >/dev/null
+    # The NVIDIA driver is built per kernel: name any kernel left without it (docs/hardware.md).
+    local m k
+    on gpu-nvidia && for m in /usr/lib/modules/*/pkgbase; do
+        [[ -z $(find "${m%/*}" -name 'nvidia.ko*' -print -quit) ]] || continue
+        k=$(<"$m")
+        if on gpu-nvidia-legacy; then warn "kernel $k has no NVIDIA driver: install $k-headers (DKMS builds it)"
+        else warn "kernel $k has no NVIDIA driver: install its own NVIDIA module package, or nvidia-open-dkms and $k-headers"; fi
+    done
 
     # /boot on demand (lib.sh ESP_OPTS). Undo: drop those options from /boot's fstab line.
     if ! esp_ok; then

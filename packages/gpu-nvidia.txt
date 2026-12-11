@@ -1,3 +1,3 @@
-# NVIDIA GPU (detected). Open kernel modules: Turing (RTX 20, GTX 16) and newer.
-nvidia-open
+# NVIDIA GPU on NVIDIA's driver (detected, scripts/hardware). The driver itself comes
+# from gpu-nvidia-open or gpu-nvidia-legacy. VA-API video decode in browsers.
 libva-nvidia-driver

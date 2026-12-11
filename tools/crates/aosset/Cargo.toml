@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
-rustix = { workspace = true, features = ["event"] }
+rustix = { workspace = true, features = ["event", "net"] }
 aosglass.workspace = true
 # Sound: the mixer's own device picks (its output and microphone).
 aosmix.workspace = true

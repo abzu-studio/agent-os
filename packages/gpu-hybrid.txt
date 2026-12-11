@@ -1,0 +1,3 @@
+# NVIDIA beside an integrated GPU (detected): prime-run starts one app on NVIDIA
+# (Steam launch option: prime-run %command%).
+nvidia-prime

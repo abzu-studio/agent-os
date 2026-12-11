@@ -20,7 +20,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 on gaming || die "this is the \"gaming\" module: add it to MODULES in your hosts/<name>/host.conf"
-on gpu-nvidia || die "the EAC kernel set in packages/secureboot.txt is NVIDIA-only for now"
+on gpu-nvidia-open || die "the EAC kernel set in packages/secureboot.txt needs an NVIDIA GPU on the open modules (Turing or newer) for now"
 
 hex()   { od -An -v -tx1 "$1" | tr -d ' \n'; }
 db=/sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f

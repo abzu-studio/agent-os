@@ -27,7 +27,8 @@ so it has to work on machines that aren't yours. Read
 
 Sort every change into one layer (see the architecture doc):
 **base** for everyone, **hardware** when it depends on detected parts (add
-detection to `hardware()` in `scripts/lib.sh` instead of assuming), a
+detection to `scripts/hardware` and a case to `tests/hardware` instead of
+assuming), a
 **module** when it is opt-in, or a **host** file for one machine's choices.
 
 ## Development
