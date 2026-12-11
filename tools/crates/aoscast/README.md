@@ -62,11 +62,13 @@ line a second while something runs.
 
 - **Capture:** the screen-cast portal (xdg-desktop-portal-hyprland) shares the
   screen as a PipeWire stream; the portal's restore token skips the picker
-  next time.
+  next time. The picker is the OS command palette (`aospal --pick`) listing
+  screens and windows, for every app that shares the screen while the module
+  is on.
 - **Encode:** H.264 on NVIDIA NVENC, VA-API (AMD, Intel) or x264 when there is
-  no GPU encoder, at constant bitrate with a keyframe every 2 s. NVENC reads
-  the screen's pixels as they are; a `size` is scaled in CUDA when the CUDA
-  toolkit is installed, else on the CPU. Audio is the desktop and the mic mixed into AAC.
+  no GPU encoder, at constant bitrate with a keyframe every 2 s. On NVIDIA,
+  OpenGL takes the screen's frames straight from the compositor and scales
+  them on the GPU before NVENC (no CUDA toolkit needed). Audio is the desktop and the mic mixed into AAC.
 - **Outputs:** each is a branch hung off the encoded stream, started on the
   next keyframe and closed with its own end-of-stream: fragmented MP4 to disk,
   FLV over RTMP(S), or MPEG-TS over SRT.

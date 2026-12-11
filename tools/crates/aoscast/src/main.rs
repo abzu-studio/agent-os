@@ -6,6 +6,7 @@
 //! socket and gets the state back as one JSON line.
 
 mod cfg;
+mod picker;
 mod pipe;
 mod portal;
 
@@ -36,6 +37,10 @@ fn runtime() -> PathBuf {
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = a.iter().map(String::as_str).collect();
+    // Run by the screen-share portal as its picker (xdph.conf).
+    if std::env::var_os("XDPH_WINDOW_SHARING_LIST").is_some() {
+        return picker::run(words.contains(&"--allow-token"));
+    }
     match words.as_slice() {
         ["serve", rest @ ..] => serve(rest == ["--test"]),
         ["set"] => {
