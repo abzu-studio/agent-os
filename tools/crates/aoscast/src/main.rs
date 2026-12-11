@@ -9,6 +9,7 @@ mod cfg;
 mod picker;
 mod pipe;
 mod portal;
+mod scene;
 
 use gst::glib;
 use pipe::{LIVE, REC, Sess};
@@ -22,7 +23,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 
 const USAGE: &str = "usage: aoscast record | stream | stop [record|stream] | toggle record|stream
-               mark [label] | status | watch | pick
+               mark [label] | scene NAME|next | status | watch | pick
        aoscast set <key> <value>     (aoscast set, alone, lists the keys)
        aoscast key                   (stream key from stdin, into the keyring)";
 
@@ -55,7 +56,8 @@ fn main() -> ExitCode {
         },
         ["key"] => key(),
         [
-            "record" | "stream" | "stop" | "toggle" | "mark" | "status" | "watch" | "pick",
+            "record" | "stream" | "stop" | "toggle" | "mark" | "scene" | "status" | "watch"
+            | "pick",
             ..,
         ] => client(&a.join(" ")),
         _ => {
@@ -286,6 +288,7 @@ fn command(line: &str, fd: i32) -> String {
             want(i, Some(false))
         }),
         ("mark", label) => mark(label),
+        ("scene", name) => scene(name),
         ("set", kv) => kv
             .split_once(' ')
             .map_or(Err("set <key> <value>".into()), |(k, v)| {
@@ -357,12 +360,14 @@ fn want(i: usize, on: Option<bool>) -> Result<(), String> {
         }
     })?;
     if start {
-        let test = ST.with_borrow(|st| st.test);
+        // The portal only when a scene shows the screen.
+        let ask =
+            !ST.with_borrow(|st| st.test) && scene::load().sources.contains(&scene::Kind::Screen);
         std::thread::spawn(move || {
-            let r = if test {
-                Err(None)
+            let r = if ask {
+                portal::open().map(Some)
             } else {
-                portal::open().map_err(Some)
+                Ok(None)
             };
             glib::MainContext::default().invoke(move || opened(r));
         });
@@ -371,14 +376,13 @@ fn want(i: usize, on: Option<bool>) -> Result<(), String> {
 }
 
 /// The portal answered: build the graph and start what was asked for.
-fn opened(r: Result<portal::Screen, Option<String>>) {
+fn opened(r: Result<Option<portal::Screen>, String>) {
     ST.with_borrow_mut(|st| {
         st.picking = false;
         let want = std::mem::take(&mut st.want);
         let cast = match r {
-            Ok(c) => Some(c),
-            Err(None) => None, // test pattern
-            Err(Some(e)) => {
+            Ok(c) => c,
+            Err(e) => {
                 st.err = e;
                 return broadcast(st);
             }
@@ -470,6 +474,34 @@ fn bus(m: &gst::Message) {
     });
 }
 
+/// Switch scenes by name (or `next`), gliding on a 60 Hz timer that runs only
+/// while sources move.
+fn scene(name: &str) -> Result<(), String> {
+    ST.with_borrow_mut(|st| {
+        let s = st.sess.as_mut().ok_or("nothing is recording or live")?;
+        let n = match name {
+            "next" => (s.scene + 1) % s.scenes.scenes.len(),
+            _ => s
+                .scenes
+                .scenes
+                .iter()
+                .position(|x| x.0.eq_ignore_ascii_case(name))
+                .ok_or(format!("no scene {name}"))?,
+        };
+        Ok::<bool, String>(s.show(n))
+    })?
+    .then(|| {
+        glib::timeout_add_local(std::time::Duration::from_millis(16), || {
+            if ST.with_borrow_mut(|st| st.sess.as_mut().is_some_and(Sess::step)) {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
+        })
+    });
+    Ok(())
+}
+
 fn mark(label: &str) -> Result<(), String> {
     ST.with_borrow_mut(|st| {
         let o = st
@@ -513,8 +545,13 @@ fn state(st: &St) -> String {
     let c = cfg::load();
     let o = |i: usize| st.sess.as_ref().and_then(|s| s.out[i].as_ref());
     let secs = |i: usize| o(i).map_or("null".into(), |o| o.t0.elapsed().as_secs().to_string());
+    // Scene names: the running session's, else the file's.
+    let names: Vec<String> = match &st.sess {
+        Some(s) => s.scenes.scenes.iter().map(|x| js(&x.0)).collect(),
+        None => scene::load().scenes.iter().map(|x| js(&x.0)).collect(),
+    };
     format!(
-        "{{\"state\":{{\"rec\":{},\"live\":{},\"picking\":{},\"stopping\":{},\"enc\":{},\"file\":{},\"mb\":{},\"server\":{},\"kbps\":{},\"drops\":{},\"marks\":{},\"bitrate\":{},\"fps\":{},\"err\":{}}}}}\n",
+        "{{\"state\":{{\"rec\":{},\"live\":{},\"picking\":{},\"stopping\":{},\"enc\":{},\"file\":{},\"mb\":{},\"server\":{},\"kbps\":{},\"drops\":{},\"marks\":{},\"bitrate\":{},\"fps\":{},\"scene\":{},\"scenes\":[{}],\"err\":{}}}}}\n",
         secs(REC),
         secs(LIVE),
         st.picking,
@@ -528,6 +565,8 @@ fn state(st: &St) -> String {
         st.marks,
         c.bitrate,
         c.fps,
+        js(st.sess.as_ref().map_or("", |s| &s.scenes.scenes[s.scene].0)),
+        names.join(","),
         js(&st.err),
     )
 }

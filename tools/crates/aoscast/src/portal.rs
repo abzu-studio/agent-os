@@ -19,6 +19,8 @@ const CAST: &str = "org.freedesktop.portal.ScreenCast";
 pub struct Screen {
     pub fd: OwnedFd,
     pub node: u32,
+    /// The screen or window's size, as the portal reports it.
+    pub size: Option<(u32, u32)>,
     session: String,
 }
 
@@ -106,11 +108,21 @@ fn session(ctx: &glib::MainContext) -> Result<Screen, String> {
         let _ = std::fs::create_dir_all(f.parent().unwrap_or(&f));
         let _ = std::fs::write(f, t);
     }
-    let node = r
+    let stream = r
         .lookup_value("streams", None)
         .filter(|s| s.n_children() > 0)
-        .and_then(|s| s.child_value(0).child_value(0).get::<u32>())
+        .map(|s| s.child_value(0))
         .ok_or("screen-cast portal: no stream")?;
+    let node = stream
+        .child_value(0)
+        .get::<u32>()
+        .ok_or("screen-cast portal: no stream")?;
+    let size = VariantDict::new(Some(&stream.child_value(1)))
+        .lookup::<(i32, i32)>("size")
+        .ok()
+        .flatten()
+        .filter(|&(w, h)| w > 0 && h > 0)
+        .map(|(w, h)| (w as u32, h as u32));
 
     let args = Variant::tuple_from_iter([path.to_variant(), opts(&[])]);
     let (v, fds) = c
@@ -135,7 +147,12 @@ fn session(ctx: &glib::MainContext) -> Result<Screen, String> {
         .ok_or("screen-cast portal: no PipeWire remote")?
         .get(i.0)
         .map_err(err)?;
-    Ok(Screen { fd, node, session })
+    Ok(Screen {
+        fd,
+        node,
+        size,
+        session,
+    })
 }
 
 /// One portal request: call `method` with the arguments `args(token)` builds,

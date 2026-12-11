@@ -1,6 +1,6 @@
 // The cast tab: record and go live from the tablet, mark moments, watch the
 // stream's health. Wire format: aoscast's state line (tools/crates/aoscast),
-// commands out as text (`toggle record`, `mark`, `set bitrate 6000`).
+// commands out as text (`toggle record`, `mark`, `scene Talk`, `set bitrate 6000`).
 const CSS = `
 .ca{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
 .side{width:360px;flex:none;display:flex;flex-direction:column;gap:3px}
@@ -23,6 +23,10 @@ const CSS = `
 .seg{display:flex;gap:3px}
 .seg button{height:44px;min-width:64px;padding:0 12px;font-size:14px;color:var(--foreground)}
 .seg button.on{background:var(--accent);color:var(--background)}
+.deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:3px;margin-bottom:12px}
+.deck button{height:96px;padding:12px 18px;text-align:left;align-content:end;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--foreground)}
+.deck button.on{background:var(--accent);color:var(--background)}
+.deck button[disabled]{opacity:.4}
 `
 const BITRATES = [3000, 6000, 8000, 12000, 20000]
 const FPS = [30, 60]
@@ -52,6 +56,9 @@ export default (root, post) => {
     r.append(el)
     return [r, h('i', '', r)]
   }
+  // Scenes as a deck of big buttons: tap one to glide to it.
+  const deck = h('div', 'deck', main)
+  let names = ''
   const meter = () => { const m = h('div', 'mt'); h('div', '', m); return m }
   const rate = meter(), [, rateN] = row('Stream', rate)
   const drop = meter(), [, dropN] = row('Dropped', drop)
@@ -101,5 +108,12 @@ export default (root, post) => {
     sizeN.textContent = s.rec != null ? `${s.mb} MB${s.marks ? ` · ${s.marks} marks` : ''}` : ''
     server.textContent = s.server || 'None'
     bon(s.bitrate), fon(s.fps)
+    if (s.scenes.join('\n') != names) {
+      names = s.scenes.join('\n')
+      deck.replaceChildren(...s.scenes.map(n => { const b = h('button', 'gl'); b.textContent = n; b.onclick = () => send(`scene ${n}`); return b }))
+      deck.hidden = s.scenes.length < 2
+    }
+    const on = s.rec != null || s.live != null
+    for (const b of deck.children) b.classList.toggle('on', b.textContent == s.scene), b.disabled = !on
   }
 }
