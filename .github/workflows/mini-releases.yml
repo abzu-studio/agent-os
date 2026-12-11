@@ -29,8 +29,26 @@ jobs:
       - run: |
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: mirrors not synced"; exit 0; }
           scripts/mini-releases sync
-  release:
+  # The macOS apps of the release's tools (scripts/macos-app), for the release job.
+  macos:
     if: github.event_name != 'push'
+    runs-on: macos-26
+    env: {TAG: '${{ inputs.tag }}'}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          # This commit's script, run on the release's checkout (older ones have no apps).
+          cp scripts/macos-app "$RUNNER_TEMP/"
+          git checkout -q "${TAG:=$(git describe --tags --abbrev=0)}"
+          for c in $("$RUNNER_TEMP/macos-app" list); do "$RUNNER_TEMP/macos-app" "$c" "${TAG#v}" dist; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: macos, path: dist/*.dmg, if-no-files-found: ignore}
+  release:
+    # After the macOS apps, but not held back if they failed.
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    needs: macos
     runs-on: ubuntu-latest
     container: archlinux:latest
     concurrency: {group: mini-releases}
@@ -44,6 +62,9 @@ jobs:
       - run: pacman -Syu --noconfirm --needed rust git github-cli openssh libxkbcommon gstreamer pkgconf
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true  # a release without macOS apps has none
+        with: {name: macos, path: ../macos}  # outside the checkout it switches to the tag
       - run: |
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: no tool releases"; exit 0; }
           [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
@@ -53,4 +74,4 @@ jobs:
           cp scripts/mini-releases "$RUNNER_TEMP/"
           git checkout -q "${TAG:=$(git describe --tags --abbrev=0)}"
           (cd tools && cargo build -q --release --locked --workspace)
-          "$RUNNER_TEMP/mini-releases" release "$TAG" "$LAST"
+          MACOS=$(cd .. && pwd)/macos "$RUNNER_TEMP/mini-releases" release "$TAG" "$LAST"

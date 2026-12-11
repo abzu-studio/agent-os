@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The macOS app of a tool that has one (tools/crates/<tool>/macos): a SwiftUI
+# shell in Liquid Glass (its App.swift plus the shared tools/macos/Kit.swift)
+# over the tool's own Rust binary, bundled in Contents/Helpers as its engine.
+# Both universal (Apple silicon and Intel), ad-hoc signed, in a .dmg. Runs on
+# macOS 26 with Xcode 26 (CI's macOS runner, or any Mac).
+#
+#   macos-app list                         tools that have a macOS app
+#   macos-app <tool> [<version>] [<dir>]   build <dir>/<tool>-macos.dmg (default tools/target/macos)
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if [[ ${1-} == list ]]; then
+    for d in tools/crates/*/macos/App.swift; do d=${d#tools/crates/}; echo "${d%%/*}"; done
+    exit
+fi
+c=${1:?tool} v=${2:-0} out=${3:-tools/target/macos}
+src=tools/crates/$c/macos
+[[ -f $src/App.swift ]] || { echo "$c has no macOS app" >&2; exit 1; }
+mkdir -p "$out"; out=$(cd "$out" && pwd)
+a=$out/stage/$c.app
+rm -rf "$out/stage" && mkdir -p "$a/Contents/MacOS" "$a/Contents/Helpers"
+
+# The engine and the shell, per architecture (the workspace's target-cpu=native
+# would tie them to the build machine's CPU: every Mac that runs macOS 26 has at
+# least these).
+for arch in aarch64:arm64:apple-m1 x86_64:x86_64:x86-64-v3; do
+    IFS=: read -r rust swift cpu <<<"$arch"
+    (cd tools && RUSTFLAGS="-C target-cpu=$cpu" cargo build -q --release --locked -p "$c" --target "$rust-apple-darwin")
+    swiftc -O -parse-as-library -swift-version 5 -target "$swift-apple-macos26.0" \
+        tools/macos/Kit.swift "$src"/*.swift -o "$out/$c-$swift"
+done
+lipo -create tools/target/{aarch64,x86_64}-apple-darwin/release/"$c" -output "$a/Contents/Helpers/$c"
+lipo -create "$out/$c"-{arm64,x86_64} -output "$a/Contents/MacOS/$c"
+rm "$out/$c"-{arm64,x86_64}
+sed "s/@VERSION@/$v/g" "$src/Info.plist" >"$a/Contents/Info.plist"
+
+# Ad-hoc signatures (Apple silicon runs nothing unsigned): the engine, then the app.
+codesign -s - -f "$a/Contents/Helpers/$c"
+codesign -s - -f "$a"
+ln -s /Applications "$out/stage/Applications"
+hdiutil create -quiet -volname "$c" -srcfolder "$out/stage" -ov -format ULFO "$out/$c-macos.dmg"
+rm -rf "$out/stage"
+echo "$out/$c-macos.dmg"

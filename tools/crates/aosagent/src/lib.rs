@@ -60,15 +60,23 @@ pub fn parse(text: &str, into: &mut Vec<Agent>) {
     }
 }
 
-/// Every agent: the repo's list, then the user's. Read once per process.
+/// The list this build came with, for a tool installed on its own (a
+/// standalone release, a macOS app) with no Agent OS checkout to read.
+const BUILT_IN: &str = include_str!("../../../../dotfiles/agents.txt");
+
+/// Every agent: the repo's list (else the built-in one), then the user's.
+/// Read once per process.
 pub fn all() -> &'static [Agent] {
     static ALL: OnceLock<Vec<Agent>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut v = Vec::new();
-        for f in ["repo/dotfiles/agents.txt", "agents.txt"] {
-            if let Ok(t) = std::fs::read_to_string(conf(f)) {
-                parse(&t, &mut v);
-            }
+        let read = |f| std::fs::read_to_string(conf(f));
+        parse(
+            &read("repo/dotfiles/agents.txt").unwrap_or_else(|_| BUILT_IN.into()),
+            &mut v,
+        );
+        if let Ok(t) = read("agents.txt") {
+            parse(&t, &mut v);
         }
         v
     })
@@ -104,11 +112,18 @@ pub fn find(all: &[Agent], exe: &str, arg1: Option<&str>) -> Option<usize> {
         .position(|a| a.procs.iter().any(|p| is(&name, p)))
 }
 
-/// Is `cmd` on PATH (or in ~/.local/bin, which a login manager's PATH may lack)?
+/// Is `cmd` on PATH (or in ~/.local/bin, which a login manager's PATH may
+/// lack, or on macOS Homebrew's, which an app's PATH lacks)?
 pub fn which(cmd: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
+    let brew: &[&str] = if cfg!(target_os = "macos") {
+        &["/opt/homebrew/bin", "/usr/local/bin"]
+    } else {
+        &[]
+    };
     std::env::split_paths(&path)
         .chain([home().join(".local/bin")])
+        .chain(brew.iter().map(PathBuf::from))
         .map(|d| d.join(cmd))
         .find(|p| is_exec(p))
 }
@@ -155,7 +170,7 @@ mod tests {
 
     fn reg() -> Vec<Agent> {
         let mut v = Vec::new();
-        parse(include_str!("../../../../dotfiles/agents.txt"), &mut v);
+        parse(BUILT_IN, &mut v);
         v
     }
 

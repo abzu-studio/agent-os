@@ -91,6 +91,10 @@ The repo is public and every change ships to strangers. Follow
   switched off is uninstalled.
   A crate with a GUI ships `<crate>.desktop` in its folder so `install.sh`
   links it into the app launcher.
+- `tools/crates/<tool>/macos/` (optional): the tool's macOS app, a thin SwiftUI
+  shell in Liquid Glass over the tool's own binary (`--feed` JSON), with the
+  shared `tools/macos/Kit.swift`; built by `scripts/macos-app` (CI job `macos`),
+  shipped as `<tool>-macos.dmg` on its mirror. The OS itself stays Instrument.
 - `scripts/mini-releases` (CI only) mirrors each crate with a README to
   `abzu-studio/mini-releases-<crate>` and gives it signed standalone releases;
   its README is that repo's page, so write it for someone using only that tool.

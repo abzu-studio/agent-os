@@ -46,3 +46,17 @@ aosclip copy <id>   # put an entry back on the clipboard
 aosclip delete <id>
 aosclip clear
 ```
+
+## macOS
+
+The same clipboard as a macOS app (macOS 26, Apple silicon or Intel), in the
+menu bar, in Liquid Glass: the history with search (click an entry to copy it
+again), **Capture** (a region, saved to `Pictures/Screenshots` and copied),
+**Text** (the text in a region, read by macOS's Vision) and **Ask** (a region
+and a question, opened with your AI agent in Terminal). It keeps the same
+history folder as on Linux through this binary (`store`, `list`, `get`,
+`delete`, `clear`, `ask`), bundled inside the app. macOS has no clipboard
+event, so the app reads the pasteboard's change count twice a second, a
+single integer the system coalesces; copies a password manager marks as
+concealed are never kept. The first capture asks for Screen Recording
+permission.
