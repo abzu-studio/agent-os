@@ -1,6 +1,6 @@
 // The cast tab: record and go live from the tablet, mark moments, watch the
 // stream's health. Wire format: aoscast's state line (tools/crates/aoscast),
-// commands out as text (`toggle record`, `mark`, `scene Talk`, `set bitrate 6000`).
+// commands out as text (`toggle record`, `mark`, `scene Talk`, `clips`, `set bitrate 6000`).
 const CSS = `
 .ca{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
 .side{width:360px;flex:none;display:flex;flex-direction:column;gap:3px}
@@ -45,10 +45,12 @@ export default (root, post) => {
   const clock = h('h2', '', side, '00:00'), what = h('h3', '', side, 'Ready')
   const rec = h('button', 'gl rec', side, 'Record'), live = h('button', 'gl', side, 'Go live')
   const mark = h('button', 'gl', side, 'Mark this moment')
+  const clips = h('button', 'gl', side, 'Cut highlights')
   const note = h('p', '', side)
   rec.onclick = () => send('toggle record')
   live.onclick = () => send('toggle stream')
   mark.onclick = () => send('mark')
+  clips.onclick = () => send('clips')
 
   const row = (label, el) => {
     const r = h('div', 'row', main)

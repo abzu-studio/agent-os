@@ -6,6 +6,7 @@
 //! socket and gets the state back as one JSON line.
 
 mod cfg;
+mod clip;
 mod picker;
 mod pipe;
 mod portal;
@@ -25,7 +26,8 @@ use std::time::Instant;
 const USAGE: &str = "usage: aoscast record | stream | stop [record|stream] | toggle record|stream
                mark [label] | scene NAME|next | status | watch | pick
        aoscast set <key> <value>     (aoscast set, alone, lists the keys)
-       aoscast key                   (stream key from stdin, into the keyring)";
+       aoscast key                   (stream key from stdin, into the keyring)
+       aoscast clips [FILE]          (a highlight clip per mark of the newest recording)";
 
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").map(Into::into).unwrap_or_default()
@@ -55,6 +57,10 @@ fn main() -> ExitCode {
             Err(e) => fail(&e),
         },
         ["key"] => key(),
+        ["clips", f @ ..] => match clip::run(f.first().copied()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(&e),
+        },
         [
             "record" | "stream" | "stop" | "toggle" | "mark" | "scene" | "status" | "watch"
             | "pick",
@@ -289,6 +295,11 @@ fn command(line: &str, fd: i32) -> String {
         }),
         ("mark", label) => mark(label),
         ("scene", name) => scene(name),
+        // In its own process: cutting reads the whole recording.
+        ("clips", "") => std::env::current_exe()
+            .and_then(|e| Command::new(e).arg("clips").stdout(Stdio::null()).spawn())
+            .map(drop)
+            .map_err(|e| e.to_string()),
         ("set", kv) => kv
             .split_once(' ')
             .map_or(Err("set <key> <value>".into()), |(k, v)| {
@@ -400,7 +411,12 @@ fn opened(r: Result<Option<portal::Screen>, String>) {
                 if s.idle() {
                     drop(s);
                 } else {
+                    s.agent = (agent_state(), watch_agents());
+                    let on = s.scenes.on[s.agent.0 as usize].clone();
                     st.sess = Some(s);
+                    if let Some(n) = on {
+                        glib::idle_add_local_once(move || drop(scene(&n)));
+                    }
                 }
             }
             Err(e) => st.err = e,
@@ -500,6 +516,57 @@ fn scene(name: &str) -> Result<(), String> {
         })
     });
     Ok(())
+}
+
+/// Your agents' state from aoslive's file: 0 idle, 1 working, 2 asking you.
+/// No file (no agent, or no notification centre) reads as idle.
+fn agent_state() -> u8 {
+    let s = std::fs::read_to_string(runtime().join("aoslive")).unwrap_or_default();
+    let n: Vec<u32> = s
+        .split_whitespace()
+        .map(|v| v.parse().unwrap_or(0))
+        .collect();
+    match (n.get(1), n.get(2)) {
+        (_, Some(1..)) => 2,
+        (Some(1..), _) => 1,
+        _ => 0,
+    }
+}
+
+/// Watch that file while something records or streams (inotify; nothing polls).
+fn watch_agents() -> Option<gio::FileMonitor> {
+    use gio::prelude::*;
+    let m = gio::File::for_path(runtime().join("aoslive"))
+        .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+        .ok()?;
+    m.connect_changed(|_, _, _, _| agent_changed());
+    Some(m)
+}
+
+/// An agent started, asked or finished: mark the recording, and show the
+/// scene the scenes file names for it.
+fn agent_changed() {
+    let now = agent_state();
+    let Some((was, rec, on)) = ST.with_borrow_mut(|st| {
+        let s = st.sess.as_mut().filter(|s| s.agent.0 != now)?;
+        let was = std::mem::replace(&mut s.agent.0, now);
+        Some((was, s.out[REC].is_some(), s.scenes.on[now as usize].clone()))
+    }) else {
+        return;
+    };
+    let label = match (was, now) {
+        (_, 2) => "agent asks",
+        (0, 1) => "agent starts",
+        (_, 0) => "agent done",
+        _ => "",
+    };
+    if rec && !label.is_empty() {
+        let _ = mark(label);
+    }
+    if let Some(n) = on {
+        let _ = scene(&n);
+    }
+    ST.with_borrow_mut(broadcast);
 }
 
 fn mark(label: &str) -> Result<(), String> {

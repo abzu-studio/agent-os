@@ -35,7 +35,12 @@ pub type Scene = (String, Vec<Place>);
 pub struct Scenes {
     pub sources: Vec<Kind>,
     pub scenes: Vec<Scene>,
+    /// The scene to show when your agents go idle, start working, or ask you.
+    pub on: [Option<String>; 3],
 }
+
+/// Agent states, as `on` lines name them.
+pub const STATES: [&str; 3] = ["idle", "working", "asking"];
 
 pub fn path() -> std::path::PathBuf {
     crate::home().join(".config/aoscast/scenes")
@@ -52,6 +57,14 @@ pub fn parse(text: &str) -> Scenes {
             continue;
         }
         let (word, rest) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
+        if word == "on" {
+            if let Some((ev, name)) = rest.trim().split_once(char::is_whitespace)
+                && let Some(i) = STATES.iter().position(|e| *e == ev)
+            {
+                s.on[i] = Some(name.trim().to_string());
+            }
+            continue;
+        }
         if word == "scene" {
             if !rest.trim().is_empty() {
                 s.scenes.push((rest.trim().to_string(), Vec::new()));
@@ -118,7 +131,7 @@ mod tests {
     #[test]
     fn parses_scenes() {
         let s = parse(
-            "scene Screen\nscreen 0 0 100 100\n# note\nscene Camera\nscreen 0 0 100 100\ncamera 74 70 24 26\ncolor 0 0 1 1 #ff0000\nbogus 1 2\n",
+            "on working Camera\non bogus X\nscene Screen\nscreen 0 0 100 100\n# note\nscene Camera\nscreen 0 0 100 100\ncamera 74 70 24 26\ncolor 0 0 1 1 #ff0000\nbogus 1 2\n",
         );
         assert_eq!(
             s.sources,
@@ -130,6 +143,7 @@ mod tests {
         );
         assert_eq!(s.scenes.len(), 2);
         assert_eq!(s.scenes[1].1[1], (1, [74.0, 70.0, 24.0, 26.0]));
+        assert_eq!(s.on, [None, Some("Camera".into()), None]);
         let d = parse("");
         assert_eq!(d.scenes[0].0, "Screen");
     }
