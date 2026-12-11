@@ -181,12 +181,17 @@ tools() {
         [[ -e ~/.local/bin/$n ]] || : >~/.local/bin/"$n"
         cargo uninstall -q --root ~/.local "$n" && rm -f ~/.local/lib/ladspa/"$n".so || warn "could not uninstall $n"
     done < <(cargo install --list --root ~/.local | grep -v '^ ')
-    # Claude Code: native install, then kept current on every run (Claude
-    # Desktop turns its auto-updater off for the CLIs it starts).
-    if [[ -x ~/.local/bin/claude ]]; then
-        ~/.local/bin/claude update >/dev/null 2>&1 || warn "claude update failed"
-    else
-        curl -fsSL https://claude.ai/install.sh | bash
+    # Module "claude": Claude Code from its native installer, kept current on every
+    # run (the Claude app turns its auto-updater off for the CLIs it starts).
+    # Turned off after an install had it: removed (your ~/.claude stays).
+    if on claude; then
+        if [[ -x ~/.local/bin/claude ]]; then
+            ~/.local/bin/claude update >/dev/null 2>&1 || warn "claude update failed"
+        else
+            curl -fsSL https://claude.ai/install.sh | bash
+        fi
+    elif [[ " $(cat "$AOS/layers" 2>/dev/null) " == *" claude "* && -e ~/.local/bin/claude ]]; then
+        rm -rf ~/.local/bin/claude ~/.local/share/claude && ok "removed Claude Code"
     fi
     on gaming && [[ ! -x ~/Applications/EpicGamesLauncher-x86_64.AppImage ]] &&
         warn "Epic: download the AppImage from https://launcher.epicgames.com to ~/Applications and chmod +x it"

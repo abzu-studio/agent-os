@@ -27,6 +27,7 @@ name = "aosbar"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosagent",
  "aosblue",
  "aosglass",
  "aosset",
@@ -48,6 +49,9 @@ dependencies = [
 [[package]]
 name = "aosclip"
 version = "0.1.0"
+dependencies = [
+ "aosagent",
+]
 
 [[package]]
 name = "aosglass"
@@ -62,6 +66,7 @@ name = "aoslive"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosagent",
  "aosblue",
  "aosglass",
  "rustix",
@@ -106,6 +111,7 @@ name = "aospal"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosagent",
  "aosglass",
  "rustix",
  "smithay-client-toolkit",
@@ -117,6 +123,7 @@ name = "aosset"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aosagent",
  "aosglass",
  "aosmix",
  "rustix",

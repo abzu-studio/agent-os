@@ -1,6 +1,6 @@
 # aosset
 
-Agent OS Settings: display, sound, network, theme, session, backups and modules in one glass
+Agent OS Settings: display, sound, network, theme, session, backups, your AI agent and modules in one glass
 window, instead of editing config files.
 
 ![aosset preview](preview.png)
@@ -45,6 +45,10 @@ window, instead of editing config files.
   "Back up now", and the destination. `scripts/backup` does the work; the
   destination and password are asked in a terminal (`scripts/backup init`),
   never in Settings, and kept in `~/.config/agent-os/backup.env`.
+- **Agent:** the AI agents installed (from [aosagent](../aosagent)'s
+  registry); tap one to make it yours. Super+A, the bar, the palette and
+  Super+Print follow it (`~/.config/agent-os/agent`). Agents themselves are
+  modules: `claude` (the default), `codex`, `gemini`.
 - **Modules:** first what this machine was detected with
   ([hardware](../../../docs/hardware.md)), then the optional modules in `dotfiles/modules.txt`, switched on
   in the host's `host.conf`. They apply when the installer runs; Settings

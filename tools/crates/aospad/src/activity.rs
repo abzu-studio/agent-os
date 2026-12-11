@@ -1,4 +1,4 @@
-//! The activity tab: aoslive's notification center and Claude sessions, over
+//! The activity tab: aoslive's notification center and AI agent sessions, over
 //! its `org.agentos.Live` D-Bus interface (aoslive is the session's
 //! notification server).
 //!

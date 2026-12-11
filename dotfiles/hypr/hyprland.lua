@@ -43,7 +43,7 @@ end
 -- Set programs that you use
 local terminal    = "kitty"
 local fileManager = "dolphin"
--- Command palette (aospal): apps, windows, settings, keybinds, files, ask Claude.
+-- Command palette (aospal): apps, windows, settings, keybinds, files, ask your agent.
 -- A second press closes it. "apps" opens it on the Apps filter.
 local palette     = "pkill -x aospal || " .. os.getenv("HOME") .. "/.local/bin/aospal"
 
@@ -84,7 +84,7 @@ end)
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 -- ly's PATH lacks ~/.local/bin; without it the palette hides .desktop entries whose
--- Exec lives there (cargo-installed tools, claude). Guarded: reloads re-run this.
+-- Exec lives there (cargo-installed tools, agent CLIs). Guarded: reloads re-run this.
 local bin = os.getenv("HOME") .. "/.local/bin"
 if not (":" .. os.getenv("PATH") .. ":"):find(":" .. bin .. ":", 1, true) then
     hl.env("PATH", bin .. ":" .. os.getenv("PATH"))
@@ -300,12 +300,6 @@ hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.confi
 -- Wallpaper: Depth or the keybinds (keywall redraws when the choice changes)
 hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall toggle"), { description = "Switch wallpaper: Depth / keybinds" })
 
--- Voice (agent-os/tools/crates/aosvoice): hold and speak, or tap to start and tap to stop.
--- The press starts it; it exits a minute after the last exchange.
-local aosvoice = os.getenv("HOME") .. "/.local/bin/aosvoice "
-hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "down"), { description = "Talk to Agent OS (hold, or tap twice)" })
-hl.bind(mainMod .. " + space", hl.dsp.exec_cmd(aosvoice .. "up"), { release = true, description = "Talk to Agent OS: release" })
-
 -- Settings (agent-os/tools/crates/aosset): display, sound, network, theme, modules
 hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("HOME") .. "/.local/bin/aosset"), { description = "Settings" })
 
@@ -313,8 +307,8 @@ hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("H
 local lock = "pidof hyprlock || hyprlock"
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock), { description = "Lock screen" })
 
--- Claude desktop app
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("claude-desktop"), { description = "Open Claude" })
+-- Your AI agent (aosagent: Settings > Agent picks it): its desktop app, else a terminal
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosagent open"), { description = "Open your AI agent" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, left to right in this order, each column as wide as
@@ -439,7 +433,7 @@ hl.bind(mainMod .. " + CTRL + V", hl.dsp.exec_cmd(clip .. "pick"),        { desc
 hl.bind("Print",                  hl.dsp.exec_cmd(clip .. "shot"),        { description = "Screenshot a region" })
 hl.bind("SHIFT + Print",          hl.dsp.exec_cmd(clip .. "shot screen"), { description = "Screenshot the screen" })
 hl.bind("CTRL + Print",           hl.dsp.exec_cmd(clip .. "ocr"),         { description = "Copy the text in a region" })
-hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask Claude about a region" })
+hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask your AI agent about a region" })
 
 -- Brightness keys: every screen, a laptop panel through logind and a monitor over DDC/CI
 local display = os.getenv("HOME") .. "/.local/bin/aosdisplay "
@@ -508,20 +502,12 @@ hl.layer_rule({
     ignore_alpha = 0.5,
 })
 
--- Live activity cards (aoslive: now playing, notifications, Claude sessions): blur behind them
+-- Live activity cards (aoslive: now playing, notifications, agent sessions): blur behind them
 hl.layer_rule({
     name  = "aoslive-blur",
     match = { namespace = "^aoslive$" },
     blur = true,
     ignore_alpha = 0.5,
-})
-
--- Voice overlay (aosvoice): blur behind its caption card and chip (bottom strip only)
-hl.layer_rule({
-    name  = "aosvoice-blur",
-    match = { namespace = "^aosvoice-panel$" },
-    blur = true,
-    ignore_alpha = 0.55,
 })
 
 -- The palette and wofi menus are glass too

@@ -21,7 +21,7 @@ but a 404, so don't share it. To pair again from scratch, delete
 address. The address uses the machine's DHCP address, so reserve it in the
 router to keep the home-screen app working.
 
-The top bar's tablet outline, right of Claude's spark, lights up while the companion app
+The top bar's tablet outline, right of your agent's spark, lights up while the companion app
 is connected. The home-screen icon is the same tablet, drawn in the theme's
 colours when it is fetched (`icon.png`).
 
@@ -45,7 +45,7 @@ devices and the ones nearby. Tap one to connect or disconnect (a new one
 pairs, is trusted, then connects); hold it to forget it. Devices that need a
 code confirmed pair from the desktop panel, which holds the pairing agent.
 
-**Voice tab** ([aosvoice](../aosvoice/README.md)): what voice is doing, the
+**Voice tab** ([aosvoice](../aosvoice/README.md), module `claude`): what voice is doing, the
 conversation, and its settings (voice, hearing, Claude model, spoken or text
 replies), as the aostalk module. **Talk** starts or stops listening, as a tap
 of Super+Space.
@@ -75,10 +75,10 @@ capture the desktop's focused screen, or hold to clear the history.
 **Palette tab** ([aospal](../aospal/README.md)): the desktop's command palette.
 Search apps, open windows, settings, keybinds and recent files, filter by kind,
 and tap one to run it on the desktop (a keybind is pressed there, as if typed).
-With a query, the last row asks Claude: Claude Code opens on the desktop with it.
+With a query, the last row asks your AI agent: it opens on the desktop with it.
 
 **Activity tab** (module `activity`, [aoslive](../aoslive/README.md)): what
-each Claude Code session on the desktop is doing, with Allow and Deny on a
+each AI agent session on the desktop is doing (any agent), with Allow and Deny on a
 permission request, then the notification center: tap a notification to open
 it, × to dismiss it, its action buttons, or Clear all. It follows aoslive's
 `org.agentos.Live` D-Bus interface, so the desktop and the tablet always agree.

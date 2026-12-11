@@ -118,7 +118,9 @@ struct Bar {
     /// Watches for aospad's marker; `companion` is whether the companion app is connected.
     watch: Option<rustix::fd::OwnedFd>,
     companion: bool,
-    /// aoslive's notifications and Claude sessions (ui::View::live).
+    /// Your agent's colour, read again with the clock each minute.
+    agent: u32,
+    /// aoslive's notifications and agent sessions (ui::View::live).
     live: (usize, usize, usize),
     /// Module power's profile (ui::View::power).
     power: Option<u8>,
@@ -199,6 +201,7 @@ fn run() -> Res<()> {
         hs,
         watch: companion_watch(),
         companion: companion_marker().exists(),
+        agent: agent(),
         live: live(),
         power: power(),
         update: update(),
@@ -355,6 +358,7 @@ fn run() -> Res<()> {
             let now = clock::format(&bar.zone, clock::now());
             if now != bar.clock {
                 bar.clock = now;
+                bar.agent = agent();
                 bar.dirty = true;
             }
         }
@@ -395,6 +399,7 @@ impl Bar {
             fullscreen: self.hs.fullscreen,
             clock: self.cfg.clock.then_some(self.clock.as_str()),
             companion: self.companion,
+            agent: self.agent,
             live: self.live,
             power: self.power,
             bluetooth: self.bt.as_ref().and_then(|b| b.1.summary()),
@@ -473,7 +478,7 @@ impl Bar {
 
     fn activate(&mut self, action: Action) {
         match action {
-            Action::Claude => spawn(&self.cfg.claude),
+            Action::Agent => spawn("~/.local/bin/aosagent open"),
             Action::Bluetooth => {
                 spawn(r#"hyprctl dispatch 'hl.dsp.focus({ workspace = "name:modules" })'"#)
             }
@@ -638,6 +643,7 @@ fn preview(out: &str) -> ExitCode {
             fullscreen: false,
             clock: Some(&clock),
             companion: true,
+            agent: agent(),
             live: (2, 1, 1),
             power: Some(1),
             bluetooth: Some((true, 1)),
@@ -941,3 +947,8 @@ impl ProvidesRegistryState for Bar {
 
 delegate_registry!(Bar);
 smithay_client_toolkit::delegate_dispatch2!(Bar);
+
+/// Your agent's colour; grey with no agent known.
+fn agent() -> u32 {
+    aosagent::active().map_or(0x80_80_80, |a| a.color)
+}

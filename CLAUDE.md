@@ -9,7 +9,9 @@ optimized. Anyone can clone it anywhere on a clean Arch install and run
 `install.sh`. The repo is the source of truth for configs, scripts and tooling.
 
 Current stack: Arch Linux, Limine bootloader, ly display manager, Hyprland
-(Wayland), Brave browser, Claude Code via the native installer.
+(Wayland), Brave browser, and an AI agent as a module: Claude Code (native
+installer) by default, or Codex, Gemini CLI or any agent in `dotfiles/agents.txt`.
+Agent-aware features ask the registry (`tools/crates/aosagent`), never name one agent.
 The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 
 ## How to work here

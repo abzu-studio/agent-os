@@ -54,7 +54,7 @@ impl crate::Module for Palette {
             return;
         };
         // An id runs a command line or Hyprland Lua, so only ids from the list
-        // sent run; free text only as a question for Claude.
+        // sent run; free text only as a question for your agent.
         let quoted = format!(
             "\"id\":\"{}\"",
             id.replace('\\', "\\\\").replace('"', "\\\"")

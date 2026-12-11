@@ -5,8 +5,6 @@ use std::path::PathBuf;
 pub struct Config {
     /// Bar height in logical pixels.
     pub height: u32,
-    /// Shell command run by the centre Claude button.
-    pub claude: String,
     /// Font file; empty = ask fontconfig for a sans-serif font.
     pub font: String,
     pub font_size: f32,
@@ -18,7 +16,6 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             height: 34,
-            claude: "brave --app=https://claude.ai".into(),
             font: String::new(),
             font_size: 13.0,
             clock: true,
@@ -54,7 +51,6 @@ impl Config {
             let bool_of = |v: &str| matches!(v, "true" | "yes" | "on" | "1");
             match k.trim() {
                 "height" => c.height = v.parse().unwrap_or(c.height).clamp(16, 128),
-                "claude" => c.claude = v.into(),
                 "font" => c.font = v.into(),
                 "font_size" => c.font_size = v.parse().unwrap_or(c.font_size),
                 "clock" => c.clock = bool_of(v),

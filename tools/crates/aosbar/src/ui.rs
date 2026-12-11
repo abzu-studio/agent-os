@@ -12,7 +12,7 @@ pub struct Theme {
     pub fg: u32,
     pub dim: u32,
     pub accent: u32,
-    /// A Claude session waiting for an answer.
+    /// An agent session waiting for an answer.
     pub yellow: u32,
     /// `mode = "light"`: the day theme is on.
     pub light: bool,
@@ -54,12 +54,10 @@ impl Theme {
     }
 }
 
-/// Claude's terracotta.
-const CLAUDE: Rgba = Rgba::hex(0xd97757, 1.0);
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
-    Claude,
+    /// Your AI agent (aosagent).
+    Agent,
     Bluetooth,
     DayNight,
     /// The power profile's gauge: the next profile.
@@ -120,7 +118,9 @@ pub struct View<'a> {
     pub clock: Option<&'a str>,
     /// The companion app (aospad) has a client connected.
     pub companion: bool,
-    /// aoslive: (unread notifications, Claude sessions working, requests waiting).
+    /// Your agent's colour (aosagent's registry), 0xRRGGBB.
+    pub agent: u32,
+    /// aoslive: (unread notifications, agent sessions working, requests waiting).
     pub live: (usize, usize, usize),
     /// Module power: 0 saver, 1 balanced, 2 performance; None when it is off.
     pub power: Option<u8>,
@@ -202,20 +202,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
         }
     }
 
-    // Centre: the Claude spark, and beside it the companion app, a small
+    // Centre: your agent's spark, in its colour, and beside it the companion app, a small
     // lit tablet, only while one is connected.
     let (r, tw, th) = (8.0, 12.0, 16.0);
     let sx = w / 2.0;
-    if let Some(f) = hover_on(Action::Claude) {
+    if let Some(f) = hover_on(Action::Agent) {
         chip(c, sx - h / 2.0 + 5.0, h - 10.0, f);
     }
-    spark(c, sx * s, cy, r * s, CLAUDE);
+    spark(c, sx * s, cy, r * s, Rgba::hex(v.agent, 1.0));
     hits.push(Hit {
         x0: sx - h / 2.0 + 3.0,
         x1: sx + h / 2.0 - 3.0,
-        action: Action::Claude,
+        action: Action::Agent,
     });
-    // Left of it, how many Claude sessions are at work: yellow while one
+    // Left of it, how many agent sessions are at work: yellow while one
     // waits for an answer. A click opens their cards in the center.
     let (_, working, asking) = v.live;
     if let (Some(font), n @ 1..) = (v.font, working + asking) {
@@ -511,7 +511,7 @@ fn modules_icon(c: &mut Canvas, cx: f32, cy: f32, q: f32, col: Rgba) {
     }
 }
 
-/// Claude's twelve-ray spark, after the Claude mark.
+/// The agent mark: a twelve-ray spark.
 fn spark(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: Rgba) {
     for i in 0..12 {
         let a = std::f32::consts::TAU * i as f32 / 12.0 - std::f32::consts::FRAC_PI_2;

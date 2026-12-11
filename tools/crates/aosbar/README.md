@@ -4,13 +4,15 @@ The Agent OS top bar for Hyprland.
 
 ![aosbar preview](preview.png)
 
-- **Centre:** Claude's spark. Click or tap it to open Claude. Past a hairline,
+- **Centre:** your AI agent's spark, in its colour (Claude Code, Codex,
+  Gemini CLI or your own; see [aosagent](../aosagent)). Click or tap it to
+  open the agent (`aosagent open`: its desktop app, else a terminal). Past a hairline,
   a thin tablet outline whose screen lights in the accent while the companion app
   ([aospad](../aospad)) has a client connected (an inotify watch on
   `$XDG_RUNTIME_DIR/aospad`, no polling).
 - **Left:** workspaces. Click one to switch to it; hover one for a live
   preview of its windows (refreshed 4 times a second, only while hovering).
-- **Beside the spark:** how many Claude Code sessions are at work, in the
+- **Beside the spark:** how many agent sessions are at work, in the
   accent, or in yellow while one waits for a permission answer. Click it for
   their cards in the notification center ([aoslive](../aoslive)).
 - **Right:** the notification center's bell (an accent dot while something
@@ -58,9 +60,6 @@ right away without logging out:
 setsid -f ~/.local/bin/aosbar
 ```
 
-Set `claude =` in `~/.config/aosbar/config` to the same command your
-Super+A bind runs.
-
 ## Remove
 
 ```sh
@@ -76,7 +75,6 @@ Then delete the aosbar block from `hyprland.lua`. Nothing else is touched.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `claude` | `brave --app=https://claude.ai` | shell command for the Claude button |
 | `height` | `34` | bar height, logical pixels |
 | `font` | fontconfig `sans-serif` | path to a .ttf/.otf/.ttc |
 | `font_size` | `13` | text size |

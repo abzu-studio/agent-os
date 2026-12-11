@@ -1,6 +1,6 @@
 [package]
 name = "aosclip"
-description = "Agent OS clipboard and screenshots: clipboard history, region capture, OCR and send to Claude"
+description = "Agent OS clipboard and screenshots: clipboard history, region capture, OCR and send to your AI agent"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 # aospad); capture, OCR and the clipboard itself are the system's grim, slurp,
 # tesseract and wl-clipboard, run only while a command runs.
 [dependencies]
+# Which agent a capture is asked about (aosagent, no dependencies of its own).
+aosagent.workspace = true
 
 [lints]
 workspace = true

@@ -1,7 +1,7 @@
 # aospal
 
 The Agent OS command palette: one box for apps, open windows, settings,
-keybinds, files, and questions for Claude. **Super+K** opens it; **Super+R**
+keybinds, files, and questions for your AI agent. **Super+K** opens it; **Super+R**
 opens it on the Apps filter. Press the key again, or Esc, to close it.
 
 ![aospal preview](preview.png)
@@ -21,8 +21,9 @@ opens it on the Apps filter. Press the key again, or Esc, to close it.
   the combo, so it does exactly what the shortcut does.
 - **Files**: recently used files, or type a path (`~/`, `/`) to browse a
   folder. Enter opens it with its default app.
-- **Ask Claude** is always the last row: Enter opens Claude Code in a terminal
-  with your query.
+- **Ask** your agent is always the last row ("Ask Claude", "Ask Codex"...):
+  Enter opens it in a terminal with your query (`aosagent ask`; see
+  [aosagent](../aosagent)). No agent installed, no row.
 - The companion app's Palette tab lists the same items and runs them on the
   desktop (`aospal --list`, `aospal --run ID`).
 

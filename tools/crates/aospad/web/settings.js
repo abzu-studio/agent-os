@@ -34,7 +34,7 @@ const CSS = `
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
 .st .sk u{top:19px;width:18px;height:6px;margin-left:-9px}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Agent', 'Modules']
 const ago = t => {
   const s = Date.now() / 1000 - t
   return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
@@ -202,6 +202,12 @@ export default (root, post) => {
         }
       }
       h('p', 'none', p, "A snapshot comes first. The update runs on the desktop, where it can ask for your password. If the desktop doesn't start after it, the third restart puts the earlier versions back by itself.")
+    },
+    Agent(p) {
+      if (!s.agents.length) return h('p', 'none', p, 'No AI agent is installed. Turn one on in Modules (claude, codex, gemini), then install it.')
+      const ls = h('div', 'ls', p)
+      s.agents.forEach(([label, cmd, on], i) => item(ls, label, cmd, on, `agent ${i}`))
+      h('p', 'none', p, 'Super+A, the bar, the palette and Super+Print open the one in use. Add any other agent in ~/.config/agent-os/agents.txt.')
     },
     Modules(p) {
       // What this machine was detected with: installed for it, nothing to pick.

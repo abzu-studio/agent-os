@@ -21,6 +21,8 @@ wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
 aosblue.workspace = true
 # The battery (laptops): aosset's sysfs reader and uevent watch.
 aosset.workspace = true
+# Which agent is yours, and its colour.
+aosagent.workspace = true
 # Shared design language: springs and tints (no dependencies of its own).
 aosglass.workspace = true
 

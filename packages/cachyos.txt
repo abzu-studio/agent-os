@@ -1,3 +1,2 @@
 # [cachyos] repo apps (added after [extra], lowest priority). install.sh installs these.
 brave-origin-bin
-claude-desktop
