@@ -176,8 +176,9 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 
 | Module | Adds |
 |---|---|
-| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, performance CPU energy preference, auto game mode, Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
 | `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
+| `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Settings, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |
 | `music` | YouTube Music without a browser (`aosmusic`, **Super+Y**, companion tab) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
@@ -208,6 +209,7 @@ Not automated: downloading the Epic Games Launcher AppImage to
 - [Architecture](docs/architecture.md): layers, install flow, runtime model, tools
 - [Snapshots](docs/snapshots.md): snapshots before every update, rollback from the boot menu
 - [Gaming](docs/gaming.md): the gaming module, auto game mode and the anti-cheat boot
+- [Power](docs/power.md): power profiles, sleep when idle, suspend on NVIDIA
 - [1Password](docs/1password.md): the app, CLI and SSH agent
 - [Themes](themes/README.md): palettes, templates, light and dark on a schedule
 - [Tools](tools/README.md): the Rust workspace and every crate

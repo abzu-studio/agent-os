@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Power profiles and sleep when idle (module "power"). No daemon: a profile is two
+# sysfs writes, and nothing runs between changes.
+#   power                  the saved profile and idle minutes, e.g. "balanced 30"
+#   power set <profile>    power-saver | balanced | performance: applied now, kept across logins
+#   power next             the next profile (a click on the bar's gauge)
+#   power sleep <minutes>  sleep after that long idle: 0 (never), 15, 30 or 60
+#   power apply [profile]  write a profile to the hardware: the saved one (at login and when
+#                          a game exits), or the one given (game mode: performance)
+#   power idle <minutes>   hypridle at each idle step: sleep now if that is the setting
+# A profile sets the ACPI platform profile (the firmware's fan and power limits) and every
+# CPU's energy/performance preference (intel_pstate, amd-pstate). Admins (wheel) may write
+# both (etc/tmpfiles.d/power.conf); what a machine lacks is skipped.
+# $XDG_RUNTIME_DIR/aospower holds the profile in use for the bar; aosgame, a game running.
+set -uo pipefail
+conf=~/.config/agent-os/power run=${XDG_RUNTIME_DIR:-/tmp}
+profiles=(power-saver balanced performance) prof='' mins=''
+read -r prof mins 2>/dev/null <"$conf"
+prof=${prof:-balanced} mins=${mins:-30}
+module() { [[ " $(cat ~/.config/agent-os/layers 2>/dev/null) " == *" power "* ]]; }
+save() { printf '%s %s\n' "$prof" "$mins" >"$conf"; }
+apply() {
+    local pp=/sys/firmware/acpi/platform_profile want epp f
+    case $1 in
+        power-saver) want='low-power quiet cool' epp=power ;;
+        balanced) want=balanced epp=balance_performance ;;
+        performance) want=performance epp=performance ;;
+        *) echo "power: no profile '$1' (${profiles[*]})" >&2; return 2 ;;
+    esac
+    if [[ -w $pp ]]; then
+        for f in $want; do
+            [[ " $(<"${pp}_choices") " == *" $f "* ]] && { echo "$f" >"$pp"; break; }
+        done
+    fi
+    for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference; do
+        [[ -w $f ]] && echo "$epp" 2>/dev/null >"$f"
+    done
+    return 0
+}
+# The saved profile, unless a game holds performance (game mode applies it when the game exits).
+use() { [[ -e $run/aosgame ]] || apply "$prof"; module && echo "$prof" >"$run/aospower"; }
+case ${1-} in
+    '') echo "$prof $mins" ;;
+    set) [[ " ${profiles[*]} " == *" ${2-} "* ]] || { echo "power: no profile '${2-}' (${profiles[*]})" >&2; exit 2; }
+         prof=$2; save; use ;;
+    next) for i in 0 1 2; do [[ ${profiles[i]} == "$prof" ]] && break; done
+          prof=${profiles[(i + 1) % 3]}; save; use ;;
+    sleep) [[ ${2-} =~ ^(0|15|30|60)$ ]] || { echo "power: sleep 0, 15, 30 or 60 (minutes)" >&2; exit 2; }
+           mins=$2; save ;;
+    apply) if [[ -n ${2-} ]]; then apply "$2"; else use; fi ;;
+    idle) module && [[ ${2-} == "$mins" && ! -e $run/aosgame ]] && exec systemctl suspend ;;
+    *) sed -n '2,10s/^# \?//p' "$0"; exit 2 ;;
+esac

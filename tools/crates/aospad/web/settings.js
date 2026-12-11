@@ -33,7 +33,7 @@ const CSS = `
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
 .st .sk u{top:19px;width:18px;height:6px;margin-left:-9px}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Theme', 'Session', 'Backups', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Modules']
 const ago = t => {
   const s = Date.now() / 1000 - t
   return !t ? 'never' : s < 90 ? 'just now' : s < 5400 ? `${s / 60 | 0} min ago` : s < 129600 ? `${s / 3600 | 0} h ago` : `${s / 86400 | 0} days ago`
@@ -147,6 +147,16 @@ export default (root, post) => {
         h('i', '', b)
         b.onclick = () => send(`theme ${i}`)
       })
+    },
+    Power(p) {
+      const [ready, prof, sleep, game, gaming] = s.power
+      if (!ready) return h('p', 'none', p, 'Turn on the power module in Modules, then install it.')
+      chips(p, 'Power profile', s.profiles, prof, i => `profile ${i}`)
+      h('p', 'none', p, ['Quieter and cooler: the fans and the CPU hold back.', "Fast when you work, efficient when you don't.", 'Highest clocks and power limits, louder fans.'][prof] +
+        (game ? ' A game is running: Performance until it exits.' : gaming ? ' Games always run at Performance.' : ''))
+      chips(p, 'Sleep when idle', s.sleeps, sleep, i => `sleep ${i}`)
+      h('p', 'none', p, 'Never while a video plays, a game runs or a window is fullscreen.')
+      h('button', 'go gl', p, 'Sleep now').onclick = () => send('suspend')
     },
     Session(p) {
       const [on, n] = s.session

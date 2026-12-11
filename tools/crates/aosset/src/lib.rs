@@ -7,7 +7,7 @@
 //! The rest already has an owner: sound devices are the mixer's picks,
 //! networks are NetworkManager's, the theme is `scripts/theme`'s, session
 //! restore is Hyprland's own config (see `session`), backups are
-//! `scripts/backup`'s (see `backup`).
+//! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`).
 
 pub mod backup;
 pub mod bright;
@@ -15,6 +15,7 @@ pub mod display;
 pub mod host;
 pub mod net;
 pub mod night;
+pub mod power;
 pub mod session;
 pub mod sound;
 pub mod themes;
@@ -170,6 +171,12 @@ pub enum Act {
     Backup,
     /// Set the backup destination and password (in a terminal on the desktop).
     BackupSetup,
+    /// Power profile: index into [`power::PROFILES`].
+    Profile(usize),
+    /// Sleep when idle: index into [`power::SLEEP`].
+    Sleep(usize),
+    /// Sleep now.
+    Suspend,
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -190,6 +197,7 @@ pub struct State {
     pub session: (bool, usize),
     pub backup: backup::Status,
     pub night: night::Night,
+    pub power: power::Power,
     pub jobs: Jobs,
 }
 
@@ -211,6 +219,7 @@ impl State {
             session: (true, 0),
             backup: backup::status(),
             night: night::load(),
+            power: power::load(),
             jobs: Jobs::default(),
         };
         s.agent_os();
@@ -227,6 +236,7 @@ impl State {
         self.session = (session::on(), session::apps());
         self.backup = backup::status();
         self.night = night::load();
+        self.power = power::load();
     }
 
     pub fn light(&self) -> bool {
@@ -323,6 +333,9 @@ impl State {
             Act::Session(on) => session::set(on).map_err(e),
             Act::Backup => backup::now().map_err(e),
             Act::BackupSetup => backup::setup().map_err(e),
+            Act::Profile(i) => power::set(i).map_err(e),
+            Act::Sleep(i) => power::sleep(i).map_err(e),
+            Act::Suspend => power::suspend().map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {
@@ -335,7 +348,9 @@ impl State {
             | Act::Session(_)
             | Act::Backup
             | Act::Night(_)
-            | Act::Warm(_) => self.agent_os(),
+            | Act::Warm(_)
+            | Act::Profile(_)
+            | Act::Sleep(_) => self.agent_os(),
             _ => {}
         }
         r

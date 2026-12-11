@@ -53,9 +53,9 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const HELP: &str = "\
 usage: aosset [SECTION | --preview SECTION FILE.ppm | --version]
 
-Agent OS Settings: display, sound, network, theme, session, backups and
-modules. Esc closes it.
-  SECTION          open at display, sound, network, theme, session, backups or modules
+Agent OS Settings: display, sound, network, power, theme, session, backups
+and modules. Esc closes it.
+  SECTION          open at display, sound, network, power, theme, session, backups or modules
   --preview        render a section to a PPM image (no Wayland needed)
 ";
 
@@ -348,6 +348,7 @@ impl App {
             session: st.session,
             backup: &st.backup,
             night: st.night,
+            power: st.power,
             drag: self.drag.map(|d| d.0),
             now: now(),
             status: &self.status,
@@ -508,8 +509,10 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         th("agent-os-light", true, 0xf4f4f7, 0x34343c, 0x2b39c0),
     ];
     let (t, font, s) = (theme::Theme::load(), load_font().ok_or("no font")?, 2.0);
-    let on = vec!["gaming".to_owned(), "music".to_owned(), "backup".to_owned()];
-    let applied = vec!["gaming".to_owned(), "backup".to_owned()];
+    let on = ["gaming", "music", "backup", "power"]
+        .map(String::from)
+        .to_vec();
+    let applied = ["gaming", "backup", "power"].map(String::from).to_vec();
     let v = ui::View {
         t: &t,
         font: &font,
@@ -559,6 +562,11 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         night: aosset::night::Night {
             mode: 2,
             kelvin: 3800,
+        },
+        power: aosset::power::Power {
+            profile: 1,
+            sleep: 2,
+            game: false,
         },
         drag: None,
         now: now(),
