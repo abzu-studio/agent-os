@@ -99,26 +99,28 @@ pub enum Trace {
     Flat,
 }
 
-/// The kit's typeface: JetBrains Mono (Medium) through fontconfig, else any monospace.
-/// `configured` (a path) wins when it loads. Two fontconfig calls: cache the result.
+/// The kit's typeface: JetBrains Mono (Medium), else fontconfig's monospace.
+/// `configured` (a path) wins when it loads. Reads a font file: cache the result.
 pub fn font(configured: &str) -> Option<ab_glyph::FontVec> {
-    let mut c: Vec<(String, u32)> = Vec::new();
-    if !configured.is_empty() {
-        c.push((configured.into(), 0));
-    }
-    for q in ["JetBrains Mono:medium", "monospace:medium"] {
-        if let Ok(o) = std::process::Command::new("fc-match")
-            .args(["-f", "%{file}\n%{index}", q])
+    let load =
+        |p: &str, i: u32| ab_glyph::FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, i).ok();
+    // Lazily: the configured file, the distro's own (ttf-jetbrains-mono-nerd),
+    // and only then fontconfig, a process spawn, for anything else.
+    [
+        configured,
+        "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Medium.ttf",
+    ]
+    .into_iter()
+    .filter(|p| !p.is_empty())
+    .find_map(|p| load(p, 0))
+    .or_else(|| {
+        let o = std::process::Command::new("fc-match")
+            .args(["-f", "%{file}\n%{index}", "monospace:medium"])
             .output()
-            && let Ok(p) = String::from_utf8(o.stdout)
-            && let Some((f, i)) = p.split_once('\n')
-        {
-            c.push((f.into(), i.parse().unwrap_or(0)));
-        }
-    }
-    c.push(("/usr/share/fonts/TTF/DejaVuSansMono.ttf".into(), 0));
-    c.iter().find_map(|(p, i)| {
-        ab_glyph::FontVec::try_from_vec_and_index(std::fs::read(p).ok()?, *i).ok()
+            .ok()?;
+        let p = String::from_utf8(o.stdout).ok()?;
+        let (f, i) = p.split_once('\n')?;
+        load(f, i.parse().unwrap_or(0))
     })
 }
 
