@@ -128,6 +128,8 @@ show() {
 case ${1:-run} in
 check)
     [[ ${2-} == auto ]] && game && exit 0
+    # An update running, or one waiting for its restart, keeps its state.
+    case $(state) in run|reboot) exit 0 ;; esac
     check; [[ $(state) == avail ]] && show || true ;;
 booted)
     cat /proc/sys/kernel/random/boot_id > "$ST.booted"
@@ -153,7 +155,7 @@ run)
     $S true  # sudo up front; "sudo -v" asks for a password even under a NOPASSWD rule
     mark run
     set -E; trap 'mark fail "stopped: see the terminal"' ERR
-    from=$(git -C "$REPO" rev-parse HEAD)
+    from=$(git -C "$REPO" rev-parse HEAD) log=$(wc -l < /var/log/pacman.log)
     $S install -d -m755 "$V"
     # Until an update is confirmed, the one before it stays the one to go back to.
     if [[ ! -f $V/update ]]; then
@@ -180,6 +182,11 @@ run)
     printf '%s\n' "$from" "$(git -C "$REPO" rev-parse HEAD)" | $S tee "$V/update.from" >/dev/null
     [[ -f $V/update ]] || printf 'user %s\nrepo %s\n' "$USER" "$(realpath "$REPO")" | $S tee "$V/update" >/dev/null
     $S rm -f "$V/update.undone"
+    # A failed package hook (an initramfs, a boot entry) can leave /boot behind the system.
+    if f=$(grep -m1 -E 'error: command failed to execute correctly|\[ALPM-SCRIPTLET\].*(ERROR|[Ee]rror:)' < <(tail -n "+$((log + 1))" /var/log/pacman.log)); then
+        mark fail "a package hook failed; fix it before you restart (see /var/log/pacman.log)"
+        die "a package hook failed; fix it before you restart: ${f#*] }"
+    fi
     # A new kernel, driver or core library takes a restart.
     if [[ ! -d /usr/lib/modules/$(uname -r) ]] ||
         grep -qE '^(linux[^ ]*|nvidia[^ ]*|[^ ]*-ucode|mesa|systemd|glibc|hyprland|[^ ]*firmware[^ ]*) ' < <(comm -13 <(sort "$V/update.before") <(pacman -Q | sort)); then

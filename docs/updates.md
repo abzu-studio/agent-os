@@ -35,8 +35,11 @@ MODULES=(updates)
 5. Runs the new `install.sh` (pacman `-Syu`, configs, tools, units) and
    upgrades AUR packages. pacman is never forced: if it refuses (a version pin,
    a conflict), the update stops before anything changes.
-6. Asks for a restart when the kernel, a driver, the firmware or a core
-   library changed.
+6. Reads pacman's log for a package hook that failed (an initramfs, a boot
+   entry). If one did, it says so and stops short of asking for a restart:
+   `/boot` may be behind the system, so fix it first.
+7. Otherwise asks for a restart when the kernel, a driver, the firmware or a
+   core library changed.
 
 ## Rollback
 

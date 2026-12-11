@@ -78,6 +78,8 @@ dbus_only() {
 # /boot (a vfat EFI system partition) mounted on first use, not at boot: the mount took
 # ~0.8 s and held back /home and every later local mount. Kernel updates and bootloader
 # tools still reach it (the automount mounts it), and it unmounts after a quiet minute.
+# pacman hooks (00- and zzzz-agent-os-boot-mount.hook) mount it plainly for the length of
+# a transaction: kernel and boot loader hooks refuse a /boot on an automount point.
 ESP_OPTS=noauto,x-systemd.automount,x-systemd.idle-timeout=1min
 # Is /boot either not a separate vfat mount or already on demand?
 esp_ok() { awk '$1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" && $4 !~ /x-systemd.automount/ {bad=1} END {exit bad}' /etc/fstab; }

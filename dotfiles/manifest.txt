@@ -29,6 +29,8 @@ link  ../scripts/agent-os                   ~/.local/bin/agent-os
 copy  mimeapps.list                         ~/.config/mimeapps.list
 copy  etc/nftables.conf                     /etc/nftables.conf
 copy  etc/fonts/52-agent-os-fonts.conf     /etc/fonts/conf.d/52-agent-os-fonts.conf
+copy  etc/pacman.d/hooks/00-agent-os-boot-mount.hook /etc/pacman.d/hooks/00-agent-os-boot-mount.hook
+copy  etc/pacman.d/hooks/zzzz-agent-os-boot-mount.hook /etc/pacman.d/hooks/zzzz-agent-os-boot-mount.hook
 copy  etc/zram-generator.conf               /etc/systemd/zram-generator.conf
 copy  etc/udev/rules.d/70-rapl.rules        /etc/udev/rules.d/70-rapl.rules
 copy  etc/udev/rules.d/60-ddc.rules         /etc/udev/rules.d/60-ddc.rules
