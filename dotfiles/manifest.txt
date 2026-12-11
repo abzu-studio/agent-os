@@ -20,6 +20,9 @@ link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.serv
 link  config/systemd/aosdrop.socket        ~/.config/systemd/user/aosdrop.socket                   airdrop
 link  config/systemd/aosdrop.service       ~/.config/systemd/user/aosdrop.service                  airdrop
 link  config/kio/aosdrop.desktop           ~/.local/share/kio/servicemenus/aosdrop.desktop         airdrop
+link  config/systemd/aoscast.socket        ~/.config/systemd/user/aoscast.socket                   cast
+link  config/systemd/aoscast.service       ~/.config/systemd/user/aoscast.service                  cast
+link  config/hypr/xdph.conf                ~/.config/hypr/xdph.conf                                cast
 link  config/kitty                          ~/.config/kitty
 link  config/brave-origin-flags.conf        ~/.config/brave-origin-flags.conf
 link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup

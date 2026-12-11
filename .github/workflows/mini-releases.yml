@@ -41,7 +41,7 @@ jobs:
       LAST: '${{ inputs.last }}'
       RUSTFLAGS: -C target-cpu=x86-64  # runs on any x86-64, not only the runner's CPU
     steps:
-      - run: pacman -Syu --noconfirm --needed rust git github-cli openssh libxkbcommon
+      - run: pacman -Syu --noconfirm --needed rust git github-cli openssh libxkbcommon gstreamer pkgconf
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
       - run: |

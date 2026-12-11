@@ -1,0 +1,17 @@
+# Module "cast": aoscast records and streams with GStreamer's own plugins
+gstreamer
+gst-plugins-base
+# pulsesrc (desktop audio, mic), MP4 and FLV muxers
+gst-plugins-good
+# NVENC (nvcodec), VA-API, RTMP and SRT; loaded only for the GPU you have
+gst-plugins-bad
+# VA-API encoders (AMD, Intel); idle on other GPUs
+gst-plugin-va
+# x264: the CPU encoder where the GPU has none
+gst-plugins-ugly
+# The AAC audio encoder
+gst-libav
+# The screen, as the portal shares it
+gst-plugin-pipewire
+# secret-tool: the stream key stays in the keyring
+libsecret

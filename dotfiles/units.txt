@@ -29,6 +29,7 @@ user    enable   wireplumber.service             # resident: the audio session m
 user    enable   aosmix.service                  # resident: the mixer engine; starts and stops with PipeWire
 user    enable   aospad.socket                   # aospad starts per connection, exits idle
 user    enable   aosmusic.socket                 # module music: starts per command, exits idle
+user    enable   aoscast.socket                  # module cast: starts per command, exits idle
 user    enable   aosdrop.socket                  # module airdrop: starts per command, exits idle
 user    enable   agent-os-daynight.service       # light/dark switch at login; oneshot, exits
 user    enable   agent-os-daynight.timer         # 07:00 and 19:00 switches

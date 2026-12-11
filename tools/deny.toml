@@ -9,7 +9,12 @@ yanked = "deny"
 [licenses]
 allow = ["MIT", "Apache-2.0", "ISC", "Unicode-3.0"]
 # Protocol bindings only; LGPL allows linking them into MIT programs.
-exceptions = [{crate = "wayland-protocols-hyprland", allow = ["LGPL-3.0-only"]}]
+exceptions = [
+    {crate = "wayland-protocols-hyprland", allow = ["LGPL-3.0-only"]},
+    # Build-time only (system-deps finds GStreamer for aoscast); Apache-2.0 plus a
+    # permissive exception.
+    {crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"]},
+]
 
 [bans]
 multiple-versions = "allow"

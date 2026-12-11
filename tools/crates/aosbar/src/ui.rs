@@ -15,6 +15,8 @@ pub struct Theme {
     /// The theme's `signal` (else `yellow`): your agent's spark, an agent waiting
     /// for an answer, trouble.
     pub signal: u32,
+    /// The theme's red: recording, live.
+    pub red: u32,
     /// `mode = "light"`: the day theme is on.
     pub light: bool,
 }
@@ -27,6 +29,7 @@ impl Theme {
             dim: 0x8a8784,
             accent: 0x8a93ff,
             signal: 0xffcc66,
+            red: 0xf7768e,
             light: false,
         };
         let home = std::env::var_os("HOME").unwrap_or_default();
@@ -50,6 +53,7 @@ impl Theme {
                 "accent" => t.accent = v,
                 "yellow" => t.signal = v,
                 "signal" => signal = Some(v),
+                "red" => t.red = v,
                 _ => {}
             }
         }
@@ -71,6 +75,8 @@ pub enum Action {
     Center,
     /// Settings, Updates: an update ready, a restart due, or one that failed.
     Update,
+    /// Cast is recording or live: stop it.
+    Cast,
     Workspace(i32),
 }
 
@@ -134,6 +140,8 @@ pub struct View<'a> {
     pub battery: Option<aosset::battery::Battery>,
     /// scripts/update: something to see (`Upd`), or None.
     pub update: Option<Upd>,
+    /// Module cast: 0 idle, 1 recording, 2 live, 3 both.
+    pub cast: u8,
     /// What the pointer is over, and how far its tint has faded in (0..1).
     pub hover: Option<(Action, f32)>,
     /// The accent marker under the active workspace: x and width, logical
@@ -309,6 +317,28 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTr
         right -= tw + 5.0;
         c.text(font, v.font_size * 0.85 * s, right * s, cy, &label, col);
         right -= 10.0;
+    }
+    // Left of it, while Cast (module cast) records or streams: a red square
+    // and REC / LIVE; a click stops both.
+    if let (Some(font), Some(label)) = (
+        v.font,
+        ["REC", "LIVE", "REC LIVE"].get(v.cast.wrapping_sub(1) as usize),
+    ) {
+        let size = v.font_size * 0.85;
+        let tw = text_width(font, size * s, label) / s;
+        let x0 = right - tw - 18.0;
+        if let Some(f) = hover_on(Action::Cast) {
+            chip(c, x0 - 4.0, right - x0 + 6.0, f);
+        }
+        let red = Rgba::hex(t.red, 1.0);
+        c.rect(x0 * s, cy - 3.5 * s, 7.0 * s, 7.0 * s, red);
+        c.text(font, size * s, (right - tw) * s, cy, label, red);
+        hits.push(Hit {
+            x0: x0 - 4.0,
+            x1: right + 2.0,
+            action: Action::Cast,
+        });
+        right = x0 - 10.0;
     }
     let b = h - 8.0;
     let mut bx = right - b;
