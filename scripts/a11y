@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Accessibility (module "a11y"). Nothing runs for it: every Agent OS tool (the aoskit kit)
+# reads ~/.config/agent-os/a11y when it loads the theme, and this hands the settings to
+# GTK apps, Hyprland and the screen reader when they change and at login.
+#   a11y                     the settings, one a line ("text 1.25", "contrast 1"...)
+#   a11y set <key> <value>   text 1|1.25|1.5|1.75|2; contrast, still (reduce motion),
+#                            safe (colour-blind safe colours), reader (Orca) 0|1
+#   a11y text up|down        one size larger or smaller (Super+= and Super+-)
+#   a11y reader toggle       the screen reader on or off (Super+Alt+S)
+#   a11y apply               hand them to GTK apps and start Orca if it is on (at login)
+#   a11y reset               the defaults everywhere and the file gone (module switched off)
+# GTK 4 apps follow org.gnome.desktop.interface text-scaling-factor and enable-animations
+# and org.gnome.desktop.a11y.interface high-contrast (through the settings portal).
+# Hyprland reads the file at every reload (dotfiles/hypr/a11y.lua): no animations with
+# "still", a focus frame round the active window with "contrast"; the bar resizes then too.
+set -uo pipefail
+conf=~/.config/agent-os/a11y
+keys=(text contrast still safe reader) sizes=(1 1.25 1.5 1.75 2)
+declare -A v=([text]=1 [contrast]=0 [still]=0 [safe]=0 [reader]=0)
+while read -r k x; do [[ -n ${v[$k]+_} ]] && v[$k]=$x; done 2>/dev/null <"$conf"
+die() { echo "a11y: $*" >&2; exit 2; }
+module() { [[ " $(cat ~/.config/agent-os/layers 2>/dev/null) " == *" a11y "* ]] || die "turn on the a11y module and install it first"; }
+# A rename, so the kit's theme watch (inotify on the folder) sees the change.
+save() { local k; for k in "${keys[@]}"; do echo "$k ${v[$k]}"; done >"$conf.new" && mv -f "$conf.new" "$conf"; }
+gs() { gsettings set "$@" 2>/dev/null || true; }
+tf() { (( $1 )) && echo true || echo false; }
+orca_on() { pgrep -f '^(\S*python\S* )?/usr/bin/orca' >/dev/null; }
+reader() {
+    if (( v[reader] )); then orca_on || setsid -f orca --replace >/dev/null 2>&1
+    elif orca_on; then orca --quit >/dev/null 2>&1 || pkill -f '^(\S*python\S* )?/usr/bin/orca'; fi
+    return 0
+}
+apply() {
+    gs org.gnome.desktop.interface text-scaling-factor "${v[text]}"
+    gs org.gnome.desktop.interface enable-animations "$(tf $(( ! v[still] )))"
+    gs org.gnome.desktop.a11y.interface high-contrast "$(tf "${v[contrast]}")"
+    gs org.gnome.desktop.a11y.applications screen-reader-enabled "$(tf "${v[reader]}")"
+    gs org.gnome.desktop.interface toolkit-accessibility "$(tf "${v[reader]}")"   # Chromium (Brave)
+    reader
+}
+reload() { [[ -z ${HYPRLAND_INSTANCE_SIGNATURE-} ]] || hyprctl reload >/dev/null; }
+case ${1-} in
+    '') for k in "${keys[@]}"; do echo "$k ${v[$k]}"; done ;;
+    set) module; k=${2-} x=${3-}
+         case $k in
+             text) [[ " ${sizes[*]} " == *" $x "* ]] || die "text ${sizes[*]}" ;;
+             contrast|still|safe|reader) [[ $x == [01] ]] || die "$k 0 or 1" ;;
+             *) die "no setting '$k' (${keys[*]})" ;;
+         esac
+         v[$k]=$x; save; apply; [[ $k == reader ]] || reload ;;
+    text) module; for i in "${!sizes[@]}"; do [[ ${sizes[i]} == "${v[text]}" ]] && break; done
+          case ${2-} in up) (( i < 4 )) && i=$(( i + 1 )) ;; down) (( i > 0 )) && i=$(( i - 1 )) ;; *) die "text up or down" ;; esac
+          [[ ${sizes[i]} == "${v[text]}" ]] && exit 0
+          v[text]=${sizes[i]}; save; apply; reload ;;
+    reader) module; [[ ${2-} == toggle ]] || die "reader toggle"; v[reader]=$(( ! v[reader] )); save; apply ;;
+    apply) apply ;;
+    reset) v=([text]=1 [contrast]=0 [still]=0 [safe]=0 [reader]=0); apply
+           for k in text-scaling-factor enable-animations toolkit-accessibility; do gsettings reset org.gnome.desktop.interface $k 2>/dev/null; done
+           gsettings reset org.gnome.desktop.a11y.interface high-contrast 2>/dev/null
+           gsettings reset org.gnome.desktop.a11y.applications screen-reader-enabled 2>/dev/null
+           rm -f "$conf"; reload ;;
+    *) sed -n '2,11s/^# \?//p' "$0"; exit 2 ;;
+esac

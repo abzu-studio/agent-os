@@ -131,6 +131,7 @@ version = "0.1.0"
 dependencies = [
  "aosblue",
  "aosclip",
+ "aoskit",
  "aosmix",
  "aosset",
  "rustix",

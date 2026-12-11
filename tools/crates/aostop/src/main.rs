@@ -253,6 +253,8 @@ struct App {
     bufs: [Option<Buffer>; 2],
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Shift held (Shift+Tab steps back).
+    shift: bool,
 
     s: State,
     scale: i32,
@@ -304,6 +306,7 @@ fn run() -> Res<()> {
         bufs: [None, None],
         pointer: None,
         keyboard: None,
+        shift: false,
         s,
         scale: 1,
         size: SIZE,
@@ -472,7 +475,7 @@ impl App {
     }
 
     fn zoom(&self) -> f32 {
-        (self.size.0 as f32 / 1200.0).clamp(1.25, 1.6)
+        (self.size.0 as f32 / 1200.0).clamp(1.25, 1.6) * aoskit::a11y::text()
     }
 
     fn clamp_scroll(&mut self) -> usize {
@@ -872,7 +875,9 @@ impl SeatHandler for App {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Raw keyboard without xkbcommon: only a few fixed keys (evdev codes).
+/// Raw keyboard without xkbcommon: only a few fixed keys (evdev codes). The
+/// arrows pick a process; Tab moves between the graphs and Back
+/// ([`aoskit::keys`]), Enter or Space opens the one with focus.
 struct Keys;
 
 impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
@@ -884,6 +889,9 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
         _: &Connection,
         _: &QueueHandle<App>,
     ) {
+        if let wl_keyboard::Event::Modifiers { mods_depressed, .. } = ev {
+            app.shift = aoskit::keys::shift(mods_depressed);
+        }
         let wl_keyboard::Event::Key {
             key,
             state: WEnum::Value(wl_keyboard::KeyState::Pressed),
@@ -894,6 +902,20 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
         };
         let page = app.rows.max(1) as isize;
         match key {
+            15 => {
+                // Tab: the graphs and Back, not the rows (the arrows have those).
+                let d = if app.shift { -1 } else { 1 };
+                let at = app.hits.iter().map(|x| x.1);
+                let at = at.filter(|h| matches!(h, Hit::Open(_) | Hit::Back));
+                app.hover = aoskit::keys::cycle(at, app.hover, d);
+                app.dirty = true;
+            }
+            28 | 57 | 96 => {
+                if let Some(r) = app.hits.iter().find(|x| Some(x.1) == app.hover) {
+                    app.pos = aoskit::keys::centre(r.0);
+                    app.press();
+                }
+            }
             1 if app.s.open.is_some() => app.open(None), // Esc: back
             1 => app.exit = true,
             103 => app.select(-1),    // Up

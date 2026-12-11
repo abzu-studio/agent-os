@@ -140,26 +140,9 @@ fn send(cmd: &str) -> Res<()> {
 
 /// Accent colours from the theme: (deep, accent, red).
 fn theme() -> (draw::Rgba, draw::Rgba, draw::Rgba) {
-    let home = std::env::var_os("HOME").unwrap_or_default();
-    let f = std::fs::read_to_string(
-        std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml"),
-    )
-    .unwrap_or_default();
-    let get = |k: &str| {
-        f.lines().find_map(|l| {
-            let (a, b) = l.split_once('=')?;
-            (a.trim() == k).then(|| {
-                u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok()
-            })?
-        })
-    };
-    let accent = get("accent").unwrap_or(0x7d87f5);
+    let t = aoskit::theme::Theme::load();
     let c = |v| draw::Rgba::hex(v, 1.0);
-    (
-        c(get("accent_deep").unwrap_or_else(|| aoskit::deep(accent))),
-        c(accent),
-        c(get("red").unwrap_or(0xff5f7a)),
-    )
+    (c(t.deep), c(t.accent), c(t.red))
 }
 
 fn font() -> Res<ab_glyph::FontVec> {
@@ -693,7 +676,12 @@ fn serve(lis: &UnixListener) -> Res<()> {
             d.wave.push_back(d.level);
             let look = Look {
                 phase: d.phase.unwrap_or(Phase::Hear),
-                t: d.since.elapsed().as_secs_f32(),
+                // Reduced motion: the light holds its first pose.
+                t: if aoskit::a11y::still() {
+                    0.0
+                } else {
+                    d.since.elapsed().as_secs_f32()
+                },
                 level: d.level,
                 wave: d.wave.make_contiguous(),
                 chip: if d.phase == Some(Phase::Act) || d.phase == Some(Phase::Think) {

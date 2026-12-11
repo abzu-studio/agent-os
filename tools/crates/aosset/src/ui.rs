@@ -6,8 +6,8 @@
 
 use ab_glyph::FontVec;
 use aosset::{
-    Act, backup, companion, display, display::Monitor, host::Module, net, night, power, themes,
-    update,
+    Act, a11y, backup, companion, display, display::Monitor, host::Module, net, night, power,
+    themes, update,
 };
 
 use crate::draw::{Canvas, Rgba, caps_width, text_width};
@@ -38,6 +38,7 @@ pub enum Sec {
     Network,
     Power,
     Theme,
+    Accessibility,
     Session,
     Backups,
     Updates,
@@ -46,12 +47,13 @@ pub enum Sec {
     Modules,
 }
 
-pub const SECS: [Sec; 11] = [
+pub const SECS: [Sec; 12] = [
     Sec::Display,
     Sec::Sound,
     Sec::Network,
     Sec::Power,
     Sec::Theme,
+    Sec::Accessibility,
     Sec::Session,
     Sec::Backups,
     Sec::Updates,
@@ -68,6 +70,7 @@ impl Sec {
             Sec::Network => "Network",
             Sec::Power => "Power",
             Sec::Theme => "Theme",
+            Sec::Accessibility => "Accessibility",
             Sec::Session => "Session",
             Sec::Backups => "Backups",
             Sec::Updates => "Updates",
@@ -160,6 +163,7 @@ pub struct View<'a> {
     pub devices: &'a [companion::Device],
     pub night: night::Night,
     pub power: power::Power,
+    pub a11y: a11y::A11y,
     /// The slider being dragged.
     pub drag: Option<Slide>,
     /// Seconds since the epoch, for "3 h ago".
@@ -205,11 +209,9 @@ impl P<'_, '_> {
     }
     /// The kit's flat button: `tint` (colour, alpha), ticked under the pointer.
     fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let (s, t) = (self.v.scale, self.v.t);
-        let tick = hover.then(|| Rgba::hex(t.accent, 1.0));
+        let s = self.v.scale;
         let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
-        self.c
-            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
+        self.c.slab(r, tint, hover, self.v.t);
     }
     fn hovered(&self, h: Hit) -> bool {
         self.v.hover == Some(h)
@@ -808,6 +810,43 @@ impl P<'_, '_> {
         *y += 34.0;
     }
 
+    fn access(&mut self, y: &mut f32) {
+        let (v, t) = (self.v, self.v.t);
+        let has = |l: &[String]| l.iter().any(|m| m == "a11y");
+        if !has(v.on) || !has(v.applied) {
+            self.note(
+                y,
+                "Turn on the a11y module in Modules, then install it.",
+                t.dim,
+            );
+            return;
+        }
+        let a = v.a11y;
+        self.chips(
+            y,
+            "Text size",
+            &a11y::TEXTS.map(String::from),
+            a11y::text(&a),
+            |i| Hit::Do(Act::Text(i)),
+        );
+        self.note(
+            y,
+            "Super+= and Super+- step it. Tools grow as far as their window allows.",
+            t.dim,
+        );
+        for o in a11y::OPTS {
+            self.switch(y, o.name(), o.about(), o.on(&a), |b| {
+                Hit::Do(Act::A11y(o, b))
+            });
+        }
+        *y += 6.0;
+        self.note(
+            y,
+            "Every panel: Tab moves, Enter presses, Left and Right move a slider.",
+            t.dim,
+        );
+    }
+
     fn updates(&mut self, y: &mut f32) {
         let (v, t) = (self.v, self.v.t);
         let u = v.update;
@@ -1107,6 +1146,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         Sec::Network => p.network(&mut y),
         Sec::Power => p.power(&mut y),
         Sec::Theme => p.theme(&mut y),
+        Sec::Accessibility => p.access(&mut y),
         Sec::Session => p.session(&mut y),
         Sec::Backups => p.backups(&mut y),
         Sec::Updates => p.updates(&mut y),

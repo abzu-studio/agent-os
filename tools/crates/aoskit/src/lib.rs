@@ -6,9 +6,12 @@
 //! live scope trace. Nothing is blurred or refracted, so a redraw is fills and lines.
 //!
 //! [`draw`] is the software renderer (premultiplied BGRA, little endian), [`theme`]
-//! the colours, [`font`] the one typeface. Lengths are logical pixels unless noted.
+//! the colours, [`font`] the one typeface, [`a11y`] the accessibility settings every
+//! tool honours. Lengths are logical pixels unless noted.
 
+pub mod a11y;
 pub mod draw;
+pub mod keys;
 #[cfg(feature = "shm")]
 pub mod shm;
 pub mod theme;
@@ -23,7 +26,12 @@ pub struct Spring {
 impl Spring {
     /// One step toward `target` (`omega` speed, `zeta` damping, 1 = critical).
     /// False once it has settled there.
+    /// With reduced motion ([`a11y::still`]) it lands at once.
     pub fn step(&mut self, target: f32, omega: f32, zeta: f32, dt: f32) -> bool {
+        if a11y::still() {
+            *self = Spring { x: target, v: 0.0 };
+            return false;
+        }
         let d = self.x - target;
         if zeta > 0.9995 {
             let b = self.v + omega * d;
@@ -72,8 +80,12 @@ pub const PULSE_FRAME: std::time::Duration = std::time::Duration::from_millis(66
 pub const SEEN_EVERY: u32 = 4;
 
 /// Where a working agent's trace is in its beat (0..1): one beat a second on the wall
-/// clock, so the bar and the cards beat together.
+/// clock, so the bar and the cards beat together. With reduced motion, a still
+/// quarter beat: callers stop stepping it ([`beats`]).
 pub fn pulse() -> f32 {
+    if a11y::still() {
+        return 0.25;
+    }
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
@@ -101,6 +113,12 @@ pub fn journal(name: &str, priority: u8, msg: &str) {
     if let Ok(s) = std::os::unix::net::UnixDatagram::unbound() {
         let _ = s.send_to(m.as_bytes(), "/run/systemd/journal/socket");
     }
+}
+
+/// Whether working agents' traces move (not under reduced motion): schedule
+/// [`PULSE_FRAME`]s only while this holds.
+pub fn beats() -> bool {
+    !a11y::still()
 }
 
 /// Hover and selection tints: foreground at this alpha over the panel.

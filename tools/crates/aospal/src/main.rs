@@ -210,6 +210,9 @@ struct App {
     theme: theme::Theme,
     font: FontVec,
     scale: i32,
+    /// Larger text (accessibility), as it was when the palette opened: the
+    /// surface is this much bigger than `W` x `H`.
+    text: f32,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -273,6 +276,7 @@ impl App {
             theme: theme::Theme::load(),
             font: aoskit::font("").ok_or("no font found")?,
             scale: 1,
+            text: aoskit::a11y::text(),
             configured: false,
             dirty: true,
             exit: false,
@@ -570,7 +574,7 @@ impl App {
             return;
         }
         let s = self.scale.max(1);
-        let (w, h) = ((W as i32) * s, (H as i32) * s);
+        let (w, h) = (logical(W, self.text) * s, logical(H, self.text) * s);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -589,7 +593,7 @@ impl App {
             &View {
                 t: &self.theme,
                 font: &self.font,
-                k: s as f32,
+                k: s as f32 * self.text,
                 query: &self.query,
                 found: &self.found[top..],
                 sel: self.sel - top,
@@ -642,6 +646,11 @@ fn pick_item(l: &str) -> Option<Item> {
     Some(items::item(Kind::App, title, sub, hint, id))
 }
 
+/// A layout length in logical pixels at text scale `k`.
+fn logical(len: f32, k: f32) -> i32 {
+    (len * k).round() as i32
+}
+
 fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     let (mut app, mut queue, globals) = App::new(tab)?;
     app.pick = pick;
@@ -655,7 +664,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
         None,
     );
     layer.set_anchor(Anchor::TOP);
-    layer.set_size(W as u32, H as u32);
+    layer.set_size(logical(W, app.text) as u32, logical(H, app.text) as u32);
     layer.set_margin(160, 0, 0, 0);
     layer.set_exclusive_zone(-1);
     layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
@@ -1252,7 +1261,10 @@ impl PointerHandler for App {
         events: &[PointerEvent],
     ) {
         for ev in events {
-            self.pos = (ev.position.0 as f32, ev.position.1 as f32);
+            self.pos = (
+                ev.position.0 as f32 / self.text,
+                ev.position.1 as f32 / self.text,
+            );
             let row = ((self.pos.1 - TOP) / ROW).floor();
             let list = if self.detail.is_some() { LIST } else { W };
             let hit = (self.pos.1 >= TOP && self.pos.1 < H - FOOT && self.pos.0 < list)

@@ -48,7 +48,10 @@ idle:
 
 - **Socket-activated:** `aospad` (per companion connection), `aosmusic`,
   `aosdrop` and `aoscast` (per command). They exit when quiet.
-- **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ.
+- **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ;
+  with the `a11y` module, the accessibility bus when the first app asks for it
+  (a `units.txt` line can hold for one layer: `at-spi-dbus-bus.service` is
+  masked unless that module is on).
 - **Session clients:** the bar, wallpaper and live cards are Wayland
   layer-shell clients started by Hyprland. They block in `poll(2)` and redraw
   only when something visible changes.
@@ -115,3 +118,6 @@ Nothing is blurred: no compositor blur pass, no refraction on the CPU.
 Themes are Omarchy-format `colors.toml` files in `themes/`; the Rust tools read
 them directly and templates render the rest (terminal, launcher,
 GTK, Qt, the login screen). See [themes/README.md](https://github.com/abzu-studio/agent-os/blob/main/themes/README.md).
+The kit applies the [accessibility](accessibility.md) settings on top of the theme
+(contrast, colour-blind safe colours, text size, reduced motion), so every tool
+and the companion app follow them with no code of their own.

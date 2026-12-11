@@ -4,8 +4,7 @@
 use crate::draw::{Canvas, Rgba, text_width};
 use ab_glyph::FontVec;
 
-/// Colours from the active Agent OS theme,
-/// `~/.config/agent-os/theme/colors.toml` (Omarchy's format).
+/// The colours the bar draws with, from the active Agent OS theme.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub bg: u32,
@@ -22,43 +21,18 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// The kit's theme, accessibility settings applied ([`aoskit::theme::Theme`]).
     pub fn load() -> Self {
-        let mut t = Theme {
-            bg: 0x0e0e10,
-            fg: 0xe8e6e3,
-            dim: 0x8a8784,
-            accent: 0x8a93ff,
-            signal: 0xffcc66,
-            red: 0xf7768e,
-            light: false,
-        };
-        let home = std::env::var_os("HOME").unwrap_or_default();
-        let file = std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml");
-        let mut signal = None;
-        for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
-            let Some((k, v)) = line.split_once('=') else {
-                continue;
-            };
-            if k.trim() == "mode" {
-                t.light = v.trim().trim_matches('"') == "light";
-            }
-            let Ok(v) = u32::from_str_radix(v.trim().trim_matches('"').trim_start_matches('#'), 16)
-            else {
-                continue;
-            };
-            match k.trim() {
-                "dark_background" => t.bg = v,
-                "bright_foreground" => t.fg = v,
-                "dark_foreground" => t.dim = v,
-                "accent" => t.accent = v,
-                "yellow" => t.signal = v,
-                "signal" => signal = Some(v),
-                "red" => t.red = v,
-                _ => {}
-            }
+        let t = aoskit::theme::Theme::load();
+        Theme {
+            bg: t.dark,
+            fg: t.text,
+            dim: t.dim,
+            accent: t.accent,
+            signal: t.signal,
+            red: t.red,
+            light: t.light(),
         }
-        t.signal = signal.unwrap_or(t.signal);
-        t
     }
 }
 
@@ -121,7 +95,8 @@ pub fn hit_at(hits: &[Hit], x: f64) -> Option<Action> {
 pub struct View<'a> {
     pub width: u32,
     pub height: u32,
-    pub scale: i32,
+    /// Physical pixels per layout pixel: the output scale times the text scale.
+    pub scale: f32,
     pub workspaces: &'a [i32],
     pub active: i32,
     pub fullscreen: bool,
@@ -157,7 +132,7 @@ pub struct View<'a> {
 /// Paint the bar into `c` (physical pixels) and return the hit regions, and the
 /// agents' trace while one works: it moves between full redraws.
 pub fn paint(c: &mut Canvas, v: &View) -> (Vec<Hit>, Option<aoskit::draw::LiveTrace>) {
-    let s = v.scale as f32;
+    let s = v.scale;
     let w = v.width as f32;
     let h = v.height as f32;
     let cy = h / 2.0 * s;

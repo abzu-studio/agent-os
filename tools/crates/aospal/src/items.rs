@@ -254,6 +254,11 @@ pub fn settings() -> Vec<Item> {
             "a:aosset network".into(),
         ),
         (
+            "Accessibility settings",
+            "Text size, contrast, motion, colours, screen reader",
+            "a:aosset accessibility".into(),
+        ),
+        (
             "Reopen apps at login",
             "Session restore",
             "a:aosset session".into(),

@@ -253,7 +253,7 @@ fn run() -> Res<()> {
         // An agent at work: its trace's next step. Not a redraw of the cards.
         let beat = ui
             .as_ref()
-            .filter(|u| !u.1.live.is_empty() && u.1.shown)
+            .filter(|u| !u.1.live.is_empty() && u.1.shown && aoskit::beats())
             .map(|u| aoskit::PULSE_FRAME.saturating_sub(u.1.beat.elapsed()));
         drop(cards);
         let mut changed = false;
@@ -655,7 +655,8 @@ struct App {
     font: FontVec,
     scale: i32,
     /// Cards on screen and whether the center is open: the surface height.
-    n: (usize, bool),
+    /// Cards shown, the center open, and the text scale (accessibility) they were sized for.
+    n: (usize, bool, f32),
     /// Cards scrolled past at the top of the center.
     scroll: usize,
     configured: bool,
@@ -728,7 +729,7 @@ impl App {
                 .or_else(|| aoskit::font(""))
                 .ok_or("no font found")?,
             scale: 1,
-            n: (1, false),
+            n: (1, false, 1.0),
             scroll: 0,
             configured: false,
             dirty: true,
@@ -754,16 +755,18 @@ impl App {
         if !self.configured || !self.dirty {
             return;
         }
-        if (cards.len(), center) != self.n {
-            self.n = (cards.len(), center);
-            self.layer.set_size(ui::W as u32, self.height() as u32);
+        let n = (cards.len(), center, aoskit::a11y::text());
+        if n != self.n {
+            self.n = n;
+            self.layer
+                .set_size(self.width() as u32, self.height() as u32);
             self.place();
             self.layer.commit();
             self.configured = false;
             return;
         }
         let s = self.scale.max(1);
-        let (w, h) = (ui::W as i32 * s, self.height() as i32 * s);
+        let (w, h) = (self.width() as i32 * s, self.height() as i32 * s);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -777,7 +780,7 @@ impl App {
             now,
             t: &self.theme,
             font: &self.font,
-            scale: s as f32,
+            scale: s as f32 * self.n.2,
             pointer: self.pointer_at.filter(|_| self.grab.is_none()),
             arts,
             at: aoskit::pulse(),
@@ -805,6 +808,7 @@ impl App {
     fn pulse(&mut self, qh: &QueueHandle<Self>) {
         if self.live.is_empty()
             || !self.shown
+            || !aoskit::beats()
             || self.dirty
             || self.beat.elapsed() < aoskit::PULSE_FRAME
         {
@@ -839,12 +843,18 @@ impl App {
     }
 
     fn height(&self) -> f32 {
-        ui::height(self.n.0, self.n.1)
+        (ui::height(self.n.0, self.n.1) * self.n.2).round()
+    }
+
+    /// The surface's logical width: the layout's, at the text scale.
+    fn width(&self) -> f32 {
+        (ui::W * self.n.2).round()
     }
 
     /// How many cards the center shows below its header on this output.
     fn fit(&self) -> usize {
-        let room = self.output_size().1.min(4000.0) as f32 - (TOP * 2) as f32 - ui::top(true);
+        let room =
+            (self.output_size().1.min(4000.0) as f32 - (TOP * 2) as f32) / self.n.2 - ui::top(true);
         ((room + ui::GAP) / (ui::H + ui::GAP)).max(1.0) as usize
     }
 
@@ -873,7 +883,7 @@ impl App {
             return;
         };
         let ow = self.output_size().0;
-        let left = ow - f64::from(ui::W) - f64::from(self.margin.1);
+        let left = ow - f64::from(self.width()) - f64::from(self.margin.1);
         let at = (left + x, f64::from(self.top) + y);
         self.grab = Some(Grab {
             rel,
@@ -893,7 +903,7 @@ impl App {
         g.rel.destroy();
         if g.moved {
             self.save();
-        } else if click && let Some(i) = ui::card_at(g.off.1 as f32, self.n.1) {
+        } else if click && let Some(i) = ui::card_at(g.off.1 as f32 / self.n.2, self.n.1) {
             self.cmds.push(Hit::Open(i));
         }
         true
@@ -902,7 +912,7 @@ impl App {
     /// Follow the cursor by `d`, the surface kept on screen.
     fn drag(&mut self, d: (f64, f64)) {
         let (ow, oh) = self.output_size();
-        let (w, h) = (f64::from(ui::W), f64::from(self.height()));
+        let (w, h) = (f64::from(self.width()), f64::from(self.height()));
         let Some(g) = &mut self.grab else { return };
         g.at = ((g.at.0 + d.0).clamp(0.0, ow), (g.at.1 + d.1).clamp(0.0, oh));
         let left = (g.at.0 - g.off.0).clamp(0.0, (ow - w).max(0.0));
@@ -1190,7 +1200,11 @@ impl PointerHandler for App {
             if ev.surface.id() != self.layer.wl_surface().id() {
                 continue;
             }
-            let (x, y) = (ev.position.0 as f32, ev.position.1 as f32);
+            // In layout units; a drag (grab) keeps surface pixels.
+            let (x, y) = (
+                ev.position.0 as f32 / self.n.2,
+                ev.position.1 as f32 / self.n.2,
+            );
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     if self.grab.is_some() {

@@ -32,6 +32,11 @@ h2,h3{text-transform:uppercase;letter-spacing:.14em}
 .sk i,.sk::before,.sl .tr i,.col .fill{-webkit-mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 0 5px)}
 .col .fill{-webkit-mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px);mask:repeating-linear-gradient(0deg,#000 0 3px,transparent 0 5px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Accessibility (the desktop's a11y module): --zoom sizes everything, .still stops motion,
+   and the keyboard's focus wears the accent ticks' colour as a frame. */
+body{zoom:var(--zoom,1)}
+.still *{transition:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* Nav: caps tab names over a solid accent marker that springs to the open one; the strip scrolls
    sideways when the tabs outrun the screen. Right: the agents' scope traces and the link. */
 nav{display:flex;align-items:stretch;height:52px;flex:none;padding:8px 8px 8px 0}
@@ -69,7 +74,7 @@ body.off main{opacity:.45;filter:grayscale(1)}
 // Tabs are modules: a tab's script loads, and its server side starts, only when it is opened.
 // A tab is `default(root, send, os)`, returning what to do with each frame; `os` is the shell:
 // it may carry `stop()`, called when the tab closes. `tab` is the tab's name (one script can serve two tabs). `go(name)` opens a tab, `tap(name, fn)` follows another module's frames, `buzz()` ticks the
-// finger, `trace(state, w, h)` draws an aoskit scope trace.
+// finger, `trace(state, w, h)` draws an aoskit scope trace, `sync()` reloads the theme.
 const TABS = [/*TABS*/], $ = s => document.querySelector(s)
 const tabs = $('#tabs'), mark = $('#tabs s'), stage = $('#stage'), dot = $('#link'), peek = $('#peek')
 let main = $('main')
@@ -93,6 +98,7 @@ const TINT = { working: 'var(--accent)', waiting: 'var(--signal)', ask: 'var(--s
 const sync = () => fetch('theme').then(r => r.redirected ? location.reload() : r.text()).then(t => {
   if (!t) return
   document.documentElement.style.cssText = t + `--spring:${SPRING}`
+  document.documentElement.classList.toggle('still', t.includes('--still:1'))
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--background')
 }, () => {})
 // One socket per open module, while the companion app is awake; it reconnects after drops.
@@ -125,9 +131,10 @@ const tap = (n, f) => {
 // The link shows only when lost: after a second without the open tab's socket, the stage dims.
 let lost
 const status = up => (clearTimeout(lost), up ? (dot.className = '', document.body.classList.remove('off')) : lost = setTimeout(() => (dot.className = 'down', document.body.classList.add('off')), 1000))
-const os = { go: n => go(n), tap, buzz, trace }
+const os = { go: n => go(n), tap, buzz, trace, sync }
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('still')
 let cur, idx = -1, stop
-const place = b => (mark.style.cssText = `--x:${b.offsetLeft}px;--w:${b.offsetWidth}px`, b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }))
+const place = b => (mark.style.cssText = `--x:${b.offsetLeft}px;--w:${b.offsetWidth}px`, b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }))
 // Open a tab: the old one slides out one way while the new one springs in from the other.
 const go = async (n, dir) => {
   if (n == cur || !TABS.includes(n)) return
@@ -142,7 +149,7 @@ const go = async (n, dir) => {
   old.classList.add('out')
   old.inert = true
   stage.append(main = fresh)
-  const motion = !matchMedia('(prefers-reduced-motion:reduce)').matches && idx >= 0 && old.childNodes.length
+  const motion = !calm() && idx >= 0 && old.childNodes.length
   if (motion) {
     old.animate([{ transform: old.style.transform || 'none', opacity: 1 }, { transform: `translateX(${-dir * 64}px)`, opacity: 0 }], { duration: 220, easing: 'ease-in' }).onfinish = () => old.remove()
     fresh.animate([{ transform: `translateX(${dir * 64}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: SPRING })
@@ -195,7 +202,7 @@ addEventListener('pointerdown', e => {
     peek.style.opacity = 0
     const fast = Math.abs(dx) / (u.timeStamp - t0) > .5
     if (u.type == 'pointerup' && -dx * side > 0 && (Math.abs(dx) > 120 || fast)) buzz(), go(n, side)
-    else el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 420, easing: SPRING })
+    else if (!calm()) el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 420, easing: SPRING })
     el.style.transform = ''
   }
   addEventListener('pointermove', move, true)

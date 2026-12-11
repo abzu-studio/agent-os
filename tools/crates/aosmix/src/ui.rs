@@ -253,11 +253,9 @@ impl P<'_, '_> {
     }
     /// The kit's flat button: `tint` (colour, alpha), ticked under the pointer.
     fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
-        let (s, t) = (self.v.scale, self.v.t);
-        let tick = hover.then(|| Rgba::hex(t.accent, 1.0));
+        let s = self.v.scale;
         let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
-        self.c
-            .button(r, Rgba::hex(tint.0, tint.1), hover as u8 as f32, tick);
+        self.c.slab(r, tint, hover, self.v.t);
     }
     /// A Slider's knob across the bar `r` at the value `(x, y)`, thicker while held.
     fn thumb(&mut self, press: f32, (x, y): (f32, f32), r: Rect, vertical: bool) {

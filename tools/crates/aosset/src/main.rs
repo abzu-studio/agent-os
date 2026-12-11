@@ -53,10 +53,11 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const HELP: &str = "\
 usage: aosset [SECTION | welcome | --preview SECTION FILE.ppm [welcome] | --version]
 
-Agent OS Settings: display, sound, network, power, theme, session, backups,
-updates, companion, agent and modules. Esc closes it.
-  SECTION          open at display, sound, network, power, theme, session, backups,
-                   updates, companion, agent or modules
+Agent OS Settings: display, sound, network, power, theme, accessibility, session,
+backups, updates, companion, agent and modules. Esc closes it; Tab and Enter reach
+every control.
+  SECTION          open at display, sound, network, power, theme, accessibility,
+                   session, backups, updates, companion, agent or modules
   welcome          the first-run setup: network, agent, modules, theme, companion
                    and backups, one step at a time (module welcome)
   --preview        render a section to a PPM image (no Wayland needed); with
@@ -123,6 +124,8 @@ struct App {
     zoom: f32,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Shift held (Shift+Tab steps back).
+    shift: bool,
 
     st: aosset::State,
     sec: Sec,
@@ -175,6 +178,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         zoom: 1.0,
         pointer: None,
         keyboard: None,
+        shift: false,
         st: aosset::State::load("aosset"),
         sec,
         welcome,
@@ -327,7 +331,8 @@ impl App {
         }
         let s = self.scale.max(1);
         let (tw, th) = self.tile.unwrap_or((ui::W as i32, 560));
-        self.zoom = (tw as f32 / ui::W).clamp(0.5, MAX_ZOOM);
+        // Larger text (accessibility) lets it grow further, as far as the tile is wide.
+        self.zoom = (tw as f32 / ui::W).clamp(0.5, MAX_ZOOM * aoskit::a11y::text());
         let (lw, lh) = (tw as f32 / self.zoom, th as f32 / self.zoom);
         self.scroll = self.scroll.min((self.need - lh).max(0.0)).max(0.0);
         let (w, h) = (tw * s, th * s);
@@ -373,6 +378,7 @@ impl App {
             devices: &st.devices,
             night: st.night,
             power: st.power,
+            a11y: st.a11y,
             drag: self.drag.map(|d| d.0),
             now: now(),
             status: &self.status,
@@ -425,6 +431,52 @@ impl App {
         self.sent = Instant::now();
         if let Err(e) = self.st.act(a) {
             self.status = e;
+        }
+    }
+
+    fn key(&mut self, k: aoskit::keys::Key) {
+        use aoskit::keys::{Key, centre, cycle};
+        let at = |h: Option<Hit>| self.hits.iter().find(|x| Some(x.1) == h).map(|x| x.0);
+        match (k, self.hover) {
+            (Key::Esc, _) => self.exit = true,
+            (Key::Next | Key::Prev, h) => {
+                let d = if k == Key::Next { 1 } else { -1 };
+                self.hover = cycle(self.hits.iter().map(|x| x.1), h, d);
+                // Scroll the focused control into view.
+                if let Some(r) = at(self.hover) {
+                    let max = (self.need - self.view_h).max(0.0);
+                    if r.1 < 0.0 {
+                        self.scroll = (self.scroll + r.1 - 8.0).clamp(0.0, max);
+                    } else if r.1 + r.3 > self.view_h {
+                        self.scroll = (self.scroll + r.1 + r.3 - self.view_h + 8.0).clamp(0.0, max);
+                    }
+                }
+                self.dirty = true;
+            }
+            (Key::Go, Some(h)) if !matches!(h, Hit::Slide(_)) => {
+                if let Some(r) = at(Some(h)) {
+                    self.pos = centre(r);
+                    self.press();
+                }
+            }
+            (Key::Left | Key::Right, Some(Hit::Slide(s))) => {
+                let Some(r) = at(self.hover) else { return };
+                let f = match s {
+                    ui::Slide::Bright(m) => {
+                        let b = self.st.mons.get(m).and_then(|x| x.bright).unwrap_or(0);
+                        f32::from(b) / 100.0
+                    }
+                    ui::Slide::Warm => {
+                        let (lo, hi) = aosset::night::WARM;
+                        f32::from(hi - self.st.night.kelvin) / f32::from(hi - lo)
+                    }
+                };
+                let f = (f + if k == Key::Right { 0.05 } else { -0.05 }).clamp(0.0, 1.0);
+                (self.drag, self.pos.0) = (Some((s, r)), r.0 + r.2 * f);
+                self.slide(true);
+                self.drag = None;
+            }
+            _ => {}
         }
     }
 
@@ -527,10 +579,10 @@ fn preview(sec: Sec, out: &str, welcome: bool) -> Res<()> {
         aoskit::font("").ok_or("no font")?,
         2.0,
     );
-    let on = ["gaming", "music", "backup", "power", "updates"]
+    let on = ["gaming", "music", "backup", "power", "updates", "a11y"]
         .map(String::from)
         .to_vec();
-    let applied = ["gaming", "backup", "power", "updates"]
+    let applied = ["gaming", "backup", "power", "updates", "a11y"]
         .map(String::from)
         .to_vec();
     let dev = |n: &str, ago: u64| aosset::companion::Device {
@@ -640,6 +692,11 @@ fn preview(sec: Sec, out: &str, welcome: bool) -> Res<()> {
             profile: 1,
             sleep: 2,
             game: false,
+        },
+        a11y: aosset::a11y::A11y {
+            text: 1.25,
+            still: true,
+            ..Default::default()
         },
         drag: None,
         now: now(),
@@ -758,7 +815,7 @@ impl SeatHandler for App {
                 .ok();
         }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
-            self.keyboard = Some(seat.get_keyboard(qh, Esc));
+            self.keyboard = Some(seat.get_keyboard(qh, Keys));
         }
     }
     fn remove_capability(
@@ -782,10 +839,11 @@ impl SeatHandler for App {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Raw keyboard without xkbcommon: the only key the panel needs is Esc.
-struct Esc;
+/// Raw keyboard without xkbcommon ([`aoskit::keys`]): Esc closes, Tab and the
+/// arrows move between controls, Enter presses, Left and Right move a slider.
+struct Keys;
 
-impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
+impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
     fn event(
         &self,
         app: &mut App,
@@ -794,14 +852,21 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
         _: &Connection,
         _: &QueueHandle<App>,
     ) {
-        // evdev KEY_ESC = 1; the keymap fd is closed when the event drops.
-        if let wl_keyboard::Event::Key {
-            key: 1,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = ev
-        {
-            app.exit = true;
+        // The keymap fd is closed when the event drops.
+        match ev {
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
+                app.shift = aoskit::keys::shift(mods_depressed)
+            }
+            wl_keyboard::Event::Key {
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => {
+                if let Some(k) = aoskit::keys::key(key, app.shift) {
+                    app.key(k);
+                }
+            }
+            _ => {}
         }
     }
 }

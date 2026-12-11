@@ -48,8 +48,9 @@ sample() {
         { read -r n <"$p/comm"; read -ra st < <(sed 's/.*) //' "$p/stat"); } 2>/dev/null || continue
         [[ ${st[3]} != "$sid" ]] || continue
         # A program run as another service's (pipewire as the mixer engine): <name>@<unit>.
+        # Not a D-Bus-activated one (dbus-:1.N-<name>@0.service): its bus id changes per run.
         read -r u <"$p/cgroup" 2>/dev/null; u=${u##*/}
-        [[ $u != *.service ]] || { u=${u%.service}; [[ $u == "$n"* || $n == "$u"* ]] || n+=@$u; }
+        [[ $u != *.service || $u == dbus-:* ]] || { u=${u%.service}; [[ $u == "$n"* || $n == "$u"* ]] || n+=@$u; }
         x=$(awk '/ctxt_switches/ {s += $2} END {print s + 0}' "$p"/task/*/status 2>/dev/null) || continue
         echo "${p#/proc/} ${n// /_} $(( st[11] + st[12] )) $x"
     done

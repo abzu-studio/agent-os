@@ -17,6 +17,8 @@ aosblue.workspace = true
 aosclip.workspace = true
 # The settings module: aosset's library, shared with the Settings window.
 aosset.workspace = true
+# The theme and accessibility settings the desktop draws with (already in aosset).
+aoskit.workspace = true
 # poll(2); the task module's kill(2).
 rustix = { workspace = true, features = ["event", "process"] }
 

@@ -180,7 +180,7 @@ fn run() -> Res<()> {
     let layer_shell = LayerShell::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
 
-    let layer = new_layer(&compositor, &layer_shell, &qh, cfg.height);
+    let layer = new_layer(&compositor, &layer_shell, &qh, cfg.tall());
 
     let font = aoskit::font(&cfg.font);
     if font.is_none() {
@@ -364,6 +364,7 @@ fn run() -> Res<()> {
             bar.dirty |= changed;
             if std::mem::take(&mut bar.hs.reloaded) {
                 bar.theme = ui::Theme::load();
+                bar.resize();
             }
             if !alive {
                 // Hyprland went away; the session is ending.
@@ -401,7 +402,7 @@ impl Bar {
             return;
         }
         self.dirty = false;
-        let s = self.scale.max(1);
+        let (s, k) = (self.scale.max(1), self.k());
         let (pw, ph) = (self.width as i32 * s, self.height as i32 * s);
         let Ok((buffer, buf)) = self
             .pool
@@ -416,9 +417,9 @@ impl Bar {
             h: ph as usize,
         };
         let view = ui::View {
-            width: self.width,
-            height: self.height,
-            scale: s,
+            width: (self.width as f32 / k).round() as u32,
+            height: self.cfg.height,
+            scale: s as f32 * k,
             workspaces: if self.cfg.workspaces {
                 &self.hs.workspaces
             } else {
@@ -456,7 +457,7 @@ impl Bar {
     /// An agent works and the bar can be seen (no fullscreen window over it, and
     /// the last step was shown).
     fn beating(&self) -> bool {
-        self.trace.is_some() && !self.hs.fullscreen && self.shown
+        self.trace.is_some() && !self.hs.fullscreen && self.shown && aoskit::beats()
     }
 
     /// Step the agents' trace when due: only its pixels are drawn and sent. If the
@@ -491,6 +492,30 @@ impl Bar {
         }
     }
 
+    /// Text and controls times this (accessibility): the bar is that much taller
+    /// than its configured height, and its layout is drawn that much larger.
+    fn k(&self) -> f32 {
+        if self.height == 0 {
+            return 1.0;
+        }
+        self.height as f32 / self.cfg.height.max(1) as f32
+    }
+
+    /// The action under surface-local `x`.
+    fn at(&self, x: f64) -> Option<Action> {
+        ui::hit_at(&self.hits, x / f64::from(self.k()))
+    }
+
+    /// Ask for the height the text scale wants, once it changed.
+    fn resize(&mut self) {
+        let h = self.cfg.tall();
+        if self.configured && h != self.height {
+            self.layer.set_size(0, h);
+            self.layer.set_exclusive_zone(h as i32);
+            self.layer.commit();
+        }
+    }
+
     /// Step the marker toward the active workspace and the hover tint toward
     /// the pointer; mark the bar dirty while either moves.
     fn animate(&mut self) {
@@ -499,12 +524,12 @@ impl Bar {
             .as_ref()
             .filter(|_| self.cfg.workspaces)
             .and_then(|f| {
-                let s = self.scale.max(1) as f32;
+                let s = self.scale.max(1) as f32 * self.k();
                 ui::slots(
                     f,
                     self.cfg.font_size,
                     s,
-                    self.height as f32,
+                    self.cfg.height as f32,
                     &self.hs.workspaces,
                 )
                 .into_iter()
@@ -688,7 +713,7 @@ fn preview(out: &str) -> ExitCode {
         &ui::View {
             width: w,
             height: h,
-            scale: s,
+            scale: s as f32,
             workspaces: &ws,
             active: 2,
             fullscreen: false,
@@ -808,7 +833,7 @@ impl Bar {
     fn reopen(&mut self, qh: &QueueHandle<Self>) {
         self.lost = self.output.outputs().next().is_none();
         if !self.lost {
-            self.layer = new_layer(&self.compositor, &self.layer_shell, qh, self.cfg.height);
+            self.layer = new_layer(&self.compositor, &self.layer_shell, qh, self.cfg.tall());
             (self.configured, self.last, self.shown) = (false, None, true);
         }
     }
@@ -914,7 +939,7 @@ impl PointerHandler for Bar {
             }
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                    let h = ui::hit_at(&self.hits, ev.position.0);
+                    let h = self.at(ev.position.0);
                     if let Some(p) = &self.pointer {
                         let icon = if h.is_some() {
                             CursorIcon::Pointer
@@ -929,14 +954,14 @@ impl PointerHandler for Bar {
                 PointerEventKind::Press {
                     button: BTN_LEFT, ..
                 } => {
-                    if let Some(a) = ui::hit_at(&self.hits, ev.position.0) {
+                    if let Some(a) = self.at(ev.position.0) {
                         self.activate(a);
                     }
                 }
                 // On the agents or the bell: show or hide the live cards.
                 PointerEventKind::Press {
                     button: BTN_RIGHT, ..
-                } if ui::hit_at(&self.hits, ev.position.0) == Some(Action::Center) => {
+                } if self.at(ev.position.0) == Some(Action::Center) => {
                     spawn("~/.local/bin/aoslive cards");
                 }
                 _ => {}
@@ -958,7 +983,7 @@ impl TouchHandler for Bar {
         pos: (f64, f64),
     ) {
         if &surface == self.layer.wl_surface() {
-            let a = ui::hit_at(&self.hits, pos.0);
+            let a = self.at(pos.0);
             self.touches.retain(|t| t.0 != id);
             self.touches.push((id, a));
             self.set_hover(None, a);
@@ -993,8 +1018,9 @@ impl TouchHandler for Bar {
         pos: (f64, f64),
     ) {
         // Sliding off a button cancels the tap.
+        let under = self.at(pos.0);
         if let Some(t) = self.touches.iter_mut().find(|t| t.0 == id)
-            && t.1 != ui::hit_at(&self.hits, pos.0)
+            && t.1 != under
         {
             t.1 = None;
         }

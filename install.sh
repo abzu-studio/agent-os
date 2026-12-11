@@ -102,6 +102,8 @@ links() {
         s=sudo; [[ $dst == "$HOME"/* ]] && s=
         $s rm -f -- "$dst" && ok "removed $dst"
     done < <(manifest off)
+    # Module a11y switched off: its settings go, and GTK apps' come back to the defaults.
+    on a11y || [[ ! -e $AOS/a11y ]] || "$REPO/scripts/a11y" reset
     # Hyprland's binds reach the scripts through this link, wherever the repo is cloned.
     ln -sfn -- "$REPO" "$AOS/repo"
     hyprlayers > "$AOS/hypr-layers"
