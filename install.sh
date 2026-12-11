@@ -191,12 +191,13 @@ tools() {
     done
     find ~/.local/share/applications -xtype l -delete   # entries of removed crates
     # The desktop programs Hyprland starts at login (bar, cards, wallpaper): start one
-    # that isn't running and restart one whose binary was just replaced, through
+    # that isn't running and restart one whose binary changed (cargo copies it again
+    # even when unchanged, so compare the bytes the copy runs), through
     # Hyprland itself, since a copy started from this shell would die with it.
     if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]] && ! game; then
         for n in $(grep -oP 'exec_cmd\(os.getenv\("HOME"\) \.\. "/.local/bin/\K[a-z]+(?="\))' "$DOTFILES/hypr/hyprland.lua"); do
             d=$(pgrep -xu "$USER" "$n") || true
-            [[ $d == +([0-9]) && $(readlink "/proc/$d/exe") != *" (deleted)" ]] && continue
+            [[ $d == +([0-9]) ]] && cmp -s "/proc/$d/exe" ~/.local/bin/"$n" && continue
             [[ -z $d ]] || kill $d   # every copy: two left running draw twice
             hyprctl -q dispatch "hl.dsp.exec_cmd(\"$HOME/.local/bin/$n\")" && ok "${d:+re}started $n"
         done
