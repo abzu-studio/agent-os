@@ -5,13 +5,14 @@ Turns on Claude Code's sandbox (module `claude`) for every user, through
 commands by default. Each shell command Claude Code runs gets its own
 bubblewrap namespace:
 
-- **Writes** only in the project it was started in (and its temp folder).
+- **Writes** only in the project it was started in and in `/tmp` (builds
+  and scratch worktrees live there).
   `~/.claude`, settings files and `.git/hooks` stay read-only even there.
 - **Reads** everywhere except secrets: Claude Code's own list (`~/.ssh`
   private keys, `~/.gnupg`, cloud credentials) plus the keyring files, the
   backup password (`~/.config/agent-os/backup.env`), Brave's saved logins and
-  cookies, Claude Code's sign-in and the 1Password agent's folder. The same
-  paths are denied to the Read tool.
+  cookies, Claude Code's sign-in and the 1Password agent's folder. These and
+  SSH and GPG private keys are denied to the Read tool too.
 - **Network** only through a local proxy, to GitHub and the Rust, npm, PyPI
   and Arch package hosts. Anything else is asked for (or, in auto mode,
   judged) like any other permission.

@@ -25,6 +25,11 @@
         "archlinux.org",
         "*.archlinux.org"
       ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "/tmp"
+      ]
     }
   },
   "permissions": {
@@ -34,7 +39,9 @@
       "Read(~/.config/BraveSoftware/**/Login Data*)",
       "Read(~/.config/BraveSoftware/**/Cookies*)",
       "Read(~/.claude/.credentials.json)",
-      "Read(~/.1password/**)"
+      "Read(~/.1password/**)",
+      "Read(~/.ssh/id_*)",
+      "Read(~/.gnupg/**)"
     ]
   }
 }
