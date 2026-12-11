@@ -444,7 +444,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
     }
     // Caption: centred, balanced lines on a square ink card ticked at its corners
     // in the accent, text in the accent blue lifted just enough to read on the
-    // ink, like the chip. Your words show in white, Claude's in blue.
+    // ink, like the chip. Your words show in white, the agent's in blue.
     let mut top = bottom;
     if !lines.is_empty() {
         let a = l.vis;
@@ -454,7 +454,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
             y.max(0.0) as usize,
             cw as usize,
             ch as usize,
-            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, 0.94 * a),
+            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, a),
         );
         let tick = Rgba(accent.0, accent.1, accent.2, a);
         c.ticks((x, y, cw, ch), (10.0 * s).round(), s.round().max(1.0), tick);
@@ -489,7 +489,7 @@ fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (R
             y as usize,
             pw as usize,
             ph as usize,
-            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, 0.94 * a),
+            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, a),
         );
         let tick = Rgba(accent.0, accent.1, accent.2, a);
         c.ticks((x, y, pw, ph), (8.0 * s).round(), s.round().max(1.0), tick);

@@ -48,7 +48,7 @@ const CSS = `
 .tg button,.sh .tgs button{height:36px;background:var(--dark_background);color:var(--foreground)}
 .tg .on,.sh .tgs .on{background:var(--c);color:var(--background)}
 .veil{position:fixed;inset:0;background:color-mix(in srgb,var(--darker_background) 55%,transparent);opacity:0;pointer-events:none;transition:opacity .18s}
-.sh{position:fixed;left:0;right:0;bottom:0;padding:22px 24px calc(24px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--dark_background) 97%,transparent);transform:translateY(100%);transition:transform .2s var(--ease)}
+.sh{position:fixed;left:0;right:0;bottom:0;padding:22px 24px calc(24px + env(safe-area-inset-bottom));background:var(--dark_background);transform:translateY(100%);transition:transform .2s var(--ease)}
 .open .veil{opacity:1;pointer-events:auto}.open .sh{transform:none}
 .sh header{display:flex;align-items:center;gap:2px;margin-bottom:20px}
 .sh h2{font-size:26px;font-weight:600;color:var(--bright_foreground);margin-right:auto}
@@ -60,7 +60,7 @@ const CSS = `
 .sl .tr{position:relative;height:44px;background:var(--background)}
 .sl .tr i{position:absolute;top:0;bottom:0;background:var(--grad)}
 .sl .tr u{top:-6px;bottom:-6px;width:2px;margin-left:-1px}
-.pk{position:fixed;z-index:8;min-width:220px;max-width:340px;max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;background:color-mix(in srgb,var(--dark_background) 97%,transparent)}
+.pk{position:fixed;z-index:8;min-width:220px;max-width:340px;max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;background:var(--dark_background)}
 .pk[hidden]{display:none}
 .pk button{height:48px;padding:0 16px;text-align:left;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--foreground)}
 .pk button.on{background:var(--accent);color:var(--background)}

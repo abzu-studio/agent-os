@@ -300,7 +300,7 @@ impl P<'_, '_> {
 
 /// The window's ink, with nothing on it: cached, since it only changes with the size.
 pub fn background(c: &mut Canvas, v: &View) {
-    c.sheet(Rgba::hex(v.t.bg, 0.97), Rgba::hex(v.t.dim, 1.0), v.scale);
+    c.sheet(Rgba::hex(v.t.bg, 1.0), Rgba::hex(v.t.dim, 1.0), v.scale);
 }
 
 /// Everything on the panel, over `bg` (the panel from `background`), or over a

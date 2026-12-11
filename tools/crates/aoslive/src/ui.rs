@@ -21,8 +21,6 @@ const PAD: f32 = 14.0;
 const ART: f32 = 56.0;
 const TX: f32 = PAD + ART + 14.0;
 const BTN: f32 = 28.0;
-/// How opaque a card's ink is over the desktop.
-const INK: f32 = 0.95;
 
 pub type Rect = (f32, f32, f32, f32);
 
@@ -199,7 +197,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         );
     };
     if v.center {
-        p.c.panel(0, 0, px(W), px(HEAD), Rgba::hex(t.bg, INK));
+        p.c.panel(0, 0, px(W), px(HEAD), Rgba::hex(t.bg, 1.0));
         tick(&mut p, 0.0, HEAD, t.dim);
         let title = if v.notes || !v.cards.is_empty() {
             "Telemetry"
@@ -216,7 +214,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let hover = v.pointer.is_some_and(|q| q.1 >= y0 && q.1 < y0 + H);
         // Body: flat ink with corner ticks, lit in the card's signal colour (an agent
         // asking, a critical note) or the accent under the pointer.
-        p.c.panel(0, px(y0), px(W), px(H), Rgba::hex(t.bg, INK));
+        p.c.panel(0, px(y0), px(W), px(H), Rgba::hex(t.bg, 1.0));
         if hover {
             p.rect(0.0, y0, W, H, Rgba::hex(t.fg, aoskit::HOVER));
         }

@@ -250,7 +250,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         hits: Vec::new(),
     };
     // Flat ink across the whole window, ticked at its corners.
-    p.c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.dim, 1.0), v.scale);
+    p.c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.scale);
 
     // Header: title, adapter name, power switch, close.
     let (x0, right) = (PAD, v.w - PAD);

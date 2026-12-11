@@ -608,7 +608,7 @@ fn fit(font: &FontVec, size: f32, s: &str, max: f32) -> String {
 /// the results under a gliding selection. Square everywhere, no borders.
 fn paint(c: &mut Canvas, v: &View) {
     let (t, k, f) = (v.t, v.k, v.font);
-    c.sheet(Rgba::hex(t.bg, 0.97), Rgba::hex(t.accent, 1.0), k);
+    c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.accent, 1.0), k);
     let text = |c: &mut Canvas, size: f32, x: f32, cy: f32, s: &str, col: u32, a: f32| {
         c.text(f, size * k, x * k, cy * k, s, Rgba::hex(col, a))
     };

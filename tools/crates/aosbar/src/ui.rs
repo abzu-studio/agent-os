@@ -152,7 +152,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<Hit> {
 
     // A flat ink strip: nothing behind it is blurred or read back.
     let (bw, bh) = (c.w, c.h);
-    c.panel(0, 0, bw, bh, Rgba::hex(t.bg, 0.94));
+    c.panel(0, 0, bw, bh, Rgba::hex(t.bg, 1.0));
     let tint = |a: f32| Rgba::hex(t.fg, a);
     let hover_on = |act: Action| match v.hover {
         Some((h, a)) if h == act => Some(tint(aoskit::HOVER * a)),
