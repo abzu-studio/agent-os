@@ -10,7 +10,7 @@
 //! [[name,about,on],..],"picks":[[label,about,module],..],"picked":i or -1,"setup":bool,"hw":[what was detected],"pending":bool,"session":[on,apps],"cards":bool,"backup":[ready,set,
 //! last,state,why],"power":[ready,profile,sleep,game,gaming],"update":[ready,summary,state,
 //! release,[change,..],[[name,from,to],..],undo,signed],"profiles":[names],
-//! "sleeps":[names],"pair":address,"devices":[[name,paired,id],..],"busy":bool,"err":".."}` (backup: module installed, destination
+//! "sleeps":[names],"a11y":[ready,text,contrast,still,safe,reader],"texts":[names],"pair":address,"devices":[[name,paired,id],..],"busy":bool,"err":".."}` (backup: module installed, destination
 //! set, last success in epoch seconds or 0, "run"/"ok"/"fail"/"", why it failed;
 //! power: module installed, indexes into profiles and sleeps, a game holds
 //! performance, the gaming module is on; update: module installed, a line on
@@ -22,7 +22,8 @@
 //! `mixer`, `wifi 0|1`, `net i`, `theme i`, `mode 0|1` (1 light), `auto 0|1`,
 //! `wall 0|1` (1 keybinds), `agent i`, `module i`, `install`, `rescan`, `session 0|1`, `cards 0|1`, `backup`,
 //! `backup setup`, `profile i`, `sleep i`, `suspend`, `update check`,
-//! `update run`, `update rollback`, `restart`, `forget id`,
+//! `update run`, `update rollback`, `restart`, `forget id`, `text i`,
+//! `a11y contrast|still|safe|reader 0|1`,
 //! `pick i` (-1: no agent), `finish 0|1` (1: install what changed first):
 //! [`aosset::Act`], same indexes. The setup tab (module `welcome`) is this
 //! module too; `picks` are the agent modules its first step offers.
@@ -32,7 +33,7 @@ use std::os::fd::AsFd;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use aosset::{Act, State, companion, display, net, night, power, themes};
+use aosset::{Act, State, a11y, companion, display, net, night, power, themes};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::js;
@@ -177,13 +178,23 @@ impl Settings {
             p.game,
             has("gaming", &st.on)
         );
+        let a = &st.a11y;
+        let access = format!(
+            "[{},{},{},{},{},{}]",
+            ready("a11y"),
+            a11y::text(a),
+            a.contrast,
+            a.still,
+            a.safe,
+            a.reader
+        );
         let devices = list(
             st.devices
                 .iter()
                 .map(|d| format!("[{},{},\"{:016x}\"]", js(&d.name), d.when, d.id())),
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"picks":{picks},"picked":{},"setup":{},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
+            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"picks":{picks},"picked":{},"setup":{},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"a11y":{access},"texts":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
             list(display::SCALES.iter().map(|s| display::hz(*s))),
             list(display::VRR.map(js)),
             st.night.mode,
@@ -204,6 +215,7 @@ impl Settings {
             st.cards,
             list(power::NAMES.map(js)),
             list(power::SLEEPS.map(js)),
+            list(a11y::TEXTS.map(js)),
             js(&self.pair),
             st.jobs.busy(),
             js(&self.err),
@@ -267,6 +279,16 @@ impl crate::Module for Settings {
             "restart" => Act::Restart,
             "pick" => Act::Pick(w.next().and_then(|x| x.parse().ok()).unwrap_or(usize::MAX)),
             "finish" => Act::Finish(n() == Some(1)),
+            "text" => Act::Text(n().unwrap_or(usize::MAX)),
+            "a11y" => {
+                let o = w
+                    .next()
+                    .and_then(|k| a11y::OPTS.into_iter().find(|o| o.key() == k));
+                match (o, w.next()) {
+                    (Some(o), Some(v)) => Act::A11y(o, v == "1"),
+                    _ => return,
+                }
+            }
             "forget" => match m
                 .split(' ')
                 .nth(1)

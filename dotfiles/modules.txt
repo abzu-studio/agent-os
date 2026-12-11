@@ -15,3 +15,4 @@ backup     Encrypted daily backups (restic) of your files and keys, to a drive o
 power      Power profiles (saver, balanced, performance) and sleep when idle
 cast       Cast: record the screen and stream live on the GPU encoder; your agent can drive it
 airdrop    AirDrop with iPhones, iPads and Macs nearby (needs a supported Wi-Fi card)
+a11y       Accessibility: larger text, high contrast, reduced motion, colour-blind safe colours, the Orca screen reader

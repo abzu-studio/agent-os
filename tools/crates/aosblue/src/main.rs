@@ -104,6 +104,8 @@ struct App {
     zoom: f32,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Shift held (Shift+Tab steps back).
+    shift: bool,
 
     bus: Bus,
     bt: Bt,
@@ -159,6 +161,7 @@ fn run() -> Res<()> {
         zoom: 1.0,
         pointer: None,
         keyboard: None,
+        shift: false,
         bus,
         bt,
         calls: Vec::new(),
@@ -368,6 +371,25 @@ impl App {
         }
     }
 
+    fn key(&mut self, k: aoskit::keys::Key) {
+        use aoskit::keys::{Key, centre, cycle};
+        match k {
+            Key::Esc => self.exit = true,
+            Key::Next | Key::Prev => {
+                let d = if k == Key::Next { 1 } else { -1 };
+                self.hover = cycle(self.hits.iter().map(|x| x.1), self.hover, d);
+                self.dirty = true;
+            }
+            Key::Go => {
+                if let Some(r) = self.hits.iter().find(|x| Some(x.1) == self.hover) {
+                    self.pos = centre(r.0);
+                    self.press();
+                }
+            }
+            Key::Left | Key::Right => {}
+        }
+    }
+
     fn press(&mut self) {
         let Some(h) = ui::hit(&self.hits, self.pos.0, self.pos.1) else {
             return;
@@ -465,7 +487,9 @@ impl App {
         .1
         .ceil();
         let (tw, th) = self.tile.unwrap_or((ui::W as i32, need as i32));
-        self.zoom = (tw as f32 / ui::W).min(th as f32 / need).min(MAX_ZOOM);
+        self.zoom = (tw as f32 / ui::W)
+            .min(th as f32 / need)
+            .min(MAX_ZOOM * aoskit::a11y::text());
         v.w = tw as f32 / self.zoom;
         v.scale = s as f32 * self.zoom;
         let (w, h) = (tw * s, th * s);
@@ -708,7 +732,7 @@ impl SeatHandler for App {
                 .ok();
         }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
-            self.keyboard = Some(seat.get_keyboard(qh, Esc));
+            self.keyboard = Some(seat.get_keyboard(qh, Keys));
         }
     }
     fn remove_capability(
@@ -732,10 +756,11 @@ impl SeatHandler for App {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Raw keyboard without xkbcommon: the only key the panel needs is Esc.
-struct Esc;
+/// Raw keyboard without xkbcommon ([`aoskit::keys`]): Esc closes, Tab and the
+/// arrows move between controls, Enter or Space presses.
+struct Keys;
 
-impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
+impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
     fn event(
         &self,
         app: &mut App,
@@ -744,14 +769,21 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
         _: &Connection,
         _: &QueueHandle<App>,
     ) {
-        // evdev KEY_ESC = 1; the keymap fd is closed when the event drops.
-        if let wl_keyboard::Event::Key {
-            key: 1,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = ev
-        {
-            app.exit = true;
+        // The keymap fd is closed when the event drops.
+        match ev {
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
+                app.shift = aoskit::keys::shift(mods_depressed)
+            }
+            wl_keyboard::Event::Key {
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => {
+                if let Some(k) = aoskit::keys::key(key, app.shift) {
+                    app.key(k);
+                }
+            }
+            _ => {}
         }
     }
 }

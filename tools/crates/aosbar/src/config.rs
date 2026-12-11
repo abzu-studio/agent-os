@@ -25,6 +25,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The bar's height on screen: `height` at the text scale (accessibility).
+    pub fn tall(&self) -> u32 {
+        (self.height as f32 * aoskit::a11y::A11y::load().text).round() as u32
+    }
+
     pub fn path() -> PathBuf {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)

@@ -102,6 +102,8 @@ struct Mixer {
     window: Window,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Shift held (Shift+Tab steps back).
+    shift: bool,
 
     pa: pa::Conn,
     mix: &'static Shared,
@@ -179,6 +181,7 @@ fn run() -> Res<()> {
         window,
         pointer: None,
         keyboard: None,
+        shift: false,
         pa,
         mix,
         rec: mix::recording(),
@@ -612,6 +615,46 @@ impl Mixer {
         }
     }
 
+    fn key(&mut self, k: aoskit::keys::Key) {
+        use aoskit::keys::{Key, centre, cycle};
+        match (k, self.hover) {
+            (Key::Esc, _) => {
+                if self.menu.take().is_none() {
+                    self.exit = true;
+                }
+                self.dirty = true;
+            }
+            (Key::Next | Key::Prev, h) => {
+                let d = if k == Key::Next { 1 } else { -1 };
+                self.hover = cycle(self.hits.iter().map(|x| x.1), h, d);
+                self.dirty = true;
+            }
+            (Key::Left | Key::Right, Some(Hit::Fader(c) | Hit::Card(c))) => self.nudge(c, GAIN, k),
+            (Key::Left | Key::Right, Some(Hit::Knob(c, p))) => self.nudge(c, p, k),
+            (Key::Go, Some(h)) if !matches!(h, Hit::Fader(_) | Hit::Knob(..)) => {
+                if let Some(r) = self.hits.iter().find(|x| x.1 == h) {
+                    self.pos = centre(r.0);
+                    self.press(BTN_LEFT);
+                    self.release();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A twentieth of a parameter's range, down (Left) or up (Right).
+    fn nudge(&mut self, c: usize, p: usize, k: aoskit::keys::Key) {
+        let (lo, hi) = mix::range(p);
+        let d = (hi - lo) / 20.0
+            * if k == aoskit::keys::Key::Right {
+                1.0
+            } else {
+                -1.0
+            };
+        self.param(c, p, self.mix.get(c, p) + d);
+        self.dirty = true;
+    }
+
     fn release(&mut self) {
         if let Some(Drag::App(idx, x, y)) = self.drag.take() {
             let to = match (self.geo.drop_strip(x, y), ui::hit(&self.hits, x, y)) {
@@ -846,7 +889,7 @@ impl WindowHandler for Mixer {
         let tile = |v: Option<std::num::NonZeroU32>, d: f32| v.map_or(d as i32, |v| v.get() as i32);
         let (tw, th) = (tile(c.new_size.0, ui::W), tile(c.new_size.1, ui::H));
         self.tile = (tw, th);
-        (self.geo, self.zoom) = ui::Geo::fit(tw as f32, th as f32, MAX_ZOOM);
+        (self.geo, self.zoom) = ui::Geo::fit(tw as f32, th as f32, MAX_ZOOM * aoskit::a11y::text());
         self.configured = true;
         self.dirty = true;
         self.frame_pending = false;
@@ -879,7 +922,7 @@ impl SeatHandler for Mixer {
                 .ok();
         }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
-            self.keyboard = Some(seat.get_keyboard(qh, Esc));
+            self.keyboard = Some(seat.get_keyboard(qh, Keys));
         }
     }
     fn remove_capability(
@@ -903,11 +946,12 @@ impl SeatHandler for Mixer {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Raw keyboard without xkbcommon: the only key the mixer needs is Esc,
-/// which closes an open device list, else the mixer.
-struct Esc;
+/// Raw keyboard without xkbcommon ([`aoskit::keys`]): Esc closes an open device
+/// list, else the mixer; Tab and the arrows move between controls, Enter or Space
+/// presses, Left and Right move a fader or knob.
+struct Keys;
 
-impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Esc {
+impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Keys {
     fn event(
         &self,
         mx: &mut Mixer,
@@ -916,18 +960,21 @@ impl Dispatch2<wl_keyboard::WlKeyboard, Mixer> for Esc {
         _: &Connection,
         _: &QueueHandle<Mixer>,
     ) {
-        // evdev KEY_ESC = 1; the keymap fd is closed when the event drops.
-        if let wl_keyboard::Event::Key {
-            key: 1,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = ev
-        {
-            if mx.menu.take().is_some() {
-                mx.dirty = true;
-            } else {
-                mx.exit = true;
+        // The keymap fd is closed when the event drops.
+        match ev {
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
+                mx.shift = aoskit::keys::shift(mods_depressed)
             }
+            wl_keyboard::Event::Key {
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => {
+                if let Some(k) = aoskit::keys::key(key, mx.shift) {
+                    mx.key(k);
+                }
+            }
+            _ => {}
         }
     }
 }

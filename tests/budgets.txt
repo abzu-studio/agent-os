@@ -68,6 +68,12 @@ wl-paste    mem     2
 1Password-Crash wake 8
 chrome_crashpad mem 3
 
+# Module a11y: the AT-SPI bus (its own broker), started on demand by the first app that asks
+at-spi-bus-laun@at-spi-dbus-bus mem 2
+dbus-broker@at-spi-dbus-bus mem 2
+dbus-broker-lau@at-spi-dbus-bus mem 2
+at-spi2-registr mem 2
+
 # Tool binaries (release, LTO, stripped), KB
 aosagent    size    448
 aosbar      size    1280

@@ -76,8 +76,14 @@ ours() {
 # Ask before a step.
 confirm() { read -rp "$* [y/N] " a; [[ $a == [yY] ]]; }
 
-# Unit lines from dotfiles/units.txt as "scope state unit".
-unitlist() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$DOTFILES/units.txt"; }
+# Unit lines from dotfiles/units.txt as "scope state unit", those of layers that are off left out.
+unitlist() {
+    local a b c l
+    while read -r a b c l; do
+        [[ -z $l ]] || { [[ $l == !* ]] && ! on "${l#!}"; } || { [[ $l != !* ]] && on "$l"; } || continue
+        echo "$a $b $c"
+    done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$DOTFILES/units.txt")
+}
 # systemctl scope flag for a units.txt scope.
 uflag() { case $1 in global) echo --global ;; user) echo --user ;; esac; }
 # Is the unit installed? (an instance like ly@tty1.service counts if its template is)

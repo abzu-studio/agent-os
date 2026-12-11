@@ -551,19 +551,27 @@ fn icon_svg() -> String {
     )
 }
 
-/// The theme's colours, as (name, "#rrggbb").
+/// The theme's colours, as (name, "#rrggbb"): the kit's, with the accessibility
+/// settings applied ([`aoskit::theme::Theme`]), then any other key the theme has.
 fn colors() -> Vec<(String, String)> {
     let home = std::env::var_os("HOME").unwrap_or_default();
     let theme = PathBuf::from(home).join(".config/agent-os/theme/colors.toml");
-    fs::read_to_string(theme)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.split_once('='))
-        .filter_map(|(k, v)| {
-            let v = v.trim().trim_matches('"');
-            v.starts_with('#').then(|| (k.trim().into(), v.into()))
-        })
-        .collect()
+    let kit = aoskit::theme::Theme::load().named();
+    let mut c: Vec<(String, String)> = kit
+        .iter()
+        .map(|(k, v)| ((*k).into(), format!("#{v:06x}")))
+        .collect();
+    c.extend(
+        fs::read_to_string(theme)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .filter_map(|(k, v)| {
+                let (k, v) = (k.trim(), v.trim().trim_matches('"'));
+                (v.starts_with('#') && !kit.iter().any(|x| x.0 == k)).then(|| (k.into(), v.into()))
+            }),
+    );
+    c
 }
 
 /// The home-screen icon in the theme's colours: the tablet from the top bar,
@@ -632,11 +640,15 @@ fn icon() -> Vec<u8> {
     png
 }
 
-/// The theme's colours as CSS variables.
+/// The theme's colours as CSS variables, and the accessibility settings: `--zoom`
+/// (text size) and `--still:1` (reduced motion).
 fn vars() -> String {
+    let a = aoskit::a11y::A11y::load();
     colors()
         .iter()
         .map(|(k, v)| format!("--{k}:{v};"))
+        .chain((a.text != 1.0).then(|| format!("--zoom:{};", a.text)))
+        .chain(a.still.then(|| "--still:1;".into()))
         .collect()
 }
 

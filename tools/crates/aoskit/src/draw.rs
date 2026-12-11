@@ -272,6 +272,22 @@ impl Canvas<'_> {
         }
     }
 
+    /// The kit's flat button in theme colours: `fill` (colour, alpha), ticked when
+    /// `hover` (under the pointer or the keyboard's focus). On an opaque fill, such as
+    /// a chosen chip in the accent, the ticks take the background colour so focus
+    /// still shows there.
+    pub fn slab(
+        &mut self,
+        r: (f32, f32, f32, f32),
+        fill: (u32, f32),
+        hover: bool,
+        t: &crate::theme::Theme,
+    ) {
+        let tick = if fill.1 >= 0.5 { t.bg } else { t.accent };
+        let tick = hover.then(|| Rgba::hex(tick, 1.0));
+        self.button(r, Rgba::hex(fill.0, fill.1), hover as u8 as f32, tick);
+    }
+
     /// A whole window: flat `tint` over every pixel, square `tick` marks in its
     /// corners (`unit` = device pixels per logical pixel).
     pub fn sheet(&mut self, tint: Rgba, tick: Rgba, unit: f32) {

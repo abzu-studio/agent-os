@@ -9,9 +9,11 @@
 //! restore is Hyprland's own config (see `session`), backups are
 //! `scripts/backup`'s (see `backup`), power profiles `scripts/power`'s (see `power`),
 //! updates `scripts/update`'s (see `update`), paired companion
-//! devices aospad's (see `companion`). The first-run setup (module
+//! devices aospad's (see `companion`), accessibility
+//! `scripts/a11y`'s (see `a11y`). The first-run setup (module
 //! `welcome`) walks a few of the sections one step at a time (see `welcome`).
 
+pub mod a11y;
 pub mod backup;
 pub mod battery;
 pub mod bright;
@@ -200,6 +202,10 @@ pub enum Act {
     Pick(usize),
     /// Finish the first-run setup (true: install what changed first).
     Finish(bool),
+    /// Text size: index into [`a11y::TEXT`].
+    Text(usize),
+    /// An accessibility switch, on or off.
+    A11y(a11y::Opt, bool),
 }
 
 /// What the sections show. Each front end reads parts of it again when
@@ -235,6 +241,7 @@ pub struct State {
     pub devices: Vec<companion::Device>,
     pub night: night::Night,
     pub power: power::Power,
+    pub a11y: a11y::A11y,
     pub jobs: Jobs,
 }
 
@@ -265,6 +272,7 @@ impl State {
             devices: Vec::new(),
             night: night::load(),
             power: power::load(),
+            a11y: a11y::A11y::default(),
             jobs: Jobs::default(),
         };
         s.picks = (s.catalog.iter().enumerate())
@@ -305,6 +313,7 @@ impl State {
         self.setup = welcome::open();
         self.night = night::load();
         self.power = power::load();
+        self.a11y = a11y::A11y::load();
     }
 
     /// The agent module picked in the first-run setup: index into `picks`.
@@ -435,6 +444,8 @@ impl State {
             })
             .and_then(|()| std::fs::write(welcome::done(), ""))
             .map_err(e),
+            Act::Text(i) => a11y::set_text(i).map_err(e),
+            Act::A11y(o, on) => a11y::set(o, on).map_err(e),
             Act::Wifi(_) | Act::Mode(_) | Act::Auto(_) | Act::Night(_) => Ok(()),
         };
         match a {
@@ -454,7 +465,9 @@ impl State {
             | Act::Night(_)
             | Act::Warm(_)
             | Act::Profile(_)
-            | Act::Sleep(_) => self.agent_os(),
+            | Act::Sleep(_)
+            | Act::Text(_)
+            | Act::A11y(..) => self.agent_os(),
             _ => {}
         }
         r

@@ -86,7 +86,7 @@ player and agent cards (they stay in the bar and the center).
 
 **Settings.** **Super+I**: display (brightness, resolution, refresh rate,
 scale, adaptive sync, HDR, night light), sound, network, power, theme,
-session restore, backups, updates, your agent and modules, saved to your machine's host file so a
+accessibility, session restore, backups, updates, your agent and modules, saved to your machine's host file so a
 reinstall gets them back.
 
 </td>
@@ -232,6 +232,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | `cast` | [Cast](tools/crates/aoscast/README.md): record the screen and stream live (RTMP, RTMPS, SRT) on the GPU's own encoder (NVENC, VA-API), both at once; **Alt+Print** records, **Alt+Shift+Print** goes live, REC/LIVE in the bar, companion tab. One CLI your agent can drive, and marks for the moments that matter |
 | `airdrop` | [AirDrop](tools/crates/aosdrop/README.md) with iPhones, iPads and Macs nearby, both ways: receive for 10 minutes with Accept/Decline, send from Dolphin's right-click menu, companion tab. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
+| `a11y` | Accessibility: larger text, high contrast, reduced motion and colour-blind safe colours in every Agent OS tool, GTK app and the companion app, and the Orca screen reader (**Super+Alt+S**). Every panel works from the keyboard ([guide](docs/accessibility.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
 
 Hardware is detected, not configured ([how](docs/hardware.md)): the right
@@ -278,6 +279,7 @@ The full guide is at **[abzu-studio.github.io/agent-os](https://abzu-studio.gith
 - [Updates](docs/updates.md): one-command updates, the boot check and automatic rollback
 - [Gaming](docs/gaming.md): the gaming module, auto game mode and the anti-cheat boot
 - [Power](docs/power.md): power profiles, sleep when idle, suspend on NVIDIA
+- [Accessibility](docs/accessibility.md): text size, contrast, motion, colours, the screen reader, the keyboard
 - [1Password](docs/1password.md): the app, CLI and SSH agent
 - [Themes](themes/README.md): palettes, templates, light and dark on a schedule
 - [Tools](tools/README.md): the Rust workspace and every crate

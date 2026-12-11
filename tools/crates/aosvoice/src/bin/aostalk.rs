@@ -67,28 +67,14 @@ struct Theme {
 }
 
 fn theme() -> Theme {
-    let home = std::env::var_os("HOME").unwrap_or_default();
-    let f = std::fs::read_to_string(
-        std::path::Path::new(&home).join(".config/agent-os/theme/colors.toml"),
-    )
-    .unwrap_or_default();
-    let get = |k: &str, d: u32| {
-        f.lines()
-            .find_map(|l| {
-                let (a, b) = l.split_once('=')?;
-                (a.trim() == k).then(|| {
-                    u32::from_str_radix(b.trim().trim_matches('"').trim_start_matches('#'), 16).ok()
-                })?
-            })
-            .unwrap_or(d)
-    };
-    let accent = get("accent", 0x7d87f5);
+    let t = aoskit::theme::Theme::load();
+    let c = |v| Rgba::hex(v, 1.0);
     Theme {
-        accent: Rgba::hex(accent, 1.0),
-        bg: Rgba::hex(get("background", 0x121a23), 1.0),
-        text: Rgba::hex(get("bright_foreground", 0xe6edf3), 1.0),
-        dim: Rgba::hex(get("dark_foreground", 0x8b98a5), 1.0),
-        red: Rgba::hex(get("red", 0xff5f7a), 1.0),
+        accent: c(t.accent),
+        bg: c(t.bg),
+        text: c(t.text),
+        dim: c(t.dim),
+        red: c(t.red),
     }
 }
 
@@ -320,6 +306,8 @@ struct App {
     tile: Option<(i32, i32)>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Shift held (Shift+Tab steps back).
+    shift: bool,
     font: FontVec,
     theme: Theme,
     conf: Conf,
@@ -355,7 +343,7 @@ impl App {
         }
         let s = self.scale.max(1);
         let (tw, th) = self.tile.unwrap_or((W as i32, 760));
-        let z = (tw as f32 / W).clamp(1.0, MAX_ZOOM) * s as f32;
+        let z = (tw as f32 / W).clamp(1.0, MAX_ZOOM * aoskit::a11y::text()) * s as f32;
         let (w, h) = (tw * s, th * s);
         let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             return;
@@ -393,6 +381,28 @@ impl App {
             .iter()
             .find(|(r, _)| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3)
             .map(|h| h.1)
+    }
+
+    fn key(&mut self, k: aoskit::keys::Key) {
+        use aoskit::keys::{Key, centre, cycle};
+        match k {
+            Key::Esc => self.exit = true,
+            Key::Next | Key::Prev => {
+                let d = if k == Key::Next { 1 } else { -1 };
+                self.hover = cycle(self.hits.iter().map(|x| x.1), self.hover, d);
+                self.dirty = true;
+            }
+            Key::Go => {
+                // Hits are in buffer pixels; the pointer is in surface pixels.
+                if let Some(r) = self.hits.iter().find(|x| Some(x.1) == self.hover) {
+                    let (x, y) = centre(r.0);
+                    let s = self.scale.max(1) as f32;
+                    self.pos = (x / s, y / s);
+                    self.press();
+                }
+            }
+            Key::Left | Key::Right => {}
+        }
     }
 
     fn press(&mut self) {
@@ -470,6 +480,7 @@ fn run() -> Res<()> {
         tile: None,
         pointer: None,
         keyboard: None,
+        shift: false,
         font: aoskit::font("").ok_or("no font found")?,
         theme: theme(),
         conf: Conf::load(),
@@ -621,7 +632,7 @@ impl SeatHandler for App {
                 .ok();
         }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
-            self.keyboard = Some(seat.get_keyboard(qh, Esc));
+            self.keyboard = Some(seat.get_keyboard(qh, Keys));
         }
     }
     fn remove_capability(
@@ -645,10 +656,11 @@ impl SeatHandler for App {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-/// Esc closes the module, like the others.
-struct Esc;
+/// Raw keyboard without xkbcommon ([`aoskit::keys`]): Esc closes, Tab and the
+/// arrows move between controls, Enter or Space presses.
+struct Keys;
 
-impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
+impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
     fn event(
         &self,
         app: &mut App,
@@ -657,13 +669,21 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Esc {
         _: &Connection,
         _: &QueueHandle<App>,
     ) {
-        if let wl_keyboard::Event::Key {
-            key: 1,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = ev
-        {
-            app.exit = true;
+        // The keymap fd is closed when the event drops.
+        match ev {
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
+                app.shift = aoskit::keys::shift(mods_depressed)
+            }
+            wl_keyboard::Event::Key {
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => {
+                if let Some(k) = aoskit::keys::key(key, app.shift) {
+                    app.key(k);
+                }
+            }
+            _ => {}
         }
     }
 }

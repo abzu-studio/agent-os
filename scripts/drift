@@ -42,9 +42,9 @@ while read -r scope state unit; do
     if [[ $state == dbus ]]; then dbus_only "$unit" && continue
     else
         case $(systemctl $f is-enabled -- "$unit" 2>/dev/null) in
-            enabled|enabled-runtime|alias|static|indirect) [[ $state == enable ]] && continue ;;
+            enabled|enabled-runtime|alias|static|indirect) [[ $state == @(enable|unmask) ]] && continue ;;
             masked|masked-runtime) [[ $state == mask ]] && continue ;;
-            *) [[ $state == disable ]] && continue ;;
+            *) [[ $state == @(disable|unmask) ]] && continue ;;
         esac
     fi
     echo "~ $scope $unit should be $state"

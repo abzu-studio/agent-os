@@ -41,7 +41,7 @@ const CSS = `
 .st .sk i{position:absolute;left:0;top:19px;height:6px;background:var(--grad)}
 .st .sk u{top:16px;width:2px;height:12px;margin-left:-1px}
 `
-const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Session', 'Backups', 'Updates', 'Companion', 'Agent', 'Modules']
+const SECS = ['Display', 'Sound', 'Network', 'Power', 'Theme', 'Accessibility', 'Session', 'Backups', 'Updates', 'Companion', 'Agent', 'Modules']
 const STEPS = ['Network', 'Agent', 'Modules', 'Theme', 'Companion', 'Backups']
 const ago = t => {
   const s = Date.now() / 1000 - t
@@ -172,6 +172,19 @@ export default (root, post, os) => {
       h('p', 'none', p, 'Never while a video plays, a game runs or a window is fullscreen.')
       h('button', 'go gl', p, 'Sleep now').onclick = () => send('suspend')
     },
+    Accessibility(p) {
+      const [ready, text, ...on] = s.a11y
+      if (!ready) return h('p', 'none', p, 'Turn on the a11y module in Modules, then install it.')
+      chips(p, 'Text size', s.texts, text, i => `text ${i}`)
+      h('p', 'none', p, 'On the desktop and here. Super+= and Super+- step it there.')
+      ;[['contrast', 'High contrast', 'Black and white surfaces; every colour at 7:1 or more.'],
+        ['still', 'Reduce motion', 'No sliding, springing or moving traces, here and on the desktop.'],
+        ['safe', 'Colour-blind safe colours', 'Blue-green for good, vermillion for bad, apart for every eye.'],
+        ['reader', 'Screen reader', 'Orca reads the desktop\'s apps aloud. Super+Alt+S there turns it on or off.']].forEach(([k, label, about], i) => {
+        chips(p, label, ['On', 'Off'], on[i] ? 0 : 1, j => `a11y ${k} ${j ? 0 : 1}`)
+        h('p', 'none', p, about)
+      })
+    },
     Session(p) {
       const [on, n] = s.session
       chips(p, 'Reopen apps at login', ['On', 'Off'], on ? 0 : 1, i => `session ${i ? 0 : 1}`)
@@ -286,5 +299,13 @@ export default (root, post, os) => {
     pg.scrollTop = top
   }
   paint()
-  return data => (s = JSON.parse(new TextDecoder().decode(data)), paint())
+  // An accessibility change restyles the whole app, not just this page.
+  let look
+  return data => {
+    s = JSON.parse(new TextDecoder().decode(data))
+    const l = String(s.a11y)
+    if (look != null && l != look) os?.sync()
+    look = l
+    paint()
+  }
 }

@@ -57,13 +57,14 @@ jobs:
           while read -r where l; do
             [[ $known == *" $l "* ]] || { echo "$where: unknown layer $l"; bad=1; }
           done < <(awk '!/^#/ && NF == 4 {print FILENAME, $4}' dotfiles/manifest.txt
+                   sed 's/#.*//' dotfiles/units.txt | awk 'NF == 4 {sub(/^!/, "", $4); print "dotfiles/units.txt", $4}'
                    for f in tools/crates/*/layer; do echo "$f $(<"$f")"; done
                    for f in hosts/*/host.conf; do (MODULES=(); source "$f"; for m in "${MODULES[@]}"; do echo "$f $m"; done); done)
           exit $bad
       - name: units.txt lines are valid
         run: |
           sed -e 's/#.*//' -e '/^[[:space:]]*$/d' dotfiles/units.txt | awk '
-            NF != 3 || $1 !~ /^(system|global|user)$/ || $2 !~ /^(enable|disable|mask|dbus)$/ {print "bad line: " $0; bad = 1}
+            NF < 3 || NF > 4 || $1 !~ /^(system|global|user)$/ || $2 !~ /^(enable|disable|mask|unmask|dbus)$/ || (NF == 4 && $4 !~ /^!?[a-z0-9-]+$/) {print "bad line: " $0; bad = 1}
             END {exit bad}'
       - name: no idle services
         run: scripts/lean repo

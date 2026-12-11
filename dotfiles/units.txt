@@ -5,10 +5,12 @@
 # running says why with "# resident: <why>", a package's oneshot with "# oneshot: <what>";
 # a timer fires at most twice a day and never wakes from sleep, unless "# wakes: <why>".
 #
-#   <scope> <state> <unit>
+#   <scope> <state> <unit> [layer]
 #   scope  system | global (user units for every user, /etc/systemd/user) | user (yours, ~/.config)
 #   state  enable | disable | mask
+#          unmask: the package's own state again (a mask another line sets when a layer is off)
 #          dbus: no boot link; keeps the unit's D-Bus alias, so the first D-Bus call starts it
+#   layer  the line holds only while that layer is on; !layer, only while it is off
 # Units not installed are skipped. Already on demand and left alone: udisks2, upower,
 # polkit, dconf, xdg portals, owlyd (module airdrop; aosdrop stops it), gnome-keyring (D-Bus/socket), easyanticheat_eos (socket).
 
@@ -24,7 +26,8 @@ global  enable   pipewire.socket
 global  enable   pipewire-pulse.socket
 global  disable  p11-kit-server.socket           # PKCS#11 forwarding for containers; unused
 user    disable  pipewire-pulse.service          # its socket starts it on the first Pulse client
-user    mask     at-spi-dbus-bus.service         # accessibility bus: no screen reader here
+user    mask     at-spi-dbus-bus.service  !a11y  # accessibility bus: no screen reader here
+user    unmask   at-spi-dbus-bus.service  a11y   # module a11y: apps reach Orca over it; starts on D-Bus demand
 user    enable   wireplumber.service             # resident: the audio session manager
 user    enable   aosmix.service                  # resident: the mixer engine; starts and stops with PipeWire
 user    enable   aospad.socket                   # aospad starts per connection, exits idle

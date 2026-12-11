@@ -1,0 +1,4 @@
+# Module "a11y": the screen reader (Orca) and its voice; the rest of the module is
+# settings the Agent OS tools and GTK read, with nothing to install
+orca
+espeak-ng
