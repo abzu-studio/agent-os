@@ -6,7 +6,7 @@ agent-aware asks this library which agents exist and which one is yours,
 instead of naming one.
 
 - **Known agents** are listed in [`dotfiles/agents.txt`](../../../dotfiles/agents.txt):
-  id, label, colour, process names, how each takes a first prompt, and a
+  id, label, process names, how each takes a first prompt, and a
   desktop app if it has one. Add or change one in `~/.config/agent-os/agents.txt`
   (same format; the same id replaces the repo's line).
 - **Yours** is the id in `~/.config/agent-os/agent`; unset, the first one

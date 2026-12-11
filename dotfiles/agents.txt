@@ -2,7 +2,7 @@
 # screenshots, live session cards, the task manager) reads this list; an agent's own
 # module (dotfiles/modules.txt) installs it and its hooks.
 #
-# <id> <label> <colour> <processes> <ask> <app>
+# <id> <label> <processes> <ask> <app>
 #   processes  comma-separated executable names (for a CLI run by node, bun, deno or
 #              python: its script's name); the first is the command for a terminal
 #   ask        the flag before a first prompt; "-" the prompt alone; "!" takes none
@@ -12,14 +12,14 @@
 # Add your own agent, or change one, in ~/.config/agent-os/agents.txt (same format;
 # the same id replaces a line here). Which one is yours: Settings > Agents, or
 # `aosagent use <id>`; unset, the first one installed in this order.
-claude       Claude       d97757  claude,claude-desktop     -   claude-desktop
-codex        Codex        10a37f  codex                     -   -
-gemini       Gemini       4c8bf5  gemini                    -i  -
-antigravity  Antigravity  3c7cf6  antigravity               !   antigravity
-opencode     opencode     f2f2f2  opencode                  --prompt -
-cursor-agent Cursor       e8e8e8  cursor-agent              -   -
-qwen         Qwen         615ced  qwen                      -i  -
-aider        Aider        14b014  aider                     !   -
-goose        Goose        d9d9d9  goose                     !   -
-amp          Amp          f34e3f  amp                       !   -
-crush        Crush        bd93f9  crush                     !   -
+claude        Claude       claude,claude-desktop  -         claude-desktop
+codex         Codex        codex                  -         -
+gemini        Gemini       gemini                 -i        -
+antigravity   Antigravity  antigravity            !         antigravity
+opencode      opencode     opencode               --prompt  -
+cursor-agent  Cursor       cursor-agent           -         -
+qwen          Qwen         qwen                   -i        -
+aider         Aider        aider                  !         -
+goose         Goose        goose                  !         -
+amp           Amp          amp                    !         -
+crush         Crush        crush                  !         -
