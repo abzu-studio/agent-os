@@ -1,18 +1,22 @@
 // The activity tab: aoslive in the companion app. Wire format: src/activity.rs
-// (JSON in, text commands out). AI agent sessions first (any agent), each a still scope trace, with Allow and Deny on
-// a permission request; then the notification center: tap one to open it,
-// × to dismiss it, or Clear all.
+// (JSON in, text commands out). AI agent sessions first (any agent), each a scope trace that beats while it
+// works, with Allow and Deny on a permission request; then the notification center: tap one to open it,
+// × to dismiss it, or Clear all. The header's switch shows or hides the desktop's live cards.
 const CSS = `
 .ac{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-content:start;gap:3px;padding:4px 20px 20px}
 .ac,.ac *{touch-action:pan-y}
 .ac header{grid-column:1/-1;display:flex;align-items:center;height:60px;margin-top:12px}
 .ac header h3{margin-right:auto;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--dark_foreground)}
 .ac header button{height:44px;padding:0 20px;font-size:15px;color:var(--bright_foreground)}
+.ac header button.on{background:var(--accent);color:var(--background)}
 .ac .c{position:relative;display:flex;gap:16px;align-items:center;min-height:92px;padding:14px 18px;text-align:left}
 .ac .c i{flex:none;width:52px;height:52px;display:grid;place-items:center;background:var(--accent);color:var(--background);font:600 22px Mono,monospace;font-style:normal}
 .ac .c.agent i{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--accent)}
 .ac .c.agent svg{width:52px;height:52px;fill:none;stroke:currentColor;stroke-width:2}
 .ac .c.ask i,.ac .c.waiting i{color:var(--yellow)}
+.ac .c.working path{animation:beat 1s linear infinite}
+@keyframes beat{to{transform:translateX(-26px)}}
+@media (prefers-reduced-motion:reduce){.ac .c.working path{animation:none}}
 .ac .c div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .ac .c b{font-size:17px;font-weight:500;color:var(--bright_foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac .c small{font-size:14px;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -25,8 +29,9 @@ const CSS = `
 .ac .c em{position:absolute;bottom:10px;right:14px;font:12px Mono,monospace;font-style:normal;color:var(--dark_foreground)}
 .ac .none{grid-column:1/-1;padding:30px 0;color:var(--dark_foreground)}
 `
-// aoskit::Trace shapes in a 52 px tile: Run spikes, Wait square wave, Flat when done.
-const TRACE = { working: 'M0 26h10l3-12 4 24 3-12h12l3-12 4 24 3-12h10', waiting: 'M0 32h9V20h9v12h9V20h9v12h9V20h7', done: 'M0 26h52' }
+// aoskit::Trace shapes in a 52 px tile: Run spikes (one beat per 26 px, three wide so it can scroll one beat a
+// second, like the desktop's), Wait square wave, Flat when done.
+const TRACE = { working: 'M0 26' + 'h7l3-12 4 24 3-12h9'.repeat(3), waiting: 'M0 32h9V20h9v12h9V20h9v12h9V20h7', done: 'M0 26h52' }
 export default (root, post) => {
   const h = (tag, cls, parent, text) => {
     const e = document.createElement(tag)
@@ -45,7 +50,11 @@ export default (root, post) => {
   const paint = s => {
     ac.replaceChildren()
     if (s.off) return h('div', 'none', ac, 'Live activities are not running on the desktop (aoslive).')
-    if (s.agents.length) h('header', '', ac).append(h('h3', '', null, 'Agents'))
+    const top = h('header', '', ac)
+    h('h3', '', top, s.agents.length ? 'Agents' : 'Live cards')
+    // The desktop's cards: hidden, sessions and players stay here, in the bar and the center.
+    const sw = h('button', s.cards ? 'gl on' : 'gl', top, s.cards ? 'Cards on desktop' : 'Cards hidden')
+    sw.onclick = () => send(`cards ${s.cards ? 0 : 1}`)
     for (const a of s.agents) {
       const c = h('div', `c gl agent ${a.ask ? 'ask' : a.state}`, ac)
       h('i', '', c).innerHTML = `<svg viewBox="0 0 52 52"><path d="${TRACE[a.ask ? 'waiting' : a.state] || TRACE.done}"/></svg>`

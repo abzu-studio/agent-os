@@ -163,6 +163,8 @@ export default (root, post) => {
       const [on, n] = s.session
       chips(p, 'Reopen apps at login', ['On', 'Off'], on ? 0 : 1, i => `session ${i ? 0 : 1}`)
       h('p', 'none', p, !on ? 'Each login starts with an empty desktop.' : n ? `${n} app${n > 1 ? 's come' : ' comes'} back on ${n > 1 ? 'their workspaces' : 'its workspace'} at the next login.` : 'Apps open when you log out come back on their workspaces.')
+      chips(p, 'Live cards', ['On', 'Off'], s.cards ? 0 : 1, i => `cards ${i ? 0 : 1}`)
+      h('p', 'none', p, s.cards ? 'Players and agents show as cards on the desktop. Super+Shift+N hides them.' : 'Hidden on the desktop: they stay in the bar and the notification center. Permission requests still show.')
     },
     Backups(p) {
       const [ready, set, last, state, why] = s.backup

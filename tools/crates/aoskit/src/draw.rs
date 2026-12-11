@@ -219,6 +219,40 @@ impl Canvas<'_> {
         }
     }
 
+    /// [`Canvas::trace`] at `phase + at` that can move: it keeps the pixels under it, so
+    /// [`LiveTrace::step`] draws it again at a new `at` without painting the rest.
+    #[allow(clippy::too_many_arguments)]
+    pub fn live_trace(
+        &mut self,
+        r: (f32, f32, f32, f32),
+        kind: crate::Trace,
+        phase: f32,
+        th: f32,
+        c: Rgba,
+        at: f32,
+    ) -> LiveTrace {
+        let pad = th + 2.0;
+        let x0 = (r.0 - pad).max(0.0) as usize;
+        let y0 = (r.1 - pad).max(0.0) as usize;
+        let x1 = ((r.0 + r.2 + pad).ceil() as usize).clamp(x0, self.w);
+        let y1 = ((r.1 + r.3 + pad).ceil() as usize).clamp(y0, self.h);
+        let rows = self.buf.as_chunks::<4>().0;
+        let under = (y0..y1)
+            .flat_map(|py| &rows[py * self.w + x0..py * self.w + x1])
+            .copied()
+            .collect();
+        self.trace(r, kind, phase + at, th, c);
+        LiveTrace {
+            px: (x0, y0, x1 - x0, y1 - y0),
+            under,
+            r,
+            kind,
+            phase,
+            th,
+            c,
+        }
+    }
+
     /// A flat button over `(x, y, w, h)`: `fill`, lightened by `hover` (0..1), with
     /// `tick` corner marks when given (the hovered or focused one).
     pub fn button(
@@ -526,4 +560,60 @@ fn sd_line(x: f32, y: f32, a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
     let qx = (px * ux + py * uy).abs() - len / 2.0 - r;
     let qy = (py * ux - px * uy).abs() - r;
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0)
+}
+
+/// A trace drawn by [`Canvas::live_trace`]: what it covers, and how to draw it again.
+pub struct LiveTrace {
+    /// The box it may touch, in buffer pixels: x, y, w, h.
+    pub px: (usize, usize, usize, usize),
+    under: Vec<[u8; 4]>,
+    r: (f32, f32, f32, f32),
+    kind: crate::Trace,
+    phase: f32,
+    th: f32,
+    c: Rgba,
+}
+
+impl LiveTrace {
+    /// Put back what was under it and draw it at `at` ([`crate::pulse`]), on the same
+    /// canvas (or a copy of it). Damage [`LiveTrace::px`] after.
+    pub fn step(&self, c: &mut Canvas, at: f32) {
+        let (x, y, w, h) = self.px;
+        if x + w > c.w || y + h > c.h {
+            return;
+        }
+        let stride = c.w;
+        let rows = c.buf.as_chunks_mut::<4>().0;
+        for (k, src) in self.under.chunks_exact(w.max(1)).enumerate().take(h) {
+            rows[(y + k) * stride + x..][..w].copy_from_slice(src);
+        }
+        c.trace(self.r, self.kind, self.phase + at, self.th, self.c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_trace_steps_in_place() {
+        let (w, h) = (80, 30);
+        let mut a = vec![0u8; w * h * 4];
+        let mut c = Canvas { buf: &mut a, w, h };
+        c.panel(0, 0, w, h, Rgba::hex(0x101020, 1.0));
+        let l = c.live_trace(
+            (10.0, 8.0, 60.0, 14.0),
+            crate::Trace::Run,
+            0.0,
+            1.2,
+            Rgba::hex(0x7d87f5, 1.0),
+            0.25,
+        );
+        let first = a.clone();
+        let mut c = Canvas { buf: &mut a, w, h };
+        l.step(&mut c, 0.7);
+        assert_ne!(a, first, "a new beat moves the trace");
+        l.step(&mut Canvas { buf: &mut a, w, h }, 0.25);
+        assert_eq!(a, first, "only the trace's own pixels change");
+    }
 }

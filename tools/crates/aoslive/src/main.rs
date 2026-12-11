@@ -64,13 +64,16 @@ use smithay_client_toolkit::{
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-usage: aoslive [play-pause | next | previous | center | hook | --status | --preview FILE.ppm [ART] | --version]
+usage: aoslive [play-pause | next | previous | center | cards [on|off] | hook | --status | --preview FILE.ppm [ART] | --version]
 
 Agent OS live activities: what is playing, notifications and AI agent sessions,
 as cards you can drag anywhere.
   play-pause, next, previous
                    control the player that last started (media keys)
   center           open or close the notification center
+  cards [on|off]   show or hide the cards of players and agent sessions (no
+                   argument: switch); hidden, they stay in the notification
+                   center and the bar, and a permission request still shows
   hook AGENT       report an agent's hook event (JSON on stdin; AGENT: claude, codex, gemini)
   --status         list the players it sees, then exit
   --preview FILE [ART]
@@ -84,6 +87,7 @@ fn main() -> ExitCode {
         None => run(),
         Some(c @ ("--status" | "play-pause" | "next" | "previous")) => status(c),
         Some("center") => center(),
+        Some("cards") => cards_set(args.next().as_deref()),
         // A hook never fails its agent: without a bus there is nothing to report.
         Some("hook") => {
             let _ = hook::run(&args.next().unwrap_or_else(|| "claude".into()));
@@ -136,6 +140,33 @@ fn load_pos() -> (i32, i32) {
         .unwrap_or((TOP, 12))
 }
 
+/// Present when the player and agent session cards are hidden (`aoslive cards`,
+/// Settings, the companion app).
+fn cards_off() -> std::path::PathBuf {
+    std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
+        .join(".config/agent-os/cards-off")
+}
+
+/// `aoslive cards [on|off]`: the running aoslive sees the file come or go.
+fn cards_set(to: Option<&str>) -> Res<()> {
+    let p = cards_off();
+    let on = match to {
+        Some("on") => true,
+        Some("off") => false,
+        None => p.exists(),
+        Some(o) => return Err(format!("cards: {o}: on or off").into()),
+    };
+    if on {
+        match std::fs::remove_file(&p) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    } else {
+        std::fs::write(&p, "")?;
+    }
+    Ok(())
+}
+
 fn run() -> Res<()> {
     let mut media = Media::default();
     let mut session = Bus::session().ok();
@@ -164,12 +195,13 @@ fn run() -> Res<()> {
     let mut arts = art::Arts::new()?;
     let watch = aoskit::ThemeWatch::new()?;
     let mut status = String::new();
+    let mut hidden = cards_off().exists();
 
     loop {
         let now = Instant::now();
         let fit = ui.as_ref().map_or(8, |u| u.1.fit());
         let scroll = ui.as_ref().map_or(0, |u| u.1.scroll);
-        let (cards, total) = cards(&media, &notes, &agents, now, fit, scroll);
+        let (cards, total) = cards(&media, &notes, &agents, now, fit, scroll, hidden);
         let want = !cards.is_empty() || notes.center;
         // Hyprland is only asked about fullscreen while there is something
         // to show; the surface exists only when it may be seen.
@@ -206,6 +238,7 @@ fn run() -> Res<()> {
                 Card::Agent(_) => None,
             }));
             app.draw(&cards, notes.center, !notes.list.is_empty(), now, &arts);
+            app.pulse();
             q.flush()?;
         }
         let wait = [
@@ -216,6 +249,11 @@ fn run() -> Res<()> {
         .into_iter()
         .flatten()
         .min();
+        // An agent at work: its trace's next step. Not a redraw of the cards.
+        let beat = ui
+            .as_ref()
+            .filter(|u| !u.1.live.is_empty())
+            .map(|u| aoskit::PULSE_FRAME.saturating_sub(u.1.beat.elapsed()));
         drop(cards);
         let mut changed = false;
         for a in acts {
@@ -264,7 +302,7 @@ fn run() -> Res<()> {
                 idx[3] = fds.len();
                 fds.push(PollFd::new(fd, PollFlags::IN));
             }
-            let ts = wait.map(|d| Timespec {
+            let ts = wait.into_iter().chain(beat).min().map(|d| Timespec {
                 tv_sec: d.as_secs() as _,
                 tv_nsec: d.subsec_nanos().max(1_000_000) as _,
             });
@@ -284,12 +322,14 @@ fn run() -> Res<()> {
             let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
             (r(idx[0]), r(idx[1]), r(idx[2]), r(idx[3]), r(0), r(1))
         };
-        if th
-            && watch.fired()
-            && let Some((_, a)) = ui.as_mut()
-        {
-            a.theme = theme::Theme::load();
-            a.dirty = true;
+        if th && watch.fired() {
+            let h = cards_off().exists();
+            changed |= h != hidden;
+            hidden = h;
+            if let Some((_, a)) = ui.as_mut() {
+                a.theme = theme::Theme::load();
+                a.dirty = true;
+            }
         }
         if let Some(g) = guard {
             if rw {
@@ -329,7 +369,7 @@ fn run() -> Res<()> {
                                 _ => None,
                             }
                             .or_else(|| agents.handle(b, &m))
-                            .or_else(|| live(b, &m, &mut notes, &mut agents));
+                            .or_else(|| live(b, &m, &mut notes, &mut agents, hidden));
                             if let Some(c) = r {
                                 changed |= c;
                                 continue;
@@ -401,6 +441,8 @@ fn own(b: &mut Bus, name: &str) -> Res<bool> {
 /// The cards, top to bottom, and how many there are before the center's
 /// scroll and fit: players, then agent sessions, then notifications
 /// (the popups, oldest first; in the center every one, newest first).
+/// `hidden`: outside the center, only notifications and permission requests.
+#[allow(clippy::too_many_arguments)]
 fn cards<'a>(
     media: &'a Media,
     notes: &'a Notes,
@@ -408,9 +450,21 @@ fn cards<'a>(
     now: Instant,
     fit: usize,
     scroll: usize,
+    hidden: bool,
 ) -> (Vec<Card<'a>>, usize) {
-    let mut v: Vec<Card> = media.shown(now).into_iter().map(Card::Play).collect();
-    v.extend(agents.shown(now).map(Card::Agent));
+    let all = !hidden || notes.center;
+    let mut v: Vec<Card> = media
+        .shown(now)
+        .into_iter()
+        .filter(|_| all)
+        .map(Card::Play)
+        .collect();
+    v.extend(
+        agents
+            .shown(now)
+            .filter(|a| all || a.ask.is_some())
+            .map(Card::Agent),
+    );
     if notes.center {
         v.extend(notes.list.iter().rev().map(Card::Note));
         let n = v.len();
@@ -462,7 +516,13 @@ fn act(cards: &[Card], h: Hit) -> Option<Act> {
 
 /// `org.agentos.Live` for the bar, the keyboard and the companion app:
 /// Center(), List() -> JSON, Dismiss(id; 0 = all), Invoke(id, action).
-fn live(b: &mut Bus, m: &Msg, notes: &mut Notes, agents: &mut Agents) -> Option<bool> {
+fn live(
+    b: &mut Bus,
+    m: &Msg,
+    notes: &mut Notes,
+    agents: &mut Agents,
+    hidden: bool,
+) -> Option<bool> {
     if m.kind != CALL || m.path != LPATH {
         return None;
     }
@@ -475,6 +535,7 @@ fn live(b: &mut Bus, m: &Msg, notes: &mut Notes, agents: &mut Agents) -> Option<
             let j = serde_json::json!({
                 "notes": notes.json(),
                 "agents": agents.json(Instant::now()),
+                "cards": !hidden,
             });
             let _ = b.reply(m, &[Arg::Str(&j.to_string())]);
             return Some(false);
@@ -611,6 +672,12 @@ struct App {
     moved: bool,
     cmds: Vec<Hit>,
     closed: bool,
+    /// The last full frame, and its traces of agents at work: between redraws
+    /// only those move, drawn into it again once the compositor lets it go.
+    last: Option<smithay_client_toolkit::shm::slot::Buffer>,
+    live: Vec<draw::LiveTrace>,
+    /// When the traces last moved.
+    beat: Instant,
 }
 
 impl App {
@@ -668,6 +735,9 @@ impl App {
             moved: false,
             cmds: Vec::new(),
             closed: false,
+            last: None,
+            live: Vec::new(),
+            beat: Instant::now(),
         };
         Ok((queue, app))
     }
@@ -702,8 +772,9 @@ impl App {
             scale: s as f32,
             pointer: self.pointer_at.filter(|_| self.grab.is_none()),
             arts,
+            at: aoskit::pulse(),
         };
-        self.hits = ui::paint(
+        (self.hits, self.live) = ui::paint(
             &mut draw::Canvas {
                 buf,
                 w: w as usize,
@@ -711,11 +782,38 @@ impl App {
             },
             &v,
         );
-        self.dirty = false;
+        (self.dirty, self.beat) = (false, Instant::now());
         let surface = self.layer.wl_surface();
         surface.set_buffer_scale(s);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
+            self.layer.commit();
+        }
+        self.last = Some(buffer);
+    }
+
+    /// Step the traces of agents at work, when due: only their pixels are drawn
+    /// and sent. If the compositor still holds the last frame, draw it all.
+    fn pulse(&mut self) {
+        if self.live.is_empty() || self.dirty || self.beat.elapsed() < aoskit::PULSE_FRAME {
+            return;
+        }
+        self.beat = Instant::now();
+        let Some(b) = &self.last else { return };
+        let (w, h) = (b.stride() as usize / 4, b.height() as usize);
+        let Some(buf) = b.canvas(&mut self.pool) else {
+            self.dirty = true;
+            return;
+        };
+        let mut c = draw::Canvas { buf, w, h };
+        let at = aoskit::pulse();
+        let surface = self.layer.wl_surface();
+        for l in &self.live {
+            l.step(&mut c, at);
+            let (x, y, w, h) = l.px;
+            surface.damage_buffer(x as i32, y as i32, w as i32, h as i32);
+        }
+        if b.attach_to(surface).is_ok() {
             self.layer.commit();
         }
     }
@@ -932,6 +1030,7 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
             ui::top(true) + 3.0 * (ui::H + ui::GAP) + 30.0,
         )),
         arts: &arts,
+        at: 0.0,
     };
     ui::paint(
         &mut draw::Canvas {

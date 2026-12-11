@@ -131,6 +131,7 @@ pub struct View<'a> {
     /// Modules or hardware the installer has yet to apply.
     pub pending: bool,
     pub session: (bool, usize),
+    pub cards: bool,
     pub backup: &'a backup::Status,
     pub update: &'a update::Status,
     pub night: night::Night,
@@ -621,6 +622,19 @@ impl P<'_, '_> {
             (true, n) => format!("{n} apps come back on their workspaces at the next login."),
         };
         self.note(y, &line, t.dim);
+        self.chips(
+            y,
+            "Live cards",
+            &["On".into(), "Off".into()],
+            !v.cards as usize,
+            |i| Hit::Do(Act::Cards(i == 0)),
+        );
+        let line = if v.cards {
+            "Players and agents show as cards. Super+Shift+N hides them."
+        } else {
+            "Hidden: they stay in the bar and Super+N. Permission requests still show."
+        };
+        self.note(y, line, t.dim);
     }
 
     fn backups(&mut self, y: &mut f32) {

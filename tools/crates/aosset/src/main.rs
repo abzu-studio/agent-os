@@ -351,6 +351,7 @@ impl App {
             hw: &st.hw,
             pending: st.pending(),
             session: st.session,
+            cards: st.cards,
             backup: &st.backup,
             update: &st.update,
             night: st.night,
@@ -565,6 +566,7 @@ fn preview(sec: Sec, out: &str) -> Res<()> {
         ],
         pending: true,
         session: (true, 6),
+        cards: true,
         backup: &aosset::backup::Status {
             set: true,
             last: now() - 3 * 3600,

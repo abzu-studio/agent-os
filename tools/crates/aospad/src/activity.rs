@@ -5,7 +5,8 @@
 //! To the page: aoslive's `List()` JSON, `{"notes":[..],"agents":[..]}`, on
 //! open and on every `Changed` signal; `{"off":true}` while aoslive is not
 //! running. From the page, text: `dismiss <id>` (0: all), `invoke <id> <action>`,
-//! `allow <id>`, `deny <id>`.
+//! `allow <id>`, `deny <id>`, `cards 0|1` (show the desktop's live cards; aoslive
+//! sees the switch file change and sends `Changed`).
 
 use std::io;
 
@@ -56,7 +57,12 @@ impl crate::Module for Activity {
         let m = std::str::from_utf8(m).unwrap_or_default();
         let mut w = m.splitn(3, ' ');
         let (k, id) = (w.next().unwrap_or_default(), w.next().unwrap_or_default());
-        let id = Arg::U32(id.parse().unwrap_or(0));
+        let n = id.parse().unwrap_or(0);
+        if k == "cards" {
+            let _ = aosset::session::set_cards(n == 1);
+            return;
+        }
+        let id = Arg::U32(n);
         let _ = match k {
             "dismiss" => self.bus.call(LIVE, PATH, LIVE, "Dismiss", &[id]),
             "invoke" => {
