@@ -21,7 +21,7 @@ language, Instrument (flat ink, corner ticks, mono type, every agent a live
 scope trace), nothing runs until it is needed, and every
 update can be undone from the boot menu.
 
-![Agent OS: the command palette over the task manager, with the notification center open beside the keybind wallpaper](docs/media/desktop.png)
+![Agent OS in its Instrument look: the command palette over the task manager, whose graphs split out what AI agents use, with live cards for a song, two agent sessions and notifications on the Depth wallpaper](docs/media/desktop.png)
 
 ## Highlights
 
@@ -41,10 +41,14 @@ update can be undone from the boot menu.
   one bootable from the boot menu, updates that roll themselves back if the
   desktop stops starting, plus encrypted daily backups with
   [restic](https://restic.net) when you want them off the machine.
-- **Secure by default.** A lock screen and a firewall that lets in only
-  the companion app, from the local network.
+- **Secure by default.** A lock screen, a firewall that lets in only the
+  companion app from the local network, and signed releases that updates
+  verify before installing ([supply chain](docs/supply-chain.md)).
 - **A companion app.** Every desktop module as a touch surface on a tablet,
   laptop or any browser, served from your machine over the LAN.
+- **One design language.** Instrument: flat ink on a hairline grid, corner
+  ticks instead of borders, mono capitals, segmented meters, no blur, so every
+  redraw is fills and lines. The desktop and the companion app share it.
 
 ## Tour
 
@@ -79,8 +83,8 @@ player and agent cards (they stay in the bar and the center).
 <td>
 
 **Settings.** **Super+I**: display (brightness, resolution, refresh rate,
-scale, adaptive sync, HDR, night light), sound, network, theme, session
-restore, backups, updates and modules, saved to your machine's host file so a
+scale, adaptive sync, HDR, night light), sound, network, power, theme,
+session restore, backups, updates, your agent and modules, saved to your machine's host file so a
 reinstall gets them back.
 
 </td>
@@ -94,6 +98,27 @@ priority, noise suppression, EQ and per-app routing.
 <tr>
 <td><img src="docs/media/settings.png" alt="Settings in the light theme, open on Display: night light, brightness, resolution, refresh rate, scale, adaptive sync and HDR"></td>
 <td><img src="docs/media/mixer.png" alt="aosmix, the mixer"></td>
+</tr>
+<tr>
+<td>
+
+**Updates that undo themselves.** One command, Settings or the companion
+app: a snapshot first, the signed release's changelog and the packages, and
+if the desktop doesn't start afterwards, the earlier versions come back by
+themselves.
+
+</td>
+<td>
+
+**See what your agents use.** The task manager splits CPU, memory and GPU
+into what AI agents use and everything else, next to one graph for the whole
+machine's power draw.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/media/updates.png" alt="Settings open on Updates: a signed release and four packages ready, with Update now, Check now and Roll back"></td>
+<td><img src="docs/media/task.png" alt="aostop, the task manager, with agent shares in the CPU, memory and GPU graphs and total power"></td>
 </tr>
 </table>
 
@@ -111,24 +136,26 @@ to the live keybinds and back.
 
 **The companion app.** Every desktop module as a touch surface. Each tab is a
 module you can switch off, and runs nothing on the desktop until it is opened:
-Mixer, Task, Bluetooth, Voice, Desktop, Music, Clipboard, Palette, Settings,
-Activity and Snapshots.
+Activity, Mixer, Task, Bluetooth, AirDrop, Voice, Desktop, Music, Clipboard,
+Palette, Settings and Snapshots.
 
-![A tour of the companion app: Activity, Clipboard, Palette, Settings and Snapshots](docs/media/companion-tour.gif)
+![A tour of the companion app: Activity, AirDrop, Palette, Settings and Snapshots](docs/media/companion-tour.gif)
 
 | | |
 |---|---|
-| ![The companion app's mixer tab](docs/media/companion.png) | ![The companion app's Activity tab in light mode, and the Clipboard, Snapshots and Settings tabs in dark mode](docs/media/companion-tabs.png) |
+| ![The companion app's Settings tab in light mode, open on Display](docs/media/companion.png) | ![The companion app's Activity tab in light mode, and the AirDrop, Updates and Snapshots tabs in dark mode](docs/media/companion-tabs.png) |
 
 **And the rest.** **Print** captures a region, **Ctrl+Print** copies the text
 in it, and **Super+Print** asks your agent about it; **Super+Ctrl+V** is the
 clipboard history. Apps reopen on their workspaces at the next login. With
 the `gaming` module, a fullscreen game switches the machine to its
-performance profile and pauses background work until it exits.
+performance profile and pauses background work until it exits. With
+`airdrop`, iPhones, iPads and Macs nearby send to the desktop and receive
+from it.
 
 | | |
 |---|---|
-| ![Task manager](docs/media/task.png) **aostop**, the task manager | ![Bluetooth](docs/media/bluetooth.png) **aosblue**, Bluetooth, here in the light theme |
+| ![Power settings](docs/media/power.png) **Power** (module `power`): profiles and sleep when idle, here in the light theme | ![Bluetooth](docs/media/bluetooth.png) **aosblue**, Bluetooth, here in the light theme |
 | ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper, one key from Depth | ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, speaking a reply |
 
 Every tool is documented in [`tools/`](tools/README.md).
@@ -248,7 +275,7 @@ module, host) every change is sorted into, and follow the
 described in [SECURITY.md](SECURITY.md).
 
 Screenshots are the tools' own renders (`--preview`) and the companion app's
-own pages, staged with fictional demo data only.
+own pages, staged on the Depth wallpaper with fictional demo data only.
 
 ## License and credits
 
