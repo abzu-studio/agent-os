@@ -138,7 +138,9 @@ check)
     [[ ${2-} == auto ]] && game && exit 0
     # An update running, or one waiting for its restart, keeps its state.
     case $(state) in run|reboot) exit 0 ;; esac
-    check; [[ $(state) == avail ]] && show || true ;;
+    # The timer's check records a failure (offline, say) for Settings, not as a failed unit.
+    check || [[ ${2-} == auto ]] || exit 1
+    [[ $(state) == avail ]] && show || true ;;
 booted)
     cat /proc/sys/kernel/random/boot_id > "$ST.booted"
     if [[ -f $V/update.undone && $V/update.undone -nt $ST.state ]]; then
