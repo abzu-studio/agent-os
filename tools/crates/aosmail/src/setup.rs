@@ -84,9 +84,7 @@ fn password(q: &str) -> Res<String> {
         .stderr(Stdio::inherit())
         .output()
         .map_err(|e| format!("systemd-ask-password: {e}"))?;
-    let p = String::from_utf8_lossy(&o.stdout)
-        .trim_end_matches('\n')
-        .to_owned();
+    let p = String::from_utf8_lossy(&o.stdout).trim().to_owned();
     if p.is_empty() {
         Err("no password given".into())
     } else {
