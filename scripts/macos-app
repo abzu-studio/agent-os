@@ -28,13 +28,13 @@ read -r repo commit <"$web/kit"
 if [[ $(cat "$web/src/kit/.commit" 2>/dev/null) != "$commit" ]]; then
     t=$(mktemp -d)
     git -C "$t" init -q && git -C "$t" fetch -q --depth 1 "$repo" "$commit" && git -C "$t" checkout -q FETCH_HEAD
-    rm -rf "$web/src/kit" && cp -r "$t/src/components/liquid-glass" "$web/src/kit" && cp "$t/LICENSE" "$web/src/kit/"
+    rm -rf "$web/src/kit" && cp -R "$t/src/components/liquid-glass" "$web/src/kit" && cp "$t/LICENSE" "$web/src/kit/"
     echo "$commit" >"$web/src/kit/.commit"
     rm -rf "$t"
 fi
 [[ -d $web/node_modules ]] || (cd "$web" && npm ci --no-audit --no-fund)
 (cd "$web" && APP=$c npx vite build --logLevel warn)
-cp -r "$web/dist/$c" "$a/Contents/Resources/web"
+cp -R "$web/dist/$c" "$a/Contents/Resources/web"
 
 # The icon: every size macOS asks for, from the 1024 px original.
 i=$out/stage/AppIcon.iconset && mkdir -p "$i"
