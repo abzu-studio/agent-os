@@ -205,7 +205,7 @@ pub fn add(addr: Option<&str>) -> Res<()> {
         name,
     };
     if a.login == Login::Password {
-        let p = password(&format!("Password for {addr}:"))?;
+        let p = password(&format!("App password for {}:", a.user))?;
         print!("Checking… ");
         let _ = std::io::stdout().flush();
         Imap::login(&a.imap.0, a.imap.1, &a.user, Auth::Password(&p))?.logout();
