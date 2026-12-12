@@ -59,13 +59,20 @@ fn main() -> ExitCode {
             Ok(())
         }
     };
-    match r {
+    let code = match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("aosmail: {e}");
             ExitCode::FAILURE
         }
+    };
+    // Opened by the window in its own terminal: keep the result on screen.
+    if std::env::var_os("AOSMAIL_PAUSE").is_some() {
+        print!("\nPress Enter to close.");
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
+    code
 }
 
 /// Ask the engine to sync, and wait until it has sorted what came in.

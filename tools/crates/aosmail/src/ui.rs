@@ -501,6 +501,7 @@ impl App {
             .arg("-e")
             .arg(me)
             .arg("add")
+            .env("AOSMAIL_PAUSE", "1")
             .spawn();
     }
 
