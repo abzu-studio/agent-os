@@ -24,6 +24,11 @@ import WebKit
         view = WKWebView(frame: .zero, configuration: c)
         super.init()
         c.userContentController.add(self, name: "aos")
+        // The page's errors go to the system log (Console, `log stream --process <app>`).
+        c.userContentController.addUserScript(WKUserScript(source: """
+            addEventListener('error', e => webkit.messageHandlers.aos.postMessage({jsError: e.message + ' ' + e.filename + ':' + e.lineno}))
+            addEventListener('unhandledrejection', e => webkit.messageHandlers.aos.postMessage({jsError: String(e.reason)}))
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view.navigationDelegate = self
         view.setValue(false, forKey: "drawsBackground")  // no white flash before the first paint
         view.load(URLRequest(url: URL(string: "app://page/index.html")!))
@@ -40,6 +45,9 @@ import WebKit
         feed(String(decoding: d, as: UTF8.self))
     }
 
+    func webView(_: WKWebView, didFail _: WKNavigation!, withError e: any Error) { NSLog("page: %@", "\(e)") }
+    func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError e: any Error) { NSLog("page: %@", "\(e)") }
+
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         loaded = true
         waiting.forEach(feed)
@@ -47,7 +55,9 @@ import WebKit
     }
 
     func userContentController(_: WKUserContentController, didReceive m: WKScriptMessage) {
-        if let o = m.body as? [String: Any] { onMessage(o) }
+        guard let o = m.body as? [String: Any] else { return }
+        if let e = o["jsError"] { return NSLog("page: %@", "\(e)") }
+        onMessage(o)
     }
 }
 
@@ -67,7 +77,7 @@ final class Files: NSObject, WKURLSchemeHandler {
         }
         let type = Files.types[file.pathExtension] ?? "application/octet-stream"
         task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                        headerFields: ["Content-Type": type])!)
+                                        headerFields: ["Content-Type": type, "Access-Control-Allow-Origin": "*"])!)
         task.didReceive(data)
         task.didFinish()
     }
