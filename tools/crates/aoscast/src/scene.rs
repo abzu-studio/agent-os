@@ -24,6 +24,8 @@ pub enum Kind {
     Image(String),
     /// 0xRRGGBB.
     Color(u32),
+    /// Your agents' state, drawn by Cast.
+    Agent,
 }
 
 /// A source in a scene: its index and [x, y, w, h] in percent.
@@ -89,6 +91,7 @@ pub fn parse(text: &str) -> Scenes {
         };
         let kind = match word {
             "screen" => Kind::Screen,
+            "agent" => Kind::Agent,
             "camera" => Kind::Camera(if arg.is_empty() {
                 "/dev/video0".into()
             } else {

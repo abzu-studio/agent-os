@@ -13,6 +13,9 @@ publish.workspace = true
 [dependencies]
 gst = { package = "gstreamer", version = "0.24", default-features = false }
 gio = { version = "0.21", default-features = false }
+# The OS kit draws the agent overlay (theme, font, ticks, scope trace).
+aoskit.workspace = true
+ab_glyph.workspace = true
 
 [lints]
 workspace = true

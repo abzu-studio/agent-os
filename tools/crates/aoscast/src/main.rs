@@ -5,6 +5,7 @@
 //! Every command (keys, bar, companion tab, your agent) is one line on that
 //! socket and gets the state back as one JSON line.
 
+mod agent;
 mod cfg;
 mod clip;
 mod picker;
@@ -412,6 +413,7 @@ fn opened(r: Result<Option<portal::Screen>, String>) {
                     drop(s);
                 } else {
                     s.agent = (agent_state(), watch_agents());
+                    s.draw_agent(s.agent.0);
                     let on = s.scenes.on[s.agent.0 as usize].clone();
                     st.sess = Some(s);
                     if let Some(n) = on {
@@ -550,6 +552,7 @@ fn agent_changed() {
     let Some((was, rec, on)) = ST.with_borrow_mut(|st| {
         let s = st.sess.as_mut().filter(|s| s.agent.0 != now)?;
         let was = std::mem::replace(&mut s.agent.0, now);
+        s.draw_agent(now);
         Some((was, s.out[REC].is_some(), s.scenes.on[now as usize].clone()))
     }) else {
         return;
