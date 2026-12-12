@@ -190,8 +190,17 @@ pub fn add(addr: Option<&str>) -> Res<()> {
     if login == Login::Microsoft && !has_client("microsoft") {
         return Err("no Microsoft OAuth client yet".into());
     }
+    // iCloud signs in with the Apple Account's address, not a custom domain's.
+    let user = if imap.contains(".me.com")
+        && !["icloud.com", "me.com", "mac.com"].contains(&dom.as_str())
+    {
+        ask("Sign-in name (your Apple Account email)", &addr)
+    } else {
+        addr.clone()
+    };
     let a = Account {
         addr: addr.clone(),
+        user,
         imap: hostport(&imap, 993),
         smtp: hostport(&smtp, 587),
         login,
@@ -201,7 +210,7 @@ pub fn add(addr: Option<&str>) -> Res<()> {
         let p = password(&format!("Password for {addr}:"))?;
         print!("Checking… ");
         let _ = std::io::stdout().flush();
-        Imap::login(&a.imap.0, a.imap.1, &a.addr, Auth::Password(&p))?.logout();
+        Imap::login(&a.imap.0, a.imap.1, &a.user, Auth::Password(&p))?.logout();
         auth::secret(&a.addr, "password", Some(&p))
             .ok_or("could not keep the password (is the keyring unlocked?)")?;
     } else {
@@ -209,7 +218,7 @@ pub fn add(addr: Option<&str>) -> Res<()> {
         print!("Checking… ");
         let _ = std::io::stdout().flush();
         let t = auth::credential(&a)?;
-        Imap::login(&a.imap.0, a.imap.1, &a.addr, Auth::Token(&t))?.logout();
+        Imap::login(&a.imap.0, a.imap.1, &a.user, Auth::Token(&t))?.logout();
     }
     println!("signed in.");
     let f = config().join("accounts");

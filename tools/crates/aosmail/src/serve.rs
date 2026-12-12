@@ -571,7 +571,7 @@ fn connect(a: &Account) -> Res<Imap> {
     } else {
         Auth::Token(&c)
     };
-    Imap::login(&a.imap.0, a.imap.1, &a.addr, auth).map_err(|x| format!("{}: {x}", a.addr))
+    Imap::login(&a.imap.0, a.imap.1, &a.user, auth).map_err(|x| format!("{}: {x}", a.addr))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -619,7 +619,7 @@ fn send(
     smtp::send(
         &acct.smtp.0,
         acct.smtp.1,
-        &acct.addr,
+        &acct.user,
         au,
         &acct.addr,
         &rcpt,

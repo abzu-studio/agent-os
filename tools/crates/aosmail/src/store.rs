@@ -32,6 +32,8 @@ pub enum Login {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Account {
     pub addr: String,
+    /// The sign-in name, when it isn't the address (a custom domain on iCloud).
+    pub user: String,
     pub imap: (String, u16),
     pub smtp: (String, u16),
     pub login: Login,
@@ -46,13 +48,15 @@ pub fn hostport(s: &str, port: u16) -> (String, u16) {
 }
 
 impl Account {
-    /// `<address> <imap host[:port]> <smtp host[:port]> <password|google|microsoft> [display name]`
+    /// `<address>[=<sign-in name>] <imap host[:port]> <smtp host[:port]> <password|google|microsoft> [display name]`
     pub fn parse(l: &str) -> Option<Self> {
         let l = l.split('#').next()?.trim();
         let mut f = l.splitn(5, char::is_whitespace).filter(|x| !x.is_empty());
         let (addr, imap, smtp, login) = (f.next()?, f.next()?, f.next()?, f.next()?);
+        let (addr, user) = addr.split_once('=').unwrap_or((addr, addr));
         Some(Account {
             addr: addr.into(),
+            user: user.into(),
             imap: hostport(imap, 993),
             smtp: hostport(smtp, 587),
             login: match login {
@@ -70,9 +74,14 @@ impl Account {
             Login::Google => "google",
             Login::Microsoft => "microsoft",
         };
+        let who = if self.user == self.addr {
+            self.addr.clone()
+        } else {
+            format!("{}={}", self.addr, self.user)
+        };
         format!(
-            "{} {}:{} {}:{} {l} {}",
-            self.addr, self.imap.0, self.imap.1, self.smtp.0, self.smtp.1, self.name
+            "{who} {}:{} {}:{} {l} {}",
+            self.imap.0, self.imap.1, self.smtp.0, self.smtp.1, self.name
         )
         .trim_end()
         .to_owned()
@@ -196,5 +205,12 @@ mod tests {
         );
         assert_eq!(Account::parse(&a.line()), Some(a));
         assert!(Account::parse("# nothing").is_none());
+        let l = "me@x.example=me@icloud.com imap.mail.me.com:993 smtp.mail.me.com:587 password";
+        let b = Account::parse(l).unwrap();
+        assert_eq!(
+            (b.addr.as_str(), b.user.as_str()),
+            ("me@x.example", "me@icloud.com")
+        );
+        assert_eq!(b.line(), l);
     }
 }

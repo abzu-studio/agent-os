@@ -29,8 +29,12 @@ Fastmail and Yahoo; any other provider works with its IMAP (TLS, 993) and SMTP
 `~/.config/aosmail/accounts`, one per line:
 
 ```
-<address> <imap host[:993]> <smtp host[:587]> <password|google|microsoft> [display name]
+<address>[=<sign-in name>] <imap host[:993]> <smtp host[:587]> <password|google|microsoft> [display name]
 ```
+
+`=<sign-in name>` is for a provider that signs in with another address than
+the one you send from, such as iCloud Mail on your own domain (sign in with
+your Apple Account email); `aosmail add` asks for it there.
 
 Passwords (use an app password where your provider offers one) and sign-in
 tokens live in the desktop keyring (`secret-tool`, service `aosmail`), never
