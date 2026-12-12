@@ -188,7 +188,8 @@ impl Inbox {
 
 /// A message's text, kept beside the store.
 pub fn text(addr: &str, uid: u32) -> String {
-    std::fs::read_to_string(state().join(addr).join(uid.to_string())).unwrap_or_default()
+    std::fs::read_to_string(state().join(addr).join(uid.to_string()))
+        .map_or_else(|_| String::new(), |t| crate::mime::clean(&t))
 }
 
 pub fn keep_text(addr: &str, uid: u32, t: &str) {

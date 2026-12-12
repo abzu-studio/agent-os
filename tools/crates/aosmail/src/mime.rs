@@ -408,17 +408,33 @@ fn tidy(s: &str) -> String {
     o.trim_end().to_owned()
 }
 
+/// Plain text as people read it. Some senders escape it as if it were HTML,
+/// or put their HTML in the plain part; both come out as text. Idempotent, so
+/// text kept by an older version is cleaned again when read.
+pub fn clean(p: &str) -> String {
+    let p = if p.contains("&amp;") || p.contains("&#") || p.contains("&lt;") {
+        p.lines().map(ent).collect::<Vec<_>>().join("\n")
+    } else {
+        p.replace("\r\n", "\n")
+    };
+    let l = p.to_ascii_lowercase();
+    if ["<html", "<table", "<div", "<td", "<p>", "<p ", "<br"]
+        .iter()
+        .any(|t| l.contains(t))
+    {
+        html(&p)
+    } else {
+        tidy(&p)
+    }
+}
+
 pub fn parse(raw: &[u8]) -> Mail {
     let (h, _) = split(raw);
     let (name, addr_) = addr(get(&h, "from"));
     let (mut plain, mut htm, mut atts) = (None, None, Vec::new());
     walk(raw, &mut plain, &mut htm, &mut atts, false, 0);
     let text = match (plain, htm) {
-        // Some senders escape their plain text as if it were HTML.
-        (Some(p), _) if !p.trim().is_empty() && (p.contains("&amp;") || p.contains("&#")) => {
-            tidy(&p.lines().map(ent).collect::<Vec<_>>().join("\n"))
-        }
-        (Some(p), _) if !p.trim().is_empty() => tidy(&p.replace("\r\n", "\n")),
+        (Some(p), _) if !p.trim().is_empty() => clean(&p),
         (_, Some(h)) => html(&h),
         (p, _) => p.unwrap_or_default(),
     };
@@ -637,6 +653,13 @@ mod tests {
         );
         let m = parse(b"Subject: x\n\nHealth &amp; Sleep &#8212; ok\nline two\n");
         assert_eq!(m.text, "Health & Sleep \u{2014} ok\nline two");
+        assert_eq!(clean(&m.text), m.text);
+        let h = parse(b"Subject: x\n\n<table style=\"x\"><tr><td>Rate us</td></tr><tr><td>Thanks</td></tr></table>\n");
+        assert_eq!(h.text, "Rate us\n\nThanks");
+        assert_eq!(
+            clean("&lt;p&gt;Hi&lt;/p&gt;&lt;p&gt;there&lt;/p&gt;"),
+            "Hi\n\nthere"
+        );
         // Cut short by a partial fetch, inside an attachment: the text still reads.
         let m = parse(b"Subject: x\nContent-Type: multipart/mixed; boundary=z\n\n--z\nContent-Type: text/plain\n\nHello\n--z\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0x");
         assert_eq!(

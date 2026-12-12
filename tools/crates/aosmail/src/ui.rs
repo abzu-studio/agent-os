@@ -756,6 +756,11 @@ impl App {
     }
 
     fn press(&mut self) {
+        if self.help {
+            self.help = false;
+            self.dirty = true;
+            return;
+        }
         let Some(h) = self
             .hits
             .iter()
@@ -792,6 +797,7 @@ impl App {
             Hit::Undo => self.tell("undo"),
             Hit::Draft => self.draft(),
             Hit::View(m) => self.show(m == Mode::All),
+            Hit::Keys => self.help = true,
             Hit::Add => self.add(),
             Hit::Field(n) => {
                 self.m.field = n;

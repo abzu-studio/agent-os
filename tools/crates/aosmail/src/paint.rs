@@ -28,6 +28,8 @@ pub enum Hit {
     Brief,
     Undo,
     Draft,
+    /// The status line's "? keys".
+    Keys,
     /// The strip's view tabs.
     View(Mode),
 }
@@ -431,8 +433,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     while p.caps_w(&st) > room && st.len() > 4 {
         st.pop();
     }
-    x += p.caps(x, cy, &st, ecol);
-    let _ = x;
+    let sw = p.caps(x, cy, &st, ecol);
+    if st.ends_with("? keys") {
+        p.hits
+            .push(((x - 8.0, cy - 16.0, sw + 16.0, 32.0), Hit::Keys));
+    }
     let right = v.w - M;
     if busy {
         let label = match v.busy {
