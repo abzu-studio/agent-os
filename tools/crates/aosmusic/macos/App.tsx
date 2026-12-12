@@ -1,11 +1,13 @@
 // aosmusic for macOS: YouTube Music without a browser. Every line of the
 // daemon (state, lists, errors) arrives through the app; commands go back as
 // {cmd} (the same text commands as the companion app's music tab).
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButton, GlassCard, GlassTabs } from '@kit'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowLeft01Icon, FavouriteIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButton, GlassTabs } from '@kit'
 import { GlassInput } from '@kit/glass-input'
 import { RangeSlider } from '@kit/controls/RangeSlider'
-import { send, useFeed } from '@shell'
+import { Bar, send, useFeed } from '@shell'
 
 type Track = { id?: string; open?: string; title: string; by: string; art?: string; dur?: string }
 type Shelf = { title: string; items: Track[] }
@@ -14,7 +16,8 @@ type View = 'home' | 'library' | 'likes' | 'next' | 'search' | 'open'
 const cmd = (c: string) => send({ cmd: c })
 const image = (t: Track) => t.art || (t.id ? `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg` : '')
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const TINT = 0.55
+/** Under the transport when nothing plays: the kit's colours for the glass to bend. */
+const PILLS = ['blue', 'pink', 'orange', 'purple', 'green', 'yellow']
 
 /** Calls `f` once `ms` have passed without another call (a slider's last value). */
 function useSettle<T>(f: (v: T) => void, ms: number) {
@@ -73,99 +76,111 @@ export default function App() {
     else if (t.id) cmd(`play ${t.id}`)
   }
 
-  return (
-    <div className="grid min-h-0 flex-1 grid-cols-[360px_minmax(0,1fr)] gap-3 p-3 pt-0">
-      <GlassCard tint={TINT} className="flex min-h-0 flex-col gap-4 rounded-none p-5">
-        <div className="caps">Now playing</div>
-        <div className="aspect-square w-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--ink) 6%, transparent)' }}>
-          {on && <img src={image(s)} alt="" className="size-full object-cover" />}
-        </div>
-        <div className="min-h-[4.5rem]">
-          <div className="line-clamp-2 text-2xl font-semibold">{on ? s.title : 'YouTube Music'}</div>
-          <div className="truncate" style={{ color: 'var(--accent)' }}>{s.by}</div>
-        </div>
-        <div>
-          <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color="#8b93ff" />
-          <div className="num flex justify-between font-mono text-xs" style={{ color: 'var(--dim)' }}><span>{clock(pos)}</span><span>{clock(dur)}</span></div>
-        </div>
-        <GlassButtonGroup aria-label="Playback" material="clear" className="w-full rounded-none">
-          <GlassButtonGroupItem aria-label="Previous" className="flex-1" onClick={() => cmd('prev')}>⏮</GlassButtonGroupItem>
-          <GlassButtonGroupItem aria-label={s.playing ? 'Pause' : 'Play'} className="flex-1 text-lg" onClick={() => cmd('toggle')}>{s.playing ? '⏸' : '▶'}</GlassButtonGroupItem>
-          <GlassButtonGroupItem aria-label="Next" className="flex-1" onClick={() => cmd('next')}>⏭</GlassButtonGroupItem>
-          <GlassButtonGroupItem aria-label="Like" className="flex-1" style={{ color: 'var(--signal)' }} onClick={() => cmd('like')}>{s.liked ? '♥' : '♡'}</GlassButtonGroupItem>
-        </GlassButtonGroup>
-        <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color="#f08ad8" />
-      </GlassCard>
+  const search = (e: FormEvent) => {
+    e.preventDefault()
+    const q = find.trim().split(/\s+/).join(' ')
+    if (q) (get(`search ${q}`), setView('search'))
+  }
 
-      <GlassCard tint={TINT} className="flex min-h-0 flex-col gap-3 rounded-none p-4">
-        {missing.length > 0 && (
-          <div className="flex items-center gap-3 p-3 text-sm" style={{ background: 'color-mix(in srgb, var(--signal) 16%, transparent)' }}>
-            <span className="flex-1">aosmusic plays through mpv and yt-dlp. Install them with Homebrew: <code className="font-mono">brew install mpv yt-dlp</code></span>
-            <GlassButton size="sm" className="rounded-none" onClick={() => send({ copy: 1 })}>Copy</GlassButton>
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          <form className="flex-1" onSubmit={(e) => {
-            e.preventDefault()
-            const q = find.trim().split(/\s+/).join(' ')
-            if (q) (get(`search ${q}`), setView('search'))
-          }}>
-            <GlassInput className="w-full rounded-none" size="sm" placeholder="Search YouTube Music" value={find} onChange={(e) => setFind(e.target.value)} />
-          </form>
-          <GlassTabs aria-label="Lists" size="sm" className="rounded-none" highlightClassName="rounded-none bg-white dark:bg-[#2a2950]"
-            value={view === 'open' ? back : view === 'search' ? null : view} onValueChange={setView}
-            options={[{ value: 'home', label: 'Home' }, { value: 'library', label: 'Library' }, { value: 'likes', label: 'Likes' }, { value: 'next', label: 'Up next' }]} />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {busy === view || (view === 'open' && busy === 'open') ? <Note>Loading…</Note> : (
-            <>
-              {view === 'home' && (home?.length ? home.map((sh, i) => (
-                <section key={i} className="mb-5">
-                  <h2 className="mb-2 text-lg font-semibold">{sh.title}</h2>
-                  <div className="flex gap-3.5 overflow-x-auto pb-1">{sh.items.map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
-                </section>
-              )) : <Note>YouTube Music sent no feed yet. Try again in a moment.</Note>)}
-              {view === 'library' && (!s.account ? (
-                <div className="py-8">
-                  <Note>Sign in to bring your own feed, library and likes. Google's sign-in page opens in your browser: sign in there, then close it.</Note>
-                  <GlassButton size="sm" className="rounded-none" onClick={() => cmd('login')}>Sign in</GlassButton>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">{(lists.library ?? []).map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
-                  <GlassButton size="sm" className="mt-5 rounded-none" onClick={() => cmd('logout')}>Sign out</GlassButton>
-                </>
-              ))}
-              {view === 'next' && (s.next?.length ? <Rows l={s.next} playing={s.id} play={(i) => cmd(`up ${i}`)} /> : <Note>Nothing queued yet. Play a song and YouTube Music fills this.</Note>)}
-              {view === 'likes' && ((lists.likes ?? []).length ? <Rows l={lists.likes} playing={s.id} play={(_, t) => cmd(`play ${t.id} LM`)} /> : <Note>{s.account ? 'No liked songs yet.' : 'No likes yet. Press the heart while a song plays.'}</Note>)}
-              {view === 'search' && ((lists.search ?? []).length ? <Rows l={lists.search} playing={s.id} play={(_, t) => cmd(`play ${t.id}`)} /> : <Note>No songs found.</Note>)}
-              {view === 'open' && (
-                <>
-                  <div className="mb-2 flex items-center gap-3">
-                    <GlassButton size="sm" className="rounded-none" onClick={() => setView(back)}>Back</GlassButton>
-                    <span className="truncate text-lg font-semibold">{openTitle}</span>
+  return (
+    <>
+      <Bar name="aosmusic">
+        <GlassTabs aria-label="Lists" className="mx-auto"
+          value={view === 'open' ? back : view === 'search' ? null : view} onValueChange={setView}
+          options={[{ value: 'home', label: 'Home' }, { value: 'library', label: 'Library' }, { value: 'likes', label: 'Likes' }, { value: 'next', label: 'Up Next' }]} />
+        <form onSubmit={search}>
+          <GlassInput className="w-64 bg-muted" material="tinted" placeholder="Search YouTube Music" start={<HugeiconsIcon icon={Search01Icon} />} value={find} onChange={(e) => setFind(e.target.value)} />
+        </form>
+      </Bar>
+      <main className="grid min-h-0 flex-1 grid-cols-[360px_minmax(0,1fr)] gap-3 p-3 pt-0">
+        <section className="panel flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
+          <div className="relative aspect-square w-full shrink-0 overflow-hidden rounded-xl bg-stage">
+            {on ? <img src={image(s)} alt="" className="size-full object-cover" /> : (
+              <div aria-hidden className="flex h-full flex-col justify-center gap-3 opacity-90">
+                {[0, 2, 4].map((k) => (
+                  <div key={k} className="flex gap-3" style={{ marginLeft: -(k * 14 + 10) }}>
+                    {PILLS.map((_, i) => <span key={i} className="h-11 w-24 shrink-0 rounded-full" style={{ background: `var(--${PILLS[(i + k) % PILLS.length]})` }} />)}
                   </div>
-                  <Rows l={lists.open ?? []} playing={s.id} play={(_, t) => cmd(`play ${t.id} open`)} />
-                </>
-              )}
-            </>
+                ))}
+              </div>
+            )}
+            <GlassButtonGroup aria-label="Playback" material="clear" tint={0.45} className="absolute inset-x-4 bottom-4" size="lg">
+              <GlassButtonGroupItem aria-label="Previous" className="flex-1" onClick={() => cmd('prev')}><HugeiconsIcon icon={PreviousIcon} /></GlassButtonGroupItem>
+              <GlassButtonGroupItem aria-label={s.playing ? 'Pause' : 'Play'} className="flex-1" onClick={() => cmd('toggle')}><HugeiconsIcon icon={s.playing ? PauseIcon : PlayIcon} /></GlassButtonGroupItem>
+              <GlassButtonGroupItem aria-label="Next" className="flex-1" onClick={() => cmd('next')}><HugeiconsIcon icon={NextIcon} /></GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem aria-label={s.liked ? 'Unlike' : 'Like'} className={`flex-1 ${s.liked ? 'text-pink [&_svg]:fill-current' : ''}`} onClick={() => cmd('like')}><HugeiconsIcon icon={FavouriteIcon} /></GlassButtonGroupItem>
+            </GlassButtonGroup>
+          </div>
+          <div className="min-h-[4.25rem]">
+            <p className="line-clamp-2 font-display text-2xl leading-tight">{on ? s.title : 'YouTube Music'}</p>
+            <p className="mt-0.5 truncate text-[15px] text-muted-foreground">{on ? s.by : 'Nothing playing'}</p>
+          </div>
+          <div>
+            <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color="#0a84ff" />
+            <div className="num mt-1 flex justify-between font-mono text-xs text-muted-foreground"><span>{clock(pos)}</span><span>{clock(dur)}</span></div>
+          </div>
+          <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color="#ff375f" />
+        </section>
+
+        <section className="panel flex min-h-0 flex-col gap-3 p-4">
+          {missing.length > 0 && (
+            <div className="flex items-center gap-3 rounded-xl bg-orange/10 p-3 text-[13px]">
+              <span className="flex-1">aosmusic plays through mpv and yt-dlp. Install them with Homebrew: <code className="font-mono">brew install mpv yt-dlp</code></span>
+              <GlassButton size="sm" material="tinted" className="bg-orange text-white" onClick={() => send({ copy: 1 })}>Copy</GlassButton>
+            </div>
           )}
-        </div>
-        {err && <div className="text-xs" style={{ color: 'var(--signal)' }}>{err}</div>}
-      </GlassCard>
-    </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {busy === view || (view === 'open' && busy === 'open') ? <Note>Loading…</Note> : (
+              <>
+                {view === 'home' && (home?.length ? home.map((sh, i) => (
+                  <section key={i} className="mb-6">
+                    <h2 className="mb-3 font-display text-xl">{sh.title}</h2>
+                    <div className="flex gap-4 overflow-x-auto pb-1">{sh.items.map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
+                  </section>
+                )) : <Note>YouTube Music sent no feed yet. Try again in a moment.</Note>)}
+                {view === 'library' && (!s.account ? (
+                  <div className="py-8">
+                    <Note>Sign in to bring your own feed, library and likes. Google's sign-in page opens in your browser: sign in there, then close it.</Note>
+                    <GlassButton material="tinted" className="bg-brand text-white" onClick={() => cmd('login')}>Sign In</GlassButton>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">{(lists.library ?? []).map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
+                    <GlassButton size="sm" material="tinted" className="mt-5 bg-muted" onClick={() => cmd('logout')}>Sign Out</GlassButton>
+                  </>
+                ))}
+                {view === 'next' && (s.next?.length ? <Rows l={s.next} playing={s.id} play={(i) => cmd(`up ${i}`)} /> : <Note>Nothing queued yet. Play a song and YouTube Music fills this.</Note>)}
+                {view === 'likes' && ((lists.likes ?? []).length ? <Rows l={lists.likes} playing={s.id} play={(_, t) => cmd(`play ${t.id} LM`)} /> : <Note>{s.account ? 'No liked songs yet.' : 'No likes yet. Press the heart while a song plays.'}</Note>)}
+                {view === 'search' && ((lists.search ?? []).length ? <Rows l={lists.search} playing={s.id} play={(_, t) => cmd(`play ${t.id}`)} /> : <Note>No songs found.</Note>)}
+                {view === 'open' && (
+                  <>
+                    <div className="mb-3 flex items-center gap-3">
+                      <GlassButton size="sm" material="tinted" aria-label="Back" className="w-8 !px-0 bg-muted" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} onClick={() => setView(back)} />
+                      <span className="truncate font-display text-xl">{openTitle}</span>
+                    </div>
+                    <Rows l={lists.open ?? []} playing={s.id} play={(_, t) => cmd(`play ${t.id} open`)} />
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          {err && <p className="text-xs text-pink">{err}</p>}
+        </section>
+      </main>
+    </>
   )
 }
 
-const Note = ({ children }: { children: string }) => <p className="py-6 text-sm" style={{ color: 'var(--dim)' }}>{children}</p>
+const Note = ({ children }: { children: string }) => <p className="py-6 text-[13px] text-muted-foreground">{children}</p>
 
 /** A song plays (with its radio); an album or playlist opens. */
 function Card({ t, onClick }: { t: Track; onClick: () => void }) {
   return (
     <button onClick={onClick} className="w-[150px] shrink-0 text-left">
-      <img src={image(t)} alt="" loading="lazy" className="aspect-square w-full object-cover" style={{ background: 'color-mix(in srgb, var(--ink) 6%, transparent)' }} />
-      <div className="mt-1.5 truncate text-[13px] font-medium">{t.title}</div>
-      <div className="truncate text-xs" style={{ color: 'var(--dim)' }}>{t.by}</div>
+      <img src={image(t)} alt="" loading="lazy" className="aspect-square w-full rounded-xl bg-stage object-cover" />
+      <span className="mt-2 block truncate text-[13px] font-medium">{t.title}</span>
+      <span className="block truncate text-xs text-muted-foreground">{t.by}</span>
     </button>
   )
 }
@@ -174,14 +189,13 @@ function Rows({ l, playing, play }: { l: Track[]; playing?: string; play: (i: nu
   return l.map((t, i) => {
     const on = !!t.id && t.id === playing
     return (
-      <button key={i} onClick={() => play(i, t)} className="flex w-full items-center gap-3 py-1.5 pr-3 text-left"
-        style={{ background: on ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : undefined, boxShadow: on ? 'inset 2px 0 var(--accent)' : undefined }}>
-        <img src={image(t)} alt="" loading="lazy" className="ml-2.5 size-11 object-cover" />
+      <button key={i} onClick={() => play(i, t)} className={`flex w-full items-center gap-3 rounded-lg p-1.5 pr-3 text-left ${on ? 'bg-brand/10' : 'hover:bg-muted'}`}>
+        <img src={image(t)} alt="" loading="lazy" className="size-11 rounded-md bg-stage object-cover" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px]" style={{ color: on ? 'var(--accent)' : undefined }}>{t.title}</span>
-          <span className="block truncate text-xs" style={{ color: 'var(--dim)' }}>{t.by}</span>
+          <span className={`block truncate text-[13px] font-medium ${on ? 'text-brand' : ''}`}>{t.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">{t.by}</span>
         </span>
-        <span className="num font-mono text-xs" style={{ color: 'var(--dim)' }}>{t.dur}</span>
+        <span className="num font-mono text-xs text-muted-foreground">{t.dur}</span>
       </button>
     )
   })

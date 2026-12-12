@@ -19,20 +19,30 @@ export function useFeed(f: (m: Msg) => void) {
 }
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
+const theme = () => (document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light')
+// Before the first render: the glass reads the theme when it first draws.
+theme()
+dark.addEventListener('change', theme)
 const watch = (f: () => void) => (dark.addEventListener('change', f), () => dark.removeEventListener('change', f))
 
-/** The page: the system's light or dark, the coloured backdrop the glass bends, and room for the title bar. */
+/** The page: the system's light or dark, and room for the traffic lights. */
 export function Stage({ children, bar = true }: { children: ReactNode; bar?: boolean }) {
-  const t = useSyncExternalStore(watch, () => (dark.matches ? 'dark' : 'light'))
-  useEffect(() => document.documentElement.setAttribute('data-theme', t), [t])
+  useSyncExternalStore(watch, () => dark.matches)
   return (
-    <>
-      <div className="stage" />
-      <div className="relative flex h-full flex-col">
-        {bar && <div className="h-7 shrink-0" />}
-        {children}
-      </div>
-    </>
+    <div className="flex h-full flex-col">
+      {bar && <div className="h-7 shrink-0" />}
+      {children}
+    </div>
+  )
+}
+
+/** The bar under the traffic lights: the app's name at one end, its actions at the other, the main control between. */
+export function Bar({ name, children }: { name: string; children?: ReactNode }) {
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 px-4">
+      <span className="font-display text-xl">{name}</span>
+      {children}
+    </header>
   )
 }
 
@@ -43,7 +53,7 @@ export function Trace({ data, color, n = 60 }: { data: number[]; color: string; 
   const line = pts.join(' ')
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-      <polygon points={`${pts[0].split(',')[0]},100 ${line} 100,100`} fill={color} opacity=".18" />
+      <polygon points={`${pts[0].split(',')[0]},100 ${line} 100,100`} fill={color} opacity=".14" />
       <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   )

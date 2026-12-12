@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwind(), inline()],
   // The pages live in the crates, outside this folder: their imports resolve here.
   resolve: {
-    dedupe: ['react', 'react-dom'],
+    dedupe: ['react', 'react-dom', '@hugeicons/react', '@hugeicons/core-free-icons'],
     alias: {
       '@app': resolve(import.meta.dirname, `../../crates/${app}/macos/App.tsx`),
       '@kit': resolve(import.meta.dirname, 'src/kit'),

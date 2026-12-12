@@ -1,7 +1,9 @@
 // aosclip for macOS: the menu-bar panel. History, captures, text from the
 // screen and "ask your agent"; the app (App.swift) does the work.
 import { useCallback, useState } from 'react'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard } from '@kit'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { AiMagicIcon, Camera01Icon, Delete02Icon, ScanImageIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@kit'
 import { GlassInput } from '@kit/glass-input'
 import { send, useFeed } from '@shell'
 
@@ -25,43 +27,40 @@ export default function App() {
   const shown = f ? items.filter(([, t]) => t.toLowerCase().includes(f)) : items
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-3.5">
-      <div className="flex items-baseline">
-        <span className="caps">Clipboard</span>
-        <span className="flex-1" />
-        <span className="num font-mono text-xs" style={{ color: 'var(--dim)' }}>{items.length}</span>
-      </div>
-      <GlassInput className="w-full rounded-none" size="sm" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} />
-      <GlassButtonGroup aria-label="Capture" material="clear" className="w-full rounded-none">
-        <GlassButtonGroupItem className="flex-1" onClick={() => send({ shot: 'save' })}>Capture</GlassButtonGroupItem>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+      <header className="flex items-center gap-2">
+        <span className="font-display text-xl">Clipboard</span>
+        <span className="num text-[13px] text-muted-foreground">{items.length}</span>
+        <GlassButton size="sm" aria-label="Clear history" className="ml-auto w-8 !px-0" icon={<HugeiconsIcon icon={Delete02Icon} />} onClick={() => send({ clear: 1 })} />
+      </header>
+      <GlassInput className="w-full bg-muted" material="tinted" placeholder="Search" start={<HugeiconsIcon icon={Search01Icon} />} value={find} onChange={(e) => setFind(e.target.value)} />
+      <GlassButtonGroup aria-label="Capture" className="w-full bg-white dark:bg-[#1c1d20] dark:text-white">
+        <GlassButtonGroupItem className="flex-1" onClick={() => send({ shot: 'save' })}><HugeiconsIcon icon={Camera01Icon} />Capture</GlassButtonGroupItem>
         <GlassButtonGroupSeparator />
-        <GlassButtonGroupItem className="flex-1" onClick={() => send({ shot: 'text' })}>Text</GlassButtonGroupItem>
+        <GlassButtonGroupItem className="flex-1" onClick={() => send({ shot: 'text' })}><HugeiconsIcon icon={ScanImageIcon} />Text</GlassButtonGroupItem>
         <GlassButtonGroupSeparator />
-        <GlassButtonGroupItem className="flex-1" style={{ color: 'var(--signal)' }} onClick={() => send({ shot: 'ask' })}>Ask</GlassButtonGroupItem>
+        <GlassButtonGroupItem className="flex-1 text-purple" onClick={() => send({ shot: 'ask' })}><HugeiconsIcon icon={AiMagicIcon} />Ask</GlassButtonGroupItem>
       </GlassButtonGroup>
       {asking && (
         <form onSubmit={(e) => (e.preventDefault(), send({ ask: q }), setQ(''))}>
-          <GlassInput autoFocus className="w-full rounded-none" size="sm" placeholder="Ask your agent (Enter: what it shows)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <GlassInput autoFocus className="w-full bg-muted" material="tinted" placeholder="Ask your agent (Enter: what it shows)" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
       )}
-      <GlassCard tint={0.5} className="min-h-0 flex-1 overflow-y-auto rounded-none">
+      <section className="panel min-h-0 flex-1 overflow-y-auto p-1.5">
         {shown.map(([id, t]) => (
-          <div key={id} onClick={() => send({ copy: id })}
-            className="group flex items-center gap-2.5 py-2 pr-2.5 pl-3.5 text-[13px] hover:bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] hover:shadow-[inset_2px_0_var(--accent)]">
-            {t.startsWith('Image ') && <span className="caps" style={{ color: 'var(--mint)' }}>img</span>}
+          <div key={id} onClick={() => send({ copy: id })} className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] hover:bg-muted">
+            {t.startsWith('Image ') && <span className="shrink-0 rounded-full bg-green/15 px-2 py-0.5 text-[11px] font-medium text-green">Image</span>}
             <span className="line-clamp-2 flex-1 break-all">{t}</span>
             <button aria-label="Delete" onClick={(e) => (e.stopPropagation(), send({ delete: id }))}
-              className="invisible px-1 group-hover:visible" style={{ color: 'var(--dim)' }}>✕</button>
+              className="invisible text-muted-foreground group-hover:visible [&_svg]:size-3.5"><HugeiconsIcon icon={Delete02Icon} /></button>
           </div>
         ))}
-        {!shown.length && <div className="p-6 text-center text-sm" style={{ color: 'var(--dim)' }}>{find ? 'Nothing matches' : 'Copy something and it shows here'}</div>}
-      </GlassCard>
-      {status && <div className="text-xs" style={{ color: 'var(--dim)' }}>{status}</div>}
-      <div className="flex">
-        <GlassButton size="sm" className="rounded-none" onClick={() => send({ clear: 1 })}>Clear</GlassButton>
-        <span className="flex-1" />
-        <GlassButton size="sm" className="rounded-none" onClick={() => send({ quit: 1 })}>Quit</GlassButton>
-      </div>
+        {!shown.length && <p className="p-6 text-center text-[13px] text-muted-foreground">{find ? 'Nothing matches' : 'Copy something and it shows here'}</p>}
+      </section>
+      <footer className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{status}</span>
+        <GlassButton size="sm" onClick={() => send({ quit: 1 })}>Quit</GlassButton>
+      </footer>
     </div>
   )
 }
