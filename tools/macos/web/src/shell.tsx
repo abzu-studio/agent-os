@@ -20,6 +20,8 @@ function paint(h: string) {
   s.setProperty('--soft-light', mix(h, '#ffffff', 0.4))
   s.setProperty('--soft-dark', mix(h, '#0d0e10', 0.38))
   tints.forEach((f) => f())
+  // The glass keeps what it last read behind it: once the new colours are painted, have it read again.
+  requestAnimationFrame(() => requestAnimationFrame(() => dispatchEvent(new Event('resize'))))
 }
 
 /** The accent as #rrggbb, for the controls that take a colour (sliders, switches). */
