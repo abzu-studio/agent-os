@@ -6,7 +6,7 @@
 
 /* Agent OS for macOS wears the Liquid Glass kit's own look (liquidglass.onemorethink.dev,
    MIT): its tokens, type and shapes, not the OS's Instrument. Glass on the controls,
-   plain rounded panels around them, colour only where the glass has something to bend. */
+   plain rounded panels around them, one blue and greys, in quiet tones where the glass has something to bend. */
 @font-face { font-family: Geist; font-weight: 100 900; font-display: block; src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: block; src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Cal Sans'; font-weight: 400; font-display: block; src: url('@fontsource/cal-sans/files/cal-sans-latin-400-normal.woff2') format('woff2'); }
@@ -22,19 +22,19 @@
 :root {
   --background: #fbfbfc; --foreground: #0b0b0c; --muted: #f3f3f5; --muted-foreground: #66666e;
   --border: rgb(0 0 0 / .08); --stage: #ececee; --surface: #fff; --brand: #3291ff;
-  /* The kit's demo colours: what lies under clear glass. */
-  --blue: #0a84ff; --orange: #ff6b3d; --green: #30d158; --pink: #ff375f; --yellow: #ffd60a; --purple: #bf5af2;
+  /* One colour, the kit's blue, and its quiet tones: the agents, the selection and what clear glass bends. */
+  --soft: #a9cdff; --tone: #d9d9de; --danger: #e5484d;
 }
 [data-theme=dark] {
   --background: #08090a; --foreground: #f4f4f5; --muted: #131416; --muted-foreground: #8e8f98;
   --border: rgb(255 255 255 / .075); --stage: #121315; --surface: #0d0e10;
+  --soft: #24446e; --tone: #26272c;
 }
 @theme inline {
   --color-background: var(--background); --color-foreground: var(--foreground);
   --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border); --color-stage: var(--stage); --color-surface: var(--surface); --color-brand: var(--brand);
-  --color-blue: var(--blue); --color-orange: var(--orange); --color-green: var(--green);
-  --color-pink: var(--pink); --color-yellow: var(--yellow); --color-purple: var(--purple);
+  --color-soft: var(--soft); --color-tone: var(--tone); --color-danger: var(--danger);
 }
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; }
