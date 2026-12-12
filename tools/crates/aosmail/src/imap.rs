@@ -133,16 +133,16 @@ impl Imap {
     }
 
     /// UIDs in the selected mailbox from `since` (an IMAP date) on.
-    pub fn since(&mut self, since: &str) -> Res<Vec<u32>> {
-        let r = self.cmd(&format!("UID SEARCH SINCE {since}"))?;
+    /// The uids a search matches, such as `SINCE 1-Jul-2025` or `UNSEEN SINCE ..`.
+    pub fn search(&mut self, what: &str) -> Res<Vec<u32>> {
+        let r = self.cmd(&format!("UID SEARCH {what}"))?;
         Ok(r.iter()
             .filter_map(|l| l.text.strip_prefix("* SEARCH"))
             .flat_map(|s| s.split_whitespace().filter_map(|n| n.parse().ok()))
             .collect())
     }
 
-    /// Whole messages: (uid, seen, raw).
-    /// Up to PART bytes of each message: the headers and text, not big attachments.
+    /// (uid, seen, raw): up to PART bytes of each message: the headers and text, not big attachments.
     pub fn fetch(&mut self, uids: &[u32]) -> Res<Vec<(u32, bool, Vec<u8>)>> {
         if uids.is_empty() {
             return Ok(Vec::new());
@@ -162,9 +162,25 @@ impl Imap {
             .collect())
     }
 
+    /// One whole message, attachments and all.
+    pub fn whole(&mut self, uid: u32) -> Res<Vec<u8>> {
+        let mut r = self.cmd(&format!("UID FETCH {uid} (BODY.PEEK[])"))?;
+        r.iter_mut()
+            .find(|l| l.text.contains(" FETCH "))
+            .and_then(|l| l.lits.pop())
+            .ok_or_else(|| "the message is gone from the server".into())
+    }
+
+    /// Mark read or unread.
+    pub fn seen(&mut self, uid: u32, on: bool) -> Res<()> {
+        let op = if on { '+' } else { '-' };
+        self.cmd(&format!("UID STORE {uid} {op}FLAGS.SILENT (\\Seen)"))
+            .map(drop)
+    }
+
     /// The mailboxes marked `\Archive` (else Gmail's `\All`, else a new
-    /// "Archive") and `\Sent`.
-    pub fn special(&mut self) -> (String, String) {
+    /// "Archive"), `\Sent` and `\Trash`.
+    pub fn special(&mut self) -> (String, String, String) {
         let r = self.cmd("LIST \"\" \"*\"").unwrap_or_default();
         let find = |want: &str| r.iter().find(|l| l.text.contains(want)).and_then(mailbox);
         let sent = find("\\Sent").unwrap_or_default();
@@ -174,7 +190,11 @@ impl Imap {
                 let _ = self.cmd("CREATE Archive");
                 "Archive".into()
             });
-        (arch, sent)
+        (
+            arch,
+            sent,
+            find("\\Trash").unwrap_or_else(|| "Trash".into()),
+        )
     }
 
     /// Keep a sent message in a mailbox.

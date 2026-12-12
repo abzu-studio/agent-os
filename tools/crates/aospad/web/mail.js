@@ -2,7 +2,8 @@
 // src/line.rs (aosmail's JSON lines in, its text commands out; see aosmail's serve.rs).
 // Left: what needs you, then what's worth knowing, then what was filed. Right: the
 // selected thread, its brief, its text and the reply, which you edit here and send
-// by holding Send. Nothing is sent any other way.
+// by holding Send. Nothing is sent any other way. The agent runs only when asked:
+// Brief (what's new) and Draft (one reply).
 const CSS = `
 .ml{flex:1;min-height:0;display:flex;gap:20px;padding:4px 20px 20px}
 .ml .ls{width:min(440px,42%);flex:none;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:3px}
@@ -38,6 +39,12 @@ const CSS = `
 .ml nav small{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dark_foreground)}
 .ml .none{margin:auto;max-width:440px;text-align:center;color:var(--dark_foreground);font-size:15px;line-height:1.6}
 .ml .busy{color:var(--signal)}
+.ml .top{display:flex;gap:6px;align-items:center;flex:none}
+.ml .top input{flex:1;min-width:0;height:48px;padding:0 14px;border:0;outline:0;background:var(--background);color:var(--bright_foreground);font:14px Mono,monospace;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 18%,transparent)}
+.ml .top input:focus{box-shadow:inset 0 0 0 1px var(--accent)}
+.ml .top button{height:48px;padding:0 16px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bright_foreground)}
+.ml .top button.pri{background:var(--accent);color:var(--background)}
+.ml .r.un p::before{content:'';flex:none;width:5px;height:5px;background:var(--accent);margin-left:-11px}
 `
 // How long Send is held before it sends; let go earlier and nothing is sent.
 const HOLD = 700
@@ -52,7 +59,7 @@ export default (root, post) => {
   const send = t => post(new TextEncoder().encode(t))
   root.replaceChildren(h('style', '', null, CSS))
   const ml = h('div', 'ml', root)
-  let st = { items: [] }, sel = null, bodies = {}, typed = null
+  let st = { items: [] }, sel = null, bodies = {}, typed = null, q = ''
   const when = t => {
     const d = new Date(t * 1000), now = new Date()
     if (d.toDateString() == now.toDateString()) return d.toTimeString().slice(0, 5)
@@ -66,6 +73,10 @@ export default (root, post) => {
   }
   const cur = () => st.items.find(i => i.id == sel)
   const rows = () => {
+    if (q) {
+      const w = q.toLowerCase()
+      return [st.items.filter(i => [i.name, i.addr, i.subject, i.brief].some(f => f?.toLowerCase().includes(w))), []]
+    }
     // Unsorted mail waits at the end of need-you until the agent has read it.
     const f = st.items.filter(i => i.lane == 'focus' || i.lane == 'new').sort((a, b) => !a.due - !b.due || (a.lane == 'new') - (b.lane == 'new'))
     return [f, st.items.filter(i => i.lane == 'fyi')]
@@ -78,12 +89,19 @@ export default (root, post) => {
       return
     }
     const ls = h('div', 'ls')
+    const top = h('div', 'top', ls), find = h('input', '', top)
+    find.placeholder = 'Search'
+    find.value = q
+    find.oninput = () => { q = find.value; sel = null; paint(); const f = ml.querySelector('.top input'); f.focus(); f.setSelectionRange(q.length, q.length) }
+    const fresh = st.items.filter(i => i.lane == 'new').length
+    if (fresh && st.agent) h('button', 'gl pri', top, `Brief ${fresh} new`).onclick = () => send('brief')
+    if (st.undo) h('button', 'gl', top, 'Undo').onclick = () => send('undo')
     const sec = (list, label, big) => {
       const t = h('h3', big ? '' : 's', ls)
       h('b', '', t, String(list.length))
       h('span', '', t, label)
       for (const i of list) {
-        const r = h('button', 'gl r' + (i.id == sel ? ' on' : ''), ls)
+        const r = h('button', 'gl r' + (i.id == sel ? ' on' : '') + (i.seen ? '' : ' un'), ls)
         const p = h('p', '', r)
         if (i.due) h('i', 'due', p, i.due)
         h('span', '', p, i.brief || i.subject)
@@ -91,7 +109,7 @@ export default (root, post) => {
         r.onclick = () => { keep(); sel = i.id; typed = null; paint() }
       }
     }
-    sec(focus, 'need you', true)
+    sec(focus, q ? 'found' : 'need you', true)
     if (fyi.length) sec(fyi, 'worth knowing', false)
     const filed = st.items.filter(i => i.lane == 'filed'), later = st.items.filter(i => i.lane == 'later').length
     const fl = h('div', 'gl fl', ls)
@@ -112,11 +130,12 @@ export default (root, post) => {
     if (i.brief) { const b = h('div', 'br', rd); h('i', '', b, 'BRIEF'); h('span', '', b, i.brief) }
     if (i.atts?.length) h('div', 'at', rd, `${i.atts.length} attached: ${i.atts.join(', ')}`)
     h('div', 'tx', rd, bodies[i.id] || '…')
-    const reply = i.lane == 'focus'
+    const reply = ['focus', 'later', 'new'].includes(i.lane)
     if (reply) {
       const lb = h('div', 'lb', rd)
       h('b', '', lb, 'Reply')
-      h('span', '', lb, 'by your agent · edit freely')
+      h('span', '', lb, i.draft ? 'edit freely' : 'no draft yet')
+      if (st.agent) h('button', '', lb, 'Draft').onclick = () => { typed = null; send(`redraft ${i.id} ${i.tone || 'brief'}`) }
       h('span', '', lb).style.flex = '1'
       for (const t of ['brief', 'warm', 'formal']) {
         const b = h('button', (i.tone || 'brief') == t ? 'on' : '', lb, t)
@@ -130,6 +149,8 @@ export default (root, post) => {
     }
     const nav = h('nav', '', rd)
     h('button', 'gl', nav, 'Done').onclick = () => send(`done ${i.id}`)
+    h('button', 'gl', nav, 'Delete').onclick = () => send(`delete ${i.id}`)
+    h('button', 'gl', nav, i.seen ? 'Unread' : 'Read').onclick = () => send(`seen ${i.id} ${i.seen ? 0 : 1}`)
     if (reply) h('button', 'gl', nav, 'Later').onclick = () => (keep(), send(`later ${i.id}`))
     else h('button', 'gl', nav, 'Needs me').onclick = () => send(`focus ${i.id}`)
     if (reply) {

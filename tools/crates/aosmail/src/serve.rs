@@ -6,14 +6,21 @@
 //! (`{"state":..}`) on every change; `follow` does too, for a script, without
 //! counting as someone looking (new mail then also notifies). The rest:
 //!
-//!   sync                     fetch new mail, then sort it
-//!   read <id>                its text, to this client: {"list":"body",..}
+//!   sync                     fetch new mail; rules file lists and robots
+//!   brief                    the agent sorts and briefs what's new
+//!   read <id>                its text, to this client: {"list":"body",..}; marks it read
+//!   seen <id> 0|1            mark it unread or read
 //!   done <id>                archive it on the server
+//!   delete <id>              move it to the trash
+//!   undo                     take back the last done, delete, send, later or move
+//!   open <id>                the original in the browser (its HTML)
+//!   files <id>               save its attachments to Downloads and show them
 //!   later <id>               back in focus tomorrow morning
 //!   focus|fyi|filed <id>     move it to that lane
 //!   draft <id> <json text>   keep the user's reply
 //!   redraft <id> <tone>      ask the agent for a new one (brief, warm, formal)
 //!   send <id>                send its draft as the reply, then archive it
+//!                            (done, delete and send wait UNDO before they happen)
 //!   new <json>               send {"from","to","subject","body"}
 //!   fileall                  archive everything filed
 //!
@@ -41,12 +48,14 @@ use crate::{agent, auth, mime, smtp};
 
 /// No one connected and nothing to do this long: exit.
 const LINGER: Duration = Duration::from_secs(60);
-/// Someone looking: check for new mail this often.
-/// Agent runs at once while sorting a first sync.
+/// Agent runs at once while sorting.
 const RUNS: usize = 3;
+/// Someone looking: check for new mail this often.
 const EVERY: Duration = Duration::from_secs(120);
 /// Mail older than this isn't fetched.
 const DAYS: i64 = 30;
+/// Done, delete and send wait this long, so undo can take them back.
+const UNDO: Duration = Duration::from_secs(6);
 /// On an account's first sync, only this many unread messages are sorted.
 const FIRST: usize = 36;
 
@@ -96,6 +105,17 @@ pub struct Engine {
     changed: bool,
     /// The window or the companion tab is open: no notifications.
     looking: bool,
+    /// Done, delete and send, waiting out UNDO before the worker gets them.
+    held: Vec<(Instant, (usize, u32), Job)>,
+    /// What undo takes back, newest last.
+    undo: Vec<Undo>,
+}
+
+enum Undo {
+    /// A held job: drop it, the message comes back.
+    Held((usize, u32)),
+    /// A move between lanes: the lane and wake time it had.
+    Lane((usize, u32), Lane, i64),
 }
 
 enum Job {
@@ -112,6 +132,11 @@ enum Job {
         body: String,
     },
     Redraft(usize, u32, String),
+    Brief,
+    Seen(usize, u32, bool),
+    Trash(usize, u32),
+    /// The whole message: open its HTML (true) or save its attachments.
+    Original(usize, u32, bool),
 }
 
 type Shared = Arc<Mutex<Engine>>;
@@ -169,7 +194,7 @@ impl Engine {
                     "id": format!("{}/{}", a.addr, i.uid), "lane": i.lane, "kind": i.kind,
                     "name": i.name, "addr": i.addr, "subject": i.subject, "date": i.date,
                     "brief": i.brief, "due": i.due, "draft": i.draft, "tone": i.tone,
-                    "atts": i.atts, "until": i.until,
+                    "atts": i.atts, "until": i.until, "seen": i.seen,
                 }));
             }
         }
@@ -177,6 +202,7 @@ impl Engine {
         json!({"state": {
             "accounts": self.accts.iter().map(|a| &a.addr).collect::<Vec<_>>(),
             "busy": self.busy, "err": self.err, "agent": agent::label().unwrap_or(""),
+            "auto": store::auto(), "undo": !self.undo.is_empty(),
             "offset": offset(), "items": items,
         }})
     }
@@ -237,8 +263,24 @@ pub fn serve() -> Res<()> {
             last_sync = Some(Instant::now());
             push(Job::Sync { quiet: true });
         }
+        // Held jobs whose undo time is up go to the worker.
+        let due: Vec<Job> = {
+            let mut g = lock(&e);
+            let (go, keep) = std::mem::take(&mut g.held)
+                .into_iter()
+                .partition(|h| h.0.elapsed() >= UNDO);
+            g.held = keep;
+            if !go.is_empty() {
+                g.undo.retain(|u| !matches!(u, Undo::Held(x) if go.iter().any(|h: &(Instant, (usize, u32), Job)| h.1 == *x)));
+                g.changed = true;
+            }
+            go.into_iter().map(|h| h.2).collect()
+        };
+        for j in due {
+            push(j);
+        }
         let wait = Timespec {
-            tv_sec: 5,
+            tv_sec: if lock(&e).held.is_empty() { 5 } else { 1 },
             tv_nsec: 0,
         };
         {
@@ -293,7 +335,7 @@ pub fn serve() -> Res<()> {
         if let Some(m) = msg {
             cl.retain_mut(|c| c.watch == 0 || c.s.write_all(m.as_bytes()).is_ok());
         }
-        if !cl.is_empty() || jobs.load(Ordering::SeqCst) > 0 {
+        if !cl.is_empty() || jobs.load(Ordering::SeqCst) > 0 || !lock(&e).held.is_empty() {
             quiet_since = Instant::now();
         } else if quiet_since.elapsed() >= LINGER {
             if std::env::var_os("LISTEN_FDS").is_none() {
@@ -302,6 +344,22 @@ pub fn serve() -> Res<()> {
             return Ok(());
         }
     }
+}
+
+/// Read or unread here, then on the server.
+fn mark(g: &mut Engine, x: (usize, u32), on: bool) -> Option<Job> {
+    let i = g.item(x).filter(|i| i.seen != on)?;
+    i.seen = on;
+    g.save(x.0);
+    Some(Job::Seen(x.0, x.1, on))
+}
+
+/// Hide a message now and act on it once UNDO is up, unless undone.
+fn hold(g: &mut Engine, x: (usize, u32), j: Job) {
+    g.gone.push(x);
+    g.held.push((Instant::now(), x, j));
+    g.undo.push(Undo::Held(x));
+    g.changed = true;
 }
 
 /// One command line.
@@ -322,25 +380,55 @@ fn command(e: &Shared, push: &impl Fn(Job), c: &mut Client, l: &str) {
             None
         }
         ("sync", _) => Some(Job::Sync { quiet: false }),
+        ("brief", _) => Some(Job::Brief),
         ("read", Some((a, uid))) => {
             let text = store::text(&g.accts[a].addr, uid);
             let _ = writeln!(c.s, "{}", json!({"list": "body", "id": id, "text": text}));
+            mark(&mut g, (a, uid), true)
+        }
+        ("seen", Some(x)) => mark(&mut g, x, v.ends_with(" 1")),
+        ("done" | "delete", Some(x)) => {
+            hold(
+                &mut g,
+                x,
+                if k == "done" {
+                    Job::Done(x.0, x.1)
+                } else {
+                    Job::Trash(x.0, x.1)
+                },
+            );
             None
         }
-        ("done", Some(x)) => {
-            g.gone.push(x);
+        ("undo", _) => {
+            match g.undo.pop() {
+                Some(Undo::Held(x)) => {
+                    g.held.retain(|h| h.1 != x);
+                    g.gone.retain(|y| *y != x);
+                }
+                Some(Undo::Lane(x, l, u)) => {
+                    if let Some(i) = g.item(x) {
+                        (i.lane, i.until) = (l, u);
+                    }
+                    g.save(x.0);
+                }
+                None => {}
+            }
             g.changed = true;
-            Some(Job::Done(x.0, x.1))
+            None
         }
+        ("open" | "files", Some(x)) => Some(Job::Original(x.0, x.1, k == "open")),
         ("later", Some(x)) => {
             if let Some(i) = g.item(x) {
+                let was = Undo::Lane(x, i.lane, i.until);
                 (i.lane, i.until) = (Lane::Later, morning());
+                g.undo.push(was);
             }
             g.save(x.0);
             None
         }
         ("focus" | "fyi" | "filed", Some(x)) => {
             if let Some(i) = g.item(x) {
+                let was = Undo::Lane(x, i.lane, i.until);
                 i.lane = match k {
                     "focus" => Lane::Focus,
                     "fyi" => Lane::Fyi,
@@ -349,6 +437,7 @@ fn command(e: &Shared, push: &impl Fn(Job), c: &mut Client, l: &str) {
                 if i.lane == Lane::Filed && i.kind.is_empty() {
                     i.kind = "other".into();
                 }
+                g.undo.push(was);
             }
             g.save(x.0);
             None
@@ -381,9 +470,7 @@ fn command(e: &Shared, push: &impl Fn(Job), c: &mut Client, l: &str) {
             } else {
                 i.reply_to.clone()
             };
-            g.gone.push(x);
-            g.changed = true;
-            Some(Job::Send {
+            let j = Job::Send {
                 a: x.0,
                 uid: Some(x.1),
                 subject: if i.subject.to_ascii_lowercase().starts_with("re:") {
@@ -394,7 +481,9 @@ fn command(e: &Shared, push: &impl Fn(Job), c: &mut Client, l: &str) {
                 body: i.draft,
                 cc: Vec::new(),
                 to: vec![to],
-            })
+            };
+            hold(&mut g, x, j);
+            None
         }
         ("new", _) => {
             let j: Value = serde_json::from_str(v).unwrap_or_default();
@@ -494,6 +583,25 @@ fn run(
                 finish(e, a, uid, filed);
             }
             r
+        }
+        Job::Brief => {
+            for a in 0..lock(e).accts.len() {
+                sort_new(e, a, set, true);
+            }
+            Ok(())
+        }
+        Job::Seen(a, uid, on) => with(e, ses, a, |i, _| i.seen(uid, on)),
+        Job::Trash(a, uid) => {
+            set("deleting", None);
+            let trash = lock(e).boxes[a].trash.clone();
+            let r = with(e, ses, a, |i, _| i.file(uid, &trash));
+            finish(e, a, uid, r.is_ok());
+            r
+        }
+        Job::Original(a, uid, html) => {
+            set("fetching", None);
+            let raw = with(e, ses, a, |i, _| i.whole(uid))?;
+            original(&raw, uid, html)
         }
         Job::Redraft(a, uid, tone) => {
             set("drafting", None);
@@ -655,71 +763,30 @@ fn sync(
     let mut news: Vec<(String, String)> = Vec::new();
     for a in 0..n {
         set("syncing", None);
-        if let Err(x) = fetch(e, ses, a) {
-            ses.remove(&a);
-            err.push(x);
-            continue;
-        }
-        // Sort what's new: a few agent runs at once, each batch showing as it lands.
-        let (todo, me) = {
-            let g = lock(e);
-            let addr = g.accts[a].addr.clone();
-            let b: Vec<(Item, String)> = g.boxes[a]
-                .items
-                .iter()
-                .filter(|i| i.lane == Lane::New)
-                .map(|i| (i.clone(), store::text(&addr, i.uid)))
-                .collect();
-            (b, me(&g.accts[a]))
+        let fresh = match fetch(e, ses, a) {
+            Ok(f) => f,
+            Err(x) => {
+                ses.remove(&a);
+                err.push(x);
+                continue;
+            }
         };
-        let me = format!("{} <{}>", me.0, me.1);
-        let agent = agent::label().is_some();
-        if !todo.is_empty() {
-            set(if agent { "sorting" } else { "syncing" }, None);
-        }
-        let news = std::sync::Mutex::new(&mut news);
-        for group in todo.chunks(agent::BATCH * RUNS) {
-            std::thread::scope(|sc| {
-                for batch in group.chunks(agent::BATCH) {
-                    let (me, news) = (&me, &news);
-                    sc.spawn(move || {
-                        let refs: Vec<(&Item, String)> =
-                            batch.iter().map(|(i, t)| (i, t.clone())).collect();
-                        let v = if agent {
-                            agent::sort(&refs, me)
-                        } else {
-                            batch.iter().map(|(i, _)| agent::rule(i)).collect()
-                        };
-                        let mut g = lock(e);
-                        for v in v {
-                            if let Some(i) = g.item((a, v.uid)) {
-                                (i.lane, i.kind, i.brief, i.due) = (v.lane, v.kind, v.brief, v.due);
-                                if i.draft.is_empty() {
-                                    i.draft = v.draft;
-                                }
-                                if i.lane == Lane::Focus {
-                                    let who = if i.name.is_empty() {
-                                        i.addr.clone()
-                                    } else {
-                                        i.name.clone()
-                                    };
-                                    let what = if i.brief.is_empty() {
-                                        i.subject.clone()
-                                    } else {
-                                        i.brief.clone()
-                                    };
-                                    news.lock()
-                                        .unwrap_or_else(|p| p.into_inner())
-                                        .push((who, what));
-                                }
-                            }
-                        }
-                        g.save(a);
-                        drop(g);
-                        set("sorting", None);
-                    });
-                }
-            });
+        sort_new(e, a, set, store::auto());
+        // What came in this time and needs the user (or isn't sorted yet).
+        let mut g = lock(e);
+        for &uid in &fresh {
+            if let Some(i) = g
+                .item((a, uid))
+                .filter(|i| matches!(i.lane, Lane::Focus | Lane::New))
+            {
+                let who = if i.name.is_empty() { &i.addr } else { &i.name };
+                let what = if i.brief.is_empty() {
+                    &i.subject
+                } else {
+                    &i.brief
+                };
+                news.push((who.clone(), what.clone()));
+            }
         }
     }
     if quiet || lock(e).looking || news.is_empty() {
@@ -728,7 +795,7 @@ fn sync(
         let (title, body) = match &news[..] {
             [(who, what)] => (format!("Mail · {who}"), what.clone()),
             _ => (
-                format!("Mail · {} need you", news.len()),
+                format!("Mail · {} new", news.len()),
                 news.iter()
                     .map(|n| n.0.as_str())
                     .collect::<Vec<_>>()
@@ -745,8 +812,56 @@ fn sync(
     }
 }
 
-/// New messages from the server into the store; gone ones out.
-fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<()> {
+/// Sort an account's new mail: with the agent (a few runs at once, each batch
+/// showing as it lands), or by the rules alone.
+fn sort_new(e: &Shared, a: usize, set: &(impl Fn(&str, Option<String>) + Sync), ask: bool) {
+    let (todo, me) = {
+        let g = lock(e);
+        let addr = g.accts[a].addr.clone();
+        let b: Vec<(Item, String)> = g.boxes[a]
+            .items
+            .iter()
+            .filter(|i| i.lane == Lane::New)
+            .map(|i| (i.clone(), store::text(&addr, i.uid)))
+            .collect();
+        (b, me(&g.accts[a]))
+    };
+    let me = format!("{} <{}>", me.0, me.1);
+    let ask = ask && agent::label().is_some();
+    if todo.is_empty() {
+        return;
+    }
+    set(if ask { "sorting" } else { "syncing" }, None);
+    for group in todo.chunks(agent::BATCH * RUNS) {
+        std::thread::scope(|sc| {
+            for batch in group.chunks(agent::BATCH) {
+                let me = &me;
+                sc.spawn(move || {
+                    let v = if ask {
+                        let refs: Vec<(&Item, String)> =
+                            batch.iter().map(|(i, t)| (i, t.clone())).collect();
+                        agent::sort(&refs, me)
+                    } else {
+                        batch.iter().map(|(i, _)| agent::rule(i)).collect()
+                    };
+                    let mut g = lock(e);
+                    for v in v {
+                        if let Some(i) = g.item((a, v.uid)) {
+                            (i.lane, i.kind, i.brief, i.due) = (v.lane, v.kind, v.brief, v.due);
+                        }
+                    }
+                    g.save(a);
+                    drop(g);
+                    set(if ask { "sorting" } else { "syncing" }, None);
+                });
+            }
+        });
+    }
+}
+
+/// New messages from the server into the store; gone ones out. Returns the
+/// new ones' uids.
+fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<Vec<u32>> {
     let acct = lock(e).accts[a].clone();
     let i = match ses.entry(a) {
         Entry::Occupied(o) => o.into_mut(),
@@ -762,13 +877,22 @@ fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<()> {
         }
         b.items.is_empty() && b.archive.is_empty()
     };
-    if lock(e).boxes[a].archive.is_empty() {
-        let (arch, sent) = i.special();
+    if lock(e).boxes[a].trash.is_empty() {
+        let (arch, sent, trash) = i.special();
         i.inbox()?;
         let mut g = lock(e);
-        (g.boxes[a].archive, g.boxes[a].sent) = (arch, sent);
+        (g.boxes[a].archive, g.boxes[a].sent, g.boxes[a].trash) = (arch, sent, trash);
     }
-    let mut uids = i.since(&mime::imap_date(now() - DAYS * 86400))?;
+    let since = mime::imap_date(now() - DAYS * 86400);
+    let mut uids = i.search(&format!("SINCE {since}"))?;
+    // Read or unread on another device: the same here.
+    let unseen = i.search(&format!("UNSEEN SINCE {since}"))?;
+    {
+        let mut g = lock(e);
+        for it in &mut g.boxes[a].items {
+            it.seen = !unseen.contains(&it.uid);
+        }
+    }
     uids.sort_unstable_by(|x, y| y.cmp(x));
     let new: Vec<u32> = {
         let mut g = lock(e);
@@ -784,6 +908,7 @@ fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<()> {
             .collect()
     };
     let mut unread = 0;
+    let mut fresh_uids = Vec::new();
     for chunk in new.chunks(25) {
         let got = i.fetch(chunk)?;
         let mut g = lock(e);
@@ -792,6 +917,9 @@ fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<()> {
             store::keep_text(&acct.addr, uid, &m.text);
             let fresh = !first || !seen && unread < FIRST;
             unread += usize::from(fresh && first);
+            if fresh && !first {
+                fresh_uids.push(uid);
+            }
             g.boxes[a].items.push(Item {
                 uid,
                 date: if m.date > 0 { m.date } else { now() },
@@ -818,5 +946,62 @@ fn fetch(e: &Shared, ses: &mut HashMap<usize, Imap>, a: usize) -> Res<()> {
         g.boxes[a].items.sort_by_key(|it| -it.date);
         g.save(a);
     }
+    Ok(fresh_uids)
+}
+
+/// The original of a message: its HTML opens in the browser (remote images
+/// stay blocked by a CSP), or its attachments go to Downloads and the folder opens.
+fn original(raw: &[u8], uid: u32, html: bool) -> Res<()> {
+    let (page, files) = mime::original(raw);
+    let open = |p: &std::path::Path| {
+        let _ = Command::new("xdg-open").arg(p).spawn();
+    };
+    if html {
+        let page = page.ok_or("this message has no HTML version")?;
+        let dir = sock().with_file_name("aosmail");
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join(format!("{uid}.html"));
+        let csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">";
+        std::fs::write(&f, format!("{csp}{page}")).map_err(|e| e.to_string())?;
+        open(&f);
+        return Ok(());
+    }
+    if files.is_empty() {
+        return Err("this message has no attachments".into());
+    }
+    let dir = downloads();
+    let _ = std::fs::create_dir_all(&dir);
+    for (name, bytes) in files {
+        // Only the file name, never a path the sender chose.
+        let name = name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('.');
+        let name = if name.is_empty() { "attachment" } else { name };
+        let mut f = dir.join(name);
+        let mut n = 1;
+        while f.exists() {
+            n += 1;
+            f = dir.join(format!("{n} {name}"));
+        }
+        std::fs::write(&f, bytes).map_err(|e| e.to_string())?;
+    }
+    open(&dir);
     Ok(())
+}
+
+/// The user's Downloads folder (XDG), else ~/Downloads.
+fn downloads() -> PathBuf {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let dirs = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
+    dirs.lines()
+        .find_map(|l| l.strip_prefix("XDG_DOWNLOAD_DIR="))
+        .map(|v| {
+            PathBuf::from(
+                v.trim_matches('"')
+                    .replace("$HOME", &home.to_string_lossy()),
+            )
+        })
+        .unwrap_or_else(|| home.join("Downloads"))
 }

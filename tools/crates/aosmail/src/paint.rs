@@ -25,6 +25,9 @@ pub enum Hit {
     Add,
     Field(usize),
     Focus,
+    Brief,
+    Undo,
+    Draft,
 }
 
 #[derive(Clone, Default, serde::Deserialize)]
@@ -42,6 +45,7 @@ pub struct It {
     pub draft: String,
     pub tone: String,
     pub atts: Vec<String>,
+    pub seen: bool,
 }
 
 impl It {
@@ -91,6 +95,12 @@ pub struct View<'a> {
     pub fields: &'a [String; 3],
     pub field: usize,
     pub cursor: usize,
+    /// Searching: the words typed after `/`.
+    pub query: Option<&'a str>,
+    /// Something undo can take back.
+    pub undo: bool,
+    /// New mail the agent hasn't read yet.
+    pub unsorted: usize,
     /// How far a held Send has gone (0..1).
     pub hold: f32,
     pub hover: Option<Hit>,
@@ -324,6 +334,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     } else {
         let n = v.rows[..v.focus].len();
         match v.mode {
+            Mode::Brief if v.query.is_some() => format!("search · {}_", v.query.unwrap_or("")),
             Mode::Brief => format!(
                 "brief · {} need you{}",
                 n,
@@ -345,7 +356,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             Mode::Compose => "new message".into(),
         }
     };
-    let ecol = if v.err.is_empty() { t.dim } else { t.red };
+    let ecol = if !v.err.is_empty() {
+        t.red
+    } else if v.query.is_some() {
+        t.text
+    } else {
+        t.dim
+    };
     let room = v.w - x - M - 260.0;
     let mut st = status.clone();
     while p.caps_w(&st) > room && st.len() > 4 {
@@ -369,11 +386,34 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         let w = p.caps_w(&label);
         p.caps(right - w, cy, &label, t.signal);
         p.trace((right - w - 110.0, cy - 8.0, 96.0, 16.0));
+        if v.undo {
+            let uw = p.caps_w("undo") + 32.0 + p.adv(LABEL) + 24.0;
+            p.button(
+                right - w - 126.0 - uw,
+                cy - 20.0,
+                "z",
+                "undo",
+                Hit::Undo,
+                false,
+            );
+        }
     } else if v.mode == Mode::Brief && v.accounts > 0 {
-        let w = p.caps_w("sync") + 32.0 + p.adv(LABEL) + 24.0;
-        p.button(right - w, cy - 20.0, "s", "sync", Hit::Sync, false);
-        let w2 = p.caps_w("new") + 32.0 + p.adv(LABEL) + 24.0;
-        p.button(right - w - 8.0 - w2, cy - 20.0, "n", "new", Hit::New, false);
+        // Right to left: sync, new, then undo and the agent's brief when they apply.
+        let mut bx = right;
+        let mut put = |p: &mut P, key: &str, label: &str, hit: Hit, primary: bool| {
+            bx -= p.caps_w(label) + 32.0 + p.adv(LABEL) * key.chars().count() as f32 + 24.0;
+            p.button(bx, cy - 20.0, key, label, hit, primary);
+            bx -= 8.0;
+        };
+        put(&mut p, "s", "sync", Hit::Sync, false);
+        put(&mut p, "n", "new", Hit::New, false);
+        if v.undo {
+            put(&mut p, "z", "undo", Hit::Undo, false);
+        }
+        if v.unsorted > 0 && !v.agent.is_empty() {
+            let label = format!("brief {} new", v.unsorted);
+            put(&mut p, "b", &label, Hit::Brief, true);
+        }
     }
     match v.mode {
         Mode::Brief if v.accounts == 0 => welcome(&mut p),
@@ -389,7 +429,7 @@ fn welcome(p: &mut P) {
     let t = *v.t;
     let (x, y, w) = (M, TOP + 40.0, (v.w - 2.0 * M).min(760.0));
     p.text(28.0, x, y + 20.0, "Your inbox, briefed.", t.text);
-    let s = "Add an account and your agent reads new mail for you: what needs you comes first, one thread at a time, with a reply drafted in your voice. What's only worth knowing gets one line; receipts, newsletters and alerts are filed out of the way. Nothing is ever sent unless you hold Send.";
+    let s = "Add an account and new mail arrives sorted: lists and alerts filed out of the way, people first. When you want, your agent reads what's new (B) and tells you what needs you, one thread at a time, and drafts a reply in your voice (D). It runs only when you ask. Nothing is ever sent unless you hold Send.";
     let y = p.para(s, x, y + 60.0, w, BODY, LH, t.fg, 0, 20);
     let note = if v.agent.is_empty() {
         "No agent installed: mail is still sorted by simple rules. Turn one on in Settings > Modules."
@@ -430,6 +470,11 @@ fn brief(p: &mut P) {
         p.ticks((x, y, lw, h), t.dim);
         let n = b - a;
         let big = if si == 0 { 44.0 } else { 26.0 };
+        let label = if si == 0 && v.query.is_some() {
+            "found"
+        } else {
+            label
+        };
         p.text(big, x + 24.0, y + 40.0, &n.to_string(), t.text);
         p.caps(
             x + 30.0 + p.adv(big) * n.to_string().len() as f32,
@@ -443,7 +488,9 @@ fn brief(p: &mut P) {
                 14.0,
                 x + 24.0,
                 ry + 20.0,
-                if v.busy.is_empty() {
+                if v.query.is_some() {
+                    "Nothing matches."
+                } else if v.busy.is_empty() {
                     "Nothing needs you. Enjoy it."
                 } else {
                     "Reading your mail…"
@@ -469,6 +516,9 @@ fn brief(p: &mut P) {
                 p.fill(rr, p.col(aoskit::mix(t.dark, t.text, 0.05)));
             }
             let mut cx = x + 24.0;
+            if !it.seen {
+                p.fill((x + 13.0, ry + 15.0, 5.0, 5.0), p.col(t.accent));
+            }
             if !it.due.is_empty() {
                 cx += p.chip(cx, ry + 20.0, &it.due, t.signal) + 12.0;
             }
@@ -590,10 +640,14 @@ fn reader(p: &mut P, it: &It, (x, y, w, h): Rect, full: bool) {
         yy += bh + 18.0;
     }
     if !it.atts.is_empty() {
-        let a = format!("{} attached: {}", it.atts.len(), it.atts.join(", "));
+        let a = format!(
+            "{} attached: {} · p to save",
+            it.atts.len(),
+            it.atts.join(", ")
+        );
         yy = p.para(&a, x, yy, w, 12.5, 20.0, t.dim, 0, 2) + 8.0;
     }
-    let reply = it.lane == "focus" || it.lane == "later";
+    let reply = matches!(it.lane.as_str(), "focus" | "later" | "new");
     let draft_h = if reply {
         let d = v.edit.map_or(it.draft.as_str(), |e| e.0);
         let (ds, dl) = if full { (BODY, LH) } else { (14.0, 22.0) };
@@ -631,17 +685,18 @@ fn reader(p: &mut P, it: &It, (x, y, w, h): Rect, full: bool) {
         let r = (x, dy, w, draft_h);
         p.fill(r, p.col(t.bg));
         p.ticks(r, if v.edit.is_some() { t.accent } else { t.signal });
-        let lbl = if it.draft.is_empty() && v.edit.is_none() {
-            "no draft yet · r to write"
-        } else {
-            "reply"
+        let lbl = match (it.draft.is_empty() && v.edit.is_none(), v.agent.is_empty()) {
+            (true, true) => "no draft yet · r to write".to_owned(),
+            (true, false) => format!("no draft yet · r to write · d for {}", v.agent),
+            _ => "reply".to_owned(),
         };
+        let lbl = lbl.as_str();
         let lw = p.caps(x + 22.0, dy + 22.0, lbl, t.signal);
         if full {
             let note = if v.edit.is_some() {
                 "editing · esc to stop"
             } else {
-                "by your agent · r to edit"
+                "r to edit · d to redraft"
             };
             p.caps(x + 22.0 + lw + 16.0, dy + 22.0, note, t.dim);
             let tones = ["brief", "warm", "formal"];
@@ -711,10 +766,18 @@ fn queue(p: &mut P) {
     let mut bx = x;
     bx += p.button(bx, by, "esc", "brief", Hit::Back, false) + 8.0;
     bx += p.button(bx, by, "e", "done", Hit::Done, false) + 8.0;
-    let focus = it.lane == "focus" || it.lane == "later";
+    let focus = matches!(it.lane.as_str(), "focus" | "later" | "new");
     if focus {
         bx += p.button(bx, by, "l", "later", Hit::Later, false) + 8.0;
-        p.button(bx, by, "r", "write", Hit::Edit, false);
+        bx += p.button(bx, by, "r", "write", Hit::Edit, false) + 8.0;
+        if !v.agent.is_empty() {
+            bx += p.button(bx, by, "d", "draft", Hit::Draft, false) + 8.0;
+        }
+    }
+    if v.undo {
+        p.button(bx, by, "z", "undo", Hit::Undo, false);
+    }
+    if focus {
         let label = "send";
         let sw = p.caps_w(label) + p.adv(LABEL) * 2.0 + 56.0;
         let hint = "hold to send";

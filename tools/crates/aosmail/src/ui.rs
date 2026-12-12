@@ -68,6 +68,10 @@ struct Model {
     fields: [String; 3],
     field: usize,
     cursor: usize,
+    /// Searching: what's typed after `/`.
+    query: Option<String>,
+    undo: bool,
+    unsorted: usize,
 }
 
 impl Model {
@@ -78,6 +82,31 @@ impl Model {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
         (self.agent, self.busy, self.err) = (s("agent"), s("busy"), s("err"));
         self.offset = v["offset"].as_i64().unwrap_or(0);
+        self.undo = v["undo"].as_bool().unwrap_or(false);
+        self.layout(keep);
+    }
+
+    /// Rows from the items: the brief, or what a search finds.
+    fn layout(&mut self, keep: Option<String>) {
+        self.unsorted = self.items.iter().filter(|i| i.lane == "new").count();
+        if let Some(q) = self
+            .query
+            .as_deref()
+            .map(str::to_lowercase)
+            .filter(|q| !q.is_empty())
+        {
+            let hit = |i: &It| {
+                [&i.name, &i.addr, &i.subject, &i.brief]
+                    .iter()
+                    .any(|f| f.to_lowercase().contains(&q))
+            };
+            self.rows = (0..self.items.len())
+                .filter(|&i| hit(&self.items[i]))
+                .collect();
+            self.focus = self.rows.len();
+            self.sel = self.sel.min(self.rows.len().saturating_sub(1));
+            return;
+        }
         // Due first, then newest; mail the agent hasn't read yet waits last.
         let mut focus: Vec<usize> = (0..self.items.len())
             .filter(|&i| matches!(self.items[i].lane.as_str(), "focus" | "new"))
@@ -379,7 +408,7 @@ impl App {
         self.save_edit();
         self.tell(&format!("{verb} {id}"));
         // Show the next one straight away; the engine confirms.
-        if matches!(verb, "done" | "later" | "focus") {
+        if matches!(verb, "done" | "delete" | "later" | "focus") {
             let r = self.m.rows.remove(self.m.sel);
             if self.m.sel < self.m.focus || r == usize::MAX {
                 self.m.focus = self.m.focus.saturating_sub(1);
@@ -429,7 +458,7 @@ impl App {
             _ => self
                 .m
                 .cur()
-                .is_some_and(|i| i.lane == "focus" || i.lane == "later"),
+                .is_some_and(|i| matches!(i.lane.as_str(), "focus" | "later" | "new")),
         };
         if can && self.hold.is_none() {
             self.hold = Some(Instant::now());
@@ -459,7 +488,7 @@ impl App {
             && let Some(i) = self
                 .m
                 .cur()
-                .filter(|i| i.lane == "focus" || i.lane == "later")
+                .filter(|i| matches!(i.lane.as_str(), "focus" | "later" | "new"))
         {
             self.m.edit = Some((i.id.clone(), i.draft.clone(), i.draft.len()));
             self.mode = Mode::Queue;
@@ -471,6 +500,10 @@ impl App {
         match self.mode {
             _ if self.m.edit.is_some() => self.save_edit(),
             Mode::Queue | Mode::Compose => self.mode = Mode::Brief,
+            Mode::Brief if self.m.query.is_some() => {
+                self.m.query = None;
+                self.m.layout(None);
+            }
             Mode::Brief => self.exit = true,
         }
         self.dirty = true;
@@ -535,6 +568,9 @@ impl App {
         if sym == Keysym::Escape {
             return self.back();
         }
+        if self.m.query.is_some() && self.mode == Mode::Brief && self.m.edit.is_none() {
+            return self.search_key(sym, &utf);
+        }
         if self.typing() {
             return self.type_key(sym, ctrl, &utf);
         }
@@ -548,6 +584,18 @@ impl App {
             Keysym::Page_Up => self.m.scroll = self.m.scroll.saturating_sub(10),
             Keysym::Return | Keysym::KP_Enter => self.open(),
             Keysym::e => self.act("done"),
+            Keysym::numbersign | Keysym::Delete => self.act("delete"),
+            Keysym::z => self.tell("undo"),
+            Keysym::u => self.unread(),
+            Keysym::b if !self.m.agent.is_empty() => self.tell("brief"),
+            Keysym::d if !self.m.agent.is_empty() => self.draft(),
+            Keysym::v => self.on_cur("open"),
+            Keysym::p => self.on_cur("files"),
+            Keysym::slash => {
+                self.mode = Mode::Brief;
+                self.m.query = Some(String::new());
+                self.m.sel = 0;
+            }
             Keysym::l => self.act("later"),
             Keysym::i => self.act("focus"),
             Keysym::r => self.edit(),
@@ -563,6 +611,55 @@ impl App {
             Keysym::q => self.exit = true,
             _ => {}
         }
+    }
+
+    /// Typing a search: Enter keeps it and goes to the results, Esc clears it.
+    fn search_key(&mut self, sym: Keysym, utf: &str) {
+        let Some(q) = self.m.query.as_mut() else {
+            return;
+        };
+        match sym {
+            Keysym::BackSpace => {
+                q.pop();
+            }
+            Keysym::Up | Keysym::Down => {
+                let s = self.m.sel as isize + if sym == Keysym::Up { -1 } else { 1 };
+                return self.select(s);
+            }
+            Keysym::Return | Keysym::KP_Enter => return self.open(),
+            _ if !utf.is_empty() && !utf.chars().any(char::is_control) => q.push_str(utf),
+            _ => return,
+        }
+        self.m.sel = 0;
+        self.m.layout(None);
+        self.want_body();
+    }
+
+    fn on_cur(&mut self, verb: &str) {
+        if let Some(id) = self.m.cur().map(|i| i.id.clone()) {
+            self.tell(&format!("{verb} {id}"));
+        }
+    }
+
+    fn unread(&mut self) {
+        let Some(i) = self.m.rows.get(self.m.sel).copied() else {
+            return;
+        };
+        let it = &mut self.m.items[i];
+        it.seen = !it.seen;
+        let l = format!("seen {} {}", it.id, u8::from(it.seen));
+        self.tell(&l);
+    }
+
+    /// Ask the agent for a reply to this thread, in its tone.
+    fn draft(&mut self) {
+        let Some(i) = self.m.cur() else {
+            return;
+        };
+        let tone = if i.tone.is_empty() { "brief" } else { &i.tone };
+        let l = format!("redraft {} {tone}", i.id);
+        self.m.edit = None;
+        self.tell(&l);
     }
 
     fn type_key(&mut self, sym: Keysym, ctrl: bool, utf: &str) {
@@ -660,6 +757,9 @@ impl App {
                 self.m.cursor = self.m.fields[self.m.field].len();
             }
             Hit::FileAll => self.tell("fileall"),
+            Hit::Brief => self.tell("brief"),
+            Hit::Undo => self.tell("undo"),
+            Hit::Draft => self.draft(),
             Hit::Add => self.add(),
             Hit::Field(n) => {
                 self.m.field = n;
@@ -709,6 +809,9 @@ impl App {
                 (h.elapsed().as_secs_f32() / HOLD.as_secs_f32()).min(1.0)
             }),
             hover: self.hover,
+            query: self.m.query.as_deref(),
+            undo: self.m.undo,
+            unsorted: self.m.unsorted,
             phase: born.elapsed().as_secs_f32() * 0.6,
         }
     }
@@ -832,6 +935,16 @@ pub fn preview(out: &str) -> Res<()> {
             30000,
         ),
         it(
+            "new",
+            "",
+            "Sam Ortiz",
+            "Coffee next week?",
+            "",
+            "",
+            "",
+            20000,
+        ),
+        it(
             "fyi",
             "",
             "Finance",
@@ -882,7 +995,8 @@ pub fn preview(out: &str) -> Res<()> {
             130000,
         ),
     ];
-    let v = serde_json::json!({"accounts": if std::env::var("AOSMAIL_MODE").as_deref() == Ok("empty") { vec![] } else { vec!["me@x"] }, "agent": "Claude", "busy": std::env::var("AOSMAIL_BUSY").unwrap_or_default(), "offset": 0, "items": items.iter().map(|i| serde_json::json!({"id": i.id, "lane": i.lane, "kind": i.kind, "name": i.name, "addr": i.addr, "subject": i.subject, "date": i.date, "brief": i.brief, "due": i.due, "draft": i.draft, "atts": if i.name == "Maya Okafor" { vec!["renewal-v3.pdf"] } else { vec![] }})).collect::<Vec<_>>()});
+    let v = serde_json::json!({"accounts": if std::env::var("AOSMAIL_MODE").as_deref() == Ok("empty") { vec![] } else { vec!["me@x"] }, "agent": "Claude", "busy": std::env::var("AOSMAIL_BUSY").unwrap_or_default(), "offset": 0, "items": items.iter().map(|i| serde_json::json!({"id": i.id, "lane": i.lane, "kind": i.kind, "name": i.name, "addr": i.addr, "subject": i.subject, "date": i.date, "brief": i.brief, "due": i.due, "draft": i.draft, "seen": i.name != "Leo Brandt", "atts": if i.name == "Maya Okafor" { vec!["renewal-v3.pdf"] } else { vec![] }})).collect::<Vec<_>>()});
+    m.query = std::env::var("AOSMAIL_QUERY").ok();
     m.state(&v);
     let body = "Hi,\n\nFollowing up on Tuesday's call. Legal is fine with the 36-month term as long as pricing holds at the current tier. Could you confirm by Friday so we can countersign before the quarter closes?\n\nAlso: do you want it to start on the 1st, or roll from the current end date?\n\nBest,\nMaya";
     if mode == Mode::Compose {
@@ -926,6 +1040,9 @@ pub fn preview(out: &str) -> Res<()> {
             .unwrap_or(0.0),
         hover: None,
         phase: 0.3,
+        query: m.query.as_deref(),
+        undo: std::env::var_os("AOSMAIL_UNDO").is_some(),
+        unsorted: m.unsorted,
     };
     let (w, h) = ((lw * u) as usize, (lh * u) as usize);
     let mut buf = vec![0u8; w * h * 4];

@@ -96,6 +96,15 @@ pub fn accounts() -> Vec<Account> {
         .collect()
 }
 
+/// The agent sorts every sync by itself: `agent = auto` in
+/// ~/.config/aosmail/config. Off by default, so it runs only when asked.
+pub fn auto() -> bool {
+    std::fs::read_to_string(config().join("config"))
+        .unwrap_or_default()
+        .lines()
+        .any(|l| l.split('#').next().unwrap_or("").replace(' ', "") == "agent=auto")
+}
+
 /// What the agent (or the user) decided a message is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -149,6 +158,7 @@ pub struct Inbox {
     pub validity: u64,
     pub archive: String,
     pub sent: String,
+    pub trash: String,
     pub items: Vec<Item>,
 }
 

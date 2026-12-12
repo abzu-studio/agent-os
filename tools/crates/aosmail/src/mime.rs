@@ -216,7 +216,8 @@ fn walk(
     raw: &[u8],
     plain: &mut Option<String>,
     html: &mut Option<String>,
-    atts: &mut Vec<String>,
+    atts: &mut Vec<(String, Vec<u8>)>,
+    keep: bool,
     depth: u8,
 ) {
     let (h, body) = split(raw);
@@ -262,26 +263,30 @@ fn walk(
             parts.push(&body[s..]);
         }
         for p in parts {
-            walk(p, plain, html, atts, depth + 1);
+            walk(p, plain, html, atts, keep, depth + 1);
         }
         return;
     }
     let name = param(disp, "filename").or_else(|| param(ct, "name"));
-    if disp.to_ascii_lowercase().starts_with("attachment")
-        || name.is_some() && !ty.starts_with("text/")
-    {
-        atts.push(name.unwrap_or_else(|| ty.clone()));
-        return;
-    }
-    if ty == "message/rfc822" && depth < 8 {
-        return walk(body, plain, html, atts, depth + 1);
-    }
     let te = get(&h, "content-transfer-encoding").to_ascii_lowercase();
-    let b = match te.as_str() {
+    let dec = || match te.as_str() {
         "base64" => b64::dec(body),
         "quoted-printable" => qp(body, false),
         _ => body.to_vec(),
     };
+    if disp.to_ascii_lowercase().starts_with("attachment")
+        || name.is_some() && !ty.starts_with("text/")
+    {
+        atts.push((
+            name.unwrap_or_else(|| ty.clone()),
+            if keep { dec() } else { Vec::new() },
+        ));
+        return;
+    }
+    if ty == "message/rfc822" && depth < 8 {
+        return walk(body, plain, html, atts, keep, depth + 1);
+    }
+    let b = dec();
     let t = charset(&b, &param(ct, "charset").unwrap_or_default());
     match ty.as_str() {
         "text/plain" if plain.is_none() => *plain = Some(t),
@@ -407,7 +412,7 @@ pub fn parse(raw: &[u8]) -> Mail {
     let (h, _) = split(raw);
     let (name, addr_) = addr(get(&h, "from"));
     let (mut plain, mut htm, mut atts) = (None, None, Vec::new());
-    walk(raw, &mut plain, &mut htm, &mut atts, 0);
+    walk(raw, &mut plain, &mut htm, &mut atts, false, 0);
     let text = match (plain, htm) {
         (Some(p), _) if !p.trim().is_empty() => tidy(&p.replace("\r\n", "\n")),
         (_, Some(h)) => html(&h),
@@ -431,8 +436,15 @@ pub fn parse(raw: &[u8]) -> Mail {
             || !get(&h, "list-unsubscribe").is_empty()
             || matches!(prec.as_str(), "bulk" | "list" | "junk"),
         text,
-        atts,
+        atts: atts.into_iter().map(|a| a.0).collect(),
     }
+}
+
+/// The whole message as sent: its HTML (if any) and its attachments' bytes.
+pub fn original(raw: &[u8]) -> (Option<String>, Vec<(String, Vec<u8>)>) {
+    let (mut plain, mut htm, mut atts) = (None, None, Vec::new());
+    walk(raw, &mut plain, &mut htm, &mut atts, true, 0);
+    (htm, atts)
 }
 
 const MON: [&str; 12] = [
