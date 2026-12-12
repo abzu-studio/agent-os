@@ -84,7 +84,18 @@ image 0 0 100 100 ~/Pictures/brb.png
 ```
 
 Kinds: `screen` (what you picked), `camera` (a V4L2 device, `/dev/video0` if
-none is given), `image` (PNG or JPEG) and `color` (`#rrggbb`). Pictures keep
+none is given), `image` (PNG or JPEG), `color` (`#rrggbb`) and `agent`: your
+agents' state as an Instrument panel (idle, working with a heartbeat trace,
+or asking you in the signal colour), in the OS theme. Cast draws it with the
+OS kit only when the state changes and repeats that frame in between (about
+1.5% of a core while recording):
+
+```
+scene Screen
+screen 0 0 100 100
+agent  2 80 30 16
+```
+ Pictures keep
 their shape inside the box; a colour fills it. A source used in several scenes
 is opened once, and switching glides each one to its new box (and fades the
 ones that leave) in about a third of a second. With no file, Cast records the
@@ -128,6 +139,3 @@ screen alone. The file is read when a recording or stream starts.
   you aren't casting. GStreamer (LGPL, linked dynamically) does the media
   work; Cast is its own code, MIT.
 
-## Coming next
-
-A live agent-trace overlay source.

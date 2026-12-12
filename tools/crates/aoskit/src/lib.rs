@@ -7,12 +7,14 @@
 //!
 //! [`draw`] is the software renderer (premultiplied BGRA, little endian), [`theme`]
 //! the colours, [`font`] the one typeface, [`a11y`] the accessibility settings every
-//! tool honours. Lengths are logical pixels unless noted.
+//! tool honours, [`reader`] the screen reader's view of a tool. Lengths are logical
+//! pixels unless noted.
 
 pub mod a11y;
 pub mod b64;
 pub mod draw;
 pub mod keys;
+pub mod reader;
 #[cfg(feature = "shm")]
 pub mod shm;
 pub mod theme;

@@ -118,6 +118,11 @@ fn source(i: usize, k: &Kind, cast: bool) -> String {
         }
         Kind::Camera(_) => format!("v4l2src name=s{i} ! decodebin"),
         Kind::Image(_) => format!("filesrc name=s{i} ! decodebin ! imagefreeze is-live=true"),
+        Kind::Agent => format!(
+            "appsrc name=s{i} is-live=true format=time do-timestamp=true caps=video/x-raw,format=BGRA,width={},height={},framerate=0/1 ! imagefreeze is-live=true allow-replace=true",
+            crate::agent::W,
+            crate::agent::H
+        ),
         Kind::Color(_) => format!(
             "videotestsrc name=s{i} is-live=true pattern=solid-color ! video/x-raw,width=16,height=16"
         ),
@@ -192,6 +197,7 @@ impl Sess {
                 Kind::Camera(d) => set(&src, "device", d),
                 Kind::Image(f) => set(&src, "location", f),
                 Kind::Color(c) => src.set_property("foreground-color", 0xff00_0000 | c),
+                Kind::Agent => {}
             }
         }
         let comp = el("comp")?;
@@ -284,6 +290,18 @@ impl Sess {
     }
 
     /// Switch to scene `n`: sources glide to their places, others fade out.
+    /// Draw the agent source (if a scene has one) for `state`: one frame, which
+    /// the compositor keeps showing until the next.
+    pub fn draw_agent(&self, state: u8) {
+        let Some(i) = self.scenes.sources.iter().position(|k| *k == Kind::Agent) else {
+            return;
+        };
+        if let Some(src) = self.pipe.by_name(&format!("s{i}")) {
+            let b = gst::Buffer::from_mut_slice(crate::agent::frame(state));
+            let _ = src.emit_by_name::<gst::FlowReturn>("push-buffer", &[&b]);
+        }
+    }
+
     /// Glide to scene `n`; true when no glide was running (start the timer).
     pub fn show(&mut self, n: usize) -> bool {
         let Some((_, items)) = self.scenes.scenes.get(n) else {

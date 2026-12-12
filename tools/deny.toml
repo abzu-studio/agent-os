@@ -16,6 +16,9 @@ exceptions = [
     {crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"]},
     # rustls' constant-time comparisons (aosmail's TLS); permissive.
     {crate = "subtle", allow = ["BSD-3-Clause"]},
+    # The screen reader's view (aoskit feature "reader", module a11y): a hash for
+    # AccessKit's tree. Zlib is permissive.
+    {crate = "foldhash", allow = ["Zlib"]},
 ]
 
 [bans]
