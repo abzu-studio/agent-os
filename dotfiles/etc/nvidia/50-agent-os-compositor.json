@@ -1,0 +1,8 @@
+{
+    "rules": [
+        { "pattern": { "feature": "procname", "matches": "Hyprland" }, "profile": "agent-os-compositor" }
+    ],
+    "profiles": [
+        { "name": "agent-os-compositor", "settings": [ { "key": "GLVidHeapReuseRatio", "value": 0 } ] }
+    ]
+}

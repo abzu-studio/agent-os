@@ -47,6 +47,7 @@ copy  etc/claude-code/managed-settings.d/50-agent-os.json /etc/claude-code/manag
 copy  etc/claude-code/managed-settings.d/60-sandbox.json /etc/claude-code/managed-settings.d/60-sandbox.json  sandbox
 copy  etc/codex/hooks.json                  /etc/codex/hooks.json                                   codex
 copy  etc/gemini-cli/settings.json          /etc/gemini-cli/settings.json                           gemini
+copy  etc/nvidia/50-agent-os-compositor.json /etc/nvidia/nvidia-application-profiles-rc.d/50-agent-os-compositor.json  gpu-nvidia
 copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
 copy  etc/systemd/system/agent-os-update-boot.service /etc/systemd/system/agent-os-update-boot.service updates
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
