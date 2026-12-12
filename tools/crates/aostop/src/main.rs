@@ -54,8 +54,16 @@ fn main() -> ExitCode {
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
+        // The reader went away (a closed feed pipe): a normal end, and stderr may be that pipe too.
+        Err(e)
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) =>
+        {
+            ExitCode::SUCCESS
+        }
         Err(e) => {
-            eprintln!("aostop: {e}");
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "aostop: {e}");
             ExitCode::FAILURE
         }
     }
