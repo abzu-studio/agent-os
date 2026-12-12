@@ -77,7 +77,7 @@ For each message print exactly one line of JSON, nothing else:
 {\"uid\":N,\"lane\":\"focus|fyi|filed\",\"kind\":\"\",\"brief\":\"\",\"due\":\"\",\"draft\":\"\"}
 lane: focus = a person needs the user to answer, decide or do something; fyi = worth knowing, nothing to do; filed = receipts, newsletters, notifications, marketing, social.
 kind (filed only): receipts, newsletters, alerts, social or other.
-brief: one line, at most 90 characters, what it is and what it asks of the user, in the user's language (below), whatever the message's language. No greeting, no sender name.
+brief: one line, at most 90 characters, what it is and what it asks of the user, always in the user's language (named below), even when the message is in another language. No greeting, no sender name.
 due: a short deadline if the message states one (\"today\", \"Fri\", \"Jun 3\"), else empty.
 draft (focus only): a short, ready-to-send reply in the user's voice and the message's language, plain text with \\n for new lines, no subject, no signature. Commit to nothing the user would need to decide: leave a clear [choice] in brackets instead.";
 
@@ -92,8 +92,10 @@ pub fn sort(batch: &[(&Item, String)], me: &str) -> Vec<Verdict> {
                 .filter(|v| !v.is_empty() && v != "C" && v != "POSIX")
         })
         .unwrap_or_else(|| "en_US".into());
-    let lang = lang.split('.').next().unwrap_or("en_US");
-    let mut p = format!("{RULES}\nThe user is {me}; their language: locale {lang}.\n");
+    let lang = lang.split(['_', '.', '@']).next().unwrap_or("en");
+    let mut p = format!(
+        "{RULES}\nThe user is {me}. The user's language is ISO 639-1 `{lang}`: write every brief in it.\n"
+    );
     for (it, text) in batch {
         p += &format!(
             "<mail uid=\"{}\">\nFrom: {} <{}>\nSubject: {}\nAttachments: {}\n\n{}\n</mail>\n",
