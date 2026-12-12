@@ -66,4 +66,4 @@ system's WebKit over this same binary: the app runs its bundled
 costs nothing. On macOS the numbers come from Mach, libproc and sysctl
 ([`src/sys/macos.rs`](src/sys/macos.rs)); without root, libproc shows only your
 own processes (your agents among them), while the totals are the whole
-machine's. Temperature, power and the GPU need root on macOS and are left out.
+machine's. Temperature, power and the GPU need root on macOS and are left out. Its accent colour follows your Mac's (System Settings, Appearance), or pick one in View > Accent; every Agent OS app shares the pick.

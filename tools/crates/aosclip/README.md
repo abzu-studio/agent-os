@@ -62,4 +62,4 @@ history folder as on Linux through this binary (`store`, `list`, `get`,
 event, so the app reads the pasteboard's change count twice a second, a
 single integer the system coalesces; copies a password manager marks as
 concealed are never kept. The first capture asks for Screen Recording
-permission.
+permission. Its accent colour follows your Mac's (System Settings, Appearance), or the one picked in View > Accent in another Agent OS app.

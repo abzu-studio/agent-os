@@ -5,7 +5,25 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 export type Msg = Record<string, any>
 const subs = new Set<(m: Msg) => void>()
 const w = window as any
-w.aos = { feed: (m: Msg) => subs.forEach((f) => f(m)) }
+w.aos = { feed: (m: Msg) => (m.accent ? paint(m.accent) : subs.forEach((f) => f(m))) }
+
+// The accent: the Mac's, or the one picked in View > Accent (the app sends it).
+// Its pale tone is mixed here, as plain colour the glass can read.
+let accent = '#3291ff'
+const tints = new Set<() => void>()
+const mix = (h: string, t: string, k: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k + parseInt(t.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('')
+function paint(h: string) {
+  const s = document.documentElement.style
+  accent = h
+  s.setProperty('--brand', h)
+  s.setProperty('--soft-light', mix(h, '#ffffff', 0.4))
+  s.setProperty('--soft-dark', mix(h, '#0d0e10', 0.38))
+  tints.forEach((f) => f())
+}
+
+/** The accent as #rrggbb, for the controls that take a colour (sliders, switches). */
+export const useAccent = () => useSyncExternalStore((f) => (tints.add(f), () => void tints.delete(f)), () => accent)
 
 /** Sends the app a message: a command for the tool, or a native action. */
 export const send = (m: Msg) => w.webkit?.messageHandlers?.aos?.postMessage(m)
