@@ -119,7 +119,7 @@ fn source(i: usize, k: &Kind, cast: bool) -> String {
         Kind::Camera(_) => format!("v4l2src name=s{i} ! decodebin"),
         Kind::Image(_) => format!("filesrc name=s{i} ! decodebin ! imagefreeze is-live=true"),
         Kind::Agent => format!(
-            "appsrc name=s{i} is-live=true format=time do-timestamp=true caps=video/x-raw,format=BGRA,width={},height={},framerate=0/1",
+            "appsrc name=s{i} is-live=true format=time do-timestamp=true caps=video/x-raw,format=BGRA,width={},height={},framerate=0/1 ! imagefreeze is-live=true allow-replace=true",
             crate::agent::W,
             crate::agent::H
         ),
