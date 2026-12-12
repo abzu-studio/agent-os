@@ -36,7 +36,7 @@ is connected.
 | Voice | What voice is doing, the conversation and its settings; **Talk** is a tap of Super+Space (module `claude`) |
 | Desktop | Workspaces as tiles, move the focused window, fullscreen, float, close, light or dark, lock |
 | Mail | The brief: what needs you, worth knowing, filed; all mail with search; read a thread, write or have the agent draft the reply, hold to send (module `mail`) |
-| Music | YouTube Music: now playing, your feed, library, likes and up next (module `music`) |
+| Music | YouTube Music: now playing, your feed, Explore, library, history, likes, synced lyrics and an editable Up next (module `music`) |
 | Clipboard | The desktop's clipboard history; send text to the desktop's clipboard |
 | Palette | The command palette; tap a result to run it on the desktop |
 | Settings | The desktop's Settings: display, sound, network, theme, updates, agent, modules, companion |
