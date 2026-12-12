@@ -87,7 +87,8 @@ Kinds: `screen` (what you picked), `camera` (a V4L2 device, `/dev/video0` if
 none is given), `image` (PNG or JPEG), `color` (`#rrggbb`) and `agent`: your
 agents' state as an Instrument panel (idle, working with a heartbeat trace,
 or asking you in the signal colour), in the OS theme. Cast draws it with the
-OS kit only when the state changes, so it costs nothing in between:
+OS kit only when the state changes and repeats that frame in between (about
+1.5% of a core while recording):
 
 ```
 scene Screen
