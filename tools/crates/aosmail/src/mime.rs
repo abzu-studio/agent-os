@@ -619,6 +619,12 @@ mod tests {
             (m.text.as_str(), m.atts.as_slice()),
             ("Café softbreak", &["a.pdf".to_owned()][..])
         );
+        // Cut short by a partial fetch, inside an attachment: the text still reads.
+        let m = parse(b"Subject: x\nContent-Type: multipart/mixed; boundary=z\n\n--z\nContent-Type: text/plain\n\nHello\n--z\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0x");
+        assert_eq!(
+            (m.text.as_str(), m.atts.as_slice()),
+            ("Hello", &["a.pdf".to_owned()][..])
+        );
     }
 
     #[test]

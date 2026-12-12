@@ -21,6 +21,9 @@ pub enum Auth<'a> {
 }
 
 /// A quoted string.
+/// How much of a message is fetched: its text comes first, attachments after.
+const PART: usize = 128 * 1024;
+
 pub fn q(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -139,13 +142,14 @@ impl Imap {
     }
 
     /// Whole messages: (uid, seen, raw).
+    /// Up to PART bytes of each message: the headers and text, not big attachments.
     pub fn fetch(&mut self, uids: &[u32]) -> Res<Vec<(u32, bool, Vec<u8>)>> {
         if uids.is_empty() {
             return Ok(Vec::new());
         }
         let set: Vec<String> = uids.iter().map(u32::to_string).collect();
         let r = self.cmd(&format!(
-            "UID FETCH {} (UID FLAGS BODY.PEEK[])",
+            "UID FETCH {} (UID FLAGS BODY.PEEK[]<0.{PART}>)",
             set.join(",")
         ))?;
         Ok(r.into_iter()

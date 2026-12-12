@@ -78,11 +78,11 @@ impl Model {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
         (self.agent, self.busy, self.err) = (s("agent"), s("busy"), s("err"));
         self.offset = v["offset"].as_i64().unwrap_or(0);
-        // Due first, then newest.
+        // Due first, then newest; mail the agent hasn't read yet waits last.
         let mut focus: Vec<usize> = (0..self.items.len())
-            .filter(|&i| self.items[i].lane == "focus")
+            .filter(|&i| matches!(self.items[i].lane.as_str(), "focus" | "new"))
             .collect();
-        focus.sort_by_key(|&i| self.items[i].due.is_empty());
+        focus.sort_by_key(|&i| (self.items[i].due.is_empty(), self.items[i].lane == "new"));
         let fyi = (0..self.items.len()).filter(|&i| self.items[i].lane == "fyi");
         self.focus = focus.len();
         self.rows = focus.into_iter().chain(fyi).collect();

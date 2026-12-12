@@ -42,6 +42,8 @@ use crate::{agent, auth, mime, smtp};
 /// No one connected and nothing to do this long: exit.
 const LINGER: Duration = Duration::from_secs(60);
 /// Someone looking: check for new mail this often.
+/// Agent runs at once while sorting a first sync.
+const RUNS: usize = 3;
 const EVERY: Duration = Duration::from_secs(120);
 /// Mail older than this isn't fetched.
 const DAYS: i64 = 30;
@@ -465,7 +467,7 @@ fn worker(e: &Shared, rx: &Receiver<Job>, wake: &UnixStream, jobs: &AtomicUsize)
 fn run(
     e: &Shared,
     ses: &mut HashMap<usize, Imap>,
-    set: &impl Fn(&str, Option<String>),
+    set: &(impl Fn(&str, Option<String>) + Sync),
     job: Job,
 ) -> Res<()> {
     match job {
@@ -645,7 +647,7 @@ fn send(
 fn sync(
     e: &Shared,
     ses: &mut HashMap<usize, Imap>,
-    set: &impl Fn(&str, Option<String>),
+    set: &(impl Fn(&str, Option<String>) + Sync),
     quiet: bool,
 ) -> Res<()> {
     let n = lock(e).accts.len();
@@ -658,64 +660,66 @@ fn sync(
             err.push(x);
             continue;
         }
-        // Sort what's new, a batch at a time, showing each as it lands.
-        loop {
-            let (batch, me) = {
-                let g = lock(e);
-                let addr = g.accts[a].addr.clone();
-                let b: Vec<(Item, String)> = g.boxes[a]
-                    .items
-                    .iter()
-                    .filter(|i| i.lane == Lane::New)
-                    .take(agent::BATCH)
-                    .map(|i| (i.clone(), store::text(&addr, i.uid)))
-                    .collect();
-                (b, me(&g.accts[a]))
-            };
-            if batch.is_empty() {
-                break;
-            }
-            set(
-                if agent::label().is_some() {
-                    "sorting"
-                } else {
-                    "syncing"
-                },
-                None,
-            );
-            let refs: Vec<(&Item, String)> = batch.iter().map(|(i, t)| (i, t.clone())).collect();
-            let v = if agent::label().is_some() {
-                agent::sort(&refs, &format!("{} <{}>", me.0, me.1))
-            } else {
-                batch.iter().map(|(i, _)| agent::rule(i)).collect()
-            };
-            let mut g = lock(e);
-            for v in v {
-                if let Some(i) = g.item((a, v.uid)) {
-                    (i.lane, i.kind, i.brief, i.due) = (v.lane, v.kind, v.brief, v.due);
-                    if i.draft.is_empty() {
-                        i.draft = v.draft;
-                    }
-                    if i.lane == Lane::Focus {
-                        let who = if i.name.is_empty() {
-                            i.addr.clone()
+        // Sort what's new: a few agent runs at once, each batch showing as it lands.
+        let (todo, me) = {
+            let g = lock(e);
+            let addr = g.accts[a].addr.clone();
+            let b: Vec<(Item, String)> = g.boxes[a]
+                .items
+                .iter()
+                .filter(|i| i.lane == Lane::New)
+                .map(|i| (i.clone(), store::text(&addr, i.uid)))
+                .collect();
+            (b, me(&g.accts[a]))
+        };
+        let me = format!("{} <{}>", me.0, me.1);
+        let agent = agent::label().is_some();
+        if !todo.is_empty() {
+            set(if agent { "sorting" } else { "syncing" }, None);
+        }
+        let news = std::sync::Mutex::new(&mut news);
+        for group in todo.chunks(agent::BATCH * RUNS) {
+            std::thread::scope(|sc| {
+                for batch in group.chunks(agent::BATCH) {
+                    let (me, news) = (&me, &news);
+                    sc.spawn(move || {
+                        let refs: Vec<(&Item, String)> =
+                            batch.iter().map(|(i, t)| (i, t.clone())).collect();
+                        let v = if agent {
+                            agent::sort(&refs, me)
                         } else {
-                            i.name.clone()
+                            batch.iter().map(|(i, _)| agent::rule(i)).collect()
                         };
-                        news.push((
-                            who,
-                            if i.brief.is_empty() {
-                                i.subject.clone()
-                            } else {
-                                i.brief.clone()
-                            },
-                        ));
-                    }
+                        let mut g = lock(e);
+                        for v in v {
+                            if let Some(i) = g.item((a, v.uid)) {
+                                (i.lane, i.kind, i.brief, i.due) = (v.lane, v.kind, v.brief, v.due);
+                                if i.draft.is_empty() {
+                                    i.draft = v.draft;
+                                }
+                                if i.lane == Lane::Focus {
+                                    let who = if i.name.is_empty() {
+                                        i.addr.clone()
+                                    } else {
+                                        i.name.clone()
+                                    };
+                                    let what = if i.brief.is_empty() {
+                                        i.subject.clone()
+                                    } else {
+                                        i.brief.clone()
+                                    };
+                                    news.lock()
+                                        .unwrap_or_else(|p| p.into_inner())
+                                        .push((who, what));
+                                }
+                            }
+                        }
+                        g.save(a);
+                        drop(g);
+                        set("sorting", None);
+                    });
                 }
-            }
-            g.save(a);
-            drop(g);
-            set("sorting", None);
+            });
         }
     }
     if quiet || lock(e).looking || news.is_empty() {

@@ -66,7 +66,8 @@ export default (root, post) => {
   }
   const cur = () => st.items.find(i => i.id == sel)
   const rows = () => {
-    const f = st.items.filter(i => i.lane == 'focus').sort((a, b) => !a.due - !b.due)
+    // Unsorted mail waits at the end of need-you until the agent has read it.
+    const f = st.items.filter(i => i.lane == 'focus' || i.lane == 'new').sort((a, b) => !a.due - !b.due || (a.lane == 'new') - (b.lane == 'new'))
     return [f, st.items.filter(i => i.lane == 'fyi')]
   }
   const paint = () => {
