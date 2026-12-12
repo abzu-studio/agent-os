@@ -7,7 +7,7 @@ import { ArrowLeft01Icon, FavouriteIcon, NextIcon, PauseIcon, PlayIcon, Previous
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButton, GlassTabs } from '@kit'
 import { GlassInput } from '@kit/glass-input'
 import { RangeSlider } from '@kit/controls/RangeSlider'
-import { Bar, send, useFeed } from '@shell'
+import { Bar, send, useAccent, useFeed } from '@shell'
 
 type Track = { id?: string; open?: string; title: string; by: string; art?: string; dur?: string }
 type Shelf = { title: string; items: Track[] }
@@ -26,6 +26,7 @@ function useSettle<T>(f: (v: T) => void, ms: number) {
 }
 
 export default function App() {
+  const accent = useAccent()
   const [s, setS] = useState<any>({})
   const [at, setAt] = useState(0)
   const [home, setHome] = useState<Shelf[] | null>(null)
@@ -117,10 +118,10 @@ export default function App() {
             <p className="mt-0.5 truncate text-[15px] text-muted-foreground">{on ? s.by : 'Nothing playing'}</p>
           </div>
           <div>
-            <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color="#3291ff" />
+            <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color={accent} />
             <div className="num mt-1 flex justify-between font-mono text-xs text-muted-foreground"><span>{clock(pos)}</span><span>{clock(dur)}</span></div>
           </div>
-          <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color="#3291ff" />
+          <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color={accent} />
         </section>
 
         <section className="panel flex min-h-0 flex-col gap-3 p-4">

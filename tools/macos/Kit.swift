@@ -31,6 +31,9 @@ import WebKit
         view.setValue(false, forKey: "drawsBackground")  // no white flash before the first paint
         let url = Bundle.main.url(forResource: "page", withExtension: "html")!
         view.loadFileURL(url, allowingReadAccessTo: url)
+        _ = Accent.shared
+        Accent.pages.append(self)
+        feed(["accent": Accent.hex])
     }
 
     /// Hand the page one message: a JSON object, as text.
@@ -57,6 +60,58 @@ import WebKit
         guard let o = m.body as? [String: Any] else { return }
         if let e = o["jsError"] { return NSLog("page: %@", "\(e)") }
         onMessage(o)
+    }
+}
+
+// MARK: The accent.
+
+/// The pages' accent colour: the Mac's own (System Settings, Appearance), or one
+/// picked in View > Accent. Every Agent OS app shares the pick and follows it live.
+@MainActor final class Accent: NSObject, NSMenuItemValidation {
+    static let shared = Accent()
+    static var pages: [Page] = []
+    static let choices: [(String, String?)] = [
+        ("Mac Accent", nil), ("Blue", "#3291ff"), ("Indigo", "#5e5ce6"), ("Purple", "#9b6dff"),
+        ("Pink", "#e05a9a"), ("Red", "#e5484d"), ("Orange", "#f0883e"), ("Green", "#2fae64"),
+        ("Teal", "#14a3a3"), ("Graphite", "#8a8a93"),
+    ]
+    private static let store = UserDefaults(suiteName: "dev.agent-os.mac") ?? .standard
+    private static let changed = Notification.Name("dev.agent-os.mac.accent")
+
+    static var hex: String {
+        if let h = store.string(forKey: "accent") { return h }
+        let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
+        return String(format: "#%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+
+    override init() {
+        super.init()
+        let push: @Sendable (Notification) -> Void = { _ in
+            MainActor.assumeIsolated { Accent.pages.forEach { $0.feed(["accent": Accent.hex]) } }
+        }
+        NotificationCenter.default.addObserver(forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main, using: push)
+        DistributedNotificationCenter.default().addObserver(forName: Accent.changed, object: nil, queue: .main, using: push)
+    }
+
+    /// View > Accent.
+    func menu() -> NSMenu {
+        let m = NSMenu(title: "Accent")
+        for (i, c) in Self.choices.enumerated() {
+            let item = m.addItem(withTitle: c.0, action: #selector(pick(_:)), keyEquivalent: "")
+            (item.target, item.tag) = (self, i)
+            if i == 0 { m.addItem(.separator()) }
+        }
+        return m
+    }
+
+    @objc func pick(_ item: NSMenuItem) {
+        Self.store.set(Self.choices[item.tag].1, forKey: "accent")
+        DistributedNotificationCenter.default().postNotificationName(Self.changed, object: nil, deliverImmediately: true)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.state = Self.choices[item.tag].1 == Self.store.string(forKey: "accent") ? .on : .off
+        return true
     }
 }
 
@@ -101,6 +156,9 @@ final class Grip: NSView {
     sub("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
                  ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
                  ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+    let view = NSMenu(title: "View")
+    view.addItem(withTitle: "Accent", action: nil, keyEquivalent: "").submenu = Accent.shared.menu()
+    bar.addItem(withTitle: "View", action: nil, keyEquivalent: "").submenu = view
     sub("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"),
                    ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])
     NSApp.mainMenu = bar

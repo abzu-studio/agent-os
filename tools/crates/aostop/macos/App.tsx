@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { GlassButton, GlassCard, GlassTabs } from '@kit'
 import { Switch } from '@kit/controls/Switch'
-import { Bar, bytes, send, Trace, useFeed } from '@shell'
+import { Bar, bytes, send, Trace, useAccent, useFeed } from '@shell'
 
 type Proc = { pid: number; name: string; cpu: number; mem: number; agent: boolean }
 type Top = { cpu: number; load: number; agent: [number, number]; mem: [number, number]; swap: [number, number]; cores: number[]; p: Proc[] }
@@ -14,6 +14,7 @@ const pct = (x: number) => (x * 100).toFixed(0)
 const PILLS = ['brand', 'tone', 'soft', 'tone', 'brand', 'soft', 'tone', 'soft']
 
 export default function App() {
+  const accent = useAccent()
   const [t, setT] = useState<Top | null>(null)
   const [h, setH] = useState({ cpu: [] as number[], acpu: [] as number[], mem: [] as number[], amem: [] as number[] })
   const [sort, setSort] = useState<'cpu' | 'mem'>('cpu')
@@ -38,7 +39,7 @@ export default function App() {
   const bar = (
     <Bar name="aostop">
       <GlassTabs aria-label="Sort by" className="mx-auto" value={sort} onValueChange={setSort} options={[{ value: 'cpu', label: 'CPU' }, { value: 'mem', label: 'Memory' }]} />
-      <Switch label="Agents only" size="sm" color="#3291ff" checked={agents} onChange={setAgents} />
+      <Switch label="Agents only" size="sm" color={accent} checked={agents} onChange={setAgents} />
     </Bar>
   )
   if (!t) return bar

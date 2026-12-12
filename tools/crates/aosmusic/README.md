@@ -91,4 +91,4 @@ when needed; the app watches only while its window shows, and the music
 plays on without it. The media keys and Control Center's Now Playing control
 it. Playback needs mpv and yt-dlp from [Homebrew](https://brew.sh)
 (`brew install mpv yt-dlp`; the app says so when they are missing). Sign-in
-opens Google's page in Brave, Chrome or Edge, whichever is installed.
+opens Google's page in Brave, Chrome or Edge, whichever is installed. Its accent colour follows your Mac's (System Settings, Appearance), or pick one in View > Accent; every Agent OS app shares the pick.

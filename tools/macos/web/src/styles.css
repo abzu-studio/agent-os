@@ -23,12 +23,12 @@
   --background: #fbfbfc; --foreground: #0b0b0c; --muted: #f3f3f5; --muted-foreground: #66666e;
   --border: rgb(0 0 0 / .08); --stage: #ececee; --surface: #fff; --brand: #3291ff;
   /* One colour, the kit's blue, and its quiet tones: the agents, the selection and what clear glass bends. */
-  --soft: #a9cdff; --tone: #d9d9de; --danger: #e5484d;
+  --soft: var(--soft-light, #a9cdff); --tone: #d9d9de; --danger: #e5484d;
 }
 [data-theme=dark] {
   --background: #08090a; --foreground: #f4f4f5; --muted: #131416; --muted-foreground: #8e8f98;
   --border: rgb(255 255 255 / .075); --stage: #121315; --surface: #0d0e10;
-  --soft: #24446e; --tone: #26272c;
+  --soft: var(--soft-dark, #24446e); --tone: #26272c;
 }
 @theme inline {
   --color-background: var(--background); --color-foreground: var(--foreground);
