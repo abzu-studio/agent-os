@@ -70,6 +70,8 @@ struct Model {
     cursor: usize,
     /// Searching: what's typed after `/`.
     query: Option<String>,
+    /// All mail rather than the brief.
+    all: bool,
     undo: bool,
     unsorted: usize,
 }
@@ -89,21 +91,24 @@ impl Model {
     /// Rows from the items: the brief, or what a search finds.
     fn layout(&mut self, keep: Option<String>) {
         self.unsorted = self.items.iter().filter(|i| i.lane == "new").count();
-        if let Some(q) = self
-            .query
-            .as_deref()
-            .map(str::to_lowercase)
-            .filter(|q| !q.is_empty())
-        {
+        if self.all {
+            // Everything kept, newest first (the engine sends them so), or what a search finds.
+            let q = self.query.as_deref().unwrap_or("").to_lowercase();
             let hit = |i: &It| {
-                [&i.name, &i.addr, &i.subject, &i.brief]
-                    .iter()
-                    .any(|f| f.to_lowercase().contains(&q))
+                q.is_empty()
+                    || [&i.name, &i.addr, &i.subject, &i.brief]
+                        .iter()
+                        .any(|f| f.to_lowercase().contains(&q))
             };
             self.rows = (0..self.items.len())
                 .filter(|&i| hit(&self.items[i]))
                 .collect();
             self.focus = self.rows.len();
+            if let Some(id) = keep
+                && let Some(r) = self.rows.iter().position(|&i| self.items[i].id == id)
+            {
+                self.sel = r;
+            }
             self.sel = self.sel.min(self.rows.len().saturating_sub(1));
             return;
         }
@@ -168,6 +173,8 @@ struct App {
     hits: Vec<(Rect, Hit)>,
     hover: Option<Hit>,
     pos: (f32, f32),
+    /// The keys overlay (`?`).
+    help: bool,
 }
 
 /// The engine's socket; systemd starts it, else start it here.
@@ -236,6 +243,7 @@ pub fn run() -> Res<()> {
         hits: Vec::new(),
         hover: None,
         pos: (0.0, 0.0),
+        help: false,
     };
     let watch = aoskit::ThemeWatch::new().map_err(|e| e.to_string())?;
     let born = Instant::now();
@@ -437,7 +445,7 @@ impl App {
                 self.tell(&format!("new {j}"));
                 (self.mode, self.m.cursor, self.m.field) = (Mode::Brief, 0, 0);
             }
-            Mode::Queue | Mode::Brief => {
+            Mode::Queue | Mode::Brief | Mode::All => {
                 let empty = self.m.edit.as_ref().map_or_else(
                     || self.m.cur().is_none_or(|i| i.draft.trim().is_empty()),
                     |e| e.1.trim().is_empty(),
@@ -473,7 +481,7 @@ impl App {
 
     fn open(&mut self) {
         match self.mode {
-            Mode::Brief if !self.m.rows.is_empty() => {
+            Mode::Brief | Mode::All if !self.m.rows.is_empty() => {
                 self.mode = Mode::Queue;
                 self.want_body();
             }
@@ -499,11 +507,13 @@ impl App {
     fn back(&mut self) {
         match self.mode {
             _ if self.m.edit.is_some() => self.save_edit(),
+            Mode::Queue | Mode::Compose if self.m.all => self.mode = Mode::All,
             Mode::Queue | Mode::Compose => self.mode = Mode::Brief,
-            Mode::Brief if self.m.query.is_some() => {
+            Mode::All if self.m.query.is_some() => {
                 self.m.query = None;
                 self.m.layout(None);
             }
+            Mode::All => self.show(false),
             Mode::Brief => self.exit = true,
         }
         self.dirty = true;
@@ -568,7 +578,11 @@ impl App {
         if sym == Keysym::Escape {
             return self.back();
         }
-        if self.m.query.is_some() && self.mode == Mode::Brief && self.m.edit.is_none() {
+        if self.help {
+            self.help = false;
+            return;
+        }
+        if self.m.query.is_some() && self.mode == Mode::All && self.m.edit.is_none() {
             return self.search_key(sym, &utf);
         }
         if self.typing() {
@@ -592,10 +606,13 @@ impl App {
             Keysym::v => self.on_cur("open"),
             Keysym::p => self.on_cur("files"),
             Keysym::slash => {
-                self.mode = Mode::Brief;
                 self.m.query = Some(String::new());
-                self.m.sel = 0;
+                self.show(true);
             }
+            Keysym::Tab if matches!(self.mode, Mode::Brief | Mode::All) && self.m.accounts > 0 => {
+                self.show(self.mode == Mode::Brief);
+            }
+            Keysym::question => self.help = true,
             Keysym::l => self.act("later"),
             Keysym::i => self.act("focus"),
             Keysym::r => self.edit(),
@@ -633,6 +650,20 @@ impl App {
         self.m.sel = 0;
         self.m.layout(None);
         self.want_body();
+    }
+
+    /// The brief, or all mail.
+    fn show(&mut self, all: bool) {
+        self.save_edit();
+        if !all {
+            self.m.query = None;
+        }
+        self.m.all = all;
+        self.mode = if all { Mode::All } else { Mode::Brief };
+        self.m.sel = 0;
+        self.m.layout(None);
+        self.want_body();
+        self.dirty = true;
     }
 
     fn on_cur(&mut self, verb: &str) {
@@ -760,6 +791,7 @@ impl App {
             Hit::Brief => self.tell("brief"),
             Hit::Undo => self.tell("undo"),
             Hit::Draft => self.draft(),
+            Hit::View(m) => self.show(m == Mode::All),
             Hit::Add => self.add(),
             Hit::Field(n) => {
                 self.m.field = n;
@@ -809,6 +841,7 @@ impl App {
                 (h.elapsed().as_secs_f32() / HOLD.as_secs_f32()).min(1.0)
             }),
             hover: self.hover,
+            help: self.help,
             query: self.m.query.as_deref(),
             undo: self.m.undo,
             unsorted: self.m.unsorted,
@@ -865,7 +898,7 @@ pub fn preview(out: &str) -> Res<()> {
     let mode = match std::env::var("AOSMAIL_MODE").as_deref() {
         Ok("queue") => Mode::Queue,
         Ok("compose") => Mode::Compose,
-        Ok("empty") => Mode::Brief,
+        Ok("all") => Mode::All,
         _ => Mode::Brief,
     };
     let now = serve::now();
@@ -997,6 +1030,7 @@ pub fn preview(out: &str) -> Res<()> {
     ];
     let v = serde_json::json!({"accounts": if std::env::var("AOSMAIL_MODE").as_deref() == Ok("empty") { vec![] } else { vec!["me@x"] }, "agent": "Claude", "busy": std::env::var("AOSMAIL_BUSY").unwrap_or_default(), "offset": 0, "items": items.iter().map(|i| serde_json::json!({"id": i.id, "lane": i.lane, "kind": i.kind, "name": i.name, "addr": i.addr, "subject": i.subject, "date": i.date, "brief": i.brief, "due": i.due, "draft": i.draft, "seen": i.name != "Leo Brandt", "atts": if i.name == "Maya Okafor" { vec!["renewal-v3.pdf"] } else { vec![] }})).collect::<Vec<_>>()});
     m.query = std::env::var("AOSMAIL_QUERY").ok();
+    m.all = mode == Mode::All;
     m.state(&v);
     let body = "Hi,\n\nFollowing up on Tuesday's call. Legal is fine with the 36-month term as long as pricing holds at the current tier. Could you confirm by Friday so we can countersign before the quarter closes?\n\nAlso: do you want it to start on the 1st, or roll from the current end date?\n\nBest,\nMaya";
     if mode == Mode::Compose {
@@ -1040,6 +1074,7 @@ pub fn preview(out: &str) -> Res<()> {
             .unwrap_or(0.0),
         hover: None,
         phase: 0.3,
+        help: std::env::var_os("AOSMAIL_HELP").is_some(),
         query: m.query.as_deref(),
         undo: std::env::var_os("AOSMAIL_UNDO").is_some(),
         unsorted: m.unsorted,

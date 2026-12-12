@@ -414,6 +414,10 @@ pub fn parse(raw: &[u8]) -> Mail {
     let (mut plain, mut htm, mut atts) = (None, None, Vec::new());
     walk(raw, &mut plain, &mut htm, &mut atts, false, 0);
     let text = match (plain, htm) {
+        // Some senders escape their plain text as if it were HTML.
+        (Some(p), _) if !p.trim().is_empty() && (p.contains("&amp;") || p.contains("&#")) => {
+            tidy(&p.lines().map(ent).collect::<Vec<_>>().join("\n"))
+        }
         (Some(p), _) if !p.trim().is_empty() => tidy(&p.replace("\r\n", "\n")),
         (_, Some(h)) => html(&h),
         (p, _) => p.unwrap_or_default(),
@@ -631,6 +635,8 @@ mod tests {
             (m.text.as_str(), m.atts.as_slice()),
             ("Café softbreak", &["a.pdf".to_owned()][..])
         );
+        let m = parse(b"Subject: x\n\nHealth &amp; Sleep &#8212; ok\nline two\n");
+        assert_eq!(m.text, "Health & Sleep \u{2014} ok\nline two");
         // Cut short by a partial fetch, inside an attachment: the text still reads.
         let m = parse(b"Subject: x\nContent-Type: multipart/mixed; boundary=z\n\n--z\nContent-Type: text/plain\n\nHello\n--z\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0x");
         assert_eq!(

@@ -28,6 +28,8 @@ pub enum Hit {
     Brief,
     Undo,
     Draft,
+    /// The strip's view tabs.
+    View(Mode),
 }
 
 #[derive(Clone, Default, serde::Deserialize)]
@@ -61,6 +63,8 @@ impl It {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
     Brief,
+    /// Everything kept, newest first, or what a search finds.
+    All,
     Queue,
     Compose,
 }
@@ -97,6 +101,8 @@ pub struct View<'a> {
     pub cursor: usize,
     /// Searching: the words typed after `/`.
     pub query: Option<&'a str>,
+    /// The keys, over everything (`?`).
+    pub help: bool,
     /// Something undo can take back.
     pub undo: bool,
     /// New mail the agent hasn't read yet.
@@ -166,6 +172,47 @@ pub fn when(t: i64, now: i64, off: i64) -> String {
             )
         }
     }
+}
+
+/// A day line in all mail: today, yesterday, else the weekday and date.
+pub fn when_day(t: i64, now: i64, off: i64) -> String {
+    let (d, today) = ((t + off).div_euclid(86400), (now + off).div_euclid(86400));
+    match today - d {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        _ => {
+            let (_, m, dd) = crate::mime::civil(d);
+            let wd = ["thu", "fri", "sat", "sun", "mon", "tue", "wed"][d.rem_euclid(7) as usize];
+            let mo = [
+                "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+            ];
+            format!("{wd} {} {dd}", mo[m as usize - 1])
+        }
+    }
+}
+
+/// What this message itself says: without the quoted thread below it
+/// ("On … wrote:", "> " lines, a forwarded original) or the signature after "-- ".
+/// Says whether anything was cut.
+pub fn own(s: &str) -> (&str, bool) {
+    let mut at = 0;
+    let mut end = s.len();
+    for l in s.split_inclusive('\n') {
+        let x = l.trim();
+        let quote = x.starts_with('>')
+            || x.ends_with("wrote:")
+            || x.ends_with("escribió:")
+            || x.starts_with("-----Original Message")
+            || x.starts_with("---------- Forwarded")
+            || l.trim_end_matches(['\r', '\n']) == "-- ";
+        if quote && at > 0 {
+            end = at;
+            break;
+        }
+        at += l.len();
+    }
+    let own = s[..end].trim_end();
+    (own, own.len() < s.trim_end().len())
 }
 
 /// At most `n` characters, with an ellipsis when cut.
@@ -326,6 +373,21 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     // The strip: name, what's going on, the agent at work.
     let cy = TOP / 2.0 + 4.0;
     let mut x = M + p.caps(M, cy, "mail", t.text) + 28.0;
+    // The two views, Brief first; Tab switches.
+    if v.accounts > 0 && matches!(v.mode, Mode::Brief | Mode::All) {
+        for (label, m) in [("brief", Mode::Brief), ("all mail", Mode::All)] {
+            let w = p.caps_w(label);
+            let on = v.mode == m;
+            p.caps(x, cy, label, if on { t.text } else { t.dim });
+            if on {
+                p.fill((x, cy + 12.0, w, 2.0), p.col(t.accent));
+            }
+            p.hits
+                .push(((x - 8.0, cy - 16.0, w + 16.0, 32.0), Hit::View(m)));
+            x += w + 22.0;
+        }
+        x += 10.0;
+    }
     let busy = !v.busy.is_empty();
     let status = if v.accounts == 0 {
         "no account yet".to_owned()
@@ -334,9 +396,10 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     } else {
         let n = v.rows[..v.focus].len();
         match v.mode {
-            Mode::Brief if v.query.is_some() => format!("search · {}_", v.query.unwrap_or("")),
+            Mode::All if v.query.is_some() => format!("/ {}_", v.query.unwrap_or("")),
+            Mode::All => "? keys".into(),
             Mode::Brief => format!(
-                "brief · {} need you{}",
+                "{} need you{} · ? keys",
                 n,
                 if v.later > 0 {
                     format!(" · {} later", v.later)
@@ -397,7 +460,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
                 false,
             );
         }
-    } else if v.mode == Mode::Brief && v.accounts > 0 {
+    } else if matches!(v.mode, Mode::Brief | Mode::All) && v.accounts > 0 {
         // Right to left: sync, new, then undo and the agent's brief when they apply.
         let mut bx = right;
         let mut put = |p: &mut P, key: &str, label: &str, hit: Hit, primary: bool| {
@@ -418,8 +481,13 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     match v.mode {
         Mode::Brief if v.accounts == 0 => welcome(&mut p),
         Mode::Brief => brief(&mut p),
+        Mode::All => all(&mut p),
         Mode::Queue => queue(&mut p),
         Mode::Compose => compose(&mut p),
+    }
+    if v.help {
+        p.hits.clear();
+        help(&mut p);
     }
     p.hits
 }
@@ -470,11 +538,6 @@ fn brief(p: &mut P) {
         p.ticks((x, y, lw, h), t.dim);
         let n = b - a;
         let big = if si == 0 { 44.0 } else { 26.0 };
-        let label = if si == 0 && v.query.is_some() {
-            "found"
-        } else {
-            label
-        };
         p.text(big, x + 24.0, y + 40.0, &n.to_string(), t.text);
         p.caps(
             x + 30.0 + p.adv(big) * n.to_string().len() as f32,
@@ -488,9 +551,7 @@ fn brief(p: &mut P) {
                 14.0,
                 x + 24.0,
                 ry + 20.0,
-                if v.query.is_some() {
-                    "Nothing matches."
-                } else if v.busy.is_empty() {
+                if v.busy.is_empty() {
                     "Nothing needs you. Enjoy it."
                 } else {
                     "Reading your mail…"
@@ -506,37 +567,7 @@ fn brief(p: &mut P) {
             0
         };
         for r in (a + first..b).take(fit) {
-            let it = &v.items[v.rows[r]];
-            let rr = (x + 8.0, ry, lw - 16.0, row_h() - 4.0);
-            let sel = r == v.sel;
-            if sel {
-                p.fill(rr, p.col(aoskit::mix(t.dark, t.accent, 0.14)));
-                p.fill((rr.0, rr.1, 2.0, rr.3), p.col(t.accent));
-            } else if v.hover == Some(Hit::Row(r)) {
-                p.fill(rr, p.col(aoskit::mix(t.dark, t.text, 0.05)));
-            }
-            let mut cx = x + 24.0;
-            if !it.seen {
-                p.fill((x + 13.0, ry + 15.0, 5.0, 5.0), p.col(t.accent));
-            }
-            if !it.due.is_empty() {
-                cx += p.chip(cx, ry + 20.0, &it.due, t.signal) + 12.0;
-            }
-            let head = if it.brief.is_empty() {
-                &it.subject
-            } else {
-                &it.brief
-            };
-            let cols = ((x + lw - 24.0 - cx) / p.adv(15.0)).floor() as usize;
-            let head = clip(head, cols);
-            p.text(15.0, cx, ry + 20.0, &head, if sel { t.text } else { t.fg });
-            let when = when(it.date, v.now, v.offset);
-            let ww = p.caps_w(&when);
-            p.caps(x + lw - 24.0 - ww, ry + 42.0, &when, t.dim);
-            let sub = format!("{} · {}", it.who(), it.subject);
-            let cols = ((lw - 72.0 - ww) / p.adv(12.5)).floor() as usize;
-            p.text(12.5, x + 24.0, ry + 42.0, &clip(&sub, cols), t.dim);
-            p.hits.push((rr, Hit::Row(r)));
+            row(p, r, x, ry, lw, false);
             ry += row_h();
         }
         y += h + 14.0;
@@ -567,8 +598,71 @@ fn brief(p: &mut P) {
             false,
         );
     }
-    // Right: the selection, read.
-    let rx = x + lw + 24.0;
+    side(p, x + lw + 24.0, top, bottom);
+}
+
+/// One row: unread mark, deadline, the brief (or subject), who and when.
+fn row(p: &mut P, r: usize, x: f32, ry: f32, lw: f32, lane: bool) {
+    let v = p.v;
+    let t = *v.t;
+    let it = &v.items[v.rows[r]];
+    let rr = (x + 8.0, ry, lw - 16.0, row_h() - 4.0);
+    let sel = r == v.sel;
+    if sel {
+        p.fill(rr, p.col(aoskit::mix(t.dark, t.accent, 0.14)));
+        p.fill((rr.0, rr.1, 2.0, rr.3), p.col(t.accent));
+    } else if v.hover == Some(Hit::Row(r)) {
+        p.fill(rr, p.col(aoskit::mix(t.dark, t.text, 0.05)));
+    }
+    let mut cx = x + 24.0;
+    if !it.seen {
+        p.fill((x + 13.0, ry + 15.0, 5.0, 5.0), p.col(t.accent));
+    }
+    if !it.due.is_empty() {
+        cx += p.chip(cx, ry + 20.0, &it.due, t.signal) + 12.0;
+    }
+    let head = if it.brief.is_empty() {
+        &it.subject
+    } else {
+        &it.brief
+    };
+    let cols = ((x + lw - 24.0 - cx) / p.adv(15.0)).floor() as usize;
+    p.text(
+        15.0,
+        cx,
+        ry + 20.0,
+        &clip(head, cols),
+        if sel { t.text } else { t.fg },
+    );
+    let mut when = if lane {
+        // The day is on its own line above.
+        let s = (it.date + v.offset).rem_euclid(86400);
+        format!("{:02}:{:02}", s / 3600, s / 60 % 60)
+    } else {
+        when(it.date, v.now, v.offset)
+    };
+    if lane {
+        // All mail: where each one is.
+        let l = match it.lane.as_str() {
+            "focus" => "needs you",
+            "fyi" => "worth knowing",
+            "filed" if !it.kind.is_empty() && it.kind != "earlier" => &it.kind,
+            l => l,
+        };
+        when = format!("{l} · {when}");
+    }
+    let ww = p.caps_w(&when);
+    p.caps(x + lw - 24.0 - ww, ry + 42.0, &when, t.dim);
+    let sub = format!("{} · {}", it.who(), it.subject);
+    let cols = ((lw - 72.0 - ww) / p.adv(12.5)).floor() as usize;
+    p.text(12.5, x + 24.0, ry + 42.0, &clip(&sub, cols), t.dim);
+    p.hits.push((rr, Hit::Row(r)));
+}
+
+/// Right of a list: the selection, read, with what to do with it.
+fn side(p: &mut P, rx: f32, top: f32, bottom: f32) {
+    let v = p.v;
+    let t = *v.t;
     let rw = v.w - M - rx;
     if rw < 260.0 {
         return;
@@ -588,7 +682,7 @@ fn brief(p: &mut P) {
     );
     let by = bottom - 28.0 - 40.0;
     let mut bx = rx + 30.0;
-    let focus = v.sel < v.focus;
+    let focus = matches!(it.lane.as_str(), "focus" | "later" | "new");
     bx += p.button(
         bx,
         by,
@@ -602,6 +696,126 @@ fn brief(p: &mut P) {
         p.button(bx, by, "l", "later", Hit::Later, false);
     } else {
         p.button(bx, by, "i", "needs me", Hit::Focus, false);
+    }
+}
+
+/// All mail: one list, newest first, with a line for each day.
+fn all(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let top = TOP + 12.0;
+    let bottom = v.h - M;
+    let lw = ((v.w - 2.0 * M) * 0.44).clamp(380.0, 640.0);
+    let x = M;
+    p.fill((x, top, lw, bottom - top), p.col(t.dark));
+    p.ticks((x, top, lw, bottom - top), t.dim);
+    let n = v.rows.len();
+    p.text(44.0, x + 24.0, top + 40.0, &n.to_string(), t.text);
+    let label = if v.query.is_some_and(|q| !q.is_empty()) {
+        "found"
+    } else {
+        "all mail"
+    };
+    p.caps(
+        x + 30.0 + p.adv(44.0) * n.to_string().len() as f32,
+        top + 42.0,
+        label,
+        t.text,
+    );
+    if n == 0 {
+        let s = if v.query.is_some() {
+            "Nothing matches."
+        } else {
+            "No mail kept yet."
+        };
+        p.text(14.0, x + 24.0, top + 96.0, s, t.dim);
+    }
+    // Rows and day lines share the height; keep the selection in view.
+    let day = |r: usize| (v.items[v.rows[r]].date + v.offset).div_euclid(86400);
+    let (y0, y1) = (top + 76.0, bottom - 8.0);
+    let mut first = 0;
+    loop {
+        let mut h = 0.0;
+        let mut last = None;
+        for r in first..=v.sel.min(n.saturating_sub(1)) {
+            if last != Some(day(r)) {
+                h += 30.0;
+                last = Some(day(r));
+            }
+            h += row_h();
+        }
+        if h <= y1 - y0 || first >= v.sel {
+            break;
+        }
+        first += 1;
+    }
+    let mut ry = y0;
+    let mut last = None;
+    for r in first..n {
+        if last != Some(day(r)) {
+            if ry + 30.0 + row_h() > y1 {
+                break;
+            }
+            last = Some(day(r));
+            let d = when_day(v.items[v.rows[r]].date, v.now, v.offset);
+            p.caps(x + 24.0, ry + 16.0, &d, t.dim);
+            p.fill(
+                (
+                    x + 32.0 + p.caps_w(&d),
+                    ry + 16.0,
+                    lw - 56.0 - p.caps_w(&d),
+                    1.0,
+                ),
+                p.col(aoskit::mix(t.dark, t.dim, 0.4)),
+            );
+            ry += 30.0;
+        }
+        if ry + row_h() > y1 {
+            break;
+        }
+        row(p, r, x, ry, lw, true);
+        ry += row_h();
+    }
+    side(p, x + lw + 24.0, top, bottom);
+}
+
+/// The keys, over the window.
+fn help(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let keys = [
+        ("⏎", "open the thread · edit the reply"),
+        ("tab", "brief / all mail"),
+        ("/", "search all mail"),
+        ("↑ ↓", "move"),
+        ("e", "done (archive)"),
+        ("# del", "delete"),
+        ("l", "later: back tomorrow morning"),
+        ("i", "needs me"),
+        ("u", "read / unread"),
+        ("z", "undo"),
+        ("b", "agent: brief what's new"),
+        ("d", "agent: draft a reply"),
+        ("t", "agent: another tone"),
+        ("r", "write the reply yourself"),
+        ("⇧⏎ hold", "send"),
+        ("v", "the original, in the browser"),
+        ("p", "save the attachments"),
+        ("n", "new message"),
+        ("s", "check for mail"),
+        ("f", "file all filed"),
+        ("esc", "back · close"),
+    ];
+    let w = 560.0;
+    let h = 64.0 + keys.len() as f32 * 26.0;
+    let (x, y) = ((v.w - w) / 2.0, ((v.h - h) / 2.0).max(TOP));
+    p.fill((x, y, w, h), p.col(t.light));
+    p.ticks((x, y, w, h), t.accent);
+    p.caps(x + 28.0, y + 30.0, "keys · ? to close", t.text);
+    for (n, (k, d)) in keys.iter().enumerate() {
+        let ky = y + 62.0 + n as f32 * 26.0;
+        p.caps(x + 28.0, ky, k, t.accent);
+        p.text(13.5, x + 150.0, ky, d, t.fg);
     }
 }
 
@@ -662,7 +876,7 @@ fn reader(p: &mut P, it: &It, (x, y, w, h): Rect, full: bool) {
     };
     let foot = if full { 0.0 } else { 72.0 };
     let body_bottom = y + h - draft_h - foot - if reply { 20.0 } else { 0.0 };
-    let body = v.body.unwrap_or("…");
+    let (body, cut) = own(v.body.unwrap_or("…"));
     let max = ((body_bottom - yy) / LH).floor().max(0.0) as usize;
     let (bs, bl) = if full { (BODY, LH) } else { (14.0, 22.0) };
     let max = if full {
@@ -678,6 +892,9 @@ fn reader(p: &mut P, it: &It, (x, y, w, h): Rect, full: bool) {
         } else {
             "more · enter"
         };
+        p.caps(x + w - p.caps_w(hint), body_bottom - 10.0, hint, t.dim);
+    } else if cut {
+        let hint = "quoted text hidden · v for the original";
         p.caps(x + w - p.caps_w(hint), body_bottom - 10.0, hint, t.dim);
     }
     if reply {
@@ -877,5 +1094,14 @@ mod tests {
         assert_eq!(wrap(s, 10).len(), 3);
         assert_eq!(wrap("a\n", 10), [(0, 1), (2, 2)]);
         assert_eq!(when(86400 * 3 + 3600, 86400 * 3 + 7200, 0), "01:00");
+        assert_eq!(
+            own("Yes.\n\nOn Tue, Maya wrote:\n> Can you sign?"),
+            ("Yes.", true)
+        );
+        assert_eq!(own("Hi\n-- \nMe"), ("Hi", true));
+        assert_eq!(
+            own("> a quote first\nreply"),
+            ("> a quote first\nreply", false)
+        );
     }
 }

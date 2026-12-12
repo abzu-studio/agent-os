@@ -44,6 +44,7 @@ const CSS = `
 .ml .top input:focus{box-shadow:inset 0 0 0 1px var(--accent)}
 .ml .top button{height:48px;padding:0 16px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bright_foreground)}
 .ml .top button.pri{background:var(--accent);color:var(--background)}
+.ml .day{margin:12px 16px 4px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dark_foreground)}
 .ml .r.un p::before{content:'';flex:none;width:5px;height:5px;background:var(--accent);margin-left:-11px}
 `
 // How long Send is held before it sends; let go earlier and nothing is sent.
@@ -59,7 +60,7 @@ export default (root, post) => {
   const send = t => post(new TextEncoder().encode(t))
   root.replaceChildren(h('style', '', null, CSS))
   const ml = h('div', 'ml', root)
-  let st = { items: [] }, sel = null, bodies = {}, typed = null, q = ''
+  let st = { items: [] }, sel = null, bodies = {}, typed = null, q = '', all = false
   const when = t => {
     const d = new Date(t * 1000), now = new Date()
     if (d.toDateString() == now.toDateString()) return d.toTimeString().slice(0, 5)
@@ -73,9 +74,10 @@ export default (root, post) => {
   }
   const cur = () => st.items.find(i => i.id == sel)
   const rows = () => {
-    if (q) {
+    if (all) {
+      // All mail, newest first (the engine sends them so), or what a search finds.
       const w = q.toLowerCase()
-      return [st.items.filter(i => [i.name, i.addr, i.subject, i.brief].some(f => f?.toLowerCase().includes(w))), []]
+      return [st.items.filter(i => !w || [i.name, i.addr, i.subject, i.brief].some(f => f?.toLowerCase().includes(w))), []]
     }
     // Unsorted mail waits at the end of need-you until the agent has read it.
     const f = st.items.filter(i => i.lane == 'focus' || i.lane == 'new').sort((a, b) => !a.due - !b.due || (a.lane == 'new') - (b.lane == 'new'))
@@ -89,10 +91,13 @@ export default (root, post) => {
       return
     }
     const ls = h('div', 'ls')
-    const top = h('div', 'top', ls), find = h('input', '', top)
+    const top = h('div', 'top', ls)
+    for (const [label, a] of [['Brief', false], ['All mail', true]])
+      h('button', 'gl' + (all == a ? ' pri' : ''), top, label).onclick = () => { keep(); all = a; q = ''; sel = null; paint() }
+    const find = h('input', '', top)
     find.placeholder = 'Search'
     find.value = q
-    find.oninput = () => { q = find.value; sel = null; paint(); const f = ml.querySelector('.top input'); f.focus(); f.setSelectionRange(q.length, q.length) }
+    find.oninput = () => { q = find.value; all = true; sel = null; paint(); const f = ml.querySelector('.top input'); f.focus(); f.setSelectionRange(q.length, q.length) }
     const fresh = st.items.filter(i => i.lane == 'new').length
     if (fresh && st.agent) h('button', 'gl pri', top, `Brief ${fresh} new`).onclick = () => send('brief')
     if (st.undo) h('button', 'gl', top, 'Undo').onclick = () => send('undo')
@@ -100,7 +105,10 @@ export default (root, post) => {
       const t = h('h3', big ? '' : 's', ls)
       h('b', '', t, String(list.length))
       h('span', '', t, label)
+      let day = ''
       for (const i of list) {
+        const d = new Date(i.date * 1000).toDateString()
+        if (all && d != day) { day = d; h('div', 'day', ls, d == new Date().toDateString() ? 'Today' : d.slice(0, 10)) }
         const r = h('button', 'gl r' + (i.id == sel ? ' on' : '') + (i.seen ? '' : ' un'), ls)
         const p = h('p', '', r)
         if (i.due) h('i', 'due', p, i.due)
@@ -109,8 +117,9 @@ export default (root, post) => {
         r.onclick = () => { keep(); sel = i.id; typed = null; paint() }
       }
     }
-    sec(focus, q ? 'found' : 'need you', true)
+    sec(focus, all ? (q ? 'found' : 'all mail') : 'need you', true)
     if (fyi.length) sec(fyi, 'worth knowing', false)
+    if (all) { ml.replaceChildren(ls, reader()); return }
     const filed = st.items.filter(i => i.lane == 'filed'), later = st.items.filter(i => i.lane == 'later').length
     const fl = h('div', 'gl fl', ls)
     h('span', '', fl, `filed ${filed.length}${later ? ` · later ${later}` : ''}`)

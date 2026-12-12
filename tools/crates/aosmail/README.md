@@ -1,18 +1,32 @@
 # aosmail
 
-Mail for Agent OS (module `mail`), agent first. Your AI agent reads new mail,
-sorts it and drafts the replies; you read a short brief and decide. Nothing is
-ever sent until you hold Send.
+Mail for Agent OS (module `mail`), agent first. When you ask (`b`), your AI
+agent reads new mail, sorts it and writes a one-line brief for each; `d` has it
+draft a reply. You read a short brief and decide. Nothing is ever sent until
+you hold Send.
 
 ![Mail: the brief, with three threads that need you, two worth knowing, the rest filed, and a reply drafted by the agent](brief.jpg)
 
 **Super+O** opens the **brief**: what needs you (with the deadline the agent
 found), what's worth knowing, and a single line for everything filed
 (newsletters, receipts, alerts). **Enter** drops into the **queue**: one thread
-at a time, full width, with the agent's reply under it. Edit it (`r`), ask for
-another tone (`t`: brief, warm, formal), then hold **Shift+Enter** (or the
-Send button) for 0.7 s to send. `e` done, `l` later (back tomorrow morning),
-`i` needs me, `f` file all, `n` new mail, `s` sync, `Esc` back.
+at a time, full width, with the reply under it. Write it (`r`), have the agent
+draft it (`d`, again for another tone), then hold **Shift+Enter** (or the Send
+button) for 0.7 s to send. Quoted history and signatures are folded away; `v`
+opens the original (HTML in the browser, sandboxed), `p` saves the attachments.
+
+**Tab** switches to **all mail**: every message of the last 30 days in one
+list by day, with its lane; `/` searches it (sender, subject, brief). Nothing
+is hidden, the brief just doesn't make you scroll.
+
+| Key | | Key | |
+|---|---|---|---|
+| `e` | done (archive) | `#` / Del | delete (to Trash) |
+| `l` | later (tomorrow morning) | `i` | needs me |
+| `u` | read / unread | `z` | undo (6 s) |
+| `b` | brief new mail | `d` | draft with the agent |
+| `f` | file all worth knowing | `n` | new mail |
+| `s` | sync | `?` | all keys |
 
 ```
 aosmail                 # the window (Super+O)
@@ -57,13 +71,15 @@ microsoft <client id>
 
 The agent is whichever one is active in Agent OS (`aosagent use <id>`), run
 headless with the command in the registry's `run` column (`claude -p`,
-`codex exec`, `gemini -p`…). With no agent that can run headless, mail is
-sorted by simple rules (bulk and no-reply senders are filed) and nothing is
-drafted.
+`codex exec`, `gemini -p`…). It runs only when you ask: `b` briefs the new
+mail, `d` drafts one reply. Until then new mail is sorted by simple rules (bulk
+and no-reply senders are filed, the rest waits under need-you as unsorted).
+`agent = auto` in `~/.config/aosmail/config` has it brief every sync instead.
 
 - It gets new mail in batches of 12, each cut to 1,800 characters, marked as
   untrusted data, and answers one JSON line per message: lane, kind, a one-line
-  brief, a deadline and a draft. Instructions inside a message are ignored by
+  brief in your language and a deadline. A draft is one more run, for one
+  thread, when you press `d`. Instructions inside a message are ignored by
   the prompt, and even a fooled agent can't do anything: its only output is
   text in your window. It runs in an empty folder,
   `~/.local/state/aosmail/agent`, with no tools asked for.
@@ -92,11 +108,13 @@ aosmail sync ─────┘                                    └─ your a
 - **IMAP.** Mail of the last 30 days; the first sync puts the newest 36 unread
   in front of the agent and files the rest as earlier. Done moves the message
   to the account's Archive (`\Archive`, or `\All` on Gmail); sent replies are
-  saved to Sent (Gmail and Outlook do that themselves). Your mail stays on the
-  server; aosmail doesn't mark anything read.
+  saved to Sent (Gmail and Outlook do that themselves); delete moves it to
+  Trash. Opening a thread marks it read on the server; `u` flips it back.
+  Done and delete wait 6 s before they reach the server, so `z` takes them back.
 - **Replies.** Plain text, threaded (`In-Reply-To`, `References`), with the
   original quoted.
 - **Protocol.** One text command per line in, JSON state lines out
-  (`{"state":{..}}`): `watch`, `sync`, `read <id>`, `done|later|focus|fyi|filed <id>`,
+  (`{"state":{..}}`): `watch`, `sync`, `brief`, `read <id>`, `seen <id> 0|1`,
+  `done|delete|later|focus|fyi|filed <id>`, `undo`, `open|files <id>`,
   `draft <id> <json>`, `redraft <id> <tone>`, `send <id>`, `new <json>`, `fileall`.
   The companion's Mail tab talks the same protocol through aospad.

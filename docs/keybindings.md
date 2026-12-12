@@ -82,7 +82,7 @@ The keybinds wallpaper (**Super+Shift+W**) keeps them on screen.
 
 | Keys | Module | Does |
 |---|---|---|
-| **Super+O** | `mail` | Mail: the brief, then one thread at a time |
+| **Super+O** | `mail` | Mail: the brief, then one thread at a time; Tab for all mail, ? for its keys |
 | **Super+Y** | `music` | YouTube Music: your feed, search and play |
 | **Super+Shift+Space** | `1password` | 1Password quick access |
 | **Super+Shift+P** | `1password` | Open 1Password |
