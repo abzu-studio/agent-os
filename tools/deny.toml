@@ -14,6 +14,8 @@ exceptions = [
     # Build-time only (system-deps finds GStreamer for aoscast); Apache-2.0 plus a
     # permissive exception.
     {crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"]},
+    # rustls' constant-time comparisons (aosmail's TLS); permissive.
+    {crate = "subtle", allow = ["BSD-3-Clause"]},
 ]
 
 [bans]
