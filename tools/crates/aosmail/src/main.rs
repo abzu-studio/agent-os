@@ -26,7 +26,8 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: aosmail [command]
   (none)            the window: your agent's brief, then one thread at a time
-  add               add an account (in a terminal): address, server, password or sign-in
+  add [address]     add an account (in a terminal): the servers of known providers
+                    (also on your own domain) fill in, then a password or sign-in
   remove <address>  remove an account and its keyring entries
   accounts          list accounts
   sync              fetch and sort new mail now; notifies if something needs you
@@ -39,7 +40,7 @@ fn main() -> ExitCode {
     let r = match a.first().map(String::as_str) {
         None => ui::run(),
         Some("serve") => serve::serve(),
-        Some("add") => setup::add(),
+        Some("add") => setup::add(a.get(1).map(String::as_str)),
         Some("remove") => setup::remove(a.get(1).map_or("", String::as_str)),
         Some("accounts") => {
             for x in store::accounts() {

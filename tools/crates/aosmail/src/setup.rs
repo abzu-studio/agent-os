@@ -10,10 +10,21 @@ use crate::net::Res;
 use crate::store::{Account, Login, accounts, config, hostport};
 use crate::{auth, serve};
 
-/// (domains, IMAP, SMTP, login, the note shown before asking).
-const KNOWN: &[(&[&str], &str, &str, Login, &str)] = &[
+/// (domains, MX label that marks the provider for your own domain, IMAP,
+/// SMTP, login, the note shown before asking).
+type Provider = (
+    &'static [&'static str],
+    &'static [u8],
+    &'static str,
+    &'static str,
+    Login,
+    &'static str,
+);
+
+const KNOWN: &[Provider] = &[
     (
         &["gmail.com", "googlemail.com"],
+        b"\x06google",
         "imap.gmail.com:993",
         "smtp.gmail.com:465",
         Login::Google,
@@ -21,6 +32,7 @@ const KNOWN: &[(&[&str], &str, &str, Login, &str)] = &[
     ),
     (
         &["outlook.com", "hotmail.com", "live.com", "msn.com"],
+        b"\x07outlook",
         "outlook.office365.com:993",
         "smtp-mail.outlook.com:587",
         Login::Microsoft,
@@ -28,6 +40,7 @@ const KNOWN: &[(&[&str], &str, &str, Login, &str)] = &[
     ),
     (
         &["icloud.com", "me.com", "mac.com"],
+        b"\x06icloud",
         "imap.mail.me.com:993",
         "smtp.mail.me.com:587",
         Login::Password,
@@ -35,6 +48,7 @@ const KNOWN: &[(&[&str], &str, &str, Login, &str)] = &[
     ),
     (
         &["fastmail.com", "fastmail.fm"],
+        b"\x0fmessagingengine",
         "imap.fastmail.com:993",
         "smtp.fastmail.com:465",
         Login::Password,
@@ -42,6 +56,7 @@ const KNOWN: &[(&[&str], &str, &str, Login, &str)] = &[
     ),
     (
         &["yahoo.com", "ymail.com"],
+        b"\x08yahoodns",
         "imap.mail.yahoo.com:993",
         "smtp.mail.yahoo.com:465",
         Login::Password,
@@ -79,8 +94,38 @@ fn password(q: &str) -> Res<String> {
     }
 }
 
-pub fn add() -> Res<()> {
-    let addr = ask("Email address", "");
+/// The raw answer to an MX query for `dom`, from the first resolver in
+/// /etc/resolv.conf: enough to spot a provider's label in its mail servers.
+fn mx(dom: &str) -> Vec<u8> {
+    let ns = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    let Some(ip) = ns.lines().find_map(|l| {
+        l.strip_prefix("nameserver")?
+            .trim()
+            .parse::<std::net::IpAddr>()
+            .ok()
+    }) else {
+        return vec![];
+    };
+    let mut q = vec![0x4d, 0x58, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    for l in dom.split('.') {
+        q.push(l.len() as u8);
+        q.extend_from_slice(l.as_bytes());
+    }
+    q.extend_from_slice(&[0, 0, 15, 0, 1]);
+    let mut b = vec![0; 1500];
+    let n = std::net::UdpSocket::bind(if ip.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
+        .and_then(|u| {
+            u.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
+            u.send_to(&q, (ip, 53))?;
+            u.recv(&mut b)
+        })
+        .unwrap_or(0);
+    b.truncate(n);
+    b
+}
+
+pub fn add(addr: Option<&str>) -> Res<()> {
+    let addr = addr.map_or_else(|| ask("Email address", ""), str::to_owned);
     let dom = addr
         .rsplit_once('@')
         .map(|x| x.1.to_ascii_lowercase())
@@ -90,12 +135,36 @@ pub fn add() -> Res<()> {
             "{addr} is already added (aosmail remove {addr} first)"
         ));
     }
-    let name = ask("Your name, as recipients see it", "");
-    let known = KNOWN.iter().find(|k| k.0.contains(&dom.as_str()));
+    let gecos = Command::new("getent")
+        .args(["passwd", &std::env::var("USER").unwrap_or_default()])
+        .output();
+    let gecos = gecos.map(|o| {
+        String::from_utf8_lossy(&o.stdout)
+            .split(':')
+            .nth(4)
+            .unwrap_or("")
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .to_owned()
+    });
+    let name = ask(
+        "Your name, as recipients see it",
+        &gecos.unwrap_or_default(),
+    );
+    let known = KNOWN
+        .iter()
+        .find(|k| k.0.contains(&dom.as_str()))
+        .or_else(|| {
+            let a = mx(&dom);
+            KNOWN
+                .iter()
+                .find(|k| a.windows(k.1.len()).any(|w| w.eq_ignore_ascii_case(k.1)))
+        });
     let (imap, smtp, mut login) = match known {
         Some(k) => {
-            println!("{}", k.4);
-            (k.1.to_owned(), k.2.to_owned(), k.3.clone())
+            println!("{}\nServers: {} and {}", k.5, k.2, k.3);
+            (k.2.to_owned(), k.3.to_owned(), k.4.clone())
         }
         None => (
             ask("IMAP server (TLS)", &format!("imap.{dom}:993")),
