@@ -1,151 +1,148 @@
-// The Agent OS kit for macOS apps: Liquid Glass panes, the Agent OS colours,
-// type, traces and meters, and the engine: the tool's own Rust binary, bundled
-// in Contents/Helpers, run once per command or, for a live feed, only while a
-// window is on screen.
-// Every macOS app compiles this file once with its own App.swift
-// (scripts/macos-app); nothing here knows one tool.
-//
-// Why Swift here, against "Rust first": Liquid Glass bends and blurs what is
-// behind the window, and only the system's own glass (macOS 26) can see there,
-// drawn by the window server on the GPU. A Rust shell could only fake it over
-// its own pixels. So the shell is the thinnest SwiftUI, and all the logic stays
-// in the tool's Rust code, shared with Linux.
+// The Agent OS Mac apps' shared kit. An app is a window (or a menu-bar panel)
+// of the system's WebKit showing its page, built with the Liquid Glass React
+// kit (tools/macos/web, its WebGL glass), over the tool's own Rust binary in
+// Contents/Helpers. The page and the app talk through window.aos.feed (in)
+// and webkit.messageHandlers.aos (out); see tools/macos/web/src/shell.tsx.
 
 import AppKit
-import Observation
-import SwiftUI
+import WebKit
 
-// MARK: Colours: ultramarine accent, orchid signal for agents (night, day).
+// MARK: The page.
 
-extension Color {
-    init(night: UInt32, day: UInt32) {
-        self.init(nsColor: NSColor(name: nil) { a in
-            let v = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day
-            return NSColor(
-                srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255,
-                blue: CGFloat(v & 255) / 255, alpha: 1)
-        })
+/// The app's page, served from Resources/web over app:// (its module scripts
+/// need an origin; file:// gives none).
+@MainActor final class Page: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    let view: WKWebView
+    /// Every message the page sends.
+    var onMessage: ([String: Any]) -> Void = { _ in }
+    private var loaded = false
+    private var waiting: [String] = []
+
+    override init() {
+        let c = WKWebViewConfiguration()
+        c.setURLSchemeHandler(Files(), forURLScheme: "app")
+        view = WKWebView(frame: .zero, configuration: c)
+        super.init()
+        c.userContentController.add(self, name: "aos")
+        view.navigationDelegate = self
+        view.setValue(false, forKey: "drawsBackground")  // no white flash before the first paint
+        view.load(URLRequest(url: URL(string: "app://page/index.html")!))
     }
-    static let accent = Color(night: 0x7d87f5, day: 0x2b39c0)
-    static let signal = Color(night: 0xe58bd6, day: 0xa42a8f)
+
+    /// Hand the page one message: a JSON object, as text.
+    func feed(_ json: String) {
+        guard loaded else { return waiting.append(json) }
+        view.evaluateJavaScript("aos.feed(\(json))")
+    }
+
+    func feed(_ obj: [String: Any]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: obj) else { return }
+        feed(String(decoding: d, as: UTF8.self))
+    }
+
+    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        loaded = true
+        waiting.forEach(feed)
+        waiting = []
+    }
+
+    func userContentController(_: WKUserContentController, didReceive m: WKScriptMessage) {
+        if let o = m.body as? [String: Any] { onMessage(o) }
+    }
 }
 
-// MARK: Glass: square panes, as everywhere in Agent OS.
+/// Serves Contents/Resources/web/<path> for app://page/<path>.
+final class Files: NSObject, WKURLSchemeHandler {
+    private static let root = Bundle.main.resourceURL!.appendingPathComponent("web")
+    private static let types = [
+        "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml",
+        "png": "image/png", "woff2": "font/woff2", "json": "application/json",
+    ]
 
-extension View {
-    /// A Liquid Glass pane over whatever is behind the window, optionally tinted.
-    func pane(_ tint: Color? = nil, interactive: Bool = false) -> some View {
-        var g = Glass.regular
-        if let tint { g = g.tint(tint.opacity(0.22)) }
-        if interactive { g = g.interactive() }
-        return glassEffect(g, in: Rectangle())
+    func webView(_: WKWebView, start task: any WKURLSchemeTask) {
+        let url = task.request.url!
+        let file = Files.root.appendingPathComponent(url.path).standardizedFileURL
+        guard file.path.hasPrefix(Files.root.path), let data = try? Data(contentsOf: file) else {
+            return task.didFailWithError(URLError(.fileDoesNotExist))
+        }
+        let type = Files.types[file.pathExtension] ?? "application/octet-stream"
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                        headerFields: ["Content-Type": type])!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_: WKWebView, stop _: any WKURLSchemeTask) {}
+}
+
+// MARK: Windows.
+
+/// The title bar's strip over the page: drags the window, as a title bar does.
+final class Grip: NSView {
+    override func mouseDown(with e: NSEvent) {
+        e.clickCount == 2 ? window?.performZoom(nil) : window?.performDrag(with: e)
     }
 }
 
-/// Makes the hosting window see-through, so its glass panes show the desktop
-/// behind them (the gaps between panes let clicks through to it).
-struct SeeThrough: NSViewRepresentable {
-    final class Probe: NSView {
-        override func viewDidMoveToWindow() {
-            guard let w = window else { return }
-            (w.isOpaque, w.backgroundColor) = (false, .clear)
+/// A window that is all page, the traffic lights over its top left.
+@MainActor func window(_ title: String, _ page: Page, size: NSSize, min: NSSize) -> NSWindow {
+    let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                     backing: .buffered, defer: false)
+    (w.title, w.titleVisibility, w.titlebarAppearsTransparent) = (title, .hidden, true)
+    w.minSize = min
+    w.isReleasedWhenClosed = false
+    w.contentView = page.view
+    let grip = Grip(frame: NSRect(x: 76, y: size.height - 28, width: size.width - 76, height: 28))
+    grip.autoresizingMask = [.width, .minYMargin]
+    page.view.addSubview(grip)
+    w.center()
+    w.setFrameAutosaveName(title)
+    w.makeKeyAndOrderFront(nil)
+    return w
+}
+
+/// The menu every app has: About, Hide, Quit, and Edit (so text fields copy and paste).
+@MainActor func menus(_ name: String) {
+    let bar = NSMenu()
+    func sub(_ title: String, _ items: [(String, Selector, String)]) {
+        let m = NSMenu(title: title)
+        for (t, s, k) in items { m.addItem(withTitle: t, action: s, keyEquivalent: k) }
+        bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = m
+    }
+    sub(name, [("About \(name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+               ("Hide \(name)", #selector(NSApplication.hide(_:)), "h"),
+               ("Quit \(name)", #selector(NSApplication.terminate(_:)), "q")])
+    sub("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
+                 ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
+                 ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+    sub("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"),
+                   ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])
+    NSApp.mainMenu = bar
+}
+
+/// Runs the app: `start` once it has launched. A window app quits with its
+/// window; a menu-bar app (LSUIElement) stays.
+@MainActor func run(_ start: @escaping @MainActor () -> Void) -> Never {
+    let app = NSApplication.shared
+    let d = Delegate(start)
+    app.delegate = d
+    app.run()
+    exit(0)
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+    let start: @MainActor () -> Void
+    init(_ start: @escaping @MainActor () -> Void) { self.start = start }
+    func applicationDidFinishLaunching(_: Notification) {
+        MainActor.assumeIsolated {
+            menus(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "")
+            start()
         }
     }
-    func makeNSView(context _: Context) -> NSView { Probe() }
-    func updateNSView(_: NSView, context _: Context) {}
-}
-
-extension View {
-    func seeThrough() -> some View {
-        containerBackground(.clear, for: .window).background(SeeThrough())
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
+        Bundle.main.object(forInfoDictionaryKey: "LSUIElement") as? Bool != true
     }
-}
-
-/// A spaced caps label.
-struct Caps: View {
-    let text: String
-    var color: Color = .secondary
-    init(_ text: String, _ color: Color = .secondary) { (self.text, self.color) = (text, color) }
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .tracking(1.6)
-            .foregroundStyle(color)
-    }
-}
-
-/// A big light number with its unit, rolling as it changes.
-struct Big: View {
-    let value: String
-    let unit: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(value)
-                .font(.system(size: 64, weight: .ultraLight))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            Text(unit).font(.system(size: 22, weight: .light)).foregroundStyle(.secondary)
-        }
-        .animation(.smooth, value: value)
-    }
-}
-
-/// The last minute of a value (0...1), a sample a second.
-struct Hist {
-    static let size = 60
-    private(set) var v: [Double] = []
-    mutating func push(_ x: Double) {
-        v.append(min(max(x, 0), 1))
-        if v.count > Hist.size { v.removeFirst() }
-    }
-}
-
-/// A history as a line over a fading area, newest at the right edge.
-struct Trace: View {
-    let hist: Hist
-    let color: Color
-    var body: some View {
-        Canvas { ctx, size in
-            let v = hist.v
-            guard v.count > 1 else { return }
-            let step = size.width / Double(Hist.size - 1)
-            let x0 = size.width - step * Double(v.count - 1)
-            var line = Path()
-            for (i, y) in v.enumerated() {
-                let p = CGPoint(x: x0 + step * Double(i), y: size.height * (1 - y))
-                if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
-            }
-            var area = line
-            area.addLine(to: CGPoint(x: size.width, y: size.height))
-            area.addLine(to: CGPoint(x: x0, y: size.height))
-            area.closeSubpath()
-            ctx.fill(area, with: .linearGradient(
-                Gradient(colors: [color.opacity(0.42), color.opacity(0)]),
-                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            ctx.stroke(line, with: .color(color), lineWidth: 1.5)
-        }
-    }
-}
-
-/// A thin square meter (0...1).
-struct Meter: View {
-    let value: Double
-    var color: Color = .accent
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(.primary.opacity(0.08))
-                Rectangle().fill(color).frame(width: g.size.width * min(max(value, 0), 1))
-            }
-        }
-        .frame(height: 3)
-        .animation(.smooth, value: value)
-    }
-}
-
-func bytes(_ b: Double) -> String {
-    let (gb, mb): (Double, Double) = (1_073_741_824, 1_048_576)
-    return b >= gb ? String(format: "%.1f GB", b / gb) : String(format: "%.0f MB", b / mb)
 }
 
 // MARK: The engine.
@@ -176,18 +173,17 @@ func helper(_ name: String, _ args: [String], input: Data? = nil) async -> (out:
     }.value
 }
 
-/// The tool's Rust binary, run with `args` while any window of the app is on
-/// screen and stopped when none is (hidden, minimised, covered): one JSON
-/// object per line, handed to `onLine` on the main thread.
-@MainActor @Observable final class Engine {
-    @ObservationIgnored var onLine: (([String: Any]) -> Void)?
-    private(set) var running = false
-    @ObservationIgnored private var proc: Process?
-    @ObservationIgnored private let name: String
-    @ObservationIgnored private let args: [String]
+/// The tool's Rust binary, run with `args` while the app is on screen and
+/// stopped when it is not (hidden, minimised, covered): each line it prints,
+/// one JSON object, goes straight to the page.
+@MainActor final class Engine {
+    private var proc: Process?
+    private let name: String
+    private let args: [String]
+    private let page: Page
 
-    init(_ name: String, _ args: [String]) {
-        (self.name, self.args) = (name, args)
+    init(_ name: String, _ args: [String], to page: Page) {
+        (self.name, self.args, self.page) = (name, args, page)
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -200,43 +196,27 @@ func helper(_ name: String, _ args: [String], input: Data? = nil) async -> (out:
         NSApp.occlusionState.contains(.visible) ? start() : stop()
     }
 
-    func start() {
+    private func start() {
         guard proc == nil else { return }
         let p = Process()
         p.executableURL = helperURL(name)
         p.arguments = args
         let out = Pipe()
         (p.standardOutput, p.standardError) = (out, FileHandle.nullDevice)
-        // Lines are read off the main thread and decoded on it (one a second).
-        let take: @MainActor (String) -> Void = { [weak self] line in
-            guard let j = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
-            else { return }
-            self?.onLine?(j)
+        let take: @MainActor (String) -> Void = { [weak self] l in
+            if l.hasPrefix("{") { self?.page.feed(l) }
         }
         Task.detached {
             for try await line in out.fileHandleForReading.bytes.lines { await take(line) }
         }
         p.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async {
-                guard let self, self.proc === p else { return }
-                (self.proc, self.running) = (nil, false)
-            }
+            DispatchQueue.main.async { if self?.proc === p { self?.proc = nil } }
         }
-        do {
-            try p.run()
-            (proc, running) = (p, true)
-        } catch {
-            running = false
-        }
+        if (try? p.run()) != nil { proc = p }
     }
 
-    func stop() {
+    private func stop() {
         proc?.terminate()
-        (proc, running) = (nil, false)
+        proc = nil
     }
-}
-
-/// Quit with the last window, as a single-window tool does.
-final class OneWindow: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
 }

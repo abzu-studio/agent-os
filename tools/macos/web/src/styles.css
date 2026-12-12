@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+/* The kit is fetched, not committed (so git-ignored), and each app's page lives in its crate. */
+@source './kit';
+@source '../../../crates';
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Agent OS for macOS: "Dusk", the Mac apps' palette. Ultramarine and orchid
+   from the OS, warmed by a peach glow and cooled by a mint one, on a deep ink
+   (night) or a pale lilac (day). The glass bends this backdrop. */
+:root {
+  --ink: #f3f2ff;   --dim: #b9b8dc;
+  --accent: #8b93ff; --signal: #f08ad8; --mint: #5fe0c6; --peach: #ffb08a; --warn: #ff7a8a;
+  --base: #0c0b1d;
+  --b1: #3b46e8;  --b2: #c04fb8;  --b3: #1f9e92;  --b4: #e9896a;
+  font-family: -apple-system, system-ui, sans-serif;
+  color: var(--ink);
+}
+[data-theme=light] {
+  --ink: #17163a;   --dim: #5b5a86;
+  --accent: #3843d6; --signal: #b02e97; --mint: #0f8f7e; --peach: #c4532c; --warn: #c8243e;
+  --base: #f1efff;
+  --b1: #9aa3ff;  --b2: #f3a6e3;  --b3: #9fe8d9;  --b4: #ffd0b5;
+}
+html, body, #root { height: 100%; margin: 0; overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; }
+body { background: var(--base); }
+.stage {
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(60% 70% at 12% 18%, var(--b1) 0%, transparent 70%),
+    radial-gradient(55% 60% at 88% 22%, var(--b2) 0%, transparent 72%),
+    radial-gradient(50% 55% at 78% 92%, var(--b4) 0%, transparent 70%),
+    radial-gradient(45% 50% at 20% 88%, var(--b3) 0%, transparent 70%),
+    var(--base);
+}
+.caps { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.num { font-variant-numeric: tabular-nums; }
+/* Square everywhere: the kit takes a box's corners from its CSS. */
+#root *, #root *::before, #root *::after { border-radius: 0 !important; }

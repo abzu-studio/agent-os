@@ -59,6 +59,15 @@ jobs:
           $m serve & d=$! && sleep 2
           $m state | grep -q '"account"' && kill $d
           hdiutil detach -quiet /tmp/aosmusic
+      - name: TEMP screenshots
+        run: |
+          for c in aostop aosmusic; do
+            hdiutil attach -quiet -mountpoint /tmp/$c dist/$c-macos.dmg
+            open /tmp/$c/$c.app && sleep 12
+            screencapture -x /tmp/$c.png && sips -Z 1400 -s format jpeg -s formatOptions 70 /tmp/$c.png --out /tmp/$c.jpg >/dev/null
+            echo "SHOT $c"; base64 -i /tmp/$c.jpg | tr -d '\n'; echo; echo "END $c"
+            osascript -e "quit app \"$c\"" || true; sleep 1
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: {name: macos-apps, path: dist/*.dmg, retention-days: 7}
   lint:
