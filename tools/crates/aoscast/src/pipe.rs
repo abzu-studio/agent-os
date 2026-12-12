@@ -119,7 +119,7 @@ fn source(i: usize, k: &Kind, cast: bool) -> String {
         Kind::Camera(_) => format!("v4l2src name=s{i} ! decodebin"),
         Kind::Image(_) => format!("filesrc name=s{i} ! decodebin ! imagefreeze is-live=true"),
         Kind::Agent => format!(
-            "appsrc name=s{i} is-live=true format=time do-timestamp=true caps=video/x-raw,format=BGRA,width={},height={},framerate=0/1 ! imagefreeze is-live=true allow-replace=true",
+            "appsrc name=s{i} is-live=true format=time caps=video/x-raw,format=BGRA,width={},height={},framerate=0/1 ! imagefreeze is-live=true allow-replace=true",
             crate::agent::W,
             crate::agent::H
         ),
@@ -297,7 +297,16 @@ impl Sess {
             return;
         };
         if let Some(src) = self.pipe.by_name(&format!("s{i}")) {
-            let b = gst::Buffer::from_mut_slice(crate::agent::frame(state));
+            let mut b = gst::Buffer::from_mut_slice(crate::agent::frame(state));
+            // Stamped here, not by appsrc: the first frame goes in before the
+            // graph has a clock, and an unstamped frame stops the muxer.
+            if let Some(b) = b.get_mut() {
+                b.set_pts(
+                    self.pipe
+                        .current_running_time()
+                        .unwrap_or(gst::ClockTime::ZERO),
+                );
+            }
             let _ = src.emit_by_name::<gst::FlowReturn>("push-buffer", &[&b]);
         }
     }
