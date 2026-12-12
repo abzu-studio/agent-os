@@ -20,7 +20,7 @@ mod smtp;
 mod store;
 mod ui;
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 
@@ -62,6 +62,11 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("aosmail: {e}");
+            // `add` runs in a terminal the window opens: keep the error on screen.
+            if a.first().is_some_and(|c| c == "add") && std::io::stdin().is_terminal() {
+                eprint!("Press Enter to close.");
+                let _ = std::io::stdin().read_line(&mut String::new());
+            }
             ExitCode::FAILURE
         }
     }
