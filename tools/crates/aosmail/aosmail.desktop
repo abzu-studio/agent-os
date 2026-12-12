@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+GenericName=aosmail
+Comment=Your agent's brief of your inbox, then one thread at a time
+Exec=aosmail
+TryExec=aosmail
+Icon=mail-unread
+Terminal=false
+Categories=Network;Email;

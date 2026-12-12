@@ -85,8 +85,8 @@ manager. To add another, or change how one starts, add a line to
 built-in one):
 
 ```
-# <id>  <label>  <processes>  <ask>  <app>
-myagent  Mine     myagent      -p     -
+# <id>  <label>  <processes>  <ask>  <app>  <run>
+myagent  Mine     myagent      -p     -      --print
 ```
 
 | Field | Meaning |
@@ -94,6 +94,7 @@ myagent  Mine     myagent      -p     -
 | `processes` | Executable names, comma-separated; the first is the command a terminal runs. For a CLI run by node, bun, deno or python, its script's name |
 | `ask` | The flag before a first prompt; `-` for the prompt alone; `!` if it takes none (it opens with the prompt on the clipboard) |
 | `app` | A desktop app to open instead of a terminal, or `-` |
+| `run` | Arguments, comma-separated, that make it answer one prompt (which follows) on standard output and exit, such as `-p`; tools that ask it in the background (Mail's sorting and drafts) use this. `!` or left out if it can't |
 
 An agent with hooks can also report its sessions as live cards: have its hooks
 run `aoslive hook <id>` with Claude Code's or Gemini CLI's event JSON on

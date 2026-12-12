@@ -10,6 +10,7 @@
 //! tool honours. Lengths are logical pixels unless noted.
 
 pub mod a11y;
+pub mod b64;
 pub mod draw;
 pub mod keys;
 #[cfg(feature = "shm")]

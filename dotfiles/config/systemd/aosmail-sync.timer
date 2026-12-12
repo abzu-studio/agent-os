@@ -1,0 +1,13 @@
+# Mail checks in the background every half hour: new mail is sorted by your
+# agent, and what needs you notifies. Missed while asleep or off: skipped, the
+# window checks when you open it. Never wakes the machine.
+[Unit]
+Description=Check mail
+
+[Timer]
+OnStartupSec=5min
+OnUnitActiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

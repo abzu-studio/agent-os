@@ -47,7 +47,7 @@ Nothing runs that isn't needed. What is needed starts on demand and exits when
 idle:
 
 - **Socket-activated:** `aospad` (per companion connection), `aosmusic`,
-  `aosdrop` and `aoscast` (per command). They exit when quiet.
+  `aosmail`, `aosdrop` and `aoscast` (per command). They exit when quiet.
 - **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ;
   with the `a11y` module, the accessibility bus when the first app asks for it
   (a `units.txt` line can hold for one layer: `at-spi-dbus-bus.service` is
@@ -97,6 +97,7 @@ aosagent        agent registry    ── dotfiles/agents.txt; `aosagent open|ask
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 aosmusic        music daemon      ── yt-dlp + mpv (module music)
 aosdrop         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module airdrop)
+aosmail         mail              ── IMAP/SMTP over rustls, your agent headless (module mail)
 aoscast         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module cast)
 aospad          companion app     ── one web app; a tab per desktop module
 ```

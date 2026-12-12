@@ -1,0 +1,818 @@
+//! What the window draws: the Brief (what needs you, what's worth knowing,
+//! what was filed, with the selection read beside it), one thread at a time
+//! (its brief, its text and the reply to send), and a new message. Layout is
+//! in logical pixels times `u`; text is JetBrains Mono, so lines wrap by
+//! column.
+
+use ab_glyph::FontVec;
+use aoskit::draw::{Canvas, Rgba, caps_width, text_width};
+use aoskit::theme::Theme;
+
+pub type Rect = (f32, f32, f32, f32);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hit {
+    Row(usize),
+    Done,
+    Later,
+    Edit,
+    Tone,
+    Send,
+    Back,
+    Sync,
+    New,
+    FileAll,
+    Add,
+    Field(usize),
+    Focus,
+}
+
+#[derive(Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct It {
+    pub id: String,
+    pub lane: String,
+    pub kind: String,
+    pub name: String,
+    pub addr: String,
+    pub subject: String,
+    pub date: i64,
+    pub brief: String,
+    pub due: String,
+    pub draft: String,
+    pub tone: String,
+    pub atts: Vec<String>,
+}
+
+impl It {
+    pub fn who(&self) -> &str {
+        if self.name.is_empty() {
+            &self.addr
+        } else {
+            &self.name
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode {
+    Brief,
+    Queue,
+    Compose,
+}
+
+pub struct View<'a> {
+    pub t: &'a Theme,
+    pub font: &'a FontVec,
+    /// Device pixels per logical pixel.
+    pub u: f32,
+    /// Logical size.
+    pub w: f32,
+    pub h: f32,
+    pub mode: Mode,
+    pub accounts: usize,
+    pub agent: &'a str,
+    pub busy: &'a str,
+    pub err: &'a str,
+    pub offset: i64,
+    pub now: i64,
+    /// Rows of the Brief: focus, then fyi (indices into `items`).
+    pub rows: &'a [usize],
+    pub focus: usize,
+    pub items: &'a [It],
+    pub filed: &'a [(String, usize)],
+    pub later: usize,
+    pub sel: usize,
+    pub body: Option<&'a str>,
+    pub scroll: usize,
+    /// The draft being edited and the cursor (a byte offset), when editing.
+    pub edit: Option<(&'a str, usize)>,
+    /// The new message's fields and which has the cursor.
+    pub fields: &'a [String; 3],
+    pub field: usize,
+    pub cursor: usize,
+    /// How far a held Send has gone (0..1).
+    pub hold: f32,
+    pub hover: Option<Hit>,
+    pub phase: f32,
+}
+
+const M: f32 = 40.0;
+const TOP: f32 = 64.0;
+const FOOT: f32 = 68.0;
+const BODY: f32 = 16.0;
+const LH: f32 = 26.0;
+const LABEL: f32 = 11.5;
+
+/// Wrap `s` to `cols` columns: byte ranges of each line in `s`. Breaks at
+/// spaces where it can, keeps hard line breaks.
+pub fn wrap(s: &str, cols: usize) -> Vec<(usize, usize)> {
+    let cols = cols.max(8);
+    let mut out = Vec::new();
+    let mut start = 0;
+    for line in s.split_inclusive('\n') {
+        let end = start + line.trim_end_matches('\n').len();
+        let mut a = start;
+        loop {
+            let rest = &s[a..end];
+            if rest.chars().count() <= cols {
+                out.push((a, end));
+                break;
+            }
+            let cut = rest.char_indices().nth(cols).map_or(rest.len(), |c| c.0);
+            let brk = if rest.as_bytes().get(cut) == Some(&b' ') {
+                Some(cut)
+            } else {
+                rest[..cut].rfind(' ').filter(|&b| b > 0)
+            };
+            let b = brk.map_or(cut, |b| b + 1);
+            out.push((a, a + brk.unwrap_or(cut)));
+            a += b;
+        }
+        start += line.len();
+    }
+    if s.ends_with('\n') || s.is_empty() {
+        out.push((s.len(), s.len()));
+    }
+    out
+}
+
+/// "09:42" today, "YEST", "FRI" this week, else "JUN 3".
+pub fn when(t: i64, now: i64, off: i64) -> String {
+    let (d, today) = ((t + off).div_euclid(86400), (now + off).div_euclid(86400));
+    let s = (t + off).rem_euclid(86400);
+    match today - d {
+        0 => format!("{:02}:{:02}", s / 3600, s / 60 % 60),
+        1 => "yest".into(),
+        2..=6 => ["thu", "fri", "sat", "sun", "mon", "tue", "wed"][d.rem_euclid(7) as usize].into(),
+        _ => {
+            let (_, m, dd) = crate::mime::civil(d);
+            format!(
+                "{} {dd}",
+                [
+                    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                    "dec"
+                ][m as usize - 1]
+            )
+        }
+    }
+}
+
+/// At most `n` characters, with an ellipsis when cut.
+fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.to_owned();
+    }
+    s.chars().take(n.saturating_sub(1)).collect::<String>() + "…"
+}
+
+struct P<'a, 'b> {
+    c: &'a mut Canvas<'b>,
+    v: &'a View<'a>,
+    hits: Vec<(Rect, Hit)>,
+}
+
+impl P<'_, '_> {
+    fn col(&self, c: u32) -> Rgba {
+        Rgba::hex(c, 1.0)
+    }
+    fn fill(&mut self, (x, y, w, h): Rect, c: Rgba) {
+        let u = self.v.u;
+        self.c.solid(
+            (x * u).round(),
+            (y * u).round(),
+            (w * u).round(),
+            (h * u).round(),
+            c,
+        );
+    }
+    fn ticks(&mut self, (x, y, w, h): Rect, c: u32) {
+        let u = self.v.u;
+        let r = (
+            (x * u).round(),
+            (y * u).round(),
+            (w * u).round(),
+            (h * u).round(),
+        );
+        self.c
+            .ticks(r, (10.0 * u).round(), u.round().max(1.0), Rgba::hex(c, 1.0));
+    }
+    fn text(&mut self, size: f32, x: f32, cy: f32, s: &str, c: u32) {
+        let u = self.v.u;
+        self.c
+            .text(self.v.font, size * u, x * u, cy * u, s, Rgba::hex(c, 1.0));
+    }
+    fn caps(&mut self, x: f32, cy: f32, s: &str, c: u32) -> f32 {
+        let u = self.v.u;
+        self.c
+            .caps(self.v.font, LABEL * u, x * u, cy * u, s, Rgba::hex(c, 1.0))
+            / u
+    }
+    fn caps_w(&self, s: &str) -> f32 {
+        caps_width(self.v.font, LABEL * self.v.u, s) / self.v.u
+    }
+    fn adv(&self, size: f32) -> f32 {
+        text_width(self.v.font, size, "M")
+    }
+    /// A chip: solid colour with background-coloured caps.
+    fn chip(&mut self, x: f32, cy: f32, s: &str, c: u32) -> f32 {
+        let w = self.caps_w(s) + 16.0;
+        self.fill((x, cy - 10.0, w, 20.0), self.col(c));
+        self.caps(x + 8.0, cy, s, self.v.t.bg);
+        w
+    }
+    /// A button with a key hint; returns its width.
+    fn button(&mut self, x: f32, y: f32, key: &str, label: &str, hit: Hit, primary: bool) -> f32 {
+        let t = *self.v.t;
+        let kw = if key.is_empty() {
+            0.0
+        } else {
+            self.adv(LABEL) * key.chars().count() as f32 + 14.0
+        };
+        let w = kw + self.caps_w(label) + 32.0 + if kw > 0.0 { 10.0 } else { 0.0 };
+        let r = (x, y, w, 40.0);
+        let hover = self.v.hover == Some(hit);
+        let (fill, fg) = if primary {
+            (t.accent, t.bg)
+        } else {
+            (t.light, t.fg)
+        };
+        let u = self.v.u;
+        self.c
+            .slab((r.0 * u, r.1 * u, r.2 * u, r.3 * u), (fill, 1.0), hover, &t);
+        if primary && self.v.hold > 0.0 {
+            // A held Send fills from the left; let go early and nothing is sent.
+            self.fill(
+                (x, y, w * self.v.hold, 40.0),
+                self.col(aoskit::mix(t.accent, t.text, 0.55)),
+            );
+        }
+        let mut px = x + 16.0;
+        if kw > 0.0 {
+            self.fill(
+                (px, y + 10.0, kw, 20.0),
+                self.col(if primary { t.bg } else { t.dark }),
+            );
+            self.text(
+                LABEL,
+                px + 7.0,
+                y + 20.0,
+                key,
+                if primary { t.accent } else { t.text },
+            );
+            px += kw + 10.0;
+        }
+        self.caps(px, y + 20.0, label, fg);
+        self.hits.push((r, hit));
+        w
+    }
+    /// Lines of `s` wrapped into `w`, from line `skip`, at most `max`; the y after.
+    #[allow(clippy::too_many_arguments)]
+    fn para(
+        &mut self,
+        s: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        size: f32,
+        lh: f32,
+        c: u32,
+        skip: usize,
+        max: usize,
+    ) -> f32 {
+        let cols = (w / self.adv(size)).floor() as usize;
+        let mut y = y;
+        for &(a, b) in wrap(s, cols).iter().skip(skip).take(max) {
+            self.text(size, x, y + lh / 2.0, &s[a..b], c);
+            y += lh;
+        }
+        y
+    }
+    /// Does `s` run past `skip + max` lines at this width?
+    fn more(&self, s: &str, w: f32, size: f32, skip: usize, max: usize) -> bool {
+        wrap(s, (w / self.adv(size)).floor() as usize).len() > skip + max
+    }
+    fn trace(&mut self, r: Rect) {
+        let u = self.v.u;
+        let r = (r.0 * u, r.1 * u, r.2 * u, r.3 * u);
+        self.c.trace(
+            r,
+            aoskit::Trace::Think,
+            self.v.phase,
+            (1.3 * u).max(1.0),
+            Rgba::hex(self.v.t.signal, 1.0),
+        );
+    }
+}
+
+pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
+    let t = *v.t;
+    c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.u);
+    let mut p = P {
+        c,
+        v,
+        hits: Vec::new(),
+    };
+    // The strip: name, what's going on, the agent at work.
+    let cy = TOP / 2.0 + 4.0;
+    let mut x = M + p.caps(M, cy, "mail", t.text) + 28.0;
+    let busy = !v.busy.is_empty();
+    let status = if v.accounts == 0 {
+        "no account yet".to_owned()
+    } else if !v.err.is_empty() {
+        v.err.to_owned()
+    } else {
+        let n = v.rows[..v.focus].len();
+        match v.mode {
+            Mode::Brief => format!(
+                "brief · {} need you{}",
+                n,
+                if v.later > 0 {
+                    format!(" · {} later", v.later)
+                } else {
+                    String::new()
+                }
+            ),
+            Mode::Queue => format!(
+                "focus {} / {}",
+                (v.sel + 1).min(v.rows.len()),
+                if v.sel < v.focus {
+                    v.focus
+                } else {
+                    v.rows.len() - v.focus
+                }
+            ),
+            Mode::Compose => "new message".into(),
+        }
+    };
+    let ecol = if v.err.is_empty() { t.dim } else { t.red };
+    let room = v.w - x - M - 260.0;
+    let mut st = status.clone();
+    while p.caps_w(&st) > room && st.len() > 4 {
+        st.pop();
+    }
+    x += p.caps(x, cy, &st, ecol);
+    let _ = x;
+    let right = v.w - M;
+    if busy {
+        let label = match v.busy {
+            "sorting" => format!(
+                "{} sorting",
+                if v.agent.is_empty() { "agent" } else { v.agent }
+            ),
+            "drafting" => format!(
+                "{} drafting",
+                if v.agent.is_empty() { "agent" } else { v.agent }
+            ),
+            b => b.to_owned(),
+        };
+        let w = p.caps_w(&label);
+        p.caps(right - w, cy, &label, t.signal);
+        p.trace((right - w - 110.0, cy - 8.0, 96.0, 16.0));
+    } else if v.mode == Mode::Brief && v.accounts > 0 {
+        let w = p.caps_w("sync") + 32.0 + p.adv(LABEL) + 24.0;
+        p.button(right - w, cy - 20.0, "s", "sync", Hit::Sync, false);
+        let w2 = p.caps_w("new") + 32.0 + p.adv(LABEL) + 24.0;
+        p.button(right - w - 8.0 - w2, cy - 20.0, "n", "new", Hit::New, false);
+    }
+    match v.mode {
+        Mode::Brief if v.accounts == 0 => welcome(&mut p),
+        Mode::Brief => brief(&mut p),
+        Mode::Queue => queue(&mut p),
+        Mode::Compose => compose(&mut p),
+    }
+    p.hits
+}
+
+fn welcome(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let (x, y, w) = (M, TOP + 40.0, (v.w - 2.0 * M).min(760.0));
+    p.text(28.0, x, y + 20.0, "Your inbox, briefed.", t.text);
+    let s = "Add an account and your agent reads new mail for you: what needs you comes first, one thread at a time, with a reply drafted in your voice. What's only worth knowing gets one line; receipts, newsletters and alerts are filed out of the way. Nothing is ever sent unless you hold Send.";
+    let y = p.para(s, x, y + 60.0, w, BODY, LH, t.fg, 0, 20);
+    let note = if v.agent.is_empty() {
+        "No agent installed: mail is still sorted by simple rules. Turn one on in Settings > Modules."
+    } else {
+        ""
+    };
+    let y = p.para(note, x, y + 12.0, w, 13.0, 22.0, t.dim, 0, 4);
+    p.button(x, y + 24.0, "a", "add account", Hit::Add, true);
+}
+
+fn row_h() -> f32 {
+    62.0
+}
+
+fn brief(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let top = TOP + 12.0;
+    let lw = ((v.w - 2.0 * M) * 0.44).clamp(380.0, 640.0);
+    let bottom = v.h - M;
+    // Left: needs you, worth knowing, filed.
+    let (x, mut y) = (M, top);
+    let fil: usize = v.filed.iter().map(|f| f.1).sum();
+    let fyi = v.rows.len() - v.focus;
+    let filed_h = 58.0;
+    let avail = bottom - y - filed_h - 14.0;
+    let fh =
+        (110.0 + v.focus.max(1) as f32 * row_h()).min(avail * if fyi > 0 { 0.62 } else { 1.0 });
+    let sections = [
+        (0, v.focus, "need you", fh),
+        (v.focus, v.rows.len(), "worth knowing", avail - fh - 14.0),
+    ];
+    for (si, &(a, b, label, h)) in sections.iter().enumerate() {
+        if si == 1 && a == b {
+            break;
+        }
+        p.fill((x, y, lw, h), p.col(t.dark));
+        p.ticks((x, y, lw, h), t.dim);
+        let n = b - a;
+        let big = if si == 0 { 44.0 } else { 26.0 };
+        p.text(big, x + 24.0, y + 40.0, &n.to_string(), t.text);
+        p.caps(
+            x + 30.0 + p.adv(big) * n.to_string().len() as f32,
+            y + 42.0,
+            label,
+            if si == 0 { t.text } else { t.dim },
+        );
+        let mut ry = y + 76.0;
+        if n == 0 && si == 0 {
+            p.text(
+                14.0,
+                x + 24.0,
+                ry + 20.0,
+                if v.busy.is_empty() {
+                    "Nothing needs you. Enjoy it."
+                } else {
+                    "Reading your mail…"
+                },
+                t.dim,
+            );
+        }
+        let fit = ((y + h - ry - 8.0) / row_h()).floor().max(0.0) as usize;
+        // Keep the selection in view.
+        let first = if v.sel >= a && v.sel < b {
+            (v.sel - a + 1).saturating_sub(fit)
+        } else {
+            0
+        };
+        for r in (a + first..b).take(fit) {
+            let it = &v.items[v.rows[r]];
+            let rr = (x + 8.0, ry, lw - 16.0, row_h() - 4.0);
+            let sel = r == v.sel;
+            if sel {
+                p.fill(rr, p.col(aoskit::mix(t.dark, t.accent, 0.14)));
+                p.fill((rr.0, rr.1, 2.0, rr.3), p.col(t.accent));
+            } else if v.hover == Some(Hit::Row(r)) {
+                p.fill(rr, p.col(aoskit::mix(t.dark, t.text, 0.05)));
+            }
+            let mut cx = x + 24.0;
+            if !it.due.is_empty() {
+                cx += p.chip(cx, ry + 20.0, &it.due, t.signal) + 12.0;
+            }
+            let head = if it.brief.is_empty() {
+                &it.subject
+            } else {
+                &it.brief
+            };
+            let cols = ((x + lw - 24.0 - cx) / p.adv(15.0)).floor() as usize;
+            let head = clip(head, cols);
+            p.text(15.0, cx, ry + 20.0, &head, if sel { t.text } else { t.fg });
+            let when = when(it.date, v.now, v.offset);
+            let ww = p.caps_w(&when);
+            p.caps(x + lw - 24.0 - ww, ry + 42.0, &when, t.dim);
+            let sub = format!("{} · {}", it.who(), it.subject);
+            let cols = ((lw - 72.0 - ww) / p.adv(12.5)).floor() as usize;
+            p.text(12.5, x + 24.0, ry + 42.0, &clip(&sub, cols), t.dim);
+            p.hits.push((rr, Hit::Row(r)));
+            ry += row_h();
+        }
+        y += h + 14.0;
+    }
+    // Filed: counts by kind; F archives them all.
+    let fy = bottom - filed_h;
+    p.fill((x, fy, lw, filed_h), p.col(t.dark));
+    p.ticks((x, fy, lw, filed_h), t.dim);
+    let mut fx =
+        x + 24.0 + p.caps(x + 24.0, fy + filed_h / 2.0, &format!("filed {fil}"), t.dim) + 18.0;
+    let kinds: Vec<String> = v.filed.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    let kinds = kinds.join(" · ");
+    let room = lw - (fx - x) - if fil > 0 { 150.0 } else { 24.0 };
+    let mut k = kinds.clone();
+    while p.caps_w(&k) > room && !k.is_empty() {
+        k.pop();
+    }
+    fx += p.caps(fx, fy + filed_h / 2.0, &k, t.fg);
+    let _ = fx;
+    if fil > 0 {
+        let w = p.caps_w("file all") + p.adv(LABEL) + 56.0;
+        p.button(
+            x + lw - 9.0 - w,
+            fy + 9.0,
+            "f",
+            "file all",
+            Hit::FileAll,
+            false,
+        );
+    }
+    // Right: the selection, read.
+    let rx = x + lw + 24.0;
+    let rw = v.w - M - rx;
+    if rw < 260.0 {
+        return;
+    }
+    p.fill((rx, top, rw, bottom - top), p.col(t.dark));
+    p.ticks((rx, top, rw, bottom - top), t.accent);
+    let Some(&i) = v.rows.get(v.sel) else {
+        p.caps(rx + 30.0, top + 40.0, "nothing selected", t.dim);
+        return;
+    };
+    let it = &v.items[i];
+    reader(
+        p,
+        it,
+        (rx + 30.0, top + 28.0, rw - 60.0, bottom - top - 56.0),
+        false,
+    );
+    let by = bottom - 28.0 - 40.0;
+    let mut bx = rx + 30.0;
+    let focus = v.sel < v.focus;
+    bx += p.button(
+        bx,
+        by,
+        "⏎",
+        if focus { "open" } else { "read" },
+        Hit::Edit,
+        true,
+    ) + 8.0;
+    bx += p.button(bx, by, "e", "done", Hit::Done, false) + 8.0;
+    if focus {
+        p.button(bx, by, "l", "later", Hit::Later, false);
+    } else {
+        p.button(bx, by, "i", "needs me", Hit::Focus, false);
+    }
+}
+
+/// The thread: who, when, subject, brief, its text and (in focus) the reply.
+fn reader(p: &mut P, it: &It, (x, y, w, h): Rect, full: bool) {
+    let v = p.v;
+    let t = *v.t;
+    let head = format!("{} · {}", it.who(), when(it.date, v.now, v.offset));
+    p.caps(x, y + 8.0, &head, t.accent);
+    if full && !it.addr.is_empty() && it.addr != it.who() {
+        let hw = p.caps_w(&head);
+        p.caps(x + hw + 16.0, y + 8.0, &it.addr, t.dim);
+    }
+    let size = if full { 24.0 } else { 19.0 };
+    let mut yy = p.para(&it.subject, x, y + 24.0, w, size, size * 1.4, t.text, 0, 2) + 10.0;
+    if !it.brief.is_empty() {
+        let bw = p.caps_w("brief") + 16.0;
+        let bh = 22.0
+            * wrap(&it.brief, ((w - bw - 36.0) / p.adv(14.0)) as usize)
+                .len()
+                .min(3) as f32
+            + 20.0;
+        p.fill((x, yy, w, bh), p.col(t.light));
+        p.chip(x + 14.0, yy + 21.0, "brief", t.signal);
+        p.para(
+            &it.brief,
+            x + 14.0 + bw + 12.0,
+            yy + 10.0,
+            w - bw - 40.0,
+            14.0,
+            22.0,
+            t.text,
+            0,
+            3,
+        );
+        yy += bh + 18.0;
+    }
+    if !it.atts.is_empty() {
+        let a = format!("{} attached: {}", it.atts.len(), it.atts.join(", "));
+        yy = p.para(&a, x, yy, w, 12.5, 20.0, t.dim, 0, 2) + 8.0;
+    }
+    let reply = it.lane == "focus" || it.lane == "later";
+    let draft_h = if reply {
+        let d = v.edit.map_or(it.draft.as_str(), |e| e.0);
+        let (ds, dl) = if full { (BODY, LH) } else { (14.0, 22.0) };
+        let lines = wrap(
+            if d.is_empty() { " " } else { d },
+            (((w - 48.0) / p.adv(ds)) as usize).min(96),
+        )
+        .len();
+        (lines.clamp(2, if full { 10 } else { 5 }) as f32 * dl + 58.0).min(h * 0.45)
+    } else {
+        0.0
+    };
+    let foot = if full { 0.0 } else { 72.0 };
+    let body_bottom = y + h - draft_h - foot - if reply { 20.0 } else { 0.0 };
+    let body = v.body.unwrap_or("…");
+    let max = ((body_bottom - yy) / LH).floor().max(0.0) as usize;
+    let (bs, bl) = if full { (BODY, LH) } else { (14.0, 22.0) };
+    let max = if full {
+        max
+    } else {
+        ((body_bottom - yy) / bl).floor().max(0.0) as usize
+    };
+    let (bw, skip) = (w.min(p.adv(bs) * 92.0), if full { v.scroll } else { 0 });
+    p.para(body, x, yy, bw, bs, bl, t.fg, skip, max);
+    if p.more(body, bw, bs, skip, max) {
+        let hint = if full {
+            "more · pgdn"
+        } else {
+            "more · enter"
+        };
+        p.caps(x + w - p.caps_w(hint), body_bottom - 10.0, hint, t.dim);
+    }
+    if reply {
+        let dy = y + h - draft_h - foot;
+        let r = (x, dy, w, draft_h);
+        p.fill(r, p.col(t.bg));
+        p.ticks(r, if v.edit.is_some() { t.accent } else { t.signal });
+        let lbl = if it.draft.is_empty() && v.edit.is_none() {
+            "no draft yet · r to write"
+        } else {
+            "reply"
+        };
+        let lw = p.caps(x + 22.0, dy + 22.0, lbl, t.signal);
+        if full {
+            let note = if v.edit.is_some() {
+                "editing · esc to stop"
+            } else {
+                "by your agent · r to edit"
+            };
+            p.caps(x + 22.0 + lw + 16.0, dy + 22.0, note, t.dim);
+            let tones = ["brief", "warm", "formal"];
+            let mut tx = x + w - 22.0;
+            for tn in tones.iter().rev() {
+                let tw = p.caps_w(tn);
+                tx -= tw;
+                let on = it.tone == *tn || it.tone.is_empty() && *tn == "brief";
+                p.caps(tx, dy + 22.0, tn, if on { t.text } else { t.dim });
+                tx -= 18.0;
+            }
+            let tw = p.caps_w("t tone");
+            p.caps(tx - tw, dy + 22.0, "t tone", t.dim);
+            p.hits
+                .push(((tx - tw, dy + 8.0, x + w - tx + tw, 28.0), Hit::Tone));
+        }
+        let d = v.edit.map_or(it.draft.as_str(), |e| e.0);
+        let (ds, dl) = if full { (BODY, LH) } else { (14.0, 22.0) };
+        let cols = (((w - 48.0) / p.adv(ds)).floor() as usize).min(96);
+        let lines = wrap(d, cols);
+        let fit = ((draft_h - 52.0) / dl).floor().max(1.0) as usize;
+        // Keep the cursor's line in view.
+        let cl = v.edit.map_or(0, |(_, c)| {
+            lines.iter().rposition(|l| l.0 <= c).unwrap_or(0)
+        });
+        let first = (cl + 1).saturating_sub(fit);
+        let mut ly = dy + 40.0;
+        for (n, &(a, b)) in lines.iter().enumerate().skip(first).take(fit) {
+            p.text(ds, x + 22.0, ly + dl / 2.0, &d[a..b], t.text);
+            if let Some((_, c)) = v.edit
+                && n == cl
+            {
+                let col = d[a..c.min(b).max(a)].chars().count() as f32;
+                p.fill(
+                    (x + 22.0 + col * p.adv(ds), ly + 4.0, 2.0, dl - 8.0),
+                    p.col(t.accent),
+                );
+            }
+            ly += dl;
+        }
+        p.hits.push((r, Hit::Edit));
+    }
+}
+
+fn queue(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let (x, y) = (M, TOP + 12.0);
+    let (w, h) = (v.w - 2.0 * M, v.h - y - FOOT - M + 12.0);
+    p.fill((x, y, w, h), p.col(t.dark));
+    p.ticks((x, y, w, h), t.accent);
+    let Some(&i) = v.rows.get(v.sel) else {
+        p.text(22.0, x + 44.0, y + 60.0, "All clear.", t.text);
+        p.text(
+            14.0,
+            x + 44.0,
+            y + 96.0,
+            "Nothing else needs you. Esc goes back to the brief.",
+            t.dim,
+        );
+        p.button(x, v.h - M - 40.0, "esc", "brief", Hit::Back, false);
+        return;
+    };
+    let it = &v.items[i];
+    reader(p, it, (x + 44.0, y + 34.0, w - 88.0, h - 60.0), true);
+    let by = v.h - M - 40.0;
+    let mut bx = x;
+    bx += p.button(bx, by, "esc", "brief", Hit::Back, false) + 8.0;
+    bx += p.button(bx, by, "e", "done", Hit::Done, false) + 8.0;
+    let focus = it.lane == "focus" || it.lane == "later";
+    if focus {
+        bx += p.button(bx, by, "l", "later", Hit::Later, false) + 8.0;
+        p.button(bx, by, "r", "write", Hit::Edit, false);
+        let label = "send";
+        let sw = p.caps_w(label) + p.adv(LABEL) * 2.0 + 56.0;
+        let hint = "hold to send";
+        let hw = p.caps_w(hint);
+        let sx = x + w - sw;
+        p.caps(sx - hw - 16.0, by + 20.0, hint, t.dim);
+        p.button(sx, by, "⇧⏎", label, Hit::Send, true);
+    } else {
+        p.button(bx, by, "i", "needs me", Hit::Focus, false);
+    }
+}
+
+fn compose(p: &mut P) {
+    let v = p.v;
+    let t = *v.t;
+    let (x, y) = (M, TOP + 12.0);
+    let (w, h) = (v.w - 2.0 * M, v.h - y - FOOT - M + 12.0);
+    p.fill((x, y, w, h), p.col(t.dark));
+    p.ticks((x, y, w, h), t.accent);
+    let labels = ["to", "subject", ""];
+    let mut fy = y + 34.0;
+    for (n, l) in labels.iter().enumerate() {
+        let on = v.field == n;
+        let fx = x + 44.0;
+        let fw = w - 88.0;
+        if n < 2 {
+            p.caps(fx, fy + 18.0, l, if on { t.accent } else { t.dim });
+            let lx = fx + 110.0;
+            let s = &v.fields[n];
+            p.text(BODY, lx, fy + 18.0, s, t.text);
+            if on {
+                let col = s[..v.cursor.min(s.len())].chars().count() as f32;
+                p.fill(
+                    (lx + col * p.adv(BODY), fy + 6.0, 2.0, 24.0),
+                    p.col(t.accent),
+                );
+            }
+            p.fill(
+                (fx, fy + 38.0, fw, 1.0),
+                p.col(if on { t.accent } else { t.light }),
+            );
+            p.hits.push(((fx, fy, fw, 40.0), Hit::Field(n)));
+            fy += 56.0;
+        } else {
+            let bh = y + h - 24.0 - fy;
+            let r = (fx, fy, fw, bh);
+            p.fill(r, p.col(t.bg));
+            p.ticks(r, if on { t.accent } else { t.dim });
+            let s = &v.fields[2];
+            let cols = (((fw - 44.0) / p.adv(BODY)).floor() as usize).min(96);
+            let lines = wrap(s, cols);
+            let fit = ((bh - 40.0) / LH).floor().max(1.0) as usize;
+            let cl = lines.iter().rposition(|l| l.0 <= v.cursor).unwrap_or(0);
+            let first = if on { (cl + 1).saturating_sub(fit) } else { 0 };
+            let mut ly = fy + 20.0;
+            for (k, &(a, b)) in lines.iter().enumerate().skip(first).take(fit) {
+                p.text(BODY, fx + 22.0, ly + LH / 2.0, &s[a..b], t.text);
+                if on && k == cl {
+                    let col = s[a..v.cursor.clamp(a, b)].chars().count() as f32;
+                    p.fill(
+                        (fx + 22.0 + col * p.adv(BODY), ly + 4.0, 2.0, LH - 8.0),
+                        p.col(t.accent),
+                    );
+                }
+                ly += LH;
+            }
+            if s.is_empty() && !on {
+                p.text(
+                    BODY,
+                    fx + 22.0,
+                    fy + 20.0 + LH / 2.0,
+                    "Write your message.",
+                    t.dim,
+                );
+            }
+            p.hits.push((r, Hit::Field(2)));
+        }
+    }
+    let by = v.h - M - 40.0;
+    p.button(x, by, "esc", "discard", Hit::Back, false);
+    let sw = p.caps_w("send") + p.adv(LABEL) * 2.0 + 56.0;
+    let hw = p.caps_w("hold to send");
+    p.caps(x + w - sw - hw - 16.0, by + 20.0, "hold to send", t.dim);
+    p.button(x + w - sw, by, "⇧⏎", "send", Hit::Send, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wraps() {
+        let s = "hello world this is\nshort";
+        let l: Vec<&str> = wrap(s, 11).iter().map(|&(a, b)| &s[a..b]).collect();
+        assert_eq!(l, ["hello world", "this is", "short"]);
+        let s = "abcdefghijklmnopqrstuvwxyz";
+        assert_eq!(wrap(s, 10).len(), 3);
+        assert_eq!(wrap("a\n", 10), [(0, 1), (2, 2)]);
+        assert_eq!(when(86400 * 3 + 3600, 86400 * 3 + 7200, 0), "01:00");
+    }
+}
