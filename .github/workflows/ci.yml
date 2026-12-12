@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - run: pacman -Syu --noconfirm --needed shellcheck lua git jq
+      - run: pacman -Syu --noconfirm --needed shellcheck lua git jq pipewire  # pipewire: the unit aosmix's engine binds to
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, filter: 'blob:none'}  # history for the author check, no old files
       - name: commits authored by a maintainer identity
@@ -107,6 +107,14 @@ jobs:
             END {exit bad}'
       - name: no idle services
         run: scripts/lean repo
+      - name: shipped units pass systemd-analyze verify
+        run: |  # a home with the repo linked and every tool stubbed, as install.sh leaves it
+          export HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d)
+          mkdir -p ~/.config/agent-os ~/.local/bin && ln -s "$PWD" ~/.config/agent-os/repo
+          for c in tools/crates/*/; do install -m755 /dev/null ~/.local/bin/"$(basename "$c")"; done
+          out=$({ systemd-analyze verify --user --man=no dotfiles/config/systemd/*.{service,socket,timer}
+                  systemd-analyze verify --man=no dotfiles/etc/systemd/system/*; } 2>&1 | grep -v 'connect to system bus' || true)
+          [[ -z $out ]] || { echo "$out"; exit 1; }
       - name: no home paths
         run: |
           ! grep -rnIE --exclude=.git --exclude-dir=.git --exclude-dir=.github '/home/[A-Za-z_][A-Za-z0-9_-]*/' .

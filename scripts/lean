@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The "no idle services" rule as a check. Prints only problems; exit 0 = lean.
-#   scripts/lean              this machine: enabled units, running services, active timers
+#   scripts/lean              this machine: enabled units (all kinds), running services, active timers
 #   scripts/lean repo         the repo alone (CI): dotfiles/units.txt and the unit files it ships
 #   scripts/lean wakeups [s]  processes waking more than once a second over s seconds (default 10);
 #                             meant for an idle machine (cleantest, or with nothing open)
@@ -69,11 +69,12 @@ wakeups)
     [[ -n $a && -n $b ]] || { echo "x could not read /proc"; exit; }
     LC_ALL=C join <(echo "$a") <(echo "$b") | awk -v s="$s" '($4 - $2) / s > 1 {printf "~ %s (%s): %.1f wakeups/s\n", $3, $1, ($4 - $2) / s}' ;;
 '')
-    # Enabled at boot: only what units.txt asks for. Besides: getty@ (ly falls back to it),
-    # NetworkManager-dispatcher (an alias NetworkManager starts on demand).
+    # Enabled at boot: only what units.txt asks for, or what the unit's preset (systemd's
+    # own defaults) enables. Besides: getty@ (ly falls back to it), NetworkManager-dispatcher
+    # (an alias NetworkManager starts on demand). --user lists --global ones too.
     want=" $(unitlist | awk '$2 == "enable" || $2 == "dbus" {print $3}' | xargs) getty@.service NetworkManager-dispatcher.service "
     for f in "" --user; do
-        systemctl $f list-unit-files --state=enabled --no-legend --type=service,timer | awk '{print $1}' |
+        systemctl $f list-unit-files --state=enabled --no-legend --type=service,timer,socket,path,target | awk '$3 != "enabled" {print $1}' |
             while read -r u; do [[ $want == *" $u "* ]] || echo "~ enabled but not in units.txt: $u"; done
         # Running: started on demand (a socket, path or timer, or a D-Bus name), resident by
         # units.txt, or the session itself.
