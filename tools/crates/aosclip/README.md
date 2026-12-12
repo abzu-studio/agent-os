@@ -49,8 +49,11 @@ aosclip clear
 
 ## macOS
 
+![aosclip on macOS: the menu-bar panel with search, capture buttons and the history](macos/screenshot.jpg)
+
 The same clipboard as a macOS app (macOS 26, Apple silicon or Intel), in the
-menu bar, in Liquid Glass: the history with search (click an entry to copy it
+menu bar, drawn with the [Liquid Glass UI](https://liquidglass.onemorethink.dev)
+kit: the history with search (click an entry to copy it
 again), **Capture** (a region, saved to `Pictures/Screenshots` and copied),
 **Text** (the text in a region, read by macOS's Vision) and **Ask** (a region
 and a question, opened with your AI agent in Terminal). It keeps the same

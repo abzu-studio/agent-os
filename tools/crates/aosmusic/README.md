@@ -81,8 +81,10 @@ in the base.
 
 ## macOS
 
-YouTube Music as a macOS app (macOS 26, Apple silicon or Intel), in Liquid
-Glass: what's playing with seek, transport, like and volume, and beside it
+![aosmusic on macOS: now playing with seek and volume, and the home feed](macos/screenshot.jpg)
+
+YouTube Music as a macOS app (macOS 26, Apple silicon or Intel), drawn with
+the [Liquid Glass UI](https://liquidglass.onemorethink.dev) kit: what's playing with seek, transport, like and volume, and beside it
 search, your home feed, library, likes, opened albums and Up next. It is one
 more client of this same daemon, bundled inside the app and started by it
 when needed; the app watches only while its window shows, and the music
