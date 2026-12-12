@@ -226,7 +226,9 @@ fn run() -> Res<()> {
     let mut ev = Vec::new();
     loop {
         queue.dispatch_pending(&mut w)?;
-        if w.dirty {
+        // Not before the layer is configured (at start, or reopened on another
+        // screen): a zero size would ask for an empty pool, a protocol error.
+        if w.dirty && w.size.0 > 0 {
             w.draw()?;
         }
         w.pool.trim();
