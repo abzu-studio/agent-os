@@ -34,7 +34,7 @@ if [[ $(cat "$web/src/kit/.commit" 2>/dev/null) != "$commit" ]]; then
 fi
 [[ -d $web/node_modules ]] || (cd "$web" && npm ci --no-audit --no-fund)
 (cd "$web" && APP=$c npx vite build --logLevel warn)
-cp -R "$web/dist/$c" "$a/Contents/Resources/web"
+cp "$web/dist/$c/index.html" "$a/Contents/Resources/page.html"
 
 # The icon: every size macOS asks for, from the 1024 px original.
 i=$out/stage/AppIcon.iconset && mkdir -p "$i"

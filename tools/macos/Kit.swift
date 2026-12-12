@@ -9,8 +9,7 @@ import WebKit
 
 // MARK: The page.
 
-/// The app's page, served from Resources/web over app:// (its module scripts
-/// need an origin; file:// gives none).
+/// The app's page: Resources/page.html, one file with its script and styles.
 @MainActor final class Page: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let view: WKWebView
     /// Every message the page sends.
@@ -20,18 +19,18 @@ import WebKit
 
     override init() {
         let c = WKWebViewConfiguration()
-        c.setURLSchemeHandler(Files(), forURLScheme: "app")
         view = WKWebView(frame: .zero, configuration: c)
         super.init()
         c.userContentController.add(self, name: "aos")
         // The page's errors go to the system log (Console, `log stream --process <app>`).
         c.userContentController.addUserScript(WKUserScript(source: """
-            addEventListener('error', e => webkit.messageHandlers.aos.postMessage({jsError: e.message + ' ' + e.filename + ':' + e.lineno}))
+            addEventListener('error', e => webkit.messageHandlers.aos.postMessage({jsError: e.message + ' ' + e.filename + ':' + e.lineno}), true)
             addEventListener('unhandledrejection', e => webkit.messageHandlers.aos.postMessage({jsError: String(e.reason)}))
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view.navigationDelegate = self
         view.setValue(false, forKey: "drawsBackground")  // no white flash before the first paint
-        view.load(URLRequest(url: URL(string: "app://page/index.html")!))
+        let url = Bundle.main.url(forResource: "page", withExtension: "html")!
+        view.loadFileURL(url, allowingReadAccessTo: url)
     }
 
     /// Hand the page one message: a JSON object, as text.
@@ -59,30 +58,6 @@ import WebKit
         if let e = o["jsError"] { return NSLog("page: %@", "\(e)") }
         onMessage(o)
     }
-}
-
-/// Serves Contents/Resources/web/<path> for app://page/<path>.
-final class Files: NSObject, WKURLSchemeHandler {
-    private static let root = Bundle.main.resourceURL!.appendingPathComponent("web")
-    private static let types = [
-        "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml",
-        "png": "image/png", "woff2": "font/woff2", "json": "application/json",
-    ]
-
-    func webView(_: WKWebView, start task: any WKURLSchemeTask) {
-        let url = task.request.url!
-        let file = Files.root.appendingPathComponent(url.path).standardizedFileURL
-        guard file.path.hasPrefix(Files.root.path), let data = try? Data(contentsOf: file) else {
-            return task.didFailWithError(URLError(.fileDoesNotExist))
-        }
-        let type = Files.types[file.pathExtension] ?? "application/octet-stream"
-        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                        headerFields: ["Content-Type": type, "Access-Control-Allow-Origin": "*"])!)
-        task.didReceive(data)
-        task.didFinish()
-    }
-
-    func webView(_: WKWebView, stop _: any WKURLSchemeTask) {}
 }
 
 // MARK: Windows.
