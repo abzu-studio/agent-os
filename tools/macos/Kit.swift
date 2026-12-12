@@ -227,16 +227,19 @@ func helper(_ name: String, _ args: [String], input: Data? = nil) async -> (out:
 
     init(_ name: String, _ args: [String], to page: Page) {
         (self.name, self.args, self.page) = (name, args, page)
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.follow() }
+        // The app or one of its windows comes into view (or goes), or the app is brought forward.
+        for n in [NSApplication.didChangeOcclusionStateNotification, NSWindow.didChangeOcclusionStateNotification,
+                  NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.follow() }
+            }
         }
     }
 
     /// Start or stop with the app's visibility.
     func follow() {
-        NSApp.occlusionState.contains(.visible) ? start() : stop()
+        NSApp.occlusionState.contains(.visible) || NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+            ? start() : stop()
     }
 
     private func start() {
