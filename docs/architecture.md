@@ -95,7 +95,7 @@ aoskit ── renderer, theme, font, Instrument controls (ticks, meters, traces)
   └─ keywall    wallpaper: Depth or keybinds ── hyprctl binds
 aosagent        agent registry    ── dotfiles/agents.txt; `aosagent open|ask` for Super+A, bar, palette, shots
 aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
-aosmusic        music daemon      ── yt-dlp + mpv (module music)
+aosmusic        music daemon      ── YouTube Music API (curl), yt-dlp + mpv (module music)
 aosdrop         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module airdrop)
 aosmail         mail              ── IMAP/SMTP over rustls, your agent headless (module mail)
 aoscast         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module cast)

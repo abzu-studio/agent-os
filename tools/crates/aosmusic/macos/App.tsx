@@ -3,7 +3,7 @@
 // {cmd} (the same text commands as the companion app's music tab).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowLeft01Icon, FavouriteIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Clock01Icon, FavouriteIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, Search01Icon, ShuffleIcon, ThumbsDownIcon } from '@hugeicons/core-free-icons'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButton, GlassTabs } from '@kit'
 import { GlassInput } from '@kit/glass-input'
 import { RangeSlider } from '@kit/controls/RangeSlider'
@@ -11,7 +11,8 @@ import { Bar, send, useAccent, useFeed } from '@shell'
 
 type Track = { id?: string; open?: string; title: string; by: string; art?: string; dur?: string }
 type Shelf = { title: string; items: Track[] }
-type View = 'home' | 'library' | 'likes' | 'next' | 'search' | 'open'
+type View = 'home' | 'explore' | 'library' | 'likes' | 'lyrics' | 'next' | 'search' | 'open' | 'history'
+type Lyrics = { id?: string; lines?: [number, string][]; text?: string; wait?: boolean }
 
 const cmd = (c: string) => send({ cmd: c })
 const image = (t: Track) => t.art || (t.id ? `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg` : '')
@@ -30,6 +31,8 @@ export default function App() {
   const [s, setS] = useState<any>({})
   const [at, setAt] = useState(0)
   const [home, setHome] = useState<Shelf[] | null>(null)
+  const [explore, setExplore] = useState<Shelf[] | null>(null)
+  const [lyr, setLyr] = useState<Lyrics>({})
   const [lists, setLists] = useState<Record<string, Track[]>>({})
   const [openTitle, setOpenTitle] = useState('')
   const [busy, setBusy] = useState('')
@@ -49,8 +52,13 @@ export default function App() {
       setAt(Date.now())
     }
     if (m.err) (setErr(m.err), setBusy(''))
+    if (m.lyrics) setLyr((l) => (m.lyrics.id === l.id ? m.lyrics : l))
     if (m.list) {
-      if (m.list === 'home') setHome(m.shelves === null ? null : (m.shelves ?? []))
+      if (m.list === 'home') {
+        setHome(m.shelves === null ? null : (m.shelves ?? []))
+        // Signed in or out: every list is someone else's now.
+        if (m.shelves === null) (setExplore(null), setLists({}))
+      } else if (m.list === 'explore') setExplore(m.shelves ?? [])
       else setLists((l) => ({ ...l, [m.list]: m.items ?? [] }))
       if (m.list === 'open') setOpenTitle(m.title ?? '')
       setBusy((b) => (b === m.list ? '' : b))
@@ -59,7 +67,10 @@ export default function App() {
 
   // The feed once connected, and again after signing in or out (it comes back null).
   useEffect(() => void (s.account !== undefined && home === null && get('home')), [s.account !== undefined, home])
-  useEffect(() => void ((view === 'library' || view === 'likes') && !lists[view] && get(view)), [view])
+  useEffect(() => void ((view === 'library' || view === 'likes') && !lists[view] && get(view)), [view, lists])
+  useEffect(() => void (view === 'explore' && explore === null && get('explore')), [view, explore])
+  // The playing song's lyrics, asked for once per song while they show.
+  useEffect(() => void (view === 'lyrics' && s.id && lyr.id !== s.id && (setLyr({ id: s.id, wait: true }), cmd('lyrics'))), [view, s.id])
   useEffect(() => {
     if (!s.playing) return
     const t = setInterval(() => setNow(Date.now()), 500)
@@ -87,8 +98,8 @@ export default function App() {
     <>
       <Bar name="aosmusic">
         <GlassTabs aria-label="Lists" className="mx-auto"
-          value={view === 'open' ? back : view === 'search' ? null : view} onValueChange={setView}
-          options={[{ value: 'home', label: 'Home' }, { value: 'library', label: 'Library' }, { value: 'likes', label: 'Likes' }, { value: 'next', label: 'Up Next' }]} />
+          value={view === 'open' ? back : view === 'history' ? 'library' : view === 'search' ? null : view} onValueChange={setView}
+          options={[{ value: 'home', label: 'Home' }, { value: 'explore', label: 'Explore' }, { value: 'library', label: 'Library' }, { value: 'likes', label: 'Likes' }, { value: 'lyrics', label: 'Lyrics' }, { value: 'next', label: 'Up Next' }]} />
         <form onSubmit={search}>
           <GlassInput className="w-64 bg-muted" material="tinted" placeholder="Search YouTube Music" start={<HugeiconsIcon icon={Search01Icon} />} value={find} onChange={(e) => setFind(e.target.value)} />
         </form>
@@ -111,6 +122,7 @@ export default function App() {
               <GlassButtonGroupItem aria-label="Next" className="flex-1" onClick={() => cmd('next')}><HugeiconsIcon icon={NextIcon} /></GlassButtonGroupItem>
               <GlassButtonGroupSeparator />
               <GlassButtonGroupItem aria-label={s.liked ? 'Unlike' : 'Like'} className={`flex-1 ${s.liked ? '[&_svg]:fill-current' : ''}`} onClick={() => cmd('like')}><HugeiconsIcon icon={FavouriteIcon} /></GlassButtonGroupItem>
+              <GlassButtonGroupItem aria-label="Dislike: skip it, never again" className="flex-1" onClick={() => cmd('dislike')}><HugeiconsIcon icon={ThumbsDownIcon} /></GlassButtonGroupItem>
             </GlassButtonGroup>
           </div>
           <div className="min-h-[4.25rem]">
@@ -134,12 +146,13 @@ export default function App() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {busy === view || (view === 'open' && busy === 'open') ? <Note>Loading…</Note> : (
               <>
-                {view === 'home' && (home?.length ? home.map((sh, i) => (
+                {(view === 'home' || view === 'explore') && ((view === 'home' ? home : explore)?.length ? (view === 'home' ? home! : explore!).map((sh, i) => (
                   <section key={i} className="mb-6">
                     <h2 className="mb-3 font-display text-xl">{sh.title}</h2>
                     <div className="flex gap-4 overflow-x-auto pb-1">{sh.items.map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
                   </section>
-                )) : <Note>YouTube Music sent no feed yet. Try again in a moment.</Note>)}
+                )) : <Note>YouTube Music sent nothing yet. Try again in a moment.</Note>)}
+                {view === 'lyrics' && <LyricsView l={lyr} on={on} pos={pos} />}
                 {view === 'library' && (!s.account ? (
                   <div className="py-8">
                     <Note>Sign in to bring your own feed, library and likes. Google's sign-in page opens in your browser: sign in there, then close it.</Note>
@@ -147,20 +160,33 @@ export default function App() {
                   </div>
                 ) : (
                   <>
+                    <div className="mb-3 flex items-center gap-3">
+                      <span className="flex-1 font-display text-xl">Playlists</span>
+                      <GlassButton size="sm" material="tinted" className="bg-muted" icon={<HugeiconsIcon icon={Clock01Icon} />} onClick={() => (setBack('library'), setView('history'), get('history'))}>History</GlassButton>
+                    </div>
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">{(lists.library ?? []).map((t, k) => <Card key={k} t={t} onClick={() => open(t)} />)}</div>
                     <GlassButton size="sm" material="tinted" className="mt-5 bg-muted" onClick={() => cmd('logout')}>Sign Out</GlassButton>
                   </>
                 ))}
-                {view === 'next' && (s.next?.length ? <Rows l={s.next} playing={s.id} play={(i) => cmd(`up ${i}`)} /> : <Note>Nothing queued yet. Play a song and YouTube Music fills this.</Note>)}
-                {view === 'likes' && ((lists.likes ?? []).length ? <Rows l={lists.likes} playing={s.id} play={(_, t) => cmd(`play ${t.id} LM`)} /> : <Note>{s.account ? 'No liked songs yet.' : 'No likes yet. Press the heart while a song plays.'}</Note>)}
-                {view === 'search' && ((lists.search ?? []).length ? <Rows l={lists.search} playing={s.id} play={(_, t) => cmd(`play ${t.id}`)} /> : <Note>No songs found.</Note>)}
-                {view === 'open' && (
+                {view === 'next' && (s.next?.length ? (
+                  <>
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="flex-1 font-display text-xl">Up Next</span>
+                      <GlassButton size="sm" material="tinted" className="bg-muted" icon={<HugeiconsIcon icon={ShuffleIcon} />} onClick={() => cmd('shuffle')}>Shuffle</GlassButton>
+                      <GlassButton size="sm" material="tinted" className="bg-muted" onClick={() => cmd('clear')}>Clear</GlassButton>
+                    </div>
+                    <Rows l={s.next} playing={s.id} play={(i) => cmd(`up ${i}`)} act={[Cancel01Icon, 'Remove', (i) => cmd(`drop ${i}`)]} />
+                  </>
+                ) : <Note>Nothing queued yet. Play a song and YouTube Music fills this.</Note>)}
+                {view === 'likes' && ((lists.likes ?? []).length ? <Rows l={lists.likes} playing={s.id} play={(_, t) => cmd(`play ${t.id} LM`)} open={open} /> : <Note>{s.account ? 'No liked songs yet.' : 'No likes yet. Press the heart while a song plays.'}</Note>)}
+                {view === 'search' && ((lists.search ?? []).length ? <Rows l={lists.search} playing={s.id} play={(_, t) => cmd(`play ${t.id}`)} open={open} /> : <Note>Nothing found.</Note>)}
+                {(view === 'open' || view === 'history') && (
                   <>
                     <div className="mb-3 flex items-center gap-3">
                       <GlassButton size="sm" material="tinted" aria-label="Back" className="w-8 !px-0 bg-muted" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} onClick={() => setView(back)} />
-                      <span className="truncate font-display text-xl">{openTitle}</span>
+                      <span className="truncate font-display text-xl">{view === 'open' ? openTitle : 'Recently Played'}</span>
                     </div>
-                    <Rows l={lists.open ?? []} playing={s.id} play={(_, t) => cmd(`play ${t.id} open`)} />
+                    <Rows l={lists[view] ?? []} playing={s.id} play={(_, t) => cmd(view === 'open' ? `play ${t.id} open` : `play ${t.id}`)} open={open} />
                   </>
                 )}
               </>
@@ -186,18 +212,45 @@ function Card({ t, onClick }: { t: Track; onClick: () => void }) {
   )
 }
 
-function Rows({ l, playing, play }: { l: Track[]; playing?: string; play: (i: number, t: Track) => void }) {
+/** Plays its lines along with the song: the one sung now stands out and stays in the middle. */
+function LyricsView({ l, on, pos }: { l: Lyrics; on: boolean; pos: number }) {
+  const box = useRef<HTMLDivElement>(null)
+  const n = l.lines ? l.lines.findLastIndex(([at]) => at <= pos + 0.3) : -1
+  useEffect(() => void box.current?.children[n]?.scrollIntoView({ block: 'center', behavior: 'smooth' }), [n])
+  if (!on) return <Note>Play a song to see its lyrics.</Note>
+  if (l.wait) return <Note>Finding the lyrics…</Note>
+  if (l.lines) return (
+    <div ref={box} className="pb-[40vh] pt-2">
+      {l.lines.map(([at, words], i) => (
+        <button key={i} onClick={() => cmd(`seek ${Math.floor(at)}`)}
+          className={`block py-1.5 text-left font-display text-2xl leading-snug transition-colors ${i === n ? '' : 'text-muted-foreground/60 hover:text-muted-foreground'}`}>{words || '♪'}</button>
+      ))}
+    </div>
+  )
+  if (l.text) return <p className="whitespace-pre-wrap py-2 text-[15px] leading-7">{l.text}</p>
+  return <Note>No lyrics found for this song.</Note>
+}
+
+/** A song plays (`play`), anything else opens; the side button plays a song next (or `act`). */
+function Rows({ l, playing, play, open, act = [Add01Icon, 'Play Next', (_, t) => cmd(`add ${t.id}`)] }: {
+  l: Track[]; playing?: string; play: (i: number, t: Track) => void; open?: (t: Track) => void
+  act?: [typeof Add01Icon, string, (i: number, t: Track) => void]
+}) {
   return l.map((t, i) => {
     const on = !!t.id && t.id === playing
     return (
-      <button key={i} onClick={() => play(i, t)} className={`flex w-full items-center gap-3 rounded-lg p-1.5 pr-3 text-left ${on ? 'bg-brand/10' : 'hover:bg-muted'}`}>
+      <div key={i} role="button" tabIndex={0} onClick={() => (t.open ? open?.(t) : play(i, t))} className={`group flex w-full items-center gap-3 rounded-lg p-1.5 pr-1.5 text-left ${on ? 'bg-brand/10' : 'hover:bg-muted'}`}>
         <img src={image(t)} alt="" loading="lazy" className="size-11 rounded-md bg-stage object-cover" />
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[13px] font-medium ${on ? 'text-brand' : ''}`}>{t.title}</span>
           <span className="block truncate text-xs text-muted-foreground">{t.by}</span>
         </span>
         <span className="num font-mono text-xs text-muted-foreground">{t.dur}</span>
-      </button>
+        {t.id ? (
+          <button aria-label={act[1]} title={act[1]} onClick={(e) => (e.stopPropagation(), act[2](i, t))}
+            className="flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-0 hover:bg-background group-hover:opacity-100 focus:opacity-100"><HugeiconsIcon icon={act[0]} size={16} /></button>
+        ) : <span className="size-8" />}
+      </div>
     )
   })
 }
