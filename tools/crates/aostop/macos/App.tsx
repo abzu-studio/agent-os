@@ -10,8 +10,8 @@ type Top = { cpu: number; load: number; agent: [number, number]; mem: [number, n
 const N = 60
 const push = (a: number[], x: number) => [...a.slice(1 - N), x]
 const pct = (x: number) => (x * 100).toFixed(0)
-/** What the agents' card bends: still pills in the kit's colours (no motion, so no repaint). */
-const PILLS = ['purple', 'pink', 'blue', 'orange', 'purple', 'green', 'pink', 'blue']
+/** What the agents' card bends: still pills in the blue's tones (no motion, so no repaint). */
+const PILLS = ['brand', 'tone', 'soft', 'tone', 'brand', 'soft', 'tone', 'soft']
 
 export default function App() {
   const [t, setT] = useState<Top | null>(null)
@@ -38,7 +38,7 @@ export default function App() {
   const bar = (
     <Bar name="aostop">
       <GlassTabs aria-label="Sort by" className="mx-auto" value={sort} onValueChange={setSort} options={[{ value: 'cpu', label: 'CPU' }, { value: 'mem', label: 'Memory' }]} />
-      <Switch label="Agents only" size="sm" color="#bf5af2" checked={agents} onChange={setAgents} />
+      <Switch label="Agents only" size="sm" color="#3291ff" checked={agents} onChange={setAgents} />
     </Bar>
   )
   if (!t) return bar
@@ -52,8 +52,8 @@ export default function App() {
       {bar}
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-3 p-3 pt-0">
         <div className="grid min-h-0 grid-rows-2 gap-3">
-          <Tile label="CPU" big={pct(t.cpu)} unit="%" sub={`${t.cores.length} threads · load ${t.load.toFixed(2)}`} agent={`Agents ${pct(t.agent[0])}%`} color="var(--blue)" a={h.cpu} b={h.acpu} />
-          <Tile label="Memory" big={(t.mem[0] / 2 ** 30).toFixed(1)} unit={`of ${(total / 2 ** 30).toFixed(0)} GB`} sub={`Swap ${bytes(t.swap[0])}`} agent={`Agents ${bytes(t.agent[1])}`} color="var(--green)" a={h.mem} b={h.amem} />
+          <Tile label="CPU" big={pct(t.cpu)} unit="%" sub={`${t.cores.length} threads · load ${t.load.toFixed(2)}`} agent={`Agents ${pct(t.agent[0])}%`} color="var(--muted-foreground)" a={h.cpu} b={h.acpu} />
+          <Tile label="Memory" big={(t.mem[0] / 2 ** 30).toFixed(1)} unit={`of ${(total / 2 ** 30).toFixed(0)} GB`} sub={`Swap ${bytes(t.swap[0])}`} agent={`Agents ${bytes(t.agent[1])}`} color="var(--muted-foreground)" a={h.mem} b={h.amem} />
         </div>
         <div className="flex min-h-0 flex-col gap-3">
           <div className="panel relative overflow-hidden bg-stage">
@@ -75,7 +75,7 @@ export default function App() {
               {list.map((p) => (
                 <div key={p.pid} onClick={() => (setSel(sel === p.pid ? null : p.pid), setEnding(null))}
                   className={`flex h-8 items-center gap-2.5 rounded-lg px-3 text-[13px] ${sel === p.pid ? 'bg-brand text-white' : 'hover:bg-muted'}`}>
-                  {p.agent && <span className="size-1.5 shrink-0 rounded-full bg-purple" />}
+                  {p.agent && <span className={`size-1.5 shrink-0 rounded-full ${sel === p.pid ? 'bg-white' : 'bg-brand'}`} />}
                   <span className="truncate">{p.name}</span>
                   <span className="flex-1" />
                   <span className={`num font-mono text-xs ${sel === p.pid ? 'text-white/80' : 'text-muted-foreground'}`}>{sort === 'cpu' ? `${(p.cpu * 100).toFixed(1)}%` : bytes(p.mem)}</span>
@@ -85,7 +85,7 @@ export default function App() {
             {picked && (
               <div className="flex items-center gap-2 border-t border-border px-2 pt-2">
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{picked.name}</span>
-                <GlassButton size="sm" material="tinted" className={`text-white ${ending === picked.pid ? 'bg-pink' : 'bg-brand'}`} onClick={() => end(picked.pid)}>
+                <GlassButton size="sm" material="tinted" className={`text-white ${ending === picked.pid ? 'bg-danger' : 'bg-brand'}`} onClick={() => end(picked.pid)}>
                   {ending === picked.pid ? 'Force Quit' : 'End'}
                 </GlassButton>
               </div>
@@ -102,10 +102,10 @@ function Tile({ label, big, unit, sub, agent, color, a, b }: { label: string; bi
     <section className="panel flex min-h-0 flex-col p-5">
       <p className="text-[13px] font-semibold">{label}</p>
       <p className="num mt-0.5 text-[56px] leading-none font-light tracking-[-0.04em]">{big}<span className="ml-1.5 text-[17px] tracking-normal text-muted-foreground">{unit}</span></p>
-      <p className="num mt-2 flex gap-4 text-[13px]"><span className="text-muted-foreground">{sub}</span><span className="text-purple">{agent}</span></p>
+      <p className="num mt-2 flex gap-4 text-[13px]"><span className="text-muted-foreground">{sub}</span><span className="text-brand">{agent}</span></p>
       <div className="relative mt-4 min-h-0 flex-1">
         <Trace data={a} color={color} />
-        <Trace data={b} color="var(--purple)" />
+        <Trace data={b} color="var(--brand)" />
       </div>
     </section>
   )

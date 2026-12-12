@@ -58,7 +58,7 @@ machine's numbers as one JSON line a second, for the companion app's task tab
 
 The same task manager as a macOS app (macOS 26, Apple silicon or Intel), drawn
 with the [Liquid Glass UI](https://liquidglass.onemorethink.dev) kit: CPU and
-memory with the agents' share traced in purple beside the total, an agents
+memory with the agents' share traced in blue beside the total, an agents
 card, and the processes by CPU or memory, agents only if you like, with End
 and Force quit. Its page ([`macos/App.tsx`](macos/App.tsx)) runs in the
 system's WebKit over this same binary: the app runs its bundled

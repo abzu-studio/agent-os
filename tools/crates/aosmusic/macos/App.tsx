@@ -16,8 +16,8 @@ type View = 'home' | 'library' | 'likes' | 'next' | 'search' | 'open'
 const cmd = (c: string) => send({ cmd: c })
 const image = (t: Track) => t.art || (t.id ? `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg` : '')
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-/** Under the transport when nothing plays: the kit's colours for the glass to bend. */
-const PILLS = ['blue', 'pink', 'orange', 'purple', 'green', 'yellow']
+/** Under the transport when nothing plays: the blue's tones for the glass to bend. */
+const PILLS = ['brand', 'tone', 'soft', 'tone', 'soft', 'brand']
 
 /** Calls `f` once `ms` have passed without another call (a slider's last value). */
 function useSettle<T>(f: (v: T) => void, ms: number) {
@@ -109,7 +109,7 @@ export default function App() {
               <GlassButtonGroupItem aria-label={s.playing ? 'Pause' : 'Play'} className="flex-1" onClick={() => cmd('toggle')}><HugeiconsIcon icon={s.playing ? PauseIcon : PlayIcon} /></GlassButtonGroupItem>
               <GlassButtonGroupItem aria-label="Next" className="flex-1" onClick={() => cmd('next')}><HugeiconsIcon icon={NextIcon} /></GlassButtonGroupItem>
               <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem aria-label={s.liked ? 'Unlike' : 'Like'} className={`flex-1 ${s.liked ? 'text-pink [&_svg]:fill-current' : ''}`} onClick={() => cmd('like')}><HugeiconsIcon icon={FavouriteIcon} /></GlassButtonGroupItem>
+              <GlassButtonGroupItem aria-label={s.liked ? 'Unlike' : 'Like'} className={`flex-1 ${s.liked ? '[&_svg]:fill-current' : ''}`} onClick={() => cmd('like')}><HugeiconsIcon icon={FavouriteIcon} /></GlassButtonGroupItem>
             </GlassButtonGroup>
           </div>
           <div className="min-h-[4.25rem]">
@@ -117,17 +117,17 @@ export default function App() {
             <p className="mt-0.5 truncate text-[15px] text-muted-foreground">{on ? s.by : 'Nothing playing'}</p>
           </div>
           <div>
-            <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color="#0a84ff" />
+            <RangeSlider key={s.id} label="Position" showValue={false} size="sm" min={0} max={Math.max(dur, 1)} value={pos} onChange={seek} color="#3291ff" />
             <div className="num mt-1 flex justify-between font-mono text-xs text-muted-foreground"><span>{clock(pos)}</span><span>{clock(dur)}</span></div>
           </div>
-          <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color="#ff375f" />
+          <RangeSlider label="Volume" size="sm" startIcon="none" endIcon="volume" min={0} max={100} value={s.vol ?? 0} onChange={vol} color="#3291ff" />
         </section>
 
         <section className="panel flex min-h-0 flex-col gap-3 p-4">
           {missing.length > 0 && (
-            <div className="flex items-center gap-3 rounded-xl bg-orange/10 p-3 text-[13px]">
+            <div className="flex items-center gap-3 rounded-xl bg-muted p-3 text-[13px]">
               <span className="flex-1">aosmusic plays through mpv and yt-dlp. Install them with Homebrew: <code className="font-mono">brew install mpv yt-dlp</code></span>
-              <GlassButton size="sm" material="tinted" className="bg-orange text-white" onClick={() => send({ copy: 1 })}>Copy</GlassButton>
+              <GlassButton size="sm" material="tinted" className="bg-brand text-white" onClick={() => send({ copy: 1 })}>Copy</GlassButton>
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -165,7 +165,7 @@ export default function App() {
               </>
             )}
           </div>
-          {err && <p className="text-xs text-pink">{err}</p>}
+          {err && <p className="text-xs text-danger">{err}</p>}
         </section>
       </main>
     </>

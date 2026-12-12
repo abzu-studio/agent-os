@@ -39,7 +39,7 @@ export default function App() {
         <GlassButtonGroupSeparator />
         <GlassButtonGroupItem className="flex-1" onClick={() => send({ shot: 'text' })}><HugeiconsIcon icon={ScanImageIcon} />Text</GlassButtonGroupItem>
         <GlassButtonGroupSeparator />
-        <GlassButtonGroupItem className="flex-1 text-purple" onClick={() => send({ shot: 'ask' })}><HugeiconsIcon icon={AiMagicIcon} />Ask</GlassButtonGroupItem>
+        <GlassButtonGroupItem className="flex-1 text-brand" onClick={() => send({ shot: 'ask' })}><HugeiconsIcon icon={AiMagicIcon} />Ask</GlassButtonGroupItem>
       </GlassButtonGroup>
       {asking && (
         <form onSubmit={(e) => (e.preventDefault(), send({ ask: q }), setQ(''))}>
@@ -49,7 +49,7 @@ export default function App() {
       <section className="panel min-h-0 flex-1 overflow-y-auto p-1.5">
         {shown.map(([id, t]) => (
           <div key={id} onClick={() => send({ copy: id })} className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] hover:bg-muted">
-            {t.startsWith('Image ') && <span className="shrink-0 rounded-full bg-green/15 px-2 py-0.5 text-[11px] font-medium text-green">Image</span>}
+            {t.startsWith('Image ') && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Image</span>}
             <span className="line-clamp-2 flex-1 break-all">{t}</span>
             <button aria-label="Delete" onClick={(e) => (e.stopPropagation(), send({ delete: id }))}
               className="invisible text-muted-foreground group-hover:visible [&_svg]:size-3.5"><HugeiconsIcon icon={Delete02Icon} /></button>
