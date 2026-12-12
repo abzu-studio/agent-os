@@ -56,7 +56,11 @@ A tool with a macOS app (`tools/crates/<tool>/macos`) also gets
 `<tool>-macos.dmg` in the same signed `SHA256SUMS`, built on GitHub's macOS
 runner by [`scripts/macos-app`](https://github.com/abzu-studio/agent-os/blob/main/scripts/macos-app). The
 apps are ad-hoc signed, not notarized: the release key is what vouches for
-them, and macOS asks once before the first launch.
+them, and macOS asks once before the first launch. Their pages use the
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) kit (MIT), copied
+at build time from the commit pinned in `tools/macos/web/kit`, with npm packages
+locked by `tools/macos/web/package-lock.json`; move the pin in a PR that shows
+the kit's diff.
 
 The workflow (`.github/workflows/mini-releases.yml`) pushes with the secret
 `MIRROR_TOKEN`: a fine-grained token of `abzu-studio` for all repositories

@@ -75,7 +75,7 @@ EOF
 
 ### macOS
 
-A full macOS app in Liquid Glass, for macOS 26 or later on Apple silicon or
+A full macOS app on the Liquid Glass UI kit, for macOS 26 or later on Apple silicon or
 Intel. Download [\`$c-macos.dmg\`]($m/releases/latest/download/$c-macos.dmg)
 with \`SHA256SUMS\` and its signature, check them the same way (\`shasum -a 256
 -c --ignore-missing SHA256SUMS\` after \`ssh-keygen -Y verify\`), open it and
