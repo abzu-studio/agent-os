@@ -87,6 +87,7 @@ aoslive     size    1792
 aosmix      size    1408
 aosmix:all  size    4352
 aosmusic    size    640
+aosmail     size    2880
 aospad      size    1408
 aospal      size    1870
 aosset      size    1728

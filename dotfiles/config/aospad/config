@@ -29,3 +29,5 @@ snapshots = on
 airdrop = on
 # Recording and streaming; needs the "cast" module (aoscast)
 cast = on
+# Mail, agent first: the brief and one thread at a time; needs the "mail" module (aosmail)
+mail = on

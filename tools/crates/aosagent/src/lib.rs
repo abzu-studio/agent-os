@@ -18,6 +18,9 @@ pub struct Agent {
     pub ask: Option<String>,
     /// A desktop app to open instead of the terminal.
     pub app: Option<String>,
+    /// Arguments that make it answer one prompt and exit (the prompt follows),
+    /// for tools that ask it things in the background; `None` if it can't.
+    pub run: Option<Vec<String>>,
 }
 
 fn home() -> PathBuf {
@@ -34,9 +37,13 @@ pub fn parse(text: &str, into: &mut Vec<Agent>) {
     for l in text.lines() {
         let l = l.split('#').next().unwrap_or_default();
         let f: Vec<&str> = l.split_whitespace().collect();
-        // An older list also had a colour third; it is skipped.
-        let (&[id, label, procs, ask, app] | &[id, label, _, procs, ask, app]) = &f[..] else {
-            continue;
+        // An older list also had a colour third (six hex digits); it is skipped.
+        let hex = |c: &str| c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit());
+        let (id, label, procs, ask, app, run) = match f[..] {
+            [id, label, c, procs, ask, app] if hex(c) => (id, label, procs, ask, app, "!"),
+            [id, label, procs, ask, app, run] => (id, label, procs, ask, app, run),
+            [id, label, procs, ask, app] => (id, label, procs, ask, app, "!"),
+            _ => continue,
         };
         let a = Agent {
             id: id.into(),
@@ -52,6 +59,7 @@ pub fn parse(text: &str, into: &mut Vec<Agent>) {
                 f => Some(f.into()),
             },
             app: (app != "-").then(|| app.into()),
+            run: (run != "!").then(|| run.split(',').map(Into::into).collect()),
         };
         match into.iter_mut().find(|b| b.id == a.id) {
             Some(b) => *b = a,
@@ -140,6 +148,14 @@ impl Agent {
             || self.app.as_deref().and_then(which).is_some()
     }
 
+    /// The command that answers `prompt` on stdout and exits, if it has one.
+    pub fn headless(&self, prompt: &str) -> Option<Vec<String>> {
+        let mut c = vec![self.procs.first()?.clone()];
+        c.extend(self.run.clone()?);
+        c.push(prompt.into());
+        Some(c)
+    }
+
     /// The terminal command for it, with a first prompt if it takes one.
     pub fn command(&self, prompt: Option<&str>) -> Vec<String> {
         let mut c: Vec<String> = self.procs.first().cloned().into_iter().collect();
@@ -189,6 +205,13 @@ mod tests {
         assert_eq!(w.len(), v.len() + 1);
         parse("old Old d97757 old - -\n", &mut w);
         assert_eq!(w.last().unwrap().procs, ["old"]);
+        assert_eq!(v[0].headless("hi").unwrap(), ["claude", "-p", "hi"]);
+        let c = v.iter().find(|a| a.id == "codex").unwrap();
+        assert_eq!(
+            c.headless("hi").unwrap(),
+            ["codex", "exec", "--skip-git-repo-check", "hi"]
+        );
+        assert!(w.last().unwrap().headless("hi").is_none());
     }
 
     #[test]

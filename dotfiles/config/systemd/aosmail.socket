@@ -1,0 +1,14 @@
+# aosmail: Mail (tools/crates/aosmail), module "mail".
+# systemd holds the socket and starts aosmail.service on the first client (the
+# window, the companion tab, the sync timer). The engine exits a minute after
+# the last one leaves, so it costs nothing while you aren't reading mail.
+[Unit]
+Description=aosmail mail engine socket
+
+[Socket]
+ListenStream=%t/aosmail.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

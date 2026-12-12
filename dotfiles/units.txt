@@ -34,6 +34,8 @@ user    enable   aospad.socket                   # aospad starts per connection,
 user    enable   aosmusic.socket                 # module music: starts per command, exits idle
 user    enable   aoscast.socket                  # module cast: starts per command, exits idle
 user    enable   aosdrop.socket                  # module airdrop: starts per command, exits idle
+user    enable   aosmail.socket                  # module mail: starts when mail is opened or checked, exits idle
+user    enable   aosmail-sync.timer              # wakes: module mail checks every 30 min so what needs you notifies; never wakes from sleep
 user    enable   agent-os-daynight.service       # light/dark switch at login; oneshot, exits
 user    enable   agent-os-daynight.timer         # 07:00 and 19:00 switches
 user    enable   agent-os-backup.timer           # module backup: daily, catches up after sleep or power-off

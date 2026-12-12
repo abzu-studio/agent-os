@@ -2,24 +2,27 @@
 # screenshots, live session cards, the task manager) reads this list; an agent's own
 # module (dotfiles/modules.txt) installs it and its hooks.
 #
-# <id> <label> <processes> <ask> <app>
+# <id> <label> <processes> <ask> <app> <run>
 #   processes  comma-separated executable names (for a CLI run by node, bun, deno or
 #              python: its script's name); the first is the command for a terminal
 #   ask        the flag before a first prompt; "-" the prompt alone; "!" takes none
 #              (it opens, and the prompt waits on the clipboard)
 #   app        a desktop app Super+A and the bar open instead of a terminal; "-" none
+#   run        comma-separated arguments that make it answer one prompt (which follows)
+#              on stdout and exit, for tools that ask it in the background (mail
+#              sorting and drafts); "!" it can't
 #
 # Add your own agent, or change one, in ~/.config/agent-os/agents.txt (same format;
 # the same id replaces a line here). Which one is yours: Settings > Agents, or
 # `aosagent use <id>`; unset, the first one installed in this order.
-claude        Claude       claude,claude-desktop  -         claude-desktop
-codex         Codex        codex                  -         -
-gemini        Gemini       gemini                 -i        -
-antigravity   Antigravity  antigravity            !         antigravity
-opencode      opencode     opencode               --prompt  -
-cursor-agent  Cursor       cursor-agent           -         -
-qwen          Qwen         qwen                   -i        -
-aider         Aider        aider                  !         -
-goose         Goose        goose                  !         -
-amp           Amp          amp                    !         -
-crush         Crush        crush                  !         -
+claude        Claude       claude,claude-desktop  -         claude-desktop  -p
+codex         Codex        codex                  -         -               exec,--skip-git-repo-check
+gemini        Gemini       gemini                 -i        -               -p
+antigravity   Antigravity  antigravity            !         antigravity     !
+opencode      opencode     opencode               --prompt  -               run
+cursor-agent  Cursor       cursor-agent           -         -               -p
+qwen          Qwen         qwen                   -i        -               -p
+aider         Aider        aider                  !         -               !
+goose         Goose        goose                  !         -               run,-t
+amp           Amp          amp                    !         -               -x
+crush         Crush        crush                  !         -               run

@@ -1,5 +1,5 @@
 //! Tabs whose desktop program speaks lines on its Unix socket: music
-//! (aosmusic) and cast (aoscast).
+//! (aosmusic), cast (aoscast) and mail (aosmail).
 //!
 //! Lines both ways. The page's commands go through as they are (`next`,
 //! `search daft punk`, `record`); the program's JSON lines (`{"state":..}`,

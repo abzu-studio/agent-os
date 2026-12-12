@@ -11,6 +11,7 @@
 //! pixels unless noted.
 
 pub mod a11y;
+pub mod b64;
 pub mod draw;
 pub mod keys;
 pub mod reader;

@@ -46,7 +46,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 15] = [
+const MODULES: [(&str, Open, &str); 16] = [
     // The first-run setup: the settings tab's page and module, shown as steps.
     ("setup", settings::open, include_str!("../web/settings.js")),
     ("home", home::open, include_str!("../web/home.js")),
@@ -78,6 +78,11 @@ const MODULES: [(&str, Open, &str); 15] = [
         "cast",
         || line::open("aoscast.sock"),
         include_str!("../web/cast.js"),
+    ),
+    (
+        "mail",
+        || line::open("aosmail.sock"),
+        include_str!("../web/mail.js"),
     ),
 ];
 
@@ -422,7 +427,7 @@ fn http(
             let Some(key) = head("sec-websocket-key") else {
                 return Ok(false);
             };
-            let accept = b64(&sha1(
+            let accept = aoskit::b64::enc(&sha1(
                 format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
             ));
             c.s.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").as_bytes())?;
@@ -774,10 +779,11 @@ fn enabled() -> Vec<usize> {
 }
 
 /// Tabs of opt-in modules, and the program each module installs.
-const NEEDS: [(&str, &str); 3] = [
+const NEEDS: [(&str, &str); 4] = [
     ("music", "aosmusic"),
     ("airdrop", "aosdrop"),
     ("cast", "aoscast"),
+    ("mail", "aosmail"),
 ];
 
 /// A JSON string literal.
@@ -841,32 +847,16 @@ fn sha1(m: &[u8]) -> [u8; 20] {
     o
 }
 
-fn b64(b: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    b.chunks(3)
-        .flat_map(|c| {
-            let n = u32::from_be_bytes([0, c[0], *c.get(1).unwrap_or(&0), *c.get(2).unwrap_or(&0)]);
-            (0..4).map(move |i| {
-                if i <= c.len() {
-                    A[(n >> (18 - 6 * i) & 63) as usize] as char
-                } else {
-                    '='
-                }
-            })
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
     fn handshake() {
         let k = "dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
         assert_eq!(
-            super::b64(&super::sha1(k.as_bytes())),
+            aoskit::b64::enc(&super::sha1(k.as_bytes())),
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
-        assert_eq!(super::b64(&super::sha1(&[b'a'; 119])).len(), 28);
+        assert_eq!(aoskit::b64::enc(&super::sha1(&[b'a'; 119])).len(), 28);
     }
 
     #[test]

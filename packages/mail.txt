@@ -1,0 +1,2 @@
+# Module "mail": aosmail keeps passwords and sign-in tokens in the keyring
+libsecret
