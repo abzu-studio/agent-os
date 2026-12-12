@@ -20,11 +20,19 @@ cmp -s "$REPO/scripts/ly-theme" /usr/local/bin/agent-os-ly-theme || echo "! /usr
 [[ $(<"$AOS/hypr-layers") == "$(hyprlayers)" ]] 2>/dev/null || echo "! $AOS/hypr-layers"
 [[ ! -s $PACKAGES/cachyos.txt ]] || grep -q '^\[cachyos' /etc/pacman.conf || echo "! /etc/pacman.conf: no [cachyos] repo"
 ! on claude || [[ -x ~/.local/bin/claude ]] || echo "! Claude Code not installed (module claude)"
-# Tools: each enabled crate installed (setgid where it asks), its models fetched and its
-# .desktop in the launcher (wofi rescans every open); no dead launcher links.
+# Tools: each enabled crate installed and built after its last commit (its own code, the
+# kit's or Cargo.lock), setgid where it asks, its LADSPA plugin in place, its models
+# fetched and its .desktop in the launcher (wofi rescans every open); no dead launcher links.
 while read -r c; do
     n=${c##*/}
-    [[ ! -f $c/src/main.rs || -x ~/.local/bin/$n ]] || echo "! ~/.local/bin/$n not installed"
+    if [[ -f $c/src/main.rs ]]; then
+        if [[ ! -x ~/.local/bin/$n ]]; then echo "! ~/.local/bin/$n not installed"
+        elif t=$(git -C "$REPO" log -1 --format=%ct -- "$c/src" "$c/Cargo.toml" tools/crates/aoskit/src tools/Cargo.lock 2>/dev/null) &&
+            (( ${t:-0} > $(stat -c %Y ~/.local/bin/"$n") )); then
+            echo "! ~/.local/bin/$n older than its source (install.sh tools)"
+        fi
+    fi
+    ! grep -q cdylib "$c/Cargo.toml" || [[ -s ~/.local/lib/ladspa/$n.so ]] || echo "! ~/.local/lib/ladspa/$n.so missing"
     [[ ! -f $c/group ]] || [[ $(stat -c %U:%G:%a ~/.local/bin/"$n" 2>/dev/null) == "root:$(<"$c/group"):2755" ]] || echo "! ~/.local/bin/$n not root:$(<"$c/group") setgid"
     [[ ! -f $c/fetch ]] || while read -r d _; do
         [[ -z $d || $d == \#* || -s ~/.local/share/$n/$d ]] || echo "! ~/.local/share/$n/$d not fetched"
