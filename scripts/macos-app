@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The macOS app of a tool that has one (tools/crates/<tool>/macos): a SwiftUI
-# shell in Liquid Glass (its App.swift plus the shared tools/macos/Kit.swift)
-# over the tool's own Rust binary, bundled in Contents/Helpers as its engine.
-# Both universal (Apple silicon and Intel), ad-hoc signed, in a .dmg. Runs on
-# macOS 26 with Xcode 26 (CI's macOS runner, or any Mac).
+# The macOS app of a tool that has one (tools/crates/<tool>/macos): a window of
+# the system's WebKit showing its page (App.tsx), built with the Liquid Glass
+# React kit (tools/macos/web), and a small native shell (App.swift plus the
+# shared tools/macos/Kit.swift) over the tool's own Rust binary, bundled in
+# Contents/Helpers. Universal (Apple silicon and Intel), ad-hoc signed, in a
+# .dmg. Needs macOS 26 with Xcode 26 and Node (CI's macOS runner, or any Mac).
 #
 #   macos-app list                         tools that have a macOS app
 #   macos-app <tool> [<version>] [<dir>]   build <dir>/<tool>-macos.dmg (default tools/target/macos)
@@ -15,11 +16,33 @@ if [[ ${1-} == list ]]; then
     exit
 fi
 c=${1:?tool} v=${2:-0} out=${3:-tools/target/macos}
-src=tools/crates/$c/macos
+src=tools/crates/$c/macos web=tools/macos/web
 [[ -f $src/App.swift ]] || { echo "$c has no macOS app" >&2; exit 1; }
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 a=$out/stage/$c.app
-rm -rf "$out/stage" && mkdir -p "$a/Contents/MacOS" "$a/Contents/Helpers"
+rm -rf "$out/stage" && mkdir -p "$a/Contents/MacOS" "$a/Contents/Helpers" "$a/Contents/Resources"
+
+# The page. The kit is fetched at the commit pinned in $web/kit (its files
+# are meant to be copied verbatim, so they are, at build time).
+read -r repo commit <"$web/kit"
+if [[ $(cat "$web/src/kit/.commit" 2>/dev/null) != "$commit" ]]; then
+    t=$(mktemp -d)
+    git -C "$t" init -q && git -C "$t" fetch -q --depth 1 "$repo" "$commit" && git -C "$t" checkout -q FETCH_HEAD
+    rm -rf "$web/src/kit" && cp -R "$t/src/components/liquid-glass" "$web/src/kit" && cp "$t/LICENSE" "$web/src/kit/"
+    echo "$commit" >"$web/src/kit/.commit"
+    rm -rf "$t"
+fi
+[[ -d $web/node_modules ]] || (cd "$web" && npm ci --no-audit --no-fund)
+(cd "$web" && APP=$c npx vite build --logLevel warn)
+cp "$web/dist/$c/index.html" "$a/Contents/Resources/page.html"
+
+# The icon: every size macOS asks for, from the 1024 px original.
+i=$out/stage/AppIcon.iconset && mkdir -p "$i"
+for s in 16 32 128 256 512; do
+    sips -z $s $s "$src/icon.png" --out "$i/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s * 2)) $((s * 2)) "$src/icon.png" --out "$i/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$i" -o "$a/Contents/Resources/AppIcon.icns" && rm -r "$i"
 
 # The engine and the shell, per architecture (the workspace's target-cpu=native
 # would tie them to the build machine's CPU: every Mac that runs macOS 26 has at

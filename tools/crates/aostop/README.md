@@ -54,13 +54,14 @@ machine's numbers as one JSON line a second, for the companion app's task tab
 
 ## macOS
 
-![aostop on macOS: CPU and memory graphs, the agents pane and the processes, in Liquid Glass over the desktop](macos/screenshot.jpg)
+![aostop on macOS: CPU and memory graphs, the agents pane and the processes, on panes of liquid glass](macos/screenshot.jpg)
 
-The same task manager as a macOS app (macOS 26, Apple silicon or Intel), in
-Liquid Glass over your desktop: CPU and memory with the agents' share traced
-in orchid beside the total, an agents pane, and the processes by CPU or
-memory, agents only if you like, with End and Force quit. It is a SwiftUI
-window ([`macos/`](macos)) over this same binary: the app runs its bundled
+The same task manager as a macOS app (macOS 26, Apple silicon or Intel), drawn
+with the [Liquid Glass UI](https://liquidglass.onemorethink.dev) kit: CPU and
+memory with the agents' share traced in orchid beside the total, an agents
+pane, and the processes by CPU or memory, agents only if you like, with End
+and Force quit. Its page ([`macos/App.tsx`](macos/App.tsx)) runs in the
+system's WebKit over this same binary: the app runs its bundled
 `aostop --feed` only while its window is on screen, so hidden or minimised it
 costs nothing. On macOS the numbers come from Mach, libproc and sysctl
 ([`src/sys/macos.rs`](src/sys/macos.rs)); without root, libproc shows only your
