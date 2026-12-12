@@ -46,7 +46,7 @@ jobs:
       - name: the engines on this Mac
         run: |
           hdiutil attach -quiet -mountpoint /tmp/aostop dist/aostop-macos.dmg
-          grep -q 'aos.feed' /tmp/aostop/aostop.app/Contents/Resources/page.html
+          grep -q messageHandlers /tmp/aostop/aostop.app/Contents/Resources/page.html
           /tmp/aostop/aostop.app/Contents/Helpers/aostop --feed | head -2 | tail -1 >feed.json || true
           hdiutil detach -quiet /tmp/aostop
           python3 -c 'import json; j = json.load(open("feed.json")); assert j["cores"] and j["mem"][0] > 0 and len(j["p"]) > 3, j; print(len(j["cores"]), "cores,", len(j["p"]), "processes, cpu", j["cpu"])'
