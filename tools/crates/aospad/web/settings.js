@@ -70,6 +70,12 @@ export default (root, post, os) => {
     b.onclick = () => open(n)
     return b
   })
+  // One stop for the keyboard as on the desktop: Tab goes from the open section into its
+  // page, the arrows move between sections.
+  nav.onkeydown = e => {
+    const d = { ArrowUp: -1, ArrowDown: 1 }[e.key], i = list.indexOf(sec) + d
+    if (d && list[i]) (e.preventDefault(), open(list[i]), tabs[i].focus())
+  }
   // A row of choices; the one in use filled.
   const chips = (parent, label, items, on, cmd) => {
     h('h3', '', parent, label)
@@ -280,7 +286,7 @@ export default (root, post, os) => {
   }
   const paint = () => {
     const at = list.indexOf(sec)
-    tabs.forEach((b, i) => (b.classList.toggle('on', i == at), b.classList.toggle('past', i < at)))
+    tabs.forEach((b, i) => (b.classList.toggle('on', i == at), b.classList.toggle('past', i < at), b.tabIndex = i == at ? 0 : -1))
     // Not under a held slider: the next change repaints.
     if (!s || held) return
     const top = pg.scrollTop

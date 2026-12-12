@@ -115,8 +115,11 @@ impl Slide {
 
 pub type Rect = (f32, f32, f32, f32);
 
+/// The control at (x, y): the last drawn wins, so the setup's footer beats the
+/// section scrolled under it.
 pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
     hits.iter()
+        .rev()
         .find(|(r, _)| x >= r.0 && y >= r.1 && x < r.0 + r.2 && y < r.1 + r.3)
         .map(|h| h.1)
 }
@@ -1078,7 +1081,6 @@ impl P<'_, '_> {
             Rgba::hex(t.dim, 0.3),
         );
         let cy = y + FOOT / 2.0;
-        let n = self.hits.len();
         self.chip(
             self.x0 - 11.0,
             cy,
@@ -1097,9 +1099,6 @@ impl P<'_, '_> {
             x -= caps_width(v.font, 10.0, "Back") + 24.0 + 4.0;
             self.chip(x, cy, "Back", false, Hit::Tab(STEPS[i - 1]));
         }
-        // Over the section scrolled under it: these win the hit test.
-        let f: Vec<_> = self.hits.drain(n..).collect();
-        self.hits.splice(0..0, f);
     }
 }
 
@@ -1164,6 +1163,11 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         p.c.caps(v.font, 11.0 * k, 22.0 * k, (ry + 10.0) * k, "Welcome", c);
         ry += 32.0;
     }
+    // Hits run in reading order (the keyboard's): the section, the setup's
+    // footer, then the rail.
+    if let Some(i) = step {
+        p.footer(i);
+    }
     let rail: &[Sec] = if v.welcome { &STEPS } else { &SECS };
     for (i, &s) in rail.iter().enumerate() {
         let r = (8.0, ry, RAIL - 16.0, 36.0);
@@ -1196,9 +1200,6 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         );
         p.hits.push((r, h));
         ry += 40.0;
-    }
-    if let Some(i) = step {
-        p.footer(i);
     }
     // A scroll hint: a thin bar at the right edge while there is more.
     if need > v.h {

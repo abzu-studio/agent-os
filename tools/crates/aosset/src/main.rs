@@ -458,6 +458,9 @@ impl App {
             (Key::Esc, _) => self.exit = true,
             (Key::Next | Key::Prev, h) => {
                 let d = if k == Key::Next { 1 } else { -1 };
+                // From the open section's name, forward leads into its page (the
+                // hits start with it), as Tab leaves a tab list for its panel.
+                let h = h.filter(|&h| !(d > 0 && h == Hit::Tab(self.sec)));
                 self.hover = cycle(self.hits.iter().map(|x| x.1), h, d);
                 // Scroll the focused control into view.
                 if let Some(r) = at(self.hover) {
