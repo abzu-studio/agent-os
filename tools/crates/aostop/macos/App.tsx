@@ -2,15 +2,16 @@
 // The numbers come from `aostop --feed`, the same JSON as the companion app's task tab.
 import { useCallback, useState } from 'react'
 import { GlassButton, GlassCard, GlassTabs } from '@kit'
-import { bytes, send, Trace, useFeed } from '@shell'
+import { Switch } from '@kit/controls/Switch'
+import { Bar, bytes, send, Trace, useFeed } from '@shell'
 
 type Proc = { pid: number; name: string; cpu: number; mem: number; agent: boolean }
 type Top = { cpu: number; load: number; agent: [number, number]; mem: [number, number]; swap: [number, number]; cores: number[]; p: Proc[] }
 const N = 60
-/** Clearer than the kit's cards, so the backdrop's colour shows through. */
-const TINT = 0.55
 const push = (a: number[], x: number) => [...a.slice(1 - N), x]
 const pct = (x: number) => (x * 100).toFixed(0)
+/** What the agents' card bends: still pills in the kit's colours (no motion, so no repaint). */
+const PILLS = ['purple', 'pink', 'blue', 'orange', 'purple', 'green', 'pink', 'blue']
 
 export default function App() {
   const [t, setT] = useState<Top | null>(null)
@@ -34,68 +35,78 @@ export default function App() {
     setEnding(ending === pid ? null : pid)
   }
 
-  if (!t) return null
+  const bar = (
+    <Bar name="aostop">
+      <GlassTabs aria-label="Sort by" className="mx-auto" value={sort} onValueChange={setSort} options={[{ value: 'cpu', label: 'CPU' }, { value: 'mem', label: 'Memory' }]} />
+      <Switch label="Agents only" size="sm" color="#bf5af2" checked={agents} onChange={setAgents} />
+    </Bar>
+  )
+  if (!t) return bar
   const total = Math.max(t.mem[1], 1)
   const list = t.p.filter((p) => !agents || p.agent).sort((a, b) => (sort === 'cpu' ? b.cpu - a.cpu : b.mem - a.mem)).slice(0, 40)
   const ag = t.p.filter((p) => p.agent)
   const picked = t.p.find((p) => p.pid === sel)
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3 p-3 pt-0">
-      <div className="grid min-h-0 grid-rows-2 gap-3">
-        <Tile label="CPU" big={pct(t.cpu)} unit="%" sub={`${t.cores.length} threads · load ${t.load.toFixed(2)}`} agent={`agents ${pct(t.agent[0])}%`} a={h.cpu} b={h.acpu} />
-        <Tile label="Memory" big={(t.mem[0] / 2 ** 30).toFixed(1)} unit={`/ ${(total / 2 ** 30).toFixed(0)} GB`} sub={`swap ${bytes(t.swap[0])}`} agent={`agents ${bytes(t.agent[1])}`} a={h.mem} b={h.amem} />
-      </div>
-      <div className="flex min-h-0 flex-col gap-3">
-        <GlassCard tint={TINT} className="rounded-none p-5">
-          <div className="caps" style={{ color: 'var(--signal)' }}>Agents</div>
-          <div className="num mt-1 text-4xl font-semibold">{ag.length} <span className="text-base font-normal" style={{ color: 'var(--dim)' }}>{ag.length === 1 ? 'process' : 'processes'}</span></div>
-          <div className="num mt-1 text-sm" style={{ color: 'var(--dim)' }}>{pct(t.agent[0])}% CPU · {bytes(t.agent[1])}</div>
-          <div className="mt-3 h-1.5 w-full" style={{ background: 'color-mix(in srgb, var(--signal) 22%, transparent)' }}>
-            <div className="h-full transition-[width] duration-500" style={{ width: `${Math.min(100, t.agent[0] * 100)}%`, background: 'var(--signal)' }} />
-          </div>
-        </GlassCard>
-        <GlassCard tint={TINT} className="flex min-h-0 flex-1 flex-col rounded-none">
-          <div className="flex items-center gap-2 p-3">
-            <GlassTabs aria-label="Sort" size="sm" value={sort} onValueChange={setSort} options={[{ value: 'cpu', label: 'CPU' }, { value: 'mem', label: 'Memory' }]} className="rounded-none" highlightClassName="rounded-none bg-white dark:bg-[#2a2950]" />
-            <div className="flex-1" />
-            <GlassButton size="sm" material={agents ? 'tinted' : 'clear'} className={`rounded-none ${agents ? 'bg-[var(--signal)] text-white' : ''}`} onClick={() => setAgents(!agents)}>Agents</GlassButton>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {list.map((p) => (
-              <div key={p.pid} onClick={() => (setSel(sel === p.pid ? null : p.pid), setEnding(null))}
-                className="flex h-7 items-center gap-2.5 pr-4 text-[13px]"
-                style={{ background: sel === p.pid ? 'color-mix(in srgb, var(--accent) 18%, transparent)' : undefined, boxShadow: sel === p.pid ? 'inset 2px 0 var(--accent)' : undefined }}>
-                <span className="truncate pl-4" style={{ color: p.agent ? 'var(--signal)' : undefined }}>{p.name}</span>
-                <span className="flex-1" />
-                <span className="num font-mono text-xs" style={{ color: 'var(--dim)' }}>{sort === 'cpu' ? `${(p.cpu * 100).toFixed(1)}%` : bytes(p.mem)}</span>
-              </div>
-            ))}
-          </div>
-          {picked && (
-            <div className="flex items-center gap-3 p-3">
-              <span className="min-w-0 flex-1 truncate text-sm">{picked.name}</span>
-              <GlassButton size="sm" material="tinted" className={`rounded-none text-white ${ending === picked.pid ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'}`} onClick={() => end(picked.pid)}>
-                {ending === picked.pid ? 'Force quit' : 'End'}
-              </GlassButton>
+    <>
+      {bar}
+      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-3 p-3 pt-0">
+        <div className="grid min-h-0 grid-rows-2 gap-3">
+          <Tile label="CPU" big={pct(t.cpu)} unit="%" sub={`${t.cores.length} threads · load ${t.load.toFixed(2)}`} agent={`Agents ${pct(t.agent[0])}%`} color="var(--blue)" a={h.cpu} b={h.acpu} />
+          <Tile label="Memory" big={(t.mem[0] / 2 ** 30).toFixed(1)} unit={`of ${(total / 2 ** 30).toFixed(0)} GB`} sub={`Swap ${bytes(t.swap[0])}`} agent={`Agents ${bytes(t.agent[1])}`} color="var(--green)" a={h.mem} b={h.amem} />
+        </div>
+        <div className="flex min-h-0 flex-col gap-3">
+          <div className="panel relative overflow-hidden bg-stage">
+            <div aria-hidden className="absolute inset-0 flex flex-col justify-center gap-3 opacity-90">
+              {[0, 3].map((s) => (
+                <div key={s} className="flex gap-3" style={{ marginLeft: s ? -40 : -8 }}>
+                  {PILLS.map((_, i) => <span key={i} className="h-11 w-24 shrink-0 rounded-full" style={{ background: `var(--${PILLS[(i + s) % PILLS.length]})` }} />)}
+                </div>
+              ))}
             </div>
-          )}
-        </GlassCard>
-      </div>
-    </div>
+            <GlassCard role="group" aria-label="Agents" className="relative m-5 p-5">
+              <p className="text-[13px] font-semibold">Agents</p>
+              <p className="num mt-0.5 text-[44px] leading-none font-light tracking-[-0.04em]">{ag.length}<span className="ml-2 text-[15px] tracking-normal opacity-60">{ag.length === 1 ? 'process' : 'processes'}</span></p>
+              <p className="num mt-2 text-[12px] font-semibold opacity-60">{pct(t.agent[0])}% CPU · {bytes(t.agent[1])}</p>
+            </GlassCard>
+          </div>
+          <section className="panel flex min-h-0 flex-1 flex-col p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {list.map((p) => (
+                <div key={p.pid} onClick={() => (setSel(sel === p.pid ? null : p.pid), setEnding(null))}
+                  className={`flex h-8 items-center gap-2.5 rounded-lg px-3 text-[13px] ${sel === p.pid ? 'bg-brand text-white' : 'hover:bg-muted'}`}>
+                  {p.agent && <span className="size-1.5 shrink-0 rounded-full bg-purple" />}
+                  <span className="truncate">{p.name}</span>
+                  <span className="flex-1" />
+                  <span className={`num font-mono text-xs ${sel === p.pid ? 'text-white/80' : 'text-muted-foreground'}`}>{sort === 'cpu' ? `${(p.cpu * 100).toFixed(1)}%` : bytes(p.mem)}</span>
+                </div>
+              ))}
+            </div>
+            {picked && (
+              <div className="flex items-center gap-2 border-t border-border px-2 pt-2">
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{picked.name}</span>
+                <GlassButton size="sm" material="tinted" className={`text-white ${ending === picked.pid ? 'bg-pink' : 'bg-brand'}`} onClick={() => end(picked.pid)}>
+                  {ending === picked.pid ? 'Force Quit' : 'End'}
+                </GlassButton>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+    </>
   )
 }
 
-function Tile({ label, big, unit, sub, agent, a, b }: { label: string; big: string; unit: string; sub: string; agent: string; a: number[]; b: number[] }) {
+function Tile({ label, big, unit, sub, agent, color, a, b }: { label: string; big: string; unit: string; sub: string; agent: string; color: string; a: number[]; b: number[] }) {
   return (
-    <GlassCard tint={TINT} className="flex min-h-0 flex-col rounded-none p-5">
-      <div className="caps">{label}</div>
-      <div className="num mt-1 text-5xl font-semibold tracking-tight">{big}<span className="ml-1 text-lg font-normal" style={{ color: 'var(--dim)' }}>{unit}</span></div>
-      <div className="num mt-1 flex gap-4 text-sm"><span style={{ color: 'var(--dim)' }}>{sub}</span><span style={{ color: 'var(--signal)' }}>{agent}</span></div>
+    <section className="panel flex min-h-0 flex-col p-5">
+      <p className="text-[13px] font-semibold">{label}</p>
+      <p className="num mt-0.5 text-[56px] leading-none font-light tracking-[-0.04em]">{big}<span className="ml-1.5 text-[17px] tracking-normal text-muted-foreground">{unit}</span></p>
+      <p className="num mt-2 flex gap-4 text-[13px]"><span className="text-muted-foreground">{sub}</span><span className="text-purple">{agent}</span></p>
       <div className="relative mt-4 min-h-0 flex-1">
-        <Trace data={a} color="var(--accent)" />
-        <Trace data={b} color="var(--signal)" />
+        <Trace data={a} color={color} />
+        <Trace data={b} color="var(--purple)" />
       </div>
-    </GlassCard>
+    </section>
   )
 }

@@ -94,8 +94,8 @@ The repo is public and every change ships to strangers. Follow
 - `tools/crates/<tool>/macos/` (optional): the tool's macOS app: its page
   (`App.tsx`) on the Liquid Glass React kit, shown by the system's WebKit, and a
   small native shell (`App.swift`) over the tool's own binary (`--feed` JSON).
-  Shared: `tools/macos/Kit.swift` and `tools/macos/web` (page shell, Ink palette;
-  the kit is fetched at the commit pinned in `web/kit`). Built by
+  Shared: `tools/macos/Kit.swift` and `tools/macos/web` (page shell in the kit's
+  own look, not Instrument; the kit is fetched at the commit pinned in `web/kit`). Built by
   `scripts/macos-app` (CI job `macos`), shipped as `<tool>-macos.dmg` on its
   mirror. The OS itself stays Instrument.
 - `scripts/mini-releases` (CI only) mirrors each crate with a README to

@@ -4,33 +4,42 @@
 @source '../../../crates';
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-/* Agent OS for macOS: "Ink", the Mac apps' palette. One colour, the OS's
-   ultramarine, as a faint wash from the top over near-black (night) or paper
-   white (day), with the Instrument hairline grid the glass bends at its rims.
-   Orchid stays for the agents, nothing else. */
+/* Agent OS for macOS wears the Liquid Glass kit's own look (liquidglass.onemorethink.dev,
+   MIT): its tokens, type and shapes, not the OS's Instrument. Glass on the controls,
+   plain rounded panels around them, colour only where the glass has something to bend. */
+@font-face { font-family: Geist; font-weight: 100 900; font-display: block; src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: block; src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cal Sans'; font-weight: 400; font-display: block; src: url('@fontsource/cal-sans/files/cal-sans-latin-400-normal.woff2') format('woff2'); }
+
+@theme {
+  --font-sans: Geist, -apple-system, system-ui, sans-serif;
+  /* Titles only, one weight: never with font-semibold. */
+  --font-display: 'Cal Sans', Geist, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 :root {
-  --ink: #ecedf5;   --dim: #9a9cb0;
-  --accent: #8b93ff; --signal: #e58bd6; --mint: #7fd8c4; --warn: #ff7a8a;
-  --base: #0b0c12; --wash: #2b39c0; --line: rgb(255 255 255 / .045);
-  font-family: -apple-system, system-ui, sans-serif;
-  color: var(--ink);
+  --background: #fbfbfc; --foreground: #0b0b0c; --muted: #f3f3f5; --muted-foreground: #66666e;
+  --border: rgb(0 0 0 / .08); --stage: #ececee; --surface: #fff; --brand: #3291ff;
+  /* The kit's demo colours: what lies under clear glass. */
+  --blue: #0a84ff; --orange: #ff6b3d; --green: #30d158; --pink: #ff375f; --yellow: #ffd60a; --purple: #bf5af2;
 }
-[data-theme=light] {
-  --ink: #14151d;   --dim: #5d6070;
-  --accent: #2b39c0; --signal: #a42a8f; --mint: #17806f; --warn: #c8243e;
-  --base: #f5f5f8; --wash: #c9cdf5; --line: rgb(0 0 0 / .05);
+[data-theme=dark] {
+  --background: #08090a; --foreground: #f4f4f5; --muted: #131416; --muted-foreground: #8e8f98;
+  --border: rgb(255 255 255 / .075); --stage: #121315; --surface: #0d0e10;
 }
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-stage: var(--stage); --color-surface: var(--surface); --color-brand: var(--brand);
+  --color-blue: var(--blue); --color-orange: var(--orange); --color-green: var(--green);
+  --color-pink: var(--pink); --color-yellow: var(--yellow); --color-purple: var(--purple);
+}
+
 html, body, #root { height: 100%; margin: 0; overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; }
-body { background: var(--base); }
-.stage {
-  position: fixed; inset: 0;
-  background:
-    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 32px 32px,
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--wash) 55%, transparent) 0%, transparent 70%),
-    var(--base);
-}
-.caps { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+::selection { background: color-mix(in srgb, var(--brand) 30%, transparent); }
+/* A plain panel: the surface glass controls sit on (the kit's "Building a screen"). */
+.panel { border-radius: 1rem; border: 1px solid var(--border); background: var(--surface); }
 .num { font-variant-numeric: tabular-nums; }
-/* Square everywhere: the kit takes a box's corners from its CSS. */
-#root *, #root *::before, #root *::after { border-radius: 0 !important; }
