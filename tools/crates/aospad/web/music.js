@@ -32,7 +32,7 @@ const CSS = `
 .tabs input::placeholder{color:var(--dark_foreground)}
 .tabs button{padding:0 18px;font-size:15px;background:var(--dark_background);color:var(--dark_foreground)}
 .tabs button.on{color:var(--bright_foreground);background:var(--selection)}
-.ls{flex:1;min-height:0;overflow-y:auto;margin-top:8px}
+.ls{flex:1;min-height:0;overflow-y:auto;margin-top:8px;contain:inline-size}
 .ls,.ls *{touch-action:pan-y}
 .ls button{display:grid;grid-template-columns:52px 1fr auto auto;align-items:center;gap:14px;width:100%;height:64px;padding-right:4px;text-align:left}
 .ls button i{width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:22px;color:var(--dark_foreground)}
