@@ -74,14 +74,18 @@ relaunch() {
     done
 }
 # Each keyring item of service $1, stored again under service $2, then the old one cleared.
+# secret-tool prints an item's attributes on stderr and the rest on stdout: unbuffered,
+# so they come in order, each item opening with its "[path]" line.
 rekey() {
     local l k v a=() s=
+    put() { [[ -z $s ]] || { printf %s "$s" | secret-tool store --label="$2" service "$2" "${a[@]}" && secret-tool clear service "$1" "${a[@]}"; }; a=() s=; }
     while IFS= read -r l; do
-        if [[ $l == attribute.* ]]; then k=${l#attribute.} v=${k#* = } k=${k%% = *}; [[ $k == service ]] || a+=("$k" "$v")
+        if [[ $l == '['* ]]; then put "$1" "$2"
+        elif [[ $l == attribute.* ]]; then k=${l#attribute.} v=${k#* = } k=${k%% = *}; [[ $k == service ]] || a+=("$k" "$v")
         elif [[ $l == 'secret = '* ]]; then s=${l#secret = }
-        elif [[ -z $l && -n $s ]]; then printf %s "$s" | secret-tool store --label="$2" service "$2" "${a[@]}" && secret-tool clear service "$1" "${a[@]}"; a=() s=
         fi
-    done < <(secret-tool search --all --unlock service "$1" 2>/dev/null; echo)
+    done < <(stdbuf -o0 secret-tool search --all --unlock service "$1" 2>&1)
+    put "$1" "$2"
     [[ -z $(secret-tool search service "$2" 2>/dev/null) ]] || ok "keyring: $1 is $2"
 }
 
