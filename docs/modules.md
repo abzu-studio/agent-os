@@ -79,6 +79,7 @@ uses. See [Agents](agents.md).
 | `tune` | YouTube Music without a browser: **Super+Y**, live card, companion tab |
 | `toss` | Toss: AirDrop with iPhones, iPads and Macs nearby, both ways. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) ([guide](https://github.com/abzu-studio/agent-os/blob/main/tools/crates/toss/README.md)) |
 | `1password` | The 1Password app, CLI and SSH agent for ssh and git ([guide](1password.md)) |
+| `downloads` | [qBittorrent](https://www.qbittorrent.org) for torrent downloads: a desktop app with no background service, started from the launcher |
 
 ## Hardware layers
 
