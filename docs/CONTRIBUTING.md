@@ -80,7 +80,7 @@ changed, a GitHub release `vYYYY.MM.DD` is tagged with notes generated from the
 merged pull requests. The tag is signed by the release key, and `agent-os update`
 installs only signed releases ([supply chain](supply-chain.md)).
 Each tool that changed also gets a signed standalone release on its mirror,
-`abzu-studio/mini-releases-<tool>`; send its issues and pull requests here.
+`abzu-studio/<tool>`; send its issues and pull requests here.
 
 ## Conduct and security
 

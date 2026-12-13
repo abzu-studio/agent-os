@@ -3,7 +3,7 @@
 # The tag is SSH-signed with the release key (secret RELEASE_SIGNING_KEY, public
 # half in .github/release-signers), which agent-os update checks before it installs
 # a release; the source tarball's SHA256SUMS is signed with the same key.
-# Each tool that changed then gets its own signed release (mini-releases.yml), and
+# Each tool that changed then gets its own signed release (mirror.yml), and
 # the installer image is built, tested and attached (iso.yml).
 name: release
 on:
@@ -37,11 +37,11 @@ jobs:
           gh release create "$tag" --verify-tag --generate-notes ${last:+--notes-start-tag "$last"} \
             "agent-os-$tag.tar.gz" SHA256SUMS SHA256SUMS.sig
           echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "last=$last" >> "$GITHUB_OUTPUT"
-  # Then each tool that changed gets its own signed build (mini-releases.yml).
+  # Then each tool that changed gets its own signed build (mirror.yml).
   tools:
     needs: release
     if: needs.release.outputs.tag
-    uses: ./.github/workflows/mini-releases.yml
+    uses: ./.github/workflows/mirror.yml
     with: {tag: '${{ needs.release.outputs.tag }}', last: '${{ needs.release.outputs.last }}'}
     secrets: inherit
   iso:
