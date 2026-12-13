@@ -1,3 +1,6 @@
 # Module "claude": the Claude desktop app ([cachyos]). Claude Code itself comes from its
 # native installer (install.sh tools), which keeps it current.
 claude-desktop
+# Voice control (tools/crates/scope): speech models on ONNX Runtime, phonemes from espeak-ng
+onnxruntime-cpu
+espeak-ng
