@@ -1,0 +1,2 @@
+# Module "downloads": a torrent client. A Qt desktop app, nothing runs until you open it.
+qbittorrent
