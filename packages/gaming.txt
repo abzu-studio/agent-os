@@ -1,0 +1,7 @@
+# Module "gaming". Steam, from Arch's [multilib] (install.sh turns it on for this
+# module): its client and runtime still need 32-bit libraries. The 32-bit driver for
+# this machine's GPU comes from gaming+<gpu layer>.txt, in the same transaction, so
+# pacman never picks a stray provider for Steam's lib32-vulkan-driver.
+steam
+# Metric-compatible Arial, Times and Courier: many games and launchers ask for them.
+ttf-liberation

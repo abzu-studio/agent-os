@@ -74,7 +74,7 @@ uses. See [Agents](agents.md).
 
 | Module | Adds |
 |---|---|
-| `gaming` | Low-latency game rules (tearing, direct scanout, flat mouse), NTSYNC, a performance profile while a game runs, the Epic Games Launcher, and an optional anti-cheat boot ([guide](gaming.md)) |
+| `gaming` | Steam with the 32-bit driver for your GPU, low-latency game rules (tearing, direct scanout, flat mouse), NTSYNC, a performance profile while a game runs, the Epic Games Launcher, and an optional anti-cheat boot ([guide](gaming.md)) |
 | `post` | Post: mail, agent first: **Super+O**, a brief of your inbox, one thread at a time, drafted replies you hold to send, companion tab |
 | `tune` | YouTube Music without a browser: **Super+Y**, live card, companion tab |
 | `toss` | Toss: AirDrop with iPhones, iPads and Macs nearby, both ways. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) ([guide](https://github.com/abzu-studio/agent-os/blob/main/tools/crates/toss/README.md)) |

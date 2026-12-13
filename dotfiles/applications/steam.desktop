@@ -1,0 +1,34 @@
+[Desktop Entry]
+# Module "gaming": Steam's own entry, started through ~/.local/bin/steam (scripts/steam)
+# so it is drawn at the screen's scale. Replaces /usr/share/applications/steam.desktop.
+Name=Steam
+GenericName=Games
+Comment=Play and manage your Steam games
+Exec=steam %U
+Icon=steam
+Terminal=false
+Type=Application
+Categories=Network;FileTransfer;Game;
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;
+PrefersNonDefaultGPU=true
+Actions=Library;Store;Friends;Settings;BigPicture;
+
+[Desktop Action Library]
+Name=Library
+Exec=steam steam://open/games
+
+[Desktop Action Store]
+Name=Store
+Exec=steam steam://store
+
+[Desktop Action Friends]
+Name=Friends
+Exec=steam steam://open/friends
+
+[Desktop Action Settings]
+Name=Settings
+Exec=steam steam://open/settings
+
+[Desktop Action BigPicture]
+Name=Big Picture
+Exec=steam steam://open/bigpicture

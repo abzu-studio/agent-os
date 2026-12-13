@@ -1,0 +1,2 @@
+# Module "gaming" on an NVIDIA GPU with driver 580: its 32-bit OpenGL and Vulkan for Steam.
+lib32-nvidia-580xx-utils

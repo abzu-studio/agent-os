@@ -225,7 +225,7 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 | Module | Adds |
 |---|---|
 | `welcome` | The first-run setup at the first login, on the desktop and in the companion app. On by default |
-| `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
+| `gaming` | Steam (sharp at any scale, the 32-bit driver for your GPU), low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
 | `updates` | One-command updates (`agent-os update`, Dial, the companion app) with a snapshot first, a changelog, a daily check and a bar indicator; rolls itself back if the desktop doesn't start after it ([guide](docs/updates.md)) |
 | `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Dial; `scripts/backup restore` after a reinstall |
 | `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Dial, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |

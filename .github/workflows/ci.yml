@@ -122,11 +122,12 @@ jobs:
         run: |
           ! sed 's/#.*//' packages/*.txt | awk 'NF > 2 || (NF == 2 && $2 !~ /^[0-9a-f]{40}$/)' | grep .
       - name: listed packages exist
-        # gpu-nvidia-legacy is from [cachyos].
+        # gpu-nvidia-legacy is from [cachyos]; Steam and the 32-bit drivers from [multilib].
         shell: bash
         run: |
           # Names only, so [cachyos] needs no key here.
-          printf '[cachyos]\nSigLevel = Never\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' >> /etc/pacman.conf
+          # [multilib] too, as install.sh turns it on (module gaming, gpu-nvidia-legacy).
+          printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n[cachyos]\nSigLevel = Never\nServer = https://mirror.cachyos.org/repo/x86_64/cachyos\n' >> /etc/pacman.conf
           pacman -Sy >/dev/null
           names() { sed 's/#.*//' "$@" | awk 'NF {print $1}' | sort -u; }  # AUR lines: name commit
           bad=0

@@ -16,6 +16,7 @@ mod blue;
 mod clip;
 mod desktop;
 mod drop;
+mod games;
 mod home;
 mod line;
 mod mixer;
@@ -46,7 +47,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 16] = [
+const MODULES: [(&str, Open, &str); 17] = [
     // The first-run setup: the settings tab's page and module, shown as steps.
     ("setup", settings::open, include_str!("../web/dial.js")),
     ("home", home::open, include_str!("../web/home.js")),
@@ -55,6 +56,7 @@ const MODULES: [(&str, Open, &str); 16] = [
     ("pair", blue::open, include_str!("../web/pair.js")),
     ("scope", voice::open, include_str!("../web/scope.js")),
     ("desktop", desktop::open, include_str!("../web/desktop.js")),
+    ("games", games::open, include_str!("../web/games.js")),
     (
         "tune",
         || line::open("tune.sock"),
@@ -760,6 +762,8 @@ fn enabled() -> Vec<usize> {
     // the setup's only until it is finished.
     let has = |m: &str| match m {
         "setup" => dial::welcome::open(),
+        // Module "gaming" installs Steam.
+        "games" => std::path::Path::new("/usr/bin/steam").exists(),
         _ => !NEEDS.contains(&m) || home.join(".local/bin").join(m).exists(),
     };
     (0..MODULES.len())

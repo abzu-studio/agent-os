@@ -1,0 +1,3 @@
+# Module "gaming" on Kepler or older NVIDIA (nouveau): 32-bit Mesa and NVK for Steam.
+lib32-mesa
+lib32-vulkan-nouveau

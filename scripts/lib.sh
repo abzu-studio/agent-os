@@ -30,15 +30,25 @@ die()  { printf '%s err%s  %s\n' "${c_err-}" "${c_off-}" "$*" >&2; exit 1; }
 
 # Package names from packages/<list>.txt, without comments or blank lines.
 list() { sed 's/#.*//' "$PACKAGES/$1.txt" | awk 'NF {print $1}'; }
-# Packages of the active layers (packages/<layer>.txt, from any repo or the AUR).
-layerpkgs() { local l; for l in $LAYERS; do [[ ! -f $PACKAGES/$l.txt ]] || list "$l"; done; }
+# Lists of the active layers: packages/<layer>.txt, and packages/<a>+<b>.txt when both
+# layers are on (gaming+gpu-amd: the 32-bit driver for that GPU, only with module gaming).
+layerlists() {
+    local f l n
+    for f in "$PACKAGES"/*.txt; do
+        n=${f##*/} n=${n%.txt}
+        for l in ${n//+/ }; do on "$l" || continue 2; done
+        echo "$n"
+    done
+}
+# Packages of the active layers (from any repo or the AUR).
+layerpkgs() { local l; for l in $(layerlists); do list "$l"; done; }
 # AUR packages, "name commit": a list line with a second column is built from that
 # reviewed commit of its AUR repository (scripts/aur bumps it). Those of the active
 # layers, or with "all" every list's.
 pins() {
     local l ls=("$PACKAGES"/{pacman,cachyos}.txt)
     if [[ ${1-} == all ]]; then ls=("$PACKAGES"/*.txt)
-    else for l in $LAYERS; do [[ ! -f $PACKAGES/$l.txt ]] || ls+=("$PACKAGES/$l.txt"); done; fi
+    else for l in $(layerlists); do ls+=("$PACKAGES/$l.txt"); done; fi
     sed 's/#.*//' "${ls[@]}" | awk 'NF == 2'
 }
 AUR=~/.cache/agent-os/aur  # clones of the pinned AUR repositories

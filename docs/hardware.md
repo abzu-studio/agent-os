@@ -3,7 +3,7 @@
 Agent OS detects the machine instead of asking about it. `scripts/hardware`
 reads `/sys` and `/proc` (nothing else, so it runs the same on a live ISO, in
 a chroot and on an installed system) and prints the hardware layers. Each layer
-brings its packages (`packages/<layer>.txt`), its Hyprland settings
+brings its packages (`packages/<layer>.txt`, and `packages/<a>+<b>.txt` when both layers are on, such as `gaming+gpu-amd`: Steam's 32-bit driver for that GPU), its Hyprland settings
 (`dotfiles/hypr/<layer>.lua`) and any manifest lines tagged with it. Nothing
 for hardware you don't have is installed.
 
@@ -24,6 +24,7 @@ scripts/hardware --packages  # the packages, for an installer that adds drivers 
 | `gpu-hybrid` | NVIDIA beside an Intel or AMD GPU (most gaming laptops) | `nvidia-prime`. The integrated GPU drives the screens and decodes video; `prime-run <app>` (or `prime-run %command%` in Steam) runs one app on NVIDIA, which otherwise sleeps |
 | `gpu-amd` | an AMD GPU | `vulkan-radeon` (Mesa's GL and VA-API come with Hyprland) |
 | `gpu-intel` | an Intel GPU | `vulkan-intel`, `intel-media-driver` |
+| `gpu-virtual` | only a virtual machine's display adapter (virtio, QEMU, VMware, VirtualBox) | nothing of its own; with module `gaming`, Mesa's software Vulkan for Steam |
 | `cpu-intel`, `cpu-amd` | the CPU vendor | microcode, loaded early by mkinitcpio's `microcode` hook |
 | `laptop` | a battery that powers the machine (a mouse's or a phone's doesn't count) | lid handling when docked |
 

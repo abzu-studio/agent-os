@@ -190,7 +190,7 @@ impl Model {
             pass: "correct-horse".into(),
             pass2: "correct-hors".into(),
             modules: [
-                ("gaming", "Low-latency game rules, NTSYNC, performance CPU preference, Epic Games Launcher", true),
+                ("gaming", "Steam, low-latency game rules, NTSYNC, performance CPU preference, Epic Games Launcher", true),
                 ("1password", "1Password app, CLI and SSH agent for ssh and git", false),
                 ("tune", "YouTube Music without a browser (Super+Y, companion tab)", true),
                 ("nopasswd", "sudo without a password, for unattended agents; understand the risk first", false),
