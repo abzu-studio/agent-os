@@ -25,7 +25,7 @@ ok "layers:$LAYERS(host ${HOST:-none})"
 # Names that changed (dotfiles/renamed.txt): move an install made under the old ones.
 # Each step looks for something of the old name first, so a moved install costs nothing.
 renamed() {
-    local kind o n d u m=
+    local kind o n d u f m=
     while read -r kind o n <&3; do
         if [[ $kind == module ]]; then
             sed -i -E "/^MODULES=/ s/([( ])$o([ )])/\1$n\2/" "$REPO"/hosts/*/host.conf 2>/dev/null || true
@@ -39,16 +39,18 @@ renamed() {
             find ~/.config/systemd/user -name "${u##*/}" -delete && m=1 && ok "removed ${u##*/}"
         done
         pkill -xu "$USER" -- "$o" && m=1 && ok "stopped $o"
+        f=
         for d in ~/.config ~/.local/share ~/.local/state ~/.cache; do
             if [[ -L $d/$o ]]; then rm -- "$d/$o"
-            elif [[ -d $d/$o && ! -e $d/$n ]]; then mv -- "$d/$o" "$d/$n" && ok "moved $d/$o to $n"
+            elif [[ -d $d/$o && ! -e $d/$n ]]; then mv -- "$d/$o" "$d/$n" && f=1 && ok "moved $d/$o to $n"
             fi
         done
         rm -f -- ~/.local/share/kio/servicemenus/"$o".desktop "${XDG_RUNTIME_DIR:-/nonexistent}/$o"*
         for d in /etc/polkit-1/rules.d/*-"$o".rules; do [[ ! -e $d ]] || sudo rm -- "$d"; done
         [[ ! -f $AOS/session ]] || sed -i "s/\b$o\b/$n/g" "$AOS/session"
-        # Keyring entries (service <name>): stored again under the new name.
-        command -v secret-tool >/dev/null && secret-tool search service "$o" &>/dev/null && rekey "$o" "$n"
+        # Keyring entries (service <name>), stored again under the new name; only where the
+        # tool had a folder to move, so a fresh install never wakes the keyring.
+        [[ -z $f ]] || ! command -v secret-tool >/dev/null || ! secret-tool search service "$o" &>/dev/null || rekey "$o" "$n"
     done 3<"$DOTFILES/renamed.txt"
     [[ -z $m ]] || systemctl --user daemon-reload
 }
