@@ -24,7 +24,7 @@ dial.workspace = true
 # Which agent is yours, and its colour.
 roster.workspace = true
 # Shared design language: springs and tints (no dependencies of its own).
-ink.workspace = true
+ink = { workspace = true, features = ["shm"] }
 
 [lints]
 workspace = true

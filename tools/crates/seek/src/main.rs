@@ -211,7 +211,7 @@ struct App {
 
     theme: theme::Theme,
     font: FontVec,
-    scale: i32,
+    sc: ink::scale::Scale,
     /// Larger text (accessibility), as it was when the palette opened: the
     /// surface is this much bigger than `W` x `H`.
     text: f32,
@@ -280,7 +280,7 @@ impl App {
             sending: None,
             theme: theme::Theme::load(),
             font: ink::font("").ok_or("no font found")?,
-            scale: 1,
+            sc: Default::default(),
             text: ink::a11y::text(),
             configured: false,
             dirty: true,
@@ -536,8 +536,8 @@ impl App {
         }
         self.thumb = None;
         let Some(p) = want else { return };
-        let k = self.scale.max(1) as usize;
-        let (mw, mh) = (((W - LIST - 56.0) as usize) * k, 200 * k);
+        let k = self.sc.get();
+        let (mw, mh) = (((W - LIST - 56.0) * k) as usize, (200.0 * k) as usize);
         // Huge files would stall typing: leave them to their app.
         let data = std::fs::metadata(&p)
             .ok()
@@ -587,8 +587,9 @@ impl App {
         if !self.configured {
             return;
         }
-        let s = self.scale.max(1);
-        let (w, h) = (logical(W, self.text) * s, logical(H, self.text) * s);
+        let s = self.sc.get();
+        let (lw, lh) = (logical(W, self.text), logical(H, self.text));
+        let (w, h) = self.sc.px(lw, lh);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -610,7 +611,7 @@ impl App {
             &View {
                 t: &self.theme,
                 font: &self.font,
-                k: s as f32 * self.text,
+                k: s * self.text,
                 query: &self.query,
                 found: &self.found[top..],
                 sel: self.sel - top,
@@ -636,11 +637,11 @@ impl App {
         );
         let rows = self.rows();
         if let Some(r) = &mut self.reader {
-            r.show(&rows, s as f32 * self.text, Some(self.sel - top));
+            r.show(&rows, s * self.text, Some(self.sel - top));
         }
         self.dirty = false;
         let surface = layer.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, lw, lh);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             layer.commit();
@@ -690,6 +691,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
     layer.set_exclusive_zone(-1);
     layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
     layer.commit();
+    app.sc = ink::scale::Scaler::bind(&globals, &qh).surface(layer.wl_surface(), &qh);
     app.layer = Some(layer);
     // Read what to search after the window is asked for, so it shows at once.
     if app.pick.is_none() {
@@ -1083,6 +1085,12 @@ fn preview(out: &str) -> Res<()> {
 
 // ---- Wayland plumbing ----
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -1091,7 +1099,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

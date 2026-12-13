@@ -143,7 +143,8 @@ struct Bar {
 
     width: u32,
     height: u32,
-    scale: i32,
+    scaler: ink::scale::Scaler,
+    sc: ink::scale::Scale,
     configured: bool,
     dirty: bool,
     hover: Option<Action>,
@@ -181,6 +182,8 @@ fn run() -> Res<()> {
     let shm = Shm::bind(&globals, &qh)?;
 
     let layer = new_layer(&compositor, &layer_shell, &qh, cfg.tall());
+    let scaler = ink::scale::Scaler::bind(&globals, &qh);
+    let sc = scaler.surface(layer.wl_surface(), &qh);
 
     let font = ink::font(&cfg.font);
     if font.is_none() {
@@ -231,7 +234,8 @@ fn run() -> Res<()> {
             .map(|(b, w)| (b, w, Instant::now())),
         width: 0,
         height: 0,
-        scale: 1,
+        scaler,
+        sc,
         configured: false,
         dirty: true,
         hover: None,
@@ -402,8 +406,8 @@ impl Bar {
             return;
         }
         self.dirty = false;
-        let (s, k) = (self.scale.max(1), self.k());
-        let (pw, ph) = (self.width as i32 * s, self.height as i32 * s);
+        let (s, k) = (self.sc.get(), self.k());
+        let (pw, ph) = self.sc.px(self.width as i32, self.height as i32);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
@@ -419,7 +423,7 @@ impl Bar {
         let view = ui::View {
             width: (self.width as f32 / k).round() as u32,
             height: self.cfg.height,
-            scale: s as f32 * k,
+            scale: s * k,
             workspaces: if self.cfg.workspaces {
                 &self.hs.workspaces
             } else {
@@ -446,7 +450,7 @@ impl Bar {
         (self.hits, self.trace) = ui::paint(&mut canvas, &view);
         self.beat = Instant::now();
         let surface = self.layer.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, self.width as i32, self.height as i32);
         surface.damage_buffer(0, 0, pw, ph);
         if buffer.attach_to(surface).is_ok() {
             self.layer.commit();
@@ -524,7 +528,7 @@ impl Bar {
             .as_ref()
             .filter(|_| self.cfg.workspaces)
             .and_then(|f| {
-                let s = self.scale.max(1) as f32 * self.k();
+                let s = self.sc.get() * self.k();
                 ui::slots(
                     f,
                     self.cfg.font_size,
@@ -754,18 +758,35 @@ fn preview(out: &str) -> ExitCode {
     }
 }
 
+impl ink::scale::Scaled for Bar {
+    fn rescaled(&mut self, surface: &wl_surface::WlSurface) {
+        match self
+            .preview
+            .as_mut()
+            .filter(|p| p.layer.wl_surface() == surface)
+        {
+            Some(p) => p.dirty = true,
+            None => self.dirty = true,
+        }
+    }
+}
+
 impl CompositorHandler for Bar {
     fn scale_factor_changed(
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &wl_surface::WlSurface,
+        surface: &wl_surface::WlSurface,
         factor: i32,
     ) {
-        if self.scale != factor {
-            self.scale = factor;
-            self.dirty = true;
-        }
+        match self
+            .preview
+            .as_mut()
+            .filter(|p| p.layer.wl_surface() == surface)
+        {
+            Some(p) => (p.sc.whole(factor), p.dirty = true),
+            None => (self.sc.whole(factor), self.dirty = true),
+        };
     }
     fn transform_changed(
         &mut self,
@@ -833,6 +854,7 @@ impl Bar {
         self.lost = self.output.outputs().next().is_none();
         if !self.lost {
             self.layer = new_layer(&self.compositor, &self.layer_shell, qh, self.cfg.tall());
+            self.sc = self.scaler.surface(self.layer.wl_surface(), qh);
             (self.configured, self.last, self.shown) = (false, None, true);
         }
     }

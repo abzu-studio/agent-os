@@ -181,7 +181,8 @@ struct Wall {
     theme: theme::Theme,
     keys: bool,
     size: (u32, u32),
-    scale: i32,
+    scaler: ink::scale::Scaler,
+    sc: ink::scale::Scale,
     dirty: bool,
 }
 
@@ -204,6 +205,8 @@ fn run() -> Res<()> {
     let compositor = CompositorState::bind(&globals, &qh)?;
     let shell = LayerShell::bind(&globals, &qh)?;
     let layer = new_layer(&compositor, &shell, &qh);
+    let scaler = ink::scale::Scaler::bind(&globals, &qh);
+    let sc = scaler.surface(layer.wl_surface(), &qh);
 
     let mut w = Wall {
         registry: RegistryState::new(&globals),
@@ -219,7 +222,8 @@ fn run() -> Res<()> {
         theme: theme::Theme::load(),
         keys: keys(),
         size: (0, 0),
-        scale: 1,
+        scaler,
+        sc,
         dirty: false,
     };
 
@@ -328,14 +332,15 @@ impl Wall {
         self.lost = self.output.outputs().next().is_none();
         if !self.lost {
             self.layer = new_layer(&self.compositor, &self.shell, qh);
+            self.sc = self.scaler.surface(self.layer.wl_surface(), qh);
             self.size = (0, 0);
         }
     }
 
     fn draw(&mut self) -> Res<()> {
         self.dirty = false;
-        let s = self.scale.max(1);
-        let (pw, ph) = (self.size.0 as i32 * s, self.size.1 as i32 * s);
+        let s = self.sc.get();
+        let (pw, ph) = self.sc.px(self.size.0 as i32, self.size.1 as i32);
         // One buffer sized to the output (~20 MB at 3440x1440), freed once the
         // compositor has the frame: the wallpaper then costs its texture only.
         let (buffer, buf) = self
@@ -350,7 +355,7 @@ impl Wall {
             &self.fonts,
             &self.theme,
             &self.groups,
-            BAR * s as f32,
+            BAR * s,
             self.keys,
         );
         let surface = self.layer.wl_surface();
@@ -358,12 +363,18 @@ impl Wall {
             r.add(0, 0, self.size.0 as i32, self.size.1 as i32);
             surface.set_opaque_region(Some(r.wl_region()));
         }
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, self.size.0 as i32, self.size.1 as i32);
         surface.damage_buffer(0, 0, pw, ph);
         buffer.attach_to(surface)?;
         self.layer.commit();
         self.pool.shown(buffer);
         Ok(())
+    }
+}
+
+impl ink::scale::Scaled for Wall {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = self.size.0 > 0;
     }
 }
 
@@ -375,10 +386,8 @@ impl CompositorHandler for Wall {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        if self.scale != f {
-            self.scale = f;
-            self.dirty = self.size.0 > 0;
-        }
+        self.sc.whole(f);
+        self.dirty = self.size.0 > 0;
     }
     fn transform_changed(
         &mut self,

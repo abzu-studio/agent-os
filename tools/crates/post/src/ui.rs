@@ -166,7 +166,7 @@ struct App {
     hold: Option<Instant>,
     theme: theme::Theme,
     font: FontVec,
-    scale: i32,
+    sc: ink::scale::Scale,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -211,6 +211,7 @@ pub fn run() -> Res<()> {
     let window = XdgShell::bind(&globals, &qh)
         .map_err(|e| e.to_string())?
         .create_window(compositor.create_surface(&qh), WindowDecorations::None, &qh);
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("post");
     window.set_title("Post");
     window.set_min_size(Some((720, 520)));
@@ -236,7 +237,7 @@ pub fn run() -> Res<()> {
         hold: None,
         theme: theme::Theme::load(),
         font: ink::font("").ok_or("no font found")?,
-        scale: 1,
+        sc,
         configured: false,
         dirty: true,
         exit: false,
@@ -859,16 +860,16 @@ impl App {
         if !self.configured {
             return;
         }
-        let s = self.scale.max(1);
+        let s = self.sc.get();
         let k = ink::a11y::text();
-        let (w, h) = (self.size.0 * s, self.size.1 * s);
+        let (w, h) = self.sc.px(self.size.0, self.size.1);
         // The pool lends the buffer while the view borrows the rest.
         let mut pool = std::mem::take(&mut self.pool);
         let Ok((buffer, buf)) = pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             self.pool = pool;
             return;
         };
-        let u = s as f32 * k;
+        let u = s * k;
         let v = self.view(born, u, self.size.0 as f32 / k, self.size.1 as f32 / k);
         let hits = paint::paint(
             &mut draw::Canvas {
@@ -885,7 +886,7 @@ impl App {
             .collect();
         self.dirty = false;
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, self.size.0, self.size.1);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
@@ -1102,6 +1103,12 @@ pub fn preview(out: &str) -> Res<()> {
     std::fs::write(out, ppm).map_err(|e| e.to_string())
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -1110,7 +1117,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

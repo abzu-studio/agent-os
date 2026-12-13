@@ -16,6 +16,8 @@ pub mod draw;
 pub mod keys;
 pub mod reader;
 #[cfg(feature = "shm")]
+pub mod scale;
+#[cfg(feature = "shm")]
 pub mod shm;
 pub mod theme;
 

@@ -653,7 +653,7 @@ struct App {
 
     theme: theme::Theme,
     font: FontVec,
-    scale: i32,
+    sc: ink::scale::Scale,
     /// Cards on screen and whether the center is open: the surface height.
     /// Cards shown, the center open, and the text scale (accessibility) they were sized for.
     n: (usize, bool, f32),
@@ -712,6 +712,7 @@ impl App {
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(ui::W as u32, ui::H as u32);
         layer.commit();
+        let sc = ink::scale::Scaler::bind(&globals, &qh).surface(layer.wl_surface(), &qh);
         let app = App {
             registry: RegistryState::new(&globals),
             seat: SeatState::new(&globals, &qh),
@@ -728,7 +729,7 @@ impl App {
                 .take()
                 .or_else(|| ink::font(""))
                 .ok_or("no font found")?,
-            scale: 1,
+            sc,
             n: (1, false, 1.0),
             scroll: 0,
             configured: false,
@@ -765,8 +766,9 @@ impl App {
             self.configured = false;
             return;
         }
-        let s = self.scale.max(1);
-        let (w, h) = (self.width() as i32 * s, self.height() as i32 * s);
+        let s = self.sc.get();
+        let (lw, lh) = (self.width() as i32, self.height() as i32);
+        let (w, h) = self.sc.px(lw, lh);
         let Ok((buffer, buf)) = self
             .pool
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
@@ -780,7 +782,7 @@ impl App {
             now,
             t: &self.theme,
             font: &self.font,
-            scale: s as f32 * self.n.2,
+            scale: s * self.n.2,
             pointer: self.pointer_at.filter(|_| self.grab.is_none()),
             arts,
             at: ink::pulse(),
@@ -795,7 +797,7 @@ impl App {
         );
         (self.dirty, self.beat) = (false, Instant::now());
         let surface = self.layer.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, lw, lh);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             self.layer.commit();
@@ -1079,6 +1081,12 @@ fn preview(out: &str, art: Option<String>) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -1087,7 +1095,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

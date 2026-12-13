@@ -144,6 +144,11 @@ impl Plot for Canvas<'_> {
         }
         let px = |v: f32, m: usize| (v.round().max(0.0) as usize).min(m);
         let (x0, x1) = (px(x0, self.w), px(x1, self.w));
+        // A cell narrower than a pixel (many threads, a narrow tile) can round to
+        // an empty or backwards span.
+        if x1 <= x0 {
+            return;
+        }
         let a = (c.3 * 255.0 + 0.5) as u16;
         let src = [c.2, c.1, c.0, 1.0].map(|v| (v * c.3 * 255.0 + 0.5) as u16);
         for py in px(y0, self.h)..px(y1, self.h) {

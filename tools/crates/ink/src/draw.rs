@@ -78,13 +78,8 @@ impl Canvas<'_> {
 
     /// A pixel-snapped rect, no anti-aliasing: for ticks, meters and hairlines.
     pub fn solid(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
-        let (x0, y0) = (x.round().max(0.0) as usize, y.round().max(0.0) as usize);
-        let x1 = ((x + w).round().max(0.0) as usize)
-            .max(x0 + (w > 0.0) as usize)
-            .min(self.w);
-        let y1 = ((y + h).round().max(0.0) as usize)
-            .max(y0 + (h > 0.0) as usize)
-            .min(self.h);
+        let (x0, x1) = snap(x, w, self.w);
+        let (y0, y1) = snap(y, h, self.h);
         if x0 >= x1 || y0 >= y1 || c.3 <= 0.0 {
             return;
         }
@@ -543,6 +538,20 @@ impl Canvas<'_> {
             }
         }
     }
+}
+
+/// The device pixels a run from `at`, `len` long, covers. Thin runs (hairlines,
+/// ticks) keep one width wherever they sit, so at a scale such as 1.5 every 1.5 px
+/// hairline is 2 px, never 1 here and 2 there; wider ones snap both edges so
+/// neighbours still meet.
+fn snap(at: f32, len: f32, max: usize) -> (usize, usize) {
+    let a = at.round().max(0.0) as usize;
+    let b = if len < 4.0 {
+        a + (len.round() as usize).max((len > 0.0) as usize)
+    } else {
+        (at + len).round().max(0.0) as usize
+    };
+    (a, b.min(max))
 }
 
 /// Width of [`Canvas::caps`] text at `size`.

@@ -71,6 +71,7 @@ enum Side {
 struct Edge {
     side: Side,
     layer: LayerSurface,
+    sc: ink::scale::Scale,
     size: (u32, u32),
 }
 
@@ -82,7 +83,7 @@ pub struct Ui {
     shm: Shm,
     pool: Option<SlotPool>,
     edges: Vec<Edge>,
-    pub scale: i32,
+    scaler: ink::scale::Scaler,
     /// A frame callback arrived: the compositor wants the next frame.
     pub frame: bool,
     font: FontVec,
@@ -110,7 +111,7 @@ impl Ui {
             shm: Shm::bind(&globals, &qh)?,
             pool: None,
             edges: Vec::new(),
-            scale: 1,
+            scaler: ink::scale::Scaler::bind(&globals, &qh),
             frame: false,
             font: crate::font()?,
             accent: crate::theme(),
@@ -160,6 +161,7 @@ impl Ui {
             l.commit();
             self.edges.push(Edge {
                 side,
+                sc: self.scaler.surface(l.wl_surface(), qh),
                 layer: l,
                 size: (0, 0),
             });
@@ -195,11 +197,12 @@ impl Ui {
             return Ok(());
         }
         self.frame = false;
-        let s = self.scale.max(1);
+        let px = |e: &Edge| e.sc.px(e.size.0 as i32, e.size.1 as i32);
         let total: usize = self
             .edges
             .iter()
-            .map(|e| (e.size.0 * e.size.1) as usize * 4 * (s * s) as usize)
+            .map(&px)
+            .map(|(w, h)| (w * h) as usize * 4)
             .sum();
         let pool = match &mut self.pool {
             Some(p) => p,
@@ -207,7 +210,7 @@ impl Ui {
         };
         let light = Light::new(look, sw, sh, self.accent);
         for e in &self.edges {
-            let (pw, ph) = (e.size.0 as i32 * s, e.size.1 as i32 * s);
+            let (s, (pw, ph)) = (e.sc.get(), px(e));
             let (buffer, buf) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)?;
             let mut c = Canvas {
                 buf,
@@ -215,12 +218,12 @@ impl Ui {
                 h: ph as usize,
             };
             c.buf.fill(0);
-            light.edge(&mut c, e.side, s as f32);
+            light.edge(&mut c, e.side, s);
             if e.side == Side::Bottom {
-                panel(&mut c, &self.font, look, s as f32, self.accent);
+                panel(&mut c, &self.font, look, s, self.accent);
             }
             let surf = e.layer.wl_surface();
-            surf.set_buffer_scale(s);
+            e.sc.set(surf, e.size.0 as i32, e.size.1 as i32);
             surf.damage_buffer(0, 0, pw, ph);
             if e.side == Side::Bottom {
                 surf.frame(
@@ -542,15 +545,26 @@ fn wrap(font: &FontVec, size: f32, t: &str, max: f32) -> Vec<String> {
     out
 }
 
+impl ink::scale::Scaled for Ui {
+    // The overlay redraws every frame while shown.
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {}
+}
+
 impl CompositorHandler for Ui {
     fn scale_factor_changed(
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &wl_surface::WlSurface,
+        surface: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        if let Some(e) = self
+            .edges
+            .iter_mut()
+            .find(|e| e.layer.wl_surface() == surface)
+        {
+            e.sc.whole(f);
+        }
     }
     fn transform_changed(
         &mut self,

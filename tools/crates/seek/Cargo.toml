@@ -17,7 +17,7 @@ xkbcommon = { version = "0.8", default-features = false }
 # Which agent "ask" goes to.
 roster.workspace = true
 # The Instrument kit: renderer, theme, font, selection and filter marker.
-ink.workspace = true
+ink = { workspace = true, features = ["shm"] }
 # The clipboard history (Clips filter, previews); a folder of files, no deps.
 snip.workspace = true
 # Hyprland's JSON (windows, their workspace map) and previews for the companion.

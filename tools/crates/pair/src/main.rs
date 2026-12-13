@@ -119,7 +119,7 @@ struct App {
 
     theme: theme::Theme,
     font: FontVec,
-    scale: i32,
+    sc: ink::scale::Scale,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -147,6 +147,7 @@ fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("pair");
     window.set_title("Pair");
     window.commit();
@@ -172,7 +173,7 @@ fn run() -> Res<()> {
         shown: false,
         theme: theme::Theme::load(),
         font: ink::font("").ok_or("no font found")?,
-        scale: 1,
+        sc,
         configured: false,
         dirty: true,
         exit: false,
@@ -465,12 +466,12 @@ impl App {
             .as_ref()
             .map(|m| self.name(m.arg(0).str().unwrap_or("")));
         let busy: Vec<(String, Act)> = self.calls.iter().map(|c| (c.1.clone(), c.2)).collect();
-        let s = self.scale.max(1);
+        let s = self.sc.get();
         let mut v = ui::View {
             bt: &self.bt,
             t: &self.theme,
             font: &self.font,
-            scale: s as f32,
+            scale: s,
             w: ui::W,
             hover: self.hover,
             busy: &busy,
@@ -501,8 +502,8 @@ impl App {
             .min(th as f32 / need)
             .min(MAX_ZOOM * ink::a11y::text());
         v.w = tw as f32 / self.zoom;
-        v.scale = s as f32 * self.zoom;
-        let (w, h) = (tw * s, th * s);
+        v.scale = s * self.zoom;
+        let (w, h) = self.sc.px(tw, th);
         let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             eprintln!("pair: could not allocate a {w}x{h} buffer");
             return;
@@ -525,7 +526,7 @@ impl App {
         }
         self.dirty = false;
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, tw, th);
         surface.damage_buffer(0, 0, w, h);
         let _ = qh;
         if buffer.attach_to(surface).is_ok() {
@@ -664,6 +665,12 @@ fn preview(out: &str) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -672,7 +679,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

@@ -12,6 +12,8 @@ pub struct Monitor {
     pub res: String,
     pub hz: f32,
     pub scale: f32,
+    /// The scales it shows sharply at its resolution ([`scales`]).
+    pub scales: Vec<f32>,
     /// Resolutions, largest first, each with its refresh rates, fastest first.
     pub modes: Vec<(String, Vec<f32>)>,
     /// Adaptive sync, an index into [`VRR`], and whether the screen has it.
@@ -24,7 +26,37 @@ pub struct Monitor {
     pub bright: Option<u8>,
 }
 
-pub const SCALES: [f32; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
+/// The usual scale steps; each monitor offers the sharp scale nearest each one.
+const STEPS: [f32; 6] = [1.0, 1.25, 1.33, 1.5, 1.75, 2.0];
+
+/// The scales a `w`x`h` screen shows sharply: those that leave a whole number of
+/// logical pixels both ways, in the 120ths that Wayland's fractional scaling counts
+/// in. Hyprland moves any other to the nearest of these (1.5 on 3440x1440 becomes
+/// 1.6), so these are the ones worth offering: the nearest to each usual step.
+pub fn scales(res: &str) -> Vec<f32> {
+    let (w, h) = res.split_once('x').unwrap_or_default();
+    let (w, h) = (
+        w.parse::<u32>().unwrap_or(0) * 120,
+        h.parse::<u32>().unwrap_or(0) * 120,
+    );
+    let ok: Vec<u32> = (120..=360)
+        .filter(|n| w > 0 && w % n == 0 && h % n == 0)
+        .collect();
+    let mut v: Vec<f32> = STEPS
+        .iter()
+        .map(|t| {
+            ok.iter()
+                .min_by(|a, b| {
+                    (**a as f32 - t * 120.0)
+                        .abs()
+                        .total_cmp(&(**b as f32 - t * 120.0).abs())
+                })
+                .map_or(*t, |n| *n as f32 / 120.0)
+        })
+        .collect();
+    v.dedup();
+    v
+}
 
 /// Hyprland's adaptive sync settings, in its order: off, always, fullscreen
 /// windows, fullscreen games and videos.
@@ -110,6 +142,7 @@ pub fn monitors() -> Vec<Monitor> {
                 res: format!("{}x{}", m["width"], m["height"]),
                 hz: f("refreshRate"),
                 scale: f("scale"),
+                scales: scales(&format!("{}x{}", m["width"], m["height"])),
                 modes,
                 vrr: vrr.min(VRR.len() - 1),
                 // Older Hyprland has no hardware details: offer adaptive sync anyway.
@@ -124,7 +157,12 @@ pub fn monitors() -> Vec<Monitor> {
 
 /// A rate as Hyprland takes it: "165", "59.94".
 pub fn hz(f: f32) -> String {
-    let s = format!("{f:.2}");
+    num(f, 2)
+}
+
+/// `f` with at most `d` decimals and no trailing zeros.
+fn num(f: f32, d: usize) -> String {
+    let s = format!("{f:.d$}");
     s.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
@@ -187,7 +225,7 @@ pub fn set(name: &str, r: &Rule) -> io::Result<()> {
         "hl.monitor({{\n    output   = \"{name}\",\n    mode     = \"{}@{}\",\n    position = \"auto\",\n    scale    = {},\n    vrr      = {},\n",
         r.res,
         hz(r.hz),
-        hz(r.scale),
+        num(r.scale, 4),
         r.vrr
     );
     if r.hdr {
@@ -216,6 +254,23 @@ mod tests {
         assert_eq!(hz(165.0), "165");
         assert_eq!(hz(59.94), "59.94");
         assert_eq!(scale(1.25), "1.25x");
+        assert_eq!(num(4.0 / 3.0, 4), "1.3333");
+    }
+
+    #[test]
+    fn sharp() {
+        assert_eq!(
+            scales("3440x1440"),
+            [1.0, 1.25, 4.0 / 3.0, 1.6, 5.0 / 3.0, 2.0]
+        );
+        assert_eq!(
+            scales("3840x2160"),
+            [1.0, 1.25, 4.0 / 3.0, 1.5, 5.0 / 3.0, 2.0]
+        );
+        assert_eq!(
+            scales("1920x1080"),
+            [1.0, 1.25, 4.0 / 3.0, 1.5, 5.0 / 3.0, 2.0]
+        );
     }
 
     #[test]

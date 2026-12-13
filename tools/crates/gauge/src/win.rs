@@ -183,7 +183,7 @@ struct App {
     shift: bool,
 
     s: State,
-    scale: i32,
+    sc: ink::scale::Scale,
     size: (i32, i32),
     configured: bool,
     dirty: bool,
@@ -218,6 +218,7 @@ pub fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("gauge");
     window.set_title("Gauge");
     window.commit();
@@ -236,7 +237,7 @@ pub fn run() -> Res<()> {
         keyboard: None,
         shift: false,
         s,
-        scale: 1,
+        sc,
         size: SIZE,
         configured: false,
         dirty: true,
@@ -334,8 +335,8 @@ impl App {
     }
 
     fn draw(&mut self, qh: &QueueHandle<Self>) {
-        let s = self.scale.max(1);
-        let (w, h) = (self.size.0 * s, self.size.1 * s);
+        let s = self.sc.get();
+        let (w, h) = self.sc.px(self.size.0, self.size.1);
         let stride = w * 4;
         let z = self.zoom();
         let rows = (self.clamp_scroll(), self.hover, self.sel_at.x);
@@ -371,10 +372,10 @@ impl App {
         let Some(canvas) = self.bufs[i].as_mut().and_then(|b| b.canvas(&mut self.pool)) else {
             return;
         };
-        // Real scale: the view grows with its tile (1x at 1500 px wide, up to
-        // 1.5x), so it stays readable full-width on a big screen.
+        // Real scale: the view grows with its tile (see zoom), so it stays
+        // readable full-width on a big screen and fits a small tile.
         let (lw, lh) = (self.size.0 as f32 / z, self.size.1 as f32 / z);
-        let v = self.s.view((lw, lh), s as f32 * z, rows);
+        let v = self.s.view((lw, lh), s * z, rows);
         if self.reader.is_some() {
             ink::reader::record();
         }
@@ -389,7 +390,7 @@ impl App {
         self.hits = l.hits;
         self.rows = l.rows;
         if let Some(r) = &mut self.reader {
-            r.show(&self.hits, s as f32 * z, self.hover);
+            r.show(&self.hits, s * z, self.hover);
         }
         // The marker lands without gliding where a selection appears.
         if l.sel.is_none() || self.sel_at.x.is_nan() {
@@ -402,7 +403,7 @@ impl App {
         self.dirty = false;
 
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, self.size.0, self.size.1);
         surface.damage_buffer(0, 0, w, h);
         surface.frame(
             qh,
@@ -417,8 +418,13 @@ impl App {
         }
     }
 
+    /// Grows and shrinks with the tile both ways (1x near 1200 x 700), so a
+    /// narrow or short tile doesn't keep text sized for a wide one.
     fn zoom(&self) -> f32 {
-        (self.size.0 as f32 / 1200.0).clamp(1.25, 1.6) * ink::a11y::text()
+        (self.size.0 as f32 / 1200.0)
+            .min(self.size.1 as f32 / 700.0)
+            .clamp(1.0, 1.6)
+            * ink::a11y::text()
     }
 
     fn clamp_scroll(&mut self) -> usize {
@@ -613,6 +619,12 @@ pub fn preview(out: &str) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -621,7 +633,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

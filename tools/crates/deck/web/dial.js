@@ -125,7 +125,7 @@ export default (root, post, os) => {
         chips(p, 'Resolution', m.modes.slice(0, 8).map(x => x[0].replace('x', ' × ')), ri, i => `res ${k} ${i}`)
         const rates = m.modes[ri]?.[1] || []
         chips(p, 'Refresh rate', rates.map(r => r + ' Hz'), rates.findIndex(r => Math.abs(r - m.hz) < .5), i => `rate ${k} ${i}`)
-        chips(p, 'Scale', s.scales.map(x => x + 'x'), s.scales.findIndex(x => Math.abs(x - m.scale) < .01), i => `scale ${k} ${i}`)
+        chips(p, 'Scale', m.scales.map(x => x + 'x'), m.scales.findIndex(x => Math.abs(x - m.scale) < .01), i => `scale ${k} ${i}`)
         if (m.vrr[1]) chips(p, 'Adaptive sync', s.vrrs, m.vrr[0], i => `vrr ${k} ${i}`)
         if (m.hdr[1]) chips(p, 'HDR', ['On', 'Off'], m.hdr[0] ? 0 : 1, i => `hdr ${k} ${i ? 0 : 1}`)
       })
