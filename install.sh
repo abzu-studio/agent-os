@@ -24,35 +24,54 @@ ok "layers:$LAYERS(host ${HOST:-none})"
 
 # Names that changed (dotfiles/renamed.txt): move an install made under the old ones.
 # Each step looks for something of the old name first, so a moved install costs nothing.
+# What ran under an old name starts again under the new one at the end of the run,
+# even while a game runs (relaunch).
+RELAUNCH=() RESTART=()
 renamed() {
-    local kind o n d u f m=
-    while read -r kind o n <&3; do
+    local kind o n x d u m=
+    while read -r kind o n x <&3; do
         if [[ $kind == module ]]; then
             sed -i -E "/^MODULES=/ s/([( ])$o([ )])/\1$n\2/" "$REPO"/hosts/*/host.conf 2>/dev/null || true
             [[ ! -f $AOS/layers ]] || sed -i -E "s/(^| )$o( |$)/\1$n\2/" "$AOS/layers"
             continue
         fi
         [[ $kind == tool ]] || continue
+        # A folder left under the old name (say, a tool's scratch files) breaks the workspace.
+        [[ ! -d $REPO/tools/crates/$o || -e $REPO/tools/crates/$o/Cargo.toml ]] || rm -rf -- "$REPO/tools/crates/$o"
         for u in ~/.config/systemd/user/"$o".* ~/.config/systemd/user/"$o"-*.*; do
             [[ -L $u || -e $u ]] || continue
-            systemctl --user stop -- "${u##*/}" 2>/dev/null || true
-            find ~/.config/systemd/user -name "${u##*/}" -delete && m=1 && ok "removed ${u##*/}"
+            u=${u##*/}
+            [[ $u != *.service ]] || ! systemctl --user is-active -q -- "$u" || RESTART+=("$n${u#"$o"}")
+            systemctl --user stop -- "$u" 2>/dev/null || true
+            find ~/.config/systemd/user -name "$u" -delete && m=1 && ok "removed $u"
         done
-        pkill -xu "$USER" -- "$o" && m=1 && ok "stopped $o"
-        f=
+        # Its programs, by name or by path (a watcher that runs it per event).
+        while read -r d u; do
+            RELAUNCH+=("${u/$o/$n}"); kill -- "$d" && ok "stopped $o"
+        done < <(pgrep -au "$USER" -f -- "(^|/)$o( |$)|/\.local/bin/$o( |$)")
+        if [[ -e ~/.local/bin/$o ]]; then
+            [[ $x != keyring ]] || ! command -v secret-tool >/dev/null || rekey "$o" "$n"
+        fi
         for d in ~/.config ~/.local/share ~/.local/state ~/.cache; do
             if [[ -L $d/$o ]]; then rm -- "$d/$o"
-            elif [[ -d $d/$o && ! -e $d/$n ]]; then mv -- "$d/$o" "$d/$n" && f=1 && ok "moved $d/$o to $n"
+            elif [[ -d $d/$o && ! -e $d/$n ]]; then mv -- "$d/$o" "$d/$n" && ok "moved $d/$o to $n"
             fi
         done
-        rm -f -- ~/.local/share/kio/servicemenus/"$o".desktop "${XDG_RUNTIME_DIR:-/nonexistent}/$o"*
+        rm -rf -- ~/.local/share/kio/servicemenus/"$o".desktop "${XDG_RUNTIME_DIR:-/nonexistent}/$o"*
         for d in /etc/polkit-1/rules.d/*-"$o".rules; do [[ ! -e $d ]] || sudo rm -- "$d"; done
         [[ ! -f $AOS/session ]] || sed -i "s/\b$o\b/$n/g" "$AOS/session"
-        # Keyring entries (service <name>), stored again under the new name; only where the
-        # tool had a folder to move, so a fresh install never wakes the keyring.
-        [[ -z $f ]] || ! command -v secret-tool >/dev/null || ! secret-tool search service "$o" &>/dev/null || rekey "$o" "$n"
     done 3<"$DOTFILES/renamed.txt"
     [[ -z $m ]] || systemctl --user daemon-reload
+}
+# After the run: start what renamed() stopped, under its new name, unless it runs already.
+relaunch() {
+    local c
+    if (( ${#RESTART[@]} )); then systemctl --user start -- "${RESTART[@]}" && ok "started ${RESTART[*]}"; fi
+    [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]] || return 0
+    for c in "${RELAUNCH[@]}"; do
+        pgrep -u "$USER" -fx -- "$c" >/dev/null && continue
+        hyprctl -q dispatch "hl.dsp.exec_cmd(\"$c\")" && ok "started $c"
+    done
 }
 # Each keyring item of service $1, stored again under service $2, then the old one cleared.
 rekey() {
@@ -63,7 +82,7 @@ rekey() {
         elif [[ -z $l && -n $s ]]; then printf %s "$s" | secret-tool store --label="$2" service "$2" "${a[@]}" && secret-tool clear service "$1" "${a[@]}"; a=() s=
         fi
     done < <(secret-tool search --all --unlock service "$1" 2>/dev/null; echo)
-    ok "keyring: $1 is $2"
+    secret-tool search service "$2" 2>/dev/null | grep -q . && ok "keyring: $1 is $2" || true
 }
 
 packages() {
@@ -305,6 +324,7 @@ renamed
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
+relaunch
 # Module "welcome": the first-run setup shows at the first login after a fresh install.
 # A machine installed before the module existed was set up already: mark it done.
 if (( $# == 4 )) && on welcome && [[ -s $AOS/layers && " $(<"$AOS/layers") " != *" welcome "* ]]; then
