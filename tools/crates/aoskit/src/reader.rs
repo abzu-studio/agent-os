@@ -245,7 +245,7 @@ mod imp {
                     let gap = (r.0 - end).abs() > r.3 * 0.2 || (r.1 - y).abs() > r.3 * 0.5;
                     if n.is_empty() {
                         order.push(NodeId(2 * i as u64 + 1));
-                    } else if gap {
+                    } else if gap && !n.ends_with(' ') {
                         n.push(' ');
                     }
                     ends[i] = (r.0 + r.2, r.1);
@@ -254,8 +254,6 @@ mod imp {
                     } else {
                         &r.4
                     });
-                    let t = n.trim_end().len();
-                    n.truncate(t);
                 }
                 None if !r.4.trim().is_empty() => {
                     let id = NodeId(2 * (hits.len() + k) as u64 + 2);
@@ -286,7 +284,7 @@ mod imp {
                 Some(Mark::Chosen) => n.set_selected(true),
                 None => {}
             }
-            n.set_label(names[i].as_str());
+            n.set_label(names[i].trim_end());
             n.set_bounds(rect(*h));
             n.add_action(Action::Click);
             n.add_action(Action::Focus);
@@ -334,10 +332,16 @@ mod imp {
                 (10.0, 20.0, 12.0, 10.0, "Fo".to_owned()),
                 (22.0, 20.0, 30.0, 10.0, "cus up".to_owned()),
                 (70.0, 20.0, 20.0, 10.0, "KEY".to_owned()),
+                // "Toggle " then a highlighted "f" of "floating": the space stays.
+                (10.0, 40.0, 40.0, 10.0, "Toggle ".to_owned()),
+                (50.0, 40.0, 4.0, 10.0, "f".to_owned()),
+                (54.0, 40.0, 30.0, 10.0, "loating ".to_owned()),
             ];
-            let t = super::build("W", &[(0.0, 15.0, 100.0, 20.0)], &runs, &[], None);
-            let ctl = t.nodes.iter().find(|n| n.0.0 == 1).unwrap();
-            assert_eq!(ctl.1.label(), Some("Focus up KEY"));
+            let hits = [(0.0, 15.0, 100.0, 20.0), (0.0, 35.0, 100.0, 20.0)];
+            let t = super::build("W", &hits, &runs, &[], None);
+            let label = |id| t.nodes.iter().find(|n| n.0.0 == id).unwrap().1.label();
+            assert_eq!(label(1), Some("Focus up KEY"));
+            assert_eq!(label(3), Some("Toggle floating"));
         }
     }
 }
