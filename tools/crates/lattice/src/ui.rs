@@ -107,8 +107,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
     // Dots.
     let r_px = |i: usize| (g.radius(i) * v.zoom.powf(0.7) * u).max(1.6 * u);
-    for i in 0..g.n.len() {
-        let n = &g.n[i];
+    for (i, n) in g.n.iter().enumerate() {
         let p = px(n.p);
         let r = r_px(i);
         if off(p, r + 2.0) {
@@ -160,8 +159,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
     // Names: places always; folders, then files, as you zoom in; the lit ones always.
     let mut shown = 0;
-    for i in 0..g.n.len() {
-        let n = &g.n[i];
+    for (i, n) in g.n.iter().enumerate() {
         let fade = |at: f32, span: f32| ((v.zoom - at) / span).clamp(0.0, 1.0);
         let mut a = match n.kind {
             Kind::Root | Kind::Net | Kind::Place => 1.0,
