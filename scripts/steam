@@ -6,7 +6,7 @@
 # Steam scales its own interface to the focused screen's scale. An already running
 # Steam just takes the request.
 if [[ -z ${STEAM_FORCE_DESKTOPUI_SCALING-} ]] && command -v hyprctl >/dev/null &&
-    [[ $(hyprctl -j getoption xwayland:force_zero_scaling 2>/dev/null) == *'"int": 1'* ]]; then
+    [[ $(hyprctl -j getoption xwayland:force_zero_scaling 2>/dev/null) =~ \"(bool|int)\":\ (true|1) ]]; then
     s=$(hyprctl -j monitors 2>/dev/null | awk -F': *' '/"scale"/ {s = $2} /"focused": true/ {sub(/,$/, "", s); print s; exit}')
     [[ -z $s ]] || export STEAM_FORCE_DESKTOPUI_SCALING=$s
 fi
