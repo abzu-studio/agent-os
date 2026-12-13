@@ -82,6 +82,8 @@ filter, Esc closes.
 ";
 
 /// How long the hand-off to your agent plays before the palette is gone.
+/// The palette's name for the screen reader.
+const NAME: &str = "Command palette";
 const SEND: Duration = Duration::from_millis(260);
 
 fn main() -> ExitCode {
@@ -221,6 +223,9 @@ struct App {
     then_press: Option<(u32, String)>,
     /// Picking (`--pick`): its title and what shows while there's nothing.
     pick: Option<(String, String)>,
+    /// The screen reader's view (module a11y, screen reader on): the shown
+    /// results, the selection as its focus.
+    reader: Option<aoskit::reader::Reader>,
 }
 
 impl App {
@@ -283,6 +288,7 @@ impl App {
             pos: (0.0, 0.0),
             then_press: None,
             pick: None,
+            reader: None,
         };
         Ok((app, queue, globals))
     }
@@ -568,6 +574,14 @@ impl App {
         Some(())
     }
 
+    /// The shown results' rows (layout units), each with its place on screen.
+    fn rows(&self) -> Vec<((f32, f32, f32, f32), usize)> {
+        let list = if self.detail.is_some() { LIST } else { W };
+        (0..(self.found.len() - self.top.min(self.found.len())).min(ROWS))
+            .map(|i| ((0.0, TOP + i as f32 * ROW, list, ROW), i))
+            .collect()
+    }
+
     fn draw(&mut self) {
         let Some(layer) = &self.layer else { return };
         if !self.configured {
@@ -588,6 +602,9 @@ impl App {
             h: h as usize,
         };
         let top = self.top.min(self.found.len());
+        if self.reader.is_some() {
+            aoskit::reader::record();
+        }
         paint::paint(
             &mut c,
             &View {
@@ -617,6 +634,10 @@ impl App {
                 sending: self.sending.is_some(),
             },
         );
+        let rows = self.rows();
+        if let Some(r) = &mut self.reader {
+            r.show(&rows, s as f32 * self.text, Some(self.sel - top));
+        }
         self.dirty = false;
         let surface = layer.wl_surface();
         surface.set_buffer_scale(s);
@@ -685,6 +706,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
             .map(|a| a.label.clone());
     }
     app.refresh();
+    app.reader = aoskit::reader::Reader::new(NAME);
     // Picking: items arrive on stdin while the palette is open.
     let mut stdin = app.pick.is_some().then(std::io::stdin);
     let mut part = String::new();
@@ -719,15 +741,20 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
             let r = at.saturating_duration_since(Instant::now());
             wait = Some(wait.map_or(r, |w| w.min(r)));
         }
-        let (wl, th, inp) = {
+        let (wl, th, inp, rd) = {
             let fd = guard.connection_fd();
             let mut fds = vec![
                 PollFd::new(&fd, PollFlags::IN),
                 PollFd::new(&watch, PollFlags::IN),
             ];
-            if let Some(i) = &stdin {
+            let inp = stdin.as_ref().map(|i| {
                 fds.push(PollFd::new(i, PollFlags::IN));
-            }
+                fds.len() - 1
+            });
+            let rd = app.reader.as_ref().map(|r| {
+                fds.push(PollFd::new(r.fd(), PollFlags::IN));
+                fds.len() - 1
+            });
             let ts = wait.map(|w| Timespec {
                 tv_sec: w.as_secs() as _,
                 tv_nsec: w.subsec_nanos() as _,
@@ -736,9 +763,25 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
             }
-            let r = |i: usize| fds.get(i).is_some_and(|f| !f.revents().is_empty());
-            (r(0), r(1), r(2))
+            let r = |i: Option<usize>| i.is_some_and(|i| !fds[i].revents().is_empty());
+            (r(Some(0)), r(Some(1)), r(inp), r(rd))
         };
+        // The screen reader moved to a result, or pressed it.
+        if rd {
+            let (top, rows) = (app.top, app.rows());
+            for (i, press) in app
+                .reader
+                .as_mut()
+                .map(|r| r.asks(&rows))
+                .unwrap_or_default()
+            {
+                if press {
+                    app.activate(top + i, false);
+                } else {
+                    app.select((top + i) as isize);
+                }
+            }
+        }
         if inp && let Some(i) = &stdin {
             let mut b = [0; 4096];
             // Straight from the fd: std's buffer would hide lines from poll.
@@ -760,6 +803,7 @@ fn run_with(tab: Option<Kind>, pick: Option<(String, String)>) -> Res<()> {
         }
         if th && watch.fired() {
             app.theme = theme::Theme::load();
+            aoskit::reader::sync(&mut app.reader, NAME);
             app.dirty = true;
         }
         if wl {
@@ -1219,7 +1263,15 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
                     app.held = None;
                 }
             }
-            Event::Leave { .. } => app.held = None,
+            Event::Enter { .. } | Event::Leave { .. } => {
+                let on = matches!(ev, Event::Enter { .. });
+                if !on {
+                    app.held = None;
+                }
+                if let Some(r) = &mut app.reader {
+                    r.focus(on);
+                }
+            }
             _ => {}
         }
     }

@@ -28,5 +28,9 @@ zune-core = "0.5.4"
 zune-png = "0.5.2"
 zune-jpeg = "0.5.15"
 
+[features]
+# The screen reader's view (aoskit::reader); install.sh builds it while module a11y is on.
+reader = ["aoskit/reader"]
+
 [lints]
 workspace = true

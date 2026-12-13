@@ -18,7 +18,7 @@ Every setting lands at once and stays across logins.
 | High contrast | Black (or, in a light theme, white) surfaces, text at full strength, and every accent and status colour moved until it reads at 7:1 or more (WCAG AAA). The focused window gets a 2 px accent frame. GTK 4 apps switch to their high-contrast style. |
 | Reduce motion | No springs, slides or glides in the tools, the agents' scope traces stand still, Hyprland's window and workspace animations are off, GTK apps drop theirs (`enable-animations`), and the companion app stops its transitions. |
 | Colour-blind safe colours | Good and bad states use Okabe and Ito's blue-green and vermillion, which every kind of colour vision tells apart. States never rely on colour alone: toggles say ON and OFF, and an agent's trace has a different shape for working, waiting and failed. |
-| Screen reader | [Orca](https://orca.gnome.org) reads aloud what apps publish over AT-SPI: GTK and Qt apps, Brave, and Agent OS's own panels (Settings, the mixer, Bluetooth, voice, the task manager), which follow the keyboard focus. **Super+Alt+S** turns it on or off from anywhere. |
+| Screen reader | [Orca](https://orca.gnome.org) reads aloud what apps publish over AT-SPI: GTK and Qt apps, Brave, and Agent OS's own panels (Settings, the command palette, the mixer, Bluetooth, voice, the task manager), which follow the keyboard focus. **Super+Alt+S** turns it on or off from anywhere. |
 
 ## The keyboard
 
@@ -44,7 +44,8 @@ Orca and its voice (espeak-ng) run only while the screen reader is on.
 
 Agent OS's panels draw their own pixels, so they describe themselves to Orca:
 each clickable area becomes a button named by the text inside it, the rest of
-the text becomes labels, and the control the keyboard is on has the focus.
+the text becomes labels, and the control the keyboard is on has the focus (in the
+command palette, the selected result, so Orca reads each result as you move).
 Orca can also move the focus or press a button. This part (AccessKit and its
 D-Bus connection, about 2.3 MB per panel) is built into the panels only while
 the module is on, and runs only while the screen reader is on.
