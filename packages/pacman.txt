@@ -5,7 +5,6 @@ bluez
 btrfs-progs
 dolphin
 efibootmgr
-espeak-ng
 git
 github-cli
 gnome-keyring
@@ -29,7 +28,6 @@ noise-suppression-for-voice
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
-onnxruntime-cpu
 pipewire-alsa
 pipewire-pulse
 polkit-kde-agent
