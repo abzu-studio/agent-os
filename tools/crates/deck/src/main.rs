@@ -48,7 +48,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 18] = [
+const MODULES: [(&str, Open, &str); 19] = [
     // The first-run setup: the settings tab's page and module, shown as steps.
     ("setup", settings::open, include_str!("../web/dial.js")),
     ("home", home::open, include_str!("../web/home.js")),
@@ -83,6 +83,11 @@ const MODULES: [(&str, Open, &str); 18] = [
         "trellis",
         || feed::open("trellis"),
         include_str!("../web/trellis.js"),
+    ),
+    (
+        "slate",
+        || feed::open("slate"),
+        include_str!("../web/slate.js"),
     ),
 ];
 
@@ -778,7 +783,7 @@ fn enabled() -> Vec<usize> {
 }
 
 /// Tabs of opt-in modules: each module installs the program of its name.
-const NEEDS: [&str; 5] = ["tune", "toss", "beam", "post", "trellis"];
+const NEEDS: [&str; 6] = ["tune", "toss", "beam", "post", "trellis", "slate"];
 
 /// A JSON string literal.
 pub fn js(s: &str) -> String {

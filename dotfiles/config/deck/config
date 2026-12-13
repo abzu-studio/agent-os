@@ -31,6 +31,8 @@ snapshots = on
 toss = on
 # Recording and streaming; needs the "beam" module (beam)
 beam = on
+# The desktop's files and shortcuts, uploads, free workspaces; needs the "slate" module (slate)
+slate = on
 # Your files and the network's shares as a graph; needs the "trellis" module (trellis)
 trellis = on
 # Mail, agent first: the brief and one thread at a time; needs the "post" module (post)

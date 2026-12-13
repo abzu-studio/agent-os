@@ -256,12 +256,13 @@ tools() {
         for d in "$c"*.desktop; do [[ -e $d ]] && ln -sf -- "$d" ~/.local/share/applications/; done
     done
     find ~/.local/share/applications -xtype l -delete   # entries of removed crates
-    # The desktop programs Hyprland starts at login (bar, cards, wallpaper): start one
+    # The desktop programs Hyprland starts at login (bar, cards, wallpaper, and those of
+    # the modules that are on): start one
     # that isn't running and restart one whose binary changed (cargo copies it again
     # even when unchanged, so compare the bytes the copy runs), through
     # Hyprland itself, since a copy started from this shell would die with it.
     if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]] && ! game; then
-        for n in $(grep -oP 'exec_cmd\(os.getenv\("HOME"\) \.\. "/.local/bin/\K[a-z]+(?="\))' "$DOTFILES/hypr/hyprland.lua"); do
+        for n in $(grep -ohP 'exec_cmd\(os.getenv\("HOME"\) \.\. "/.local/bin/\K[a-z]+(?="\))' "$DOTFILES/hypr/hyprland.lua" $(cat "$AOS/hypr-layers" 2>/dev/null)); do
             d=$(pgrep -xu "$USER" "$n") || true
             [[ $d == +([0-9]) ]] && cmp -s "/proc/$d/exe" ~/.local/bin/"$n" && continue
             [[ -z $d ]] || kill $d   # every copy: two left running draw twice
@@ -278,6 +279,7 @@ tools() {
         [[ $d == "$root"/tools/crates/* || ($d == */tools/crates/* && ! -d $d) ]] || continue
         [[ -f $d/src/main.rs ]] && { [[ ! -f $d/layer ]] || on "$(<"$d/layer")"; } && continue
         [[ -e ~/.local/bin/$n ]] || : >~/.local/bin/"$n"
+        pkill -xu "$USER" -- "$n" || true   # a desktop program of a module turned off
         cargo uninstall -q --root ~/.local "$n" && rm -f ~/.local/lib/ladspa/"$n".so || warn "could not uninstall $n"
     done < <(cargo install --list --root ~/.local | grep -v '^ ')
     # Module "claude": Claude Code from its native installer, kept current on every

@@ -36,6 +36,7 @@ is connected.
 | Scope | What voice is doing, the conversation and its settings; **Talk** is a tap of Super+Space (module `claude`) |
 | Desktop | Workspaces as tiles, move the focused window, fullscreen, float, close, light or dark, lock |
 | Post | The brief: what needs you, worth knowing, filed; all mail with search; read a thread, write or have the agent draft the reply, hold to send (module `post`) |
+| Slate | The desktop's files, folders and shortcuts where they sit on the grid: tap one to open it on the desktop, send files from this device onto the desktop, free a workspace's windows (module `slate`) |
 | Trellis | Your files and the network's shares as a graph: tap a folder to open it, drag, pinch to zoom, open a file on the desktop, the same graph settings panel (module `trellis`) |
 | Tune | YouTube Music: now playing, your feed, Explore, library, history, likes, synced lyrics and an editable Up next (module `tune`) |
 | Snip | The desktop's clipboard history; send text to the desktop's clipboard |

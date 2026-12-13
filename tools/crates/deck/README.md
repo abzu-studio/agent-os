@@ -5,8 +5,8 @@ phone, tablet or browser, added to the home screen so it opens full screen
 like an app. Each tab
 is a module you switch on or off, one for each desktop module: Home, Fader (mixer),
 Gauge (tasks), Pair (Bluetooth), Scope (voice), Desktop, Tune (music), Snip (clipboard),
-Seek (palette), Dial (settings), Glance (activity), Snapshots, Toss (AirDrop), Beam (cast)
-and Post (mail).
+Seek (palette), Dial (settings), Glance (activity), Snapshots, Toss (AirDrop), Beam (cast),
+Post (mail), Trellis (files as a graph) and Slate (the desktop).
 
 ![A tour of the companion app's tabs](../../../docs/media/companion-tour.gif)
 
@@ -97,6 +97,13 @@ close it. Beside Modules, one tile flips light/dark, as the bar's sun/moon
 does, and **Lock** locks the desktop, as Super+L does (unlocking takes the
 password at the desktop). Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
+
+**Slate tab** (module `slate`, [slate](../slate/README.md)): the desktop's
+files, folders and app shortcuts, each where it sits on the desktop's grid; tap
+one to open it on the desktop. **Send files to the desktop** uploads files from
+this device straight onto it. Under *Workspaces*, tap one to free its windows
+(they float, as on a stacking desktop) or tile them again. `slate --feed` runs
+only while the tab is open.
 
 **Games tab** (module `gaming`, [gaming](../../../docs/gaming.md)): the
 desktop's Steam games, last played first, with their size; tap one to play it on

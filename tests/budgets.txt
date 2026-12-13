@@ -37,6 +37,10 @@ backdrop    wake    2
 parley      mem     20
 parley      cpu     0.5
 parley      wake    2
+# Module slate: the desktop's own layer, asleep until its folder changes or it is clicked
+slate       mem     12
+slate       cpu     0.5
+slate       wake    2
 
 # The desktop they run on
 Hyprland    mem     320
@@ -89,6 +93,7 @@ fader:all   size    4352
 tune        size    640
 post        size    2880
 trellis     size    1280
+slate       size    1600
 deck        size    1408
 seek        size    1870
 seek:all    size    4800
