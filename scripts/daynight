@@ -36,7 +36,7 @@ mode() { sed -nE 's/^mode *= *"(.*)"/\1/p' "$1/colors.toml"; }
 # Fullscreen game windows: content type "game" or a Windows/Steam game class.
 games() {
     hyprctl clients 2>/dev/null | awk '/^\tclass:/ {c=$2} /^\tpid:/ {p=$2} /^\tfullscreen:/ {f=$2}
-        /^\tcontentType:/ && f > 0 && ($2 == "game" || c ~ /\.exe$|^steam_app_/) {printf "%s%s", s, p; s=","}'
+        /^\tcontentType:/ && f > 0 && ($2 == "game" || c ~ /\.exe$|^steam_app_|^steam_proton$/) {printf "%s%s", s, p; s=","}'
 }
 while g=$(games) && [[ -n $g ]]; do pidwait -p "$g" || sleep 30; done
 

@@ -82,7 +82,8 @@ The repo is public and every change ships to strangers. Follow
 - `dotfiles/units.txt` the enable/disable/mask/D-Bus-only state of every unit
   that differs from the package default; `install.sh units` applies it.
 - `packages/*.txt`: the base by source (`pacman`, `cachyos`), one list
-  per hardware or module layer, and `secureboot`
+  per hardware or module layer, `<a>+<b>.txt` for two layers together
+  (`gaming+gpu-amd`), and `secureboot`
   (module `gaming`; installed only by `scripts/secureboot`) and `snapshots`
   (installed only by `scripts/snapshots`). These two scripts own every boot change.
   `vmtest` is installed only by `scripts/vmtest`.

@@ -35,6 +35,8 @@ link  config/systemd/agent-os-update.service ~/.config/systemd/user/agent-os-upd
 link  config/systemd/agent-os-update.timer  ~/.config/systemd/user/agent-os-update.timer         updates
 link  ssh/config                            ~/.ssh/config                                           1password
 link  applications/epic-games.desktop       ~/.local/share/applications/epic-games.desktop          gaming
+link  applications/steam.desktop            ~/.local/share/applications/steam.desktop               gaming
+link  ../scripts/steam                      ~/.local/bin/steam                                      gaming
 link  bash/bashrc                           ~/.bashrc
 link  ../scripts/agent-os                   ~/.local/bin/agent-os
 copy  mimeapps.list                         ~/.config/mimeapps.list

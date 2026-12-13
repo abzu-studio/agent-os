@@ -1,0 +1,2 @@
+# Module "gaming" on an NVIDIA GPU with the open modules: 32-bit OpenGL and Vulkan for Steam.
+lib32-nvidia-utils

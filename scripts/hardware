@@ -18,6 +18,7 @@
 #   gpu-hybrid          NVIDIA beside an integrated GPU (most gaming laptops): the
 #                       integrated GPU drives the screens; prime-run offloads a game
 #   gpu-amd, gpu-intel  Mesa's Vulkan and video drivers
+#   gpu-virtual         only a virtual machine's display adapter: Mesa in software
 #   cpu-intel, cpu-amd  CPU microcode (loaded early by mkinitcpio's microcode hook)
 #   laptop              a system battery: battery in the bar, lid handling when docked
 set -euo pipefail
@@ -34,7 +35,7 @@ pciname() {
 }
 
 detect() {
-    local d v id nv=0 open=0 legacy=0 old=0 igpu=0 n=
+    local d v id nv=0 open=0 legacy=0 old=0 igpu=0 virt=0 n=
     for d in "$R"/sys/bus/pci/devices/*/; do
         [[ -r $d/class && $(<"$d/class") == 0x03* ]] || continue   # display controllers
         v=$(<"$d/vendor") id=$(<"$d/device")
@@ -46,6 +47,7 @@ detect() {
                 else old=1; fi ;;
             0x1002) igpu=1; printf 'gpu-amd\tAMD %sGPU: Mesa (RADV Vulkan, VA-API)\n' "$(pciname 1002 "${id#0x}")" ;;
             0x8086) igpu=1; printf 'gpu-intel\tIntel %sGPU: Mesa (ANV Vulkan, VA-API)\n' "$(pciname 8086 "${id#0x}")" ;;
+            0x1af4|0x1234|0x15ad|0x80ee) virt=1 ;;   # virtio, QEMU, VMware, VirtualBox
         esac
     done
     # One NVIDIA driver serves every NVIDIA card: 580 still runs Turing and newer,
@@ -57,6 +59,8 @@ detect() {
     elif (( old )); then
         printf 'gpu-nouveau\tNVIDIA %s(Kepler or older): Mesa nouveau\n' "$n"
     fi
+    # Only a virtual machine's own display adapter: Mesa's software Vulkan stands in.
+    (( virt && !nv && !old && !igpu )) && printf 'gpu-virtual\tVirtual display adapter: Mesa software rendering\n'
     if (( nv )); then
         (( igpu )) && printf 'gpu-hybrid\tIntegrated GPU drives the screens; prime-run for games\n'
         printf 'gpu-nvidia\tNVIDIA driver: VA-API video, Hyprland settings\n'

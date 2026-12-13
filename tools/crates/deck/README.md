@@ -98,6 +98,12 @@ does, and **Lock** locks the desktop, as Super+L does (unlocking takes the
 password at the desktop). Driven over Hyprland's IPC; the event socket is read only while the
 tab is open.
 
+**Games tab** (module `gaming`, [gaming](../../../docs/gaming.md)): the
+desktop's Steam games, last played first, with their size; tap one to play it on
+the desktop (Steam starts first if it is closed), or **Open Steam** and **Big
+Picture** for the couch. Read from Steam's own library files, so it needs no
+Steam account access; shows only where Steam is installed.
+
 **Tune tab** (module `tune`, [tune](../tune/README.md)): YouTube
 Music's now playing with seek, transport, like and volume. On the right:
 search, your home feed (shelves of songs, mixes and albums), Library (your

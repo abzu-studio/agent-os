@@ -1,0 +1,4 @@
+# Module "gaming" in a virtual machine: software Vulkan (lavapipe), 64- and 32-bit, for Steam.
+lib32-mesa
+vulkan-swrast
+lib32-vulkan-swrast

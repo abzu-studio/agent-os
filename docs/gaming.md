@@ -1,7 +1,7 @@
 # Gaming
 
-The `gaming` module tunes Agent OS for the lowest input lag and steady frame
-times, and `scripts/secureboot` adds an optional boot for games protected by
+The `gaming` module installs Steam ready to play and tunes Agent OS for the lowest
+input lag and steady frame times, and `scripts/secureboot` adds an optional boot for games protected by
 Easy Anti-Cheat (EAC) v2's kernel checks. Turn the module on in your host file:
 
 ```sh
@@ -12,6 +12,11 @@ MODULES=(gaming)
 
 | Feature | Where | Undo |
 |---|---|---|
+| Steam, from Arch's `[multilib]` (turned on by `install.sh`), with the 32-bit OpenGL and Vulkan driver for the detected GPU: `lib32-nvidia-utils`, `lib32-nvidia-580xx-utils`, `lib32-vulkan-radeon`, `lib32-vulkan-intel` or `lib32-vulkan-nouveau` (both on a hybrid laptop, software Vulkan in a VM), installed in the same step so pacman never picks a stray driver for Steam. Plus `ttf-liberation`, the Arial-compatible fonts many games expect | `packages/gaming.txt`, `packages/gaming+<gpu layer>.txt` | drop the module, then `sudo pacman -Rns steam` |
+| Steam sharp at any display scale: Hyprland draws XWayland apps 1:1 and Steam scales its own interface to the focused screen (`STEAM_FORCE_DESKTOPUI_SCALING`). Every way in (launcher, palette, a game's shortcut, a `steam://` link, the companion app) goes through the same launcher | `scripts/steam` (linked to `~/.local/bin/steam`), `dotfiles/applications/steam.desktop` | drop the module |
+| Steam's library tiles like any app; its friends list, settings and dialogs float. Session restore leaves Steam and its games out | `dotfiles/hypr/gaming.lua`, `dotfiles/hypr/hyprland.lua` | drop the module |
+| Native Linux games Steam starts (Steam gives each one `SteamGameId`) get the same low-latency rule and auto game mode as Proton games | `dotfiles/hypr/gaming.lua` | drop the module |
+| Companion app **Games** tab: your Steam games, last played first; tap one to play it on the desktop, or open Steam or Big Picture | `tools/crates/deck` (`games`) | `games = off` in `~/.config/deck/config` |
 | Windows games (Proton/Wine) tear instead of waiting for vsync and are scanned out directly (`game-low-latency` rule, `content = "game"`); VRR for fullscreen apps | `dotfiles/hypr/gaming.lua`, `dotfiles/hypr/hyprland.lua` | drop the module |
 | No mouse acceleration (`accel_profile = "flat"`) | `dotfiles/hypr/gaming.lua` | drop the module |
 | NTSYNC: `ntsync` loaded at boot and `/dev/ntsync` usable, so Proton uses it instead of fsync | `etc/modules-load.d/ntsync.conf`, `etc/udev/rules.d/60-ntsync.rules` | delete both from `/etc` |
@@ -24,7 +29,12 @@ shader cache to 12 GB so vkd3d-proton pipelines are not evicted and recompiled
 workaround for the Xid 109 GPU hang some D3D12 games hit
 ([NVIDIA/open-gpu-kernel-modules#1628](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1628)).
 
-Left out on purpose: lib32 packages (Proton runs wow64), Feral's gamemode
+Steam starts only when you open it, and nothing of it runs at login. Proton comes
+from Steam itself (Settings > Compatibility); a custom build such as GE-Proton goes in
+`~/.local/share/Steam/compatibilitytools.d`. On a hybrid laptop, set a game's launch
+options to `prime-run %command%` to play it on the NVIDIA GPU.
+
+Left out on purpose: Feral's gamemode
 (auto game mode does its work without a daemon), MangoHud, and NVIDIA PowerMizer
 (`nvidia-settings` needs X11; the GPU boosts under load). Expect some stutter in
 a game's first sessions while its shader cache fills.

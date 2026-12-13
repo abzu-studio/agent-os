@@ -357,7 +357,7 @@ local function saveSession(atExit)
     for _, w in ipairs(hl.get_windows()) do
         local ws, c = w.workspace, w.class or ""
         if ws and ws.name ~= "modules" and not seen[w.pid] and not rank[c]
-            and not c:match("%.exe$") and not c:match("^steam_app_") then
+            and not c:match("%.exe$") and not c:match("^steam") then  -- games, and Steam (restarted from its launcher, not its raw binary)
             seen[w.pid] = true
             local f, args = io.open("/proc/" .. w.pid .. "/cmdline", "rb"), {}
             local cmd, word = f and f:read("a") or "", "([^%z]*)%z"

@@ -38,8 +38,9 @@ machine hybrid-laptop   GenuineIntel "gpu-intel gpu-nvidia-open gpu-hybrid gpu-n
 machine amd-hybrid      AuthenticAMD "gpu-amd gpu-nvidia-open gpu-hybrid gpu-nvidia cpu-amd laptop" -- gpu:1002:1638 gpu:10de:2520 bat:BAT1
 machine amd-desktop     AuthenticAMD "gpu-amd cpu-amd"                                              -- gpu:1002:73bf bat:hidpp_battery_0:Device
 machine two-amd         AuthenticAMD "gpu-amd cpu-amd"                                              -- gpu:1002:73bf gpu:1002:164e
+machine vm-passthrough  AuthenticAMD "gpu-amd cpu-amd"                                              -- gpu:1234:1111 gpu:1002:73bf
 machine intel-laptop    GenuineIntel "gpu-intel cpu-intel laptop"                                   -- gpu:8086:a7a0 bat:BAT0
-machine vm              GenuineIntel "cpu-intel"                                                    -- gpu:1af4:1050
+machine vm              GenuineIntel "gpu-virtual cpu-intel"                                        -- gpu:1af4:1050
 
 # --packages: each layer's list, in layer order.
 got=$(AOS_ROOT=$t/rtx-desktop "$hw" --packages | xargs)

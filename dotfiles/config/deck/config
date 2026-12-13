@@ -14,6 +14,8 @@ pair = on
 # Voice control; needs the "claude" module (scope)
 scope = on
 desktop = on
+# Steam games: play one on the desktop, Big Picture; needs the "gaming" module (Steam)
+games = on
 # YouTube Music; needs the "tune" module (tune)
 tune = on
 # Clipboard history and screenshots (snip)

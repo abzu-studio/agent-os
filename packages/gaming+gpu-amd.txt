@@ -1,0 +1,3 @@
+# Module "gaming" on an AMD GPU: 32-bit Mesa (OpenGL) and RADV (Vulkan) for Steam.
+lib32-mesa
+lib32-vulkan-radeon
