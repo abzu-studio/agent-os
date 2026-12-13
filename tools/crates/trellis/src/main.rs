@@ -6,6 +6,7 @@
 //! One binary: the window (no arguments), `--feed` for the companion app's tab,
 //! `add`/`remove` for saved shares, `ls`/`find`/`open` for scripts and agents.
 
+mod cfg;
 mod graph;
 mod mdns;
 mod src;

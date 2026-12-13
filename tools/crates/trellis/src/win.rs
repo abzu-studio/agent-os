@@ -3,6 +3,8 @@
 //! callbacks only while it settles, a node is dragged or the camera glides; still, or
 //! hidden (no callbacks come), it sleeps in poll with no timer at all.
 
+use std::fs::File;
+use std::io::{Read, Seek};
 use std::time::Instant;
 
 use ab_glyph::FontVec;
@@ -40,6 +42,9 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler},
 };
 
+use xkbcommon::xkb::{self, Keysym};
+
+use crate::cfg::{Cfg, Knob};
 use crate::graph::{Graph, Kind, NONE};
 use crate::src::{self, Done, Jobs};
 use crate::ui::{self, Hit};
@@ -69,6 +74,10 @@ pub struct State {
     lit: Option<usize>,
     glow: Spring,
     pub button: Option<Hit>,
+    /// The graph's settings, the panel showing them, and its search field taking keys.
+    pub cfg: Cfg,
+    pub panel: bool,
+    pub typing: bool,
     pub status: String,
     pub theme: Theme,
     pub font: FontVec,
@@ -96,6 +105,9 @@ impl State {
             lit: None,
             glow: Spring::default(),
             button: None,
+            cfg: Cfg::load(),
+            panel: false,
+            typing: false,
             status: String::new(),
             theme: Theme::load(),
             font: ink::font("").ok_or("no font found")?,
@@ -117,14 +129,17 @@ impl State {
         self.g.find(NET).unwrap_or(0)
     }
 
-    /// Saved shares under the network node (again after `trellis add`).
-    pub fn shares(&mut self) {
+    /// Saved shares under the network node (again after `trellis add`); any new.
+    pub fn shares(&mut self) -> bool {
         let net = self.net();
+        let mut new = false;
         for (name, url) in src::shares() {
             if self.g.find(&url).is_none() {
                 self.g.add(net, &name, &url, Kind::Place, 0);
+                new = true;
             }
         }
+        new
     }
 
     /// What finished: show it.
@@ -281,7 +296,7 @@ impl State {
     /// One frame of motion: the simulation, the camera, the highlight. True while
     /// anything still moves.
     pub fn step(&mut self, dt: f32) -> bool {
-        let mut moving = self.g.step();
+        let mut moving = self.g.step(&self.cfg);
         if moving && self.follow {
             self.fit();
         }
@@ -321,6 +336,9 @@ impl State {
             lit: self.lit.filter(|&s| s < self.g.n.len()),
             glow: self.glow.x,
             button: self.button,
+            cfg: &self.cfg,
+            panel: self.panel,
+            typing: self.typing,
             status: &self.status,
             jobs: &self.jobs,
         }
@@ -356,6 +374,8 @@ struct App {
     window: Window,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// The user's layout, for the search field; Shift for Shift+Tab.
+    keymap: Option<xkb::State>,
     shift: bool,
 
     s: State,
@@ -372,6 +392,8 @@ struct App {
     /// Left button: the node held, or the camera being panned, and whether it moved.
     drag: Option<usize>,
     pan: Option<((f32, f32), (f32, f32))>,
+    /// A slider being dragged.
+    knob: Option<Knob>,
     down: (f32, f32),
     moved: bool,
     last: Option<(usize, Instant)>,
@@ -404,6 +426,7 @@ pub fn run() -> Res<()> {
         window,
         pointer: None,
         keyboard: None,
+        keymap: None,
         shift: false,
         s,
         scale: 1,
@@ -417,6 +440,7 @@ pub fn run() -> Res<()> {
         pos: (0.0, 0.0),
         drag: None,
         pan: None,
+        knob: None,
         down: (0.0, 0.0),
         moved: false,
         last: None,
@@ -530,7 +554,8 @@ impl App {
 
     fn node_at(&self, pos: (f32, f32)) -> Option<usize> {
         let w = self.s.world(pos, self.logical());
-        self.s.g.at(w, 6.0 / self.s.zoom)
+        let s = &self.s;
+        s.g.at(w, 6.0 / s.zoom, |i| s.cfg.shows(&s.g, i))
     }
 
     fn button_at(&self, (x, y): (f32, f32)) -> Option<Hit> {
@@ -538,22 +563,61 @@ impl App {
         let (x, y) = (x / k, y / k);
         self.hits
             .iter()
+            .rev()
             .find(|(r, _)| x >= r.0 && y >= r.1 && x < r.0 + r.2 && y < r.1 + r.3)
             .map(|x| x.1)
     }
 
     fn press_button(&mut self, h: Hit) {
+        let s = &mut self.s;
+        s.typing = h == Hit::Search;
         match h {
-            Hit::Fit => self.s.fit(),
-            Hit::Scan => self.s.jobs.find(),
+            Hit::Fit => s.fit(),
+            Hit::Scan => s.jobs.find(),
             Hit::Add => sign_in(""),
+            Hit::Panel => s.panel ^= true,
+            Hit::Sheet | Hit::Search => {}
+            Hit::Flag(f) => {
+                s.cfg.toggle(f);
+                s.cfg.save();
+                s.g.heat(0.3);
+            }
+            Hit::Knob(k) => {
+                self.knob = Some(k);
+                self.slide();
+            }
+            Hit::Animate => {
+                s.g.replay();
+                s.fit();
+            }
         }
         self.dirty = true;
     }
 
-    fn motion(&mut self, conn: &Connection) {
-        let pos = self.pos;
-        if let Some(i) = self.drag {
+    /// The slider held follows the pointer along its track; a force warms the graph.
+    fn slide(&mut self) {
+        let Some(k) = self.knob else { return };
+        let (w, _) = self.logical();
+        let x0 = w - 20.0 - ui::PANEL + ui::INSET;
+        self.s
+            .cfg
+            .set(k, (self.pos.0 - x0) / (ui::PANEL - 2.0 * ui::INSET));
+        if matches!(k, Knob::Center | Knob::Repel | Knob::Pull | Knob::Dist) {
+            self.s.g.heat(0.3);
+        }
+    }
+
+    /// The pointer at `pos`. Redraws only for a real change: the compositor repeats
+    /// motion at a still pointer after each frame, which must not keep frames coming.
+    fn motion(&mut self, conn: &Connection, pos: (f32, f32)) {
+        let still = pos == self.pos;
+        self.pos = pos;
+        if (self.knob.is_some() || self.drag.is_some() || self.pan.is_some()) && still {
+            return;
+        }
+        if self.knob.is_some() {
+            self.slide();
+        } else if let Some(i) = self.drag {
             self.moved |= (pos.0 - self.down.0).hypot(pos.1 - self.down.1) > 4.0;
             if self.moved && i < self.s.g.n.len() {
                 self.s.hold();
@@ -584,6 +648,9 @@ impl App {
                 };
                 let _ = p.set_cursor(conn, icon);
             }
+            if (b, n) == (self.s.button, self.s.hover) {
+                return;
+            }
             (self.s.button, self.s.hover) = (b, n);
         }
         self.dirty = true;
@@ -593,6 +660,7 @@ impl App {
         if let Some(b) = self.button_at(self.pos) {
             return self.press_button(b);
         }
+        self.s.typing = false;
         (self.down, self.moved) = (self.pos, false);
         match self.node_at(self.pos) {
             Some(i) => self.drag = Some(i),
@@ -601,7 +669,9 @@ impl App {
     }
 
     fn release(&mut self) {
-        if let Some(i) = self.drag.take() {
+        if self.knob.take().is_some() {
+            self.s.cfg.save();
+        } else if let Some(i) = self.drag.take() {
             if let Some(n) = self.s.g.n.get_mut(i) {
                 n.pin = false;
             }
@@ -631,9 +701,34 @@ impl App {
         self.dirty = true;
     }
 
+    /// A key while the search field takes them: the user's layout, through xkb.
+    fn typed(&mut self, key: u32) {
+        let Some(st) = &self.keymap else { return };
+        let kc = xkb::Keycode::new(key + 8);
+        let q = &mut self.s.cfg.search;
+        match st.key_get_one_sym(kc) {
+            Keysym::Escape | Keysym::Return | Keysym::KP_Enter | Keysym::Tab => {
+                self.s.typing = false
+            }
+            Keysym::BackSpace => _ = q.pop(),
+            _ => {
+                let t = st.key_get_utf8(kc);
+                if t.chars().all(|c| !c.is_control()) {
+                    q.push_str(&t);
+                }
+            }
+        }
+        self.s.g.heat(0.1);
+        self.dirty = true;
+    }
+
     fn key(&mut self, key: u32) {
+        if self.s.typing {
+            return self.typed(key);
+        }
         let n = self.s.g.n.len();
         match key {
+            1 if self.s.panel => self.s.panel = false,
             1 if self.s.sel.is_some() => self.s.sel = None,
             1 => self.exit = true,
             15 => {
@@ -808,18 +903,15 @@ pub fn preview(out: &str) -> Res<()> {
         Kind::Place,
         0,
     );
-    while g.step() {}
+    while g.step(&s.cfg) {}
     s.g = g;
     // TRELLIS_SIZE=WxH: another window shape.
     let (w, h) = std::env::var("TRELLIS_SIZE")
         .ok()
         .and_then(|v| {
-            Some(
-                v.split_once('x')
-                    .map(|(a, b)| (a.parse().ok(), b.parse().ok()))?,
-            )
+            let (a, b) = v.split_once('x')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
         })
-        .and_then(|(a, b)| Some((a?, b?)))
         .unwrap_or((1280.0, 800.0));
     s.view = (w, h);
     s.fit();
@@ -831,6 +923,8 @@ pub fn preview(out: &str) -> Res<()> {
         s.step(1.0 / 60.0);
     }
     s.status = "3 shares found on the network".into();
+    // TRELLIS_PANEL: with the settings panel open.
+    s.panel = std::env::var_os("TRELLIS_PANEL").is_some();
     let unit = 2.0;
     let (pw, ph) = ((w * unit) as usize, (h * unit) as usize);
     let mut buf = vec![0u8; pw * ph * 4];
@@ -981,14 +1075,43 @@ impl Dispatch2<wl_keyboard::WlKeyboard, App> for Keys {
         _: &QueueHandle<App>,
     ) {
         match ev {
-            wl_keyboard::Event::Modifiers { mods_depressed, .. } => {
-                app.shift = ink::keys::shift(mods_depressed)
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
+                fd,
+                ..
+            } => {
+                // Every client's fd shares one file offset: read from the start.
+                let mut file = File::from(fd);
+                let mut s = String::new();
+                if file
+                    .rewind()
+                    .and_then(|_| file.read_to_string(&mut s))
+                    .is_ok()
+                {
+                    let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+                    app.keymap = xkb::Keymap::new_from_string(
+                        &ctx,
+                        s.trim_end_matches('\0').to_owned(),
+                        xkb::KEYMAP_FORMAT_TEXT_V1,
+                        xkb::KEYMAP_COMPILE_NO_FLAGS,
+                    )
+                    .map(|km| xkb::State::new(&km));
+                }
+            }
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
+                app.shift = ink::keys::shift(mods_depressed);
+                if let Some(st) = &mut app.keymap {
+                    st.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
+                }
             }
             // Back from a sign-in terminal: show a share it saved.
-            wl_keyboard::Event::Enter { .. } => {
-                app.s.shares();
-                app.dirty = true;
-            }
+            wl_keyboard::Event::Enter { .. } => app.dirty |= app.s.shares(),
             wl_keyboard::Event::Key {
                 key,
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
@@ -1012,10 +1135,16 @@ impl PointerHandler for App {
                 continue;
             }
             let k = self.unit();
-            self.pos = (ev.position.0 as f32 / k, ev.position.1 as f32 / k);
+            let pos = (ev.position.0 as f32 / k, ev.position.1 as f32 / k);
+            if !matches!(
+                ev.kind,
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. }
+            ) {
+                self.pos = pos;
+            }
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                    self.motion(conn)
+                    self.motion(conn, pos)
                 }
                 PointerEventKind::Leave { .. } => {
                     (self.s.hover, self.s.button) = (None, None);

@@ -231,9 +231,10 @@ impl Graph {
         }
     }
 
-    /// The node nearest `p` within `r` (world units), the smallest on a tie.
-    pub fn at(&self, p: (f32, f32), r: f32) -> Option<usize> {
+    /// The shown node nearest `p` within `r` (world units).
+    pub fn at(&self, p: (f32, f32), r: f32, shows: impl Fn(usize) -> bool) -> Option<usize> {
         (0..self.n.len())
+            .filter(|&i| shows(i))
             .map(|i| {
                 let q = self.n[i].p;
                 ((q.0 - p.0).hypot(q.1 - p.1) - self.radius(i), i)
@@ -250,7 +251,16 @@ impl Graph {
 
     /// One tick of the simulation; false once it has cooled (stop asking for frames).
     #[allow(clippy::needless_range_loop)] // pairs: both ends by index
-    pub fn step(&mut self) -> bool {
+    pub fn step(&mut self, c: &crate::cfg::Cfg) -> bool {
+        use crate::cfg::Knob;
+        let (repel, pull) = (
+            c.scale(Knob::Repel, 0.1, 4.0),
+            c.scale(Knob::Pull, 0.1, 3.0),
+        );
+        let (dist, center) = (
+            c.scale(Knob::Dist, 0.3, 4.0),
+            0.015 * c.scale(Knob::Center, 0.0, 4.0),
+        );
         let held = self.n.iter().any(|n| n.pin);
         if self.alpha < COLD && !held {
             return false;
@@ -261,7 +271,7 @@ impl Graph {
         let charge: Vec<f32> = self
             .n
             .iter()
-            .map(|n| 60.0 + 3.0 * (n.kids.min(40) as f32))
+            .map(|n| repel * (60.0 + 3.0 * (n.kids.min(40) as f32)))
             .collect();
         for i in 0..n {
             let (pi, ci) = (self.n[i].p, charge[i]);
@@ -291,15 +301,16 @@ impl Graph {
                 continue;
             }
             let (s, t) = (&self.n[p], &self.n[c]);
-            let len = match t.kind {
-                Kind::Place | Kind::Net => 70.0,
-                Kind::Dir => 40.0 + (t.kids as f32).sqrt() * 5.0,
-                _ => 34.0,
-            };
+            let len = dist
+                * match t.kind {
+                    Kind::Place | Kind::Net => 70.0,
+                    Kind::Dir => 40.0 + (t.kids as f32).sqrt() * 5.0,
+                    _ => 34.0,
+                };
             let (dx, dy) = (t.p.0 + t.v.0 - s.p.0 - s.v.0, t.p.1 + t.v.1 - s.p.1 - s.v.1);
             let l = dx.hypot(dy).max(1e-3);
             let (ds, dt) = (s.kids as f32 + 1.0, t.kids as f32 + 1.0);
-            let k = (l - len) / l * a / ds.min(dt).sqrt();
+            let k = (l - len) / l * a * pull.min(1.8) / ds.min(dt).sqrt();
             let bias = ds / (ds + dt);
             let (fx, fy) = (dx * k, dy * k);
             let t = &mut self.n[c].v;
@@ -312,8 +323,8 @@ impl Graph {
                 n.v = (0.0, 0.0);
                 continue;
             }
-            n.v.0 = (n.v.0 - n.p.0 * 0.015 * a) * 0.6;
-            n.v.1 = (n.v.1 - n.p.1 * 0.015 * a) * 0.6;
+            n.v.0 = (n.v.0 - n.p.0 * center * a) * 0.6;
+            n.v.1 = (n.v.1 - n.p.1 * center * a) * 0.6;
             n.p.0 += n.v.0;
             n.p.1 += n.v.1;
         }
@@ -321,6 +332,18 @@ impl Graph {
         let target = if held { 0.25 } else { 0.0 };
         self.alpha += (target - self.alpha) * 0.0228;
         true
+    }
+
+    /// Grow the graph again from the centre, each node from its folder.
+    pub fn replay(&mut self) {
+        for i in 0..self.n.len() {
+            let p = self.n[i].parent;
+            let q = self.n.get(p).map_or((0.0, 0.0), |q| q.p);
+            let a = self.rand() * std::f32::consts::TAU;
+            self.n[i].p = (q.0 + a.cos() * 4.0, q.1 + a.sin() * 4.0);
+            self.n[i].v = (0.0, 0.0);
+        }
+        self.alpha = 1.0;
     }
 
     /// The box around every node: (x0, y0, x1, y1).
@@ -370,7 +393,7 @@ mod tests {
         assert_eq!(g.n.len(), 2);
         // It settles, then stops.
         let mut ticks = 0;
-        while g.step() {
+        while g.step(&crate::cfg::Cfg::default()) {
             ticks += 1;
         }
         assert!(ticks < 400 && g.n[0].p.0.is_finite());

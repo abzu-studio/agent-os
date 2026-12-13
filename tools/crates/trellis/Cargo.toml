@@ -16,6 +16,8 @@ ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "net"] }
 # The Instrument kit, with the pool that frees itself while the window is still.
 ink = { workspace = true, features = ["shm"] }
+# The search field types in the user's own layout (libxkbcommon comes with Wayland).
+xkbcommon = { version = "0.8", default-features = false }
 # rclone's listings (lsjson) and the companion tab's lines.
 serde_json.workspace = true
 

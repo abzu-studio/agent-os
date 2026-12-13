@@ -6,6 +6,7 @@ use ab_glyph::FontVec;
 use ink::draw::{Canvas, Rgba, caps_width, text_width};
 use ink::theme::Theme;
 
+use crate::cfg::{Cfg, FLAGS, Flag, KNOBS, Knob};
 use crate::graph::{Graph, Group, Kind};
 
 pub type Rect = (f32, f32, f32, f32);
@@ -15,7 +16,18 @@ pub enum Hit {
     Fit,
     Scan,
     Add,
+    /// The settings panel's button, and the panel itself (a click there stays there).
+    Panel,
+    Sheet,
+    Search,
+    Flag(Flag),
+    Knob(Knob),
+    Animate,
 }
+
+/// The settings panel's width, and a slider track's inset from its row.
+pub const PANEL: f32 = 280.0;
+pub const INSET: f32 = 14.0;
 
 const HINTS: [&str; 6] = [
     "click opens a folder",
@@ -38,7 +50,8 @@ fn clip(font: &FontVec, size: f32, s: &str, max: f32) -> String {
     o + "…"
 }
 
-pub const BUTTONS: [(Hit, &str); 3] = [
+pub const BUTTONS: [(Hit, &str); 4] = [
+    (Hit::Panel, "settings"),
     (Hit::Fit, "fit"),
     (Hit::Scan, "scan network"),
     (Hit::Add, "add share"),
@@ -62,6 +75,10 @@ pub struct View<'a> {
     pub button: Option<Hit>,
     pub status: &'a str,
     pub jobs: &'a crate::src::Jobs,
+    pub cfg: &'a Cfg,
+    /// The settings panel is open; its search field takes the keys.
+    pub panel: bool,
+    pub typing: bool,
 }
 
 impl View<'_> {
@@ -109,10 +126,20 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
     let dim = 1.0 - 0.8 * v.glow;
     let (cw, ch) = (c.w as f32, c.h as f32);
     let off = |a: (f32, f32), m: f32| a.0 < -m || a.1 < -m || a.0 > cw + m || a.1 > ch + m;
+    let cfg = v.cfg;
+    let shows = |i: usize| cfg.shows(g, i);
+    let groups = cfg.flag(Flag::Groups);
 
     // Links first, under the dots.
-    let line = (u * 0.9).max(1.0);
+    let line = (u * 0.9 * cfg.scale(Knob::Link, 0.3, 4.0)).max(0.6);
+    let arrows = cfg.flag(Flag::Arrows);
+    let r_px = |i: usize| {
+        (g.radius(i) * cfg.scale(Knob::Node, 0.3, 3.0) * v.zoom.powf(0.7) * u).max(1.6 * u)
+    };
     for (i, n) in g.n.iter().enumerate().skip(1) {
+        if !shows(i) {
+            continue;
+        }
         let (a, b) = (px(g.n[n.parent].p), px(n.p));
         if off(a, 0.0) && off(b, 0.0) && (a.0 < 0.0) == (b.0 < 0.0) && (a.1 < 0.0) == (b.1 < 0.0) {
             continue;
@@ -124,11 +151,32 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             rgba(t.fg, 0.22 * dim)
         };
         c.hair(a, b, if lit { line * 1.6 } else { line }, col);
+        if arrows {
+            // A head at the entry's end, pointing from the folder into it.
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l = dx.hypot(dy);
+            if l > 1.0 {
+                let (ux, uy) = (dx / l, dy / l);
+                let tip = (b.0 - ux * (r_px(i) + 1.0), b.1 - uy * (r_px(i) + 1.0));
+                let k = 3.0 * u + line * 2.0;
+                let back = (tip.0 - ux * k * 1.6, tip.1 - uy * k * 1.6);
+                c.poly(
+                    &[
+                        tip,
+                        (back.0 - uy * k, back.1 + ux * k),
+                        (back.0 + uy * k, back.1 - ux * k),
+                    ],
+                    col,
+                );
+            }
+        }
     }
 
     // Dots.
-    let r_px = |i: usize| (g.radius(i) * v.zoom.powf(0.7) * u).max(1.6 * u);
     for (i, n) in g.n.iter().enumerate() {
+        if !shows(i) {
+            continue;
+        }
         let p = px(n.p);
         let r = r_px(i);
         if off(p, r + 2.0) {
@@ -139,8 +187,10 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
             _ if !n.url.is_empty() && v.jobs.busy(&n.url) => t.signal,
             Kind::Root => t.text,
             Kind::Net => t.signal,
-            Kind::Place | Kind::Dir => t.accent,
             Kind::More => t.dim,
+            // Without groups every node is the same quiet grey, as in a notes graph.
+            _ if !groups => t.fg,
+            Kind::Place | Kind::Dir => t.accent,
             Kind::File => match n.group {
                 Group::Media => t.signal,
                 Group::Code => t.green,
@@ -152,7 +202,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         if v.lit.is_some() && !near(i) {
             a *= dim.max(0.25);
         }
-        let col = if v.lit == Some(i) { t.text } else { base };
+        let col = if v.lit == Some(i) { t.accent } else { base };
         c.shape(
             (p.0 - r - 1.0, p.1 - r - 1.0, p.0 + r + 1.0, p.1 + r + 1.0),
             rgba(col, a),
@@ -180,12 +230,17 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
 
     // Names: places always; folders, then files, as you zoom in; the lit ones always.
     let mut shown = 0;
+    // The text fade threshold: the zoom where files' names appear (folders' sooner).
+    let at = 0.25 + 1.6 * cfg.get(Knob::Fade);
     for (i, n) in g.n.iter().enumerate() {
+        if !shows(i) {
+            continue;
+        }
         let fade = |at: f32, span: f32| ((v.zoom - at) / span).clamp(0.0, 1.0);
         let mut a = match n.kind {
             Kind::Root | Kind::Net | Kind::Place => 1.0,
-            Kind::Dir | Kind::More => fade(0.55, 0.35),
-            Kind::File => fade(1.05, 0.45),
+            Kind::Dir | Kind::More => fade(at - 0.5, 0.35),
+            Kind::File => fade(at, 0.45),
         };
         if v.lit.is_some() {
             a = if near(i) { 1.0 } else { a * dim };
@@ -223,7 +278,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         x -= bw;
         let r = (x, 12.0, bw, bh);
         let on = v.button == Some(*h);
-        let busy = *h == Hit::Scan && v.jobs.finding();
+        let busy = (*h == Hit::Scan && v.jobs.finding()) || (*h == Hit::Panel && v.panel);
         let fill = if busy {
             (t.accent, 1.0)
         } else {
@@ -328,5 +383,146 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         hint = next;
     }
     c.caps(v.font, hs, x0 * u, ch - 24.0 * u, &hint, rgba(t.dim, 0.8));
+    if v.panel {
+        panel(c, v, &mut hits);
+    }
     hits
+}
+
+/// The settings panel under the buttons, right: filters, groups, display, forces.
+fn panel(c: &mut Canvas, v: &View, hits: &mut Vec<(Rect, Hit)>) {
+    let (t, u, cfg) = (v.t, v.unit, v.cfg);
+    let rgba = Rgba::hex;
+    let x = v.w - 20.0 - PANEL;
+    let y0 = 52.0;
+    let h = (v.h - y0 - 12.0).min(600.0);
+    let r = |x: f32, y: f32, w: f32, h: f32| (x * u, y * u, w * u, h * u);
+    let (rx, ry, rw, rh) = r(x, y0, PANEL, h);
+    c.solid(rx, ry, rw, rh, rgba(t.dark, 1.0));
+    c.ticks(
+        (rx, ry, rw, rh),
+        8.0 * u,
+        u.round().max(1.0),
+        rgba(t.fg, 0.5),
+    );
+    hits.push(((x, y0, PANEL, h), Hit::Sheet));
+    let (cap, lab) = (10.5 * u, 12.0 * u);
+    let mut y = y0 + 14.0;
+    let head = |c: &mut Canvas, y: &mut f32, s: &str| {
+        c.caps(
+            v.font,
+            cap,
+            (x + INSET) * u,
+            (*y + 8.0) * u,
+            s,
+            rgba(t.accent, 1.0),
+        );
+        *y += 24.0;
+    };
+    let w = PANEL - 2.0 * INSET;
+    head(c, &mut y, "filters");
+    // The search field: what's typed, a caret while it takes the keys.
+    let f = (x + INSET, y, w, 30.0);
+    let on = v.button == Some(Hit::Search) || v.typing;
+    c.slab(r(f.0, f.1, f.2, f.3), (t.bg, 1.0), on, t);
+    let (txt, col) = if cfg.search.is_empty() && !v.typing {
+        ("search files…".to_string(), t.dim)
+    } else {
+        (
+            format!("{}{}", cfg.search, if v.typing { "_" } else { "" }),
+            t.text,
+        )
+    };
+    c.text(
+        v.font,
+        lab,
+        (f.0 + 10.0) * u,
+        (f.1 + 15.0) * u,
+        &clip(v.font, lab, &txt, (w - 20.0) * u),
+        rgba(col, 1.0),
+    );
+    hits.push((f, Hit::Search));
+    y += 40.0;
+    let toggle = |c: &mut Canvas, hits: &mut Vec<(Rect, Hit)>, y: &mut f32, fl: Flag| {
+        let label = FLAGS[fl as usize].2;
+        let row = (x + INSET, *y, w, 28.0);
+        let hov = v.button == Some(Hit::Flag(fl));
+        c.text(
+            v.font,
+            lab,
+            row.0 * u,
+            (row.1 + 14.0) * u,
+            label,
+            rgba(if hov { t.text } else { t.fg }, 1.0),
+        );
+        let tw = 64.0;
+        c.toggle(
+            v.font,
+            r(row.0 + w - tw, row.1 + 4.0, tw, 20.0),
+            cfg.flag(fl),
+            rgba(t.fg, 0.08),
+            rgba(t.accent, 1.0),
+            rgba(t.bg, 1.0),
+            rgba(t.dim, 1.0),
+        );
+        hits.push((row, Hit::Flag(fl)));
+        *y += 32.0;
+    };
+    let slider = |c: &mut Canvas, hits: &mut Vec<(Rect, Hit)>, y: &mut f32, k: Knob| {
+        let row = (x, *y, PANEL, 38.0);
+        let hov = v.button == Some(Hit::Knob(k));
+        c.text(
+            v.font,
+            lab,
+            (x + INSET) * u,
+            (*y + 9.0) * u,
+            KNOBS[k as usize].2,
+            rgba(if hov { t.text } else { t.fg }, 1.0),
+        );
+        let (tx, ty) = (x + INSET, *y + 24.0);
+        c.solid(tx * u, ty * u, w * u, 4.0 * u, rgba(t.fg, 0.12));
+        let at = w * cfg.get(k);
+        c.solid(tx * u, ty * u, at * u, 4.0 * u, rgba(t.accent, 1.0));
+        c.knob(
+            r(tx, ty, w, 4.0),
+            (tx + at) * u,
+            false,
+            hov as u8 as f32,
+            u,
+            rgba(t.text, 1.0),
+        );
+        hits.push((row, Hit::Knob(k)));
+        *y += 42.0;
+    };
+    toggle(c, hits, &mut y, Flag::Files);
+    y += 6.0;
+    head(c, &mut y, "groups");
+    toggle(c, hits, &mut y, Flag::Groups);
+    y += 6.0;
+    head(c, &mut y, "display");
+    toggle(c, hits, &mut y, Flag::Arrows);
+    for k in [Knob::Fade, Knob::Node, Knob::Link] {
+        slider(c, hits, &mut y, k);
+    }
+    let a = (x + INSET, y, w, 30.0);
+    c.slab(
+        r(a.0, a.1, a.2, a.3),
+        (t.fg, 0.08),
+        v.button == Some(Hit::Animate),
+        t,
+    );
+    c.caps(
+        v.font,
+        cap,
+        (a.0 + 10.0) * u,
+        (a.1 + 15.0) * u,
+        "animate",
+        rgba(t.text, 1.0),
+    );
+    hits.push((a, Hit::Animate));
+    y += 42.0;
+    head(c, &mut y, "forces");
+    for k in [Knob::Center, Knob::Repel, Knob::Pull, Knob::Dist] {
+        slider(c, hits, &mut y, k);
+    }
 }
