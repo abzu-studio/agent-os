@@ -1,0 +1,26 @@
+[package]
+name = "deck"
+description = "Agent OS companion app: a touch control surface for any phone, tablet or browser, served over the LAN"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No HTTP or WebSocket framework: one poll(2) loop, std sockets, and a
+# hand-written WebSocket (SHA-1 and base64 included). The page is embedded.
+[dependencies]
+# The mixer module maps fader's shared state directly.
+fader.workspace = true
+# The Bluetooth module: pair's D-Bus client and BlueZ model (its library only).
+pair.workspace = true
+# The clipboard module: snip's history (its library only).
+snip.workspace = true
+# The settings module: dial's library, shared with the Dial window.
+dial.workspace = true
+# The theme and accessibility settings the desktop draws with (already in dial).
+ink.workspace = true
+# poll(2); the task module's kill(2).
+rustix = { workspace = true, features = ["event", "process"] }
+
+[lints]
+workspace = true

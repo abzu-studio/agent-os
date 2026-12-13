@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Parley
+GenericName=Voice
+Keywords=Voice;
+Exec=sh -c "pkill -x parley || exec parley"
+TryExec=parley
+Icon=audio-input-microphone-symbolic
+Terminal=false
+Categories=Utility;

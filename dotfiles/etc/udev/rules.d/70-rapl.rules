@@ -1,4 +1,4 @@
-# RAPL energy counters readable by group power, which only aostop holds (setgid,
+# RAPL energy counters readable by group power, which only gauge holds (setgid,
 # dropped once the files are open), so it can show CPU, DRAM and platform power.
 # The kernel keeps them root-only against the Platypus side channel; every other
 # program still can't read them. Undo: delete this file and reboot.

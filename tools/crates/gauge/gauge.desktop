@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gauge
+GenericName=Task Manager
+Keywords=Task Manager;
+Exec=sh -c "pkill -x gauge || exec gauge"
+TryExec=gauge
+Icon=utilities-system-monitor-symbolic
+Terminal=false
+Categories=System;Monitor;

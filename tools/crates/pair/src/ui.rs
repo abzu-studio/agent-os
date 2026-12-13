@@ -1,0 +1,371 @@
+//! Layout, painting and hit testing, in layout units (times `scale` when
+//! drawn). The panel fills its window: rows span its width (`View::w`), and
+//! `paint` returns the height the content needs.
+
+use ab_glyph::FontVec;
+use pair::bluez::{Bt, Dev};
+
+use crate::draw::{Canvas, Rgba, text_width};
+use crate::theme::Theme;
+
+const PAD: f32 = 18.0;
+/// The narrowest layout.
+pub const W: f32 = 430.0;
+const ROW: f32 = 46.0;
+const NEAR: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Act {
+    Connect,
+    Disconnect,
+    Pair,
+    Trust,
+    Forget,
+}
+
+impl Act {
+    pub fn doing(self) -> &'static str {
+        match self {
+            Act::Connect => "Connecting…",
+            Act::Disconnect => "Disconnecting…",
+            Act::Pair => "Pairing…",
+            Act::Trust => "Saving…",
+            Act::Forget => "Removing…",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hit {
+    Close,
+    Power,
+    Scan,
+    /// Index into `Bt::devs`.
+    Dev(usize, Act),
+    Answer(bool),
+}
+
+pub type Rect = (f32, f32, f32, f32);
+
+pub fn hit(hits: &[(Rect, Hit)], x: f32, y: f32) -> Option<Hit> {
+    hits.iter()
+        .find(|(r, _)| x >= r.0 && y >= r.1 && x < r.0 + r.2 && y < r.1 + r.3)
+        .map(|h| h.1)
+}
+
+pub struct View<'a> {
+    pub bt: &'a Bt,
+    pub t: &'a Theme,
+    pub font: &'a FontVec,
+    pub scale: f32,
+    /// Layout width (at least `W`).
+    pub w: f32,
+    pub hover: Option<Hit>,
+    /// Device path -> the action in flight on it.
+    pub busy: &'a [(String, Act)],
+    /// A pairing request waiting for an answer: device, code to compare.
+    pub prompt: Option<(&'a str, Option<u32>)>,
+    pub status: &'a str,
+}
+
+/// Paired devices (connected first), and named devices nearby (strongest first).
+pub fn lists(bt: &Bt) -> (Vec<usize>, Vec<usize>) {
+    let mut mine: Vec<usize> = (0..bt.devs.len()).filter(|&i| bt.devs[i].paired).collect();
+    mine.sort_by_key(|&i| (!bt.devs[i].connected, bt.devs[i].label().to_lowercase()));
+    let mut near: Vec<usize> = (0..bt.devs.len())
+        .filter(|&i| !bt.devs[i].paired && !bt.devs[i].name.is_empty())
+        .collect();
+    near.sort_by_key(|&i| std::cmp::Reverse(bt.devs[i].rssi.unwrap_or(-128)));
+    near.truncate(NEAR);
+    (mine, near)
+}
+
+fn kind(d: &Dev) -> &'static str {
+    match d.icon.as_str() {
+        "phone" => "Phone",
+        "audio-headset" | "audio-headphones" => "Headphones",
+        "audio-card" => "Speaker",
+        "input-keyboard" => "Keyboard",
+        "input-mouse" => "Mouse",
+        "input-gaming" => "Controller",
+        "input-tablet" => "Tablet",
+        "computer" => "Computer",
+        _ => "Device",
+    }
+}
+
+struct P<'a, 'b> {
+    c: &'a mut Canvas<'b>,
+    v: &'a View<'a>,
+    hits: Vec<(Rect, Hit)>,
+}
+
+impl P<'_, '_> {
+    fn rect(&mut self, (x, y, w, h): Rect, col: Rgba) {
+        let s = self.v.scale;
+        self.c.rect(x * s, y * s, w * s, h * s, col);
+    }
+    fn text(&mut self, x: f32, cy: f32, size: f32, s: &str, col: u32, a: f32) {
+        let k = self.v.scale;
+        self.c
+            .text(self.v.font, size * k, x * k, cy * k, s, Rgba::hex(col, a));
+    }
+    fn width(&self, size: f32, s: &str) -> f32 {
+        text_width(self.v.font, size, s)
+    }
+    /// Shorten `s` with an ellipsis to fit `max` pixels.
+    fn fit(&self, size: f32, s: &str, max: f32) -> String {
+        let mut out: String = s.into();
+        while self.width(size, &out) > max && out.pop().is_some() {
+            out = out.trim_end().to_owned();
+            if self.width(size, &(out.clone() + "…")) <= max {
+                return out + "…";
+            }
+        }
+        out
+    }
+    /// The kit's flat button surface: `tint` (colour, alpha), ticked under the pointer.
+    fn slab(&mut self, r: Rect, hover: bool, tint: (u32, f32)) {
+        let s = self.v.scale;
+        let r = (r.0 * s, r.1 * s, r.2 * s, r.3 * s);
+        self.c.slab(r, tint, hover, self.v.t);
+    }
+    fn hovered(&self, h: Hit) -> bool {
+        self.v.hover == Some(h)
+    }
+    /// A square text button ending at `right`; `on` fills it with `col`.
+    /// Returns its left edge. `hit: None` draws it disabled.
+    fn button(
+        &mut self,
+        right: f32,
+        cy: f32,
+        label: &str,
+        on: bool,
+        col: u32,
+        hit: Option<Hit>,
+    ) -> f32 {
+        let t = self.v.t;
+        let w = self.width(11.0, label) + 20.0;
+        let r = (right - w, cy - 13.0, w, 26.0);
+        let hover = hit.is_some_and(|h| self.hovered(h));
+        // The kit's flat button. Minimal: a quiet button is just its label until
+        // the pointer is on it; then it fills and ticks.
+        if on {
+            self.slab(r, hover, (col, if hit.is_some() { 1.0 } else { 0.35 }));
+        } else if hover {
+            self.slab(r, true, (t.text, ink::SELECTED));
+        }
+        let fg = match (on, hit.is_some()) {
+            (true, _) if col == t.accent => t.bg,
+            (true, _) => t.dark,
+            (false, false) => t.dim,
+            _ if hover => t.text,
+            _ => col,
+        };
+        self.text(r.0 + 10.0, cy, 11.0, label, fg, 1.0);
+        if let Some(h) = hit {
+            self.hits.push((r, h));
+        }
+        r.0
+    }
+    fn label(&mut self, y: &mut f32, s: &str) {
+        let t = self.v.t;
+        self.text(PAD, *y + 8.0, 11.0, s, t.dim, 1.0);
+        *y += 20.0;
+    }
+    fn note(&mut self, y: &mut f32, s: &str, col: u32) {
+        self.text(PAD, *y + 10.0, 12.0, s, col, 1.0);
+        *y += 26.0;
+    }
+
+    fn device(&mut self, y: &mut f32, i: usize) {
+        let (v, t) = (self.v, self.v.t);
+        let d = &v.bt.devs[i];
+        let busy = v.busy.iter().find(|b| b.0 == d.path).map(|b| b.1);
+        let (x0, cy) = (PAD, *y + ROW / 2.0);
+        let right = v.w - PAD;
+        let row = v
+            .hover
+            .is_some_and(|h| matches!(h, Hit::Dev(j, _) if j == i));
+        if row {
+            self.rect((0.0, *y, v.w, ROW), Rgba::hex(t.text, ink::HOVER * 0.6));
+        }
+        // Buttons, right to left: the one that matters, and the rest only on hover.
+        let mut bx = right + 8.0;
+        let act = |a: Act| busy.is_none().then_some(Hit::Dev(i, a));
+        if d.paired {
+            bx = if d.connected {
+                self.button(bx, cy, "Disconnect", false, t.fg, act(Act::Disconnect))
+            } else {
+                self.button(bx, cy, "Connect", false, t.accent, act(Act::Connect))
+            } - 2.0;
+            if row {
+                let trust = if d.trusted { "Trusted" } else { "Trust" };
+                bx = self.button(bx, cy, trust, false, t.dim, act(Act::Trust)) - 2.0;
+                bx = self.button(bx, cy, "Forget", false, t.red, act(Act::Forget)) - 2.0;
+            }
+        } else {
+            bx = self.button(bx, cy, "Pair", false, t.accent, act(Act::Pair)) - 2.0;
+        }
+        let tx = x0;
+        let name = self.fit(13.0, d.label(), bx - tx - 8.0);
+        self.text(tx, cy - 8.0, 13.0, &name, t.text, 1.0);
+        let mut sub = kind(d).to_owned();
+        if let Some(b) = busy {
+            sub = b.doing().into();
+        } else if d.connected {
+            sub += " · Connected";
+            if let Some(p) = d.battery {
+                sub += &format!(" · {p}%");
+            }
+        } else if !d.paired {
+            sub += match d.rssi {
+                Some(r) if r > -60 => " · Strong signal",
+                Some(r) if r > -80 => " · Good signal",
+                Some(_) => " · Weak signal",
+                None => "",
+            };
+        }
+        let sub = self.fit(11.0, &sub, bx - tx - 8.0);
+        let col = if busy.is_some() || d.connected {
+            t.accent
+        } else {
+            t.dim
+        };
+        self.text(tx, cy + 9.0, 11.0, &sub, col, 1.0);
+        *y += ROW;
+    }
+}
+
+/// Paint the panel into `c` (physical pixels); returns the hit regions and
+/// the height the content needs, in logical pixels.
+pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
+    let t = v.t;
+    c.clear(Rgba(0.0, 0.0, 0.0, 0.0));
+    let mut p = P {
+        c,
+        v,
+        hits: Vec::new(),
+    };
+    // Flat ink across the whole window, ticked at its corners.
+    p.c.sheet(Rgba::hex(t.bg, 1.0), Rgba::hex(t.dim, 1.0), v.scale);
+
+    // Header: title, adapter name, power switch, close.
+    let (x0, right) = (PAD, v.w - PAD);
+    let mut y = PAD;
+    let hy = y + 14.0;
+    // Minimal header: the name and the power switch. No close button: Esc,
+    // the bar's Bluetooth icon or a click elsewhere closes the panel.
+    p.text(x0, hy, 15.0, "Bluetooth", t.text, 1.0);
+    let a = v.bt.adapter.as_ref();
+    if let Some(a) = a.filter(|a| a.discoverable) {
+        let tw = p.width(15.0, "Bluetooth");
+        let sub = format!("Visible as {}", a.name);
+        p.text(x0 + tw + 10.0, hy + 1.0, 11.0, &sub, t.dim, 1.0);
+    }
+    if a.is_some() {
+        // Power: the kit's OFF/ON toggle.
+        let sw = (right - 64.0, hy - 10.0, 64.0, 20.0);
+        let hov = p.hovered(Hit::Power);
+        let s = v.scale;
+        let off = Rgba::hex(if hov { t.text } else { t.dim }, 1.0);
+        p.c.toggle(
+            v.font,
+            (sw.0 * s, sw.1 * s, sw.2 * s, sw.3 * s),
+            a.is_some_and(|a| a.powered),
+            Rgba::hex(t.text, 0.07),
+            Rgba::hex(t.accent, 1.0),
+            Rgba::hex(t.bg, 1.0),
+            off,
+        );
+        p.hits.push((sw, Hit::Power));
+    }
+    y += 28.0 + 12.0;
+
+    match a {
+        None => {
+            p.note(&mut y, "Bluetooth is not running.", t.text);
+            p.note(&mut y, "sudo systemctl enable --now bluetooth", t.dim);
+        }
+        Some(a) if !a.powered => p.note(&mut y, "Bluetooth is off.", t.dim),
+        Some(a) => {
+            if let Some((name, code)) = v.prompt {
+                let r = (x0, y, right - x0, 64.0);
+                p.slab(r, false, (t.accent, 0.14));
+                p.c.ticks(
+                    (r.0 * v.scale, r.1 * v.scale, r.2 * v.scale, r.3 * v.scale),
+                    (10.0 * v.scale).round(),
+                    v.scale.round().max(1.0),
+                    Rgba::hex(t.accent, 1.0),
+                );
+                let ask = p.fit(13.0, &format!("Pair with {name}?"), 230.0);
+                p.text(x0 + 12.0, y + 22.0, 13.0, &ask, t.text, 1.0);
+                let line = match code {
+                    Some(c) => format!("Check that it shows {c:06}"),
+                    None => "It asked to pair with this PC".into(),
+                };
+                p.text(x0 + 12.0, y + 42.0, 11.0, &line, t.dim, 1.0);
+                let bx = p.button(
+                    right - 10.0,
+                    y + 32.0,
+                    "Pair",
+                    true,
+                    t.accent,
+                    Some(Hit::Answer(true)),
+                );
+                p.button(
+                    bx - 6.0,
+                    y + 32.0,
+                    "Reject",
+                    false,
+                    t.accent,
+                    Some(Hit::Answer(false)),
+                );
+                y += 64.0 + 12.0;
+            }
+            if !v.status.is_empty() {
+                let st = p.fit(12.0, v.status, right - x0);
+                p.note(&mut y, &st, t.signal);
+            }
+            let (mine, near) = lists(v.bt);
+            if mine.is_empty() {
+                p.note(&mut y, "No paired devices yet.", t.dim);
+            }
+            for i in mine {
+                p.device(&mut y, i);
+            }
+            if a.discovering {
+                y += 6.0;
+                p.label(&mut y, "Nearby");
+                if near.is_empty() {
+                    p.note(&mut y, "Searching…", t.dim);
+                }
+                for i in near {
+                    p.device(&mut y, i);
+                }
+            }
+            y += 8.0;
+            let r = (0.0, y, v.w, 34.0);
+            let on = a.discovering;
+            if p.hovered(Hit::Scan) {
+                p.slab(r, true, (t.text, ink::HOVER));
+            }
+            let label = if on {
+                "Stop searching"
+            } else {
+                "Search for devices"
+            };
+            p.text(
+                x0,
+                r.1 + 17.0,
+                12.0,
+                label,
+                if on { t.accent } else { t.dim },
+                1.0,
+            );
+            p.hits.push((r, Hit::Scan));
+            y += 34.0 - PAD + 4.0;
+        }
+    }
+    (p.hits, y + PAD)
+}

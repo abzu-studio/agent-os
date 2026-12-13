@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tune
+GenericName=YouTube Music
+Keywords=YouTube Music;
+Comment=Your feed, search and play
+Exec=tune pick
+TryExec=tune
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Player;

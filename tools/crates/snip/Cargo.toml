@@ -1,0 +1,18 @@
+[package]
+name = "snip"
+description = "Agent OS clipboard and screenshots: clipboard history, region capture, OCR and send to your AI agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No dependencies. The history is a folder of files (the library, shared with
+# deck and the macOS app); capture, OCR and the clipboard itself are the
+# system's grim, slurp, tesseract and wl-clipboard (on macOS the app's own),
+# run only while a command runs.
+[dependencies]
+# Which agent a capture is asked about (roster, no dependencies of its own).
+roster.workspace = true
+
+[lints]
+workspace = true

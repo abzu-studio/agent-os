@@ -15,7 +15,7 @@ file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
   ["/usr/local/bin/agent-os-installer"]="0:0:755"
-  ["/usr/local/bin/aosinstall"]="0:0:755"
+  ["/usr/local/bin/seed"]="0:0:755"
   # mkarchiso copies files as 644: the scripts the installer runs (install-os, hardware).
   ["/usr/share/agent-os/scripts/"]="0:0:755"
 )

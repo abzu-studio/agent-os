@@ -1,0 +1,24 @@
+[package]
+name = "pair"
+description = "Agent OS Bluetooth: pair, connect and trust devices, as a small panel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Same dependency set as fader's window, so the workspace builds nothing new.
+# D-Bus (BlueZ) is a hand-written client over std's UnixStream, in the lib so
+# rail can show the Bluetooth state without a daemon of its own.
+[dependencies]
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event"] }
+# The Instrument kit: renderer, theme, font, buttons and the power toggle.
+ink = { workspace = true, features = ["shm"] }
+
+[lints]
+workspace = true
+
+[features]
+# The screen reader's view (ink::reader); install.sh builds it while module a11y is on.
+reader = ["ink/reader"]

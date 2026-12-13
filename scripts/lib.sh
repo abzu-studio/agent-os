@@ -13,6 +13,9 @@ if [[ -n $HOST ]]; then
     [[ -f $REPO/hosts/$HOST/host.conf ]] || { echo "no hosts/$HOST/host.conf" >&2; exit 1; }
     # shellcheck source=/dev/null
     source "$REPO/hosts/$HOST/host.conf"
+    # A module renamed since the file was written is on under its new id (dotfiles/renamed.txt).
+    mapfile -t MODULES < <(printf '%s\n' "${MODULES[@]}" |
+        awk 'NR == FNR {if ($1 == "module") r[$2] = $3; next} NF {print ($1 in r) ? r[$1] : $1}' "$DOTFILES/renamed.txt" -)
 fi
 # Detected hardware layers (GPU driver, CPU microcode, laptop) come from scripts/hardware.
 LAYERS=" $("$REPO/scripts/hardware" | xargs) ${MODULES[*]} "

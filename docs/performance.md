@@ -36,10 +36,10 @@ Measured in CI with the first budgets (distro defaults / every module on):
 | Memory used, whole VM | 700 MB | 828 MB |
 | CPU at idle, whole VM | 0.6 % of a core | 0.6 % |
 | Wakeups, whole VM | 86 /s | 116 /s |
-| Top bar (`aosbar`) | 4.2 MB, 0.1 wakeups/s | same |
-| Notification center (`aoslive`) | 1.3 MB, idle | same |
-| Wallpaper (`keywall`) | 7.9 MB, idle | same |
-| Largest tool binary (`aoslive`) | 1.4 MB | |
+| Top bar (`rail`) | 4.2 MB, 0.1 wakeups/s | same |
+| Notification center (`glance`) | 1.3 MB, idle | same |
+| Wallpaper (`backdrop`) | 7.9 MB, idle | same |
+| Largest tool binary (`glance`) | 1.4 MB | |
 
 The VM renders in software and has a small screen, so on real hardware the
 compositor and the wallpaper hold more memory (their buffers grow with the display),

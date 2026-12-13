@@ -4,7 +4,7 @@
 # script, and so can an installer that puts the drivers in before first boot.
 #
 #   scripts/hardware             the layers, one per line
-#   scripts/hardware --about     layer<TAB>what was found, for people (Settings)
+#   scripts/hardware --about     layer<TAB>what was found, for people (Dial)
 #   scripts/hardware --packages  the packages of those layers (packages/<layer>.txt)
 #
 # Reads only /sys and /proc, so it works on a live ISO and in a chroot. AOS_ROOT

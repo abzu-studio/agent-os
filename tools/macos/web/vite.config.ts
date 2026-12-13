@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 
-const app = process.env.APP ?? 'aostop'
+const app = process.env.APP ?? 'gauge'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwind(), inline()],

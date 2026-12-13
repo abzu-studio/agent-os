@@ -1,0 +1,8 @@
+# Started by beam.socket on demand; capture, encode and upload run in here.
+[Unit]
+Description=Cast recording and streaming
+Requires=beam.socket
+
+[Service]
+ExecStart=%h/.local/bin/beam serve
+Slice=app.slice

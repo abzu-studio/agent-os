@@ -60,13 +60,16 @@ main{max-width:1400px;margin:auto;padding:16px 20px 40px}
 <script>{
 const R='abzu-studio/agent-os',API='https://api.github.com/repos/'+R,WEB='https://github.com/'+R;
 // Branches of the map; an area is a PR or issue title prefix ("area: what changes").
-const BR={Desktop:['desktop','aosbar','aospal','aosclip','aoslive','aostop','aosmix','audio','aosblue','keywall','settings','aosmusic','aoscast'],
-Agents:['agents','aosagent','aosvoice'],Companion:['companion','aospad'],
-System:['boot','snapshots','updates','power','backup','install','hardware','gaming','airdrop'],
-Ship:['ci','iso','docs','repo','tools'],Design:['design','aosglass','aoskit']};
-// Older or informal prefixes folded into the areas above.
-const AL={cosbar:'aosbar','add cosbar':'aosbar',bar:'aosbar',hypr:'desktop',launcher:'desktop','super+w':'desktop',sliders:'aosglass',modules:'desktop',theme:'desktop',wallpaper:'keywall',display:'settings',aosset:'settings',music:'aosmusic',voice:'aosvoice',bluetooth:'aosblue',aosdrop:'airdrop',
-'install.sh':'install',services:'boot',drift:'ci','drift and ci':'ci','build(deps)':'repo',release:'repo',readme:'docs','glass polish':'aosglass','system font':'design',instrument:'design'};
+const BR={Desktop:['desktop','rail','seek','snip','glance','gauge','fader','audio','pair','backdrop','dial','tune','beam','post'],
+Agents:['agents','roster','scope'],Companion:['companion','deck'],
+System:['boot','snapshots','updates','power','backup','install','seed','hardware','gaming','toss'],
+Ship:['ci','iso','docs','repo','tools'],Design:['design','ink']};
+// Older or informal prefixes, and the names before the codenames, folded into the areas above.
+const AL={cosbar:'rail','add cosbar':'rail',bar:'rail',aosbar:'rail',hypr:'desktop',launcher:'desktop','super+w':'desktop',sliders:'ink',modules:'desktop',theme:'desktop',
+wallpaper:'backdrop',keywall:'backdrop',display:'dial',settings:'dial',aosset:'dial',music:'tune',aosmusic:'tune',voice:'scope',aosvoice:'scope',bluetooth:'pair',aosblue:'pair',
+aosdrop:'toss',airdrop:'toss',aospal:'seek',palette:'seek',aosclip:'snip',clipboard:'snip',aoslive:'glance',notifications:'glance',aostop:'gauge',aosmix:'fader',mixer:'fader',
+aoscast:'beam',cast:'beam',aosmail:'post',mail:'post',aosagent:'roster',aospad:'deck',aosinstall:'seed',installer:'seed',aosglass:'ink',aoskit:'ink','glass polish':'ink',
+'install.sh':'install',services:'boot',drift:'ci','drift and ci':'ci','build(deps)':'repo',release:'repo',readme:'docs','system font':'design',instrument:'design'};
 const COL=[['idea','Idea'],['building','Building'],['testing','Review'],['merged','Merged'],['live','Released']];
 const RANK={building:0,testing:1,merged:2,idea:3,live:4},MAX=12;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');

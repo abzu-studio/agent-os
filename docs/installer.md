@@ -34,7 +34,7 @@ rollback need it.
 
 ## The installer
 
-A full-screen app (`aosinstall`, in Rust, rendered on the CPU like every
+A full-screen app (`seed`, in Rust, rendered on the CPU like every
 Agent OS panel) walks through:
 
 | Screen | What you choose |
@@ -113,7 +113,7 @@ On Arch, with `archiso`, `rust` and `git`:
 scripts/iso out/                    # out/agent-os-YYYY.MM.DD-x86_64.iso, from HEAD
 scripts/isotest out/*.iso uefi      # or bios: a VM installs it on a blank disk,
                                     # boots it, logs in and checks the desktop
-aosinstall --preview disk disk.ppm  # any screen, rendered without a display
+seed --preview disk disk.ppm  # any screen, rendered without a display
 ```
 
 The profile is `iso/`: about 30 packages (kernel and firmware, disk tools,

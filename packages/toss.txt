@@ -1,0 +1,3 @@
+# Module "toss": Owly, AirDrop's Wi-Fi radio (AWDL) and protocol on Linux
+# (AUR, pinned; MIT, Rust). owlyd starts over D-Bus when toss takes the radio.
+owly          a36d53f0b6a14c7b6fbf68b33dec6bcf68e6d236

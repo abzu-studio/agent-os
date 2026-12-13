@@ -25,18 +25,18 @@ system      wake    150
 system:all  wake    200
 
 # Agent OS's own programs
-aosbar      mem     8
-aosbar      cpu     0.5
-aosbar      wake    2
-aoslive     mem     3
-aoslive     cpu     0.5
-aoslive     wake    2
-keywall     mem     12
-keywall     cpu     0.5
-keywall     wake    2
-aostalk     mem     20
-aostalk     cpu     0.5
-aostalk     wake    2
+rail        mem     8
+rail        cpu     0.5
+rail        wake    2
+glance      mem     3
+glance      cpu     0.5
+glance      wake    2
+backdrop    mem     12
+backdrop    cpu     0.5
+backdrop    wake    2
+parley      mem     20
+parley      cpu     0.5
+parley      wake    2
 
 # The desktop they run on
 Hyprland    mem     320
@@ -48,7 +48,7 @@ hypridle    cpu     0.5
 hypridle    wake    2
 Xwayland    mem     50
 pipewire    mem     14
-pipewire@aosmix mem 25    # the mixer engine (aosmix.service): RNNoise and the bus matrix
+pipewire@fader mem 25    # the mixer engine (fader.service): RNNoise and the bus matrix
 pipewire-pulse mem  4
 wireplumber mem     17
 xdg-desktop-por mem 50
@@ -76,24 +76,24 @@ at-spi2-registr mem 2
 
 # Tool binaries (release, LTO, stripped), KB. With module a11y (the every-module run) the
 # kit tools carry the screen reader's view (AccessKit and its D-Bus stack): about 2.3 MB more.
-aosagent    size    448
-aosbar      size    1280
-aosblue     size    1216
-aosblue:all size    4160
-aosclip     size    512
-aoscast     size    800
-aosdrop     size    640
-aoslive     size    1792
-aosmix      size    1408
-aosmix:all  size    4352
-aosmusic    size    640
-aosmail     size    2880
-aospad      size    1408
-aospal      size    1870
-aospal:all  size    4800
-aosset      size    1728
-aosset:all  size    4608
-aostop      size    1280
-aostop:all  size    4224
-aosvoice    size    1536
-keywall     size    1024
+roster      size    448
+rail        size    1280
+pair        size    1216
+pair:all    size    4160
+snip        size    512
+beam        size    800
+toss        size    640
+glance      size    1792
+fader       size    1408
+fader:all   size    4352
+tune        size    640
+post        size    2880
+deck        size    1408
+seek        size    1870
+seek:all    size    4800
+dial        size    1728
+dial:all    size    4608
+gauge       size    1280
+gauge:all   size    4224
+scope       size    1536
+backdrop    size    1024

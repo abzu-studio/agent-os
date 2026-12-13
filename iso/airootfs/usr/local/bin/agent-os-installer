@@ -18,5 +18,5 @@ if [[ -e $a ]]; then
     exit
 fi
 # The GPU's own driver first; failing that, software rendering (any display).
-cage -s -- aosinstall || WLR_RENDERER=pixman cage -s -- aosinstall ||
+cage -s -- seed || WLR_RENDERER=pixman cage -s -- seed ||
     echo "The graphical installer could not start. Install from here: /usr/share/agent-os/scripts/install-os CONFIG (see docs/install.md)."

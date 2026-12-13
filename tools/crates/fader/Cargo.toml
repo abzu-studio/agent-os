@@ -1,0 +1,30 @@
+[package]
+name = "fader"
+description = "Agent OS mixer: virtual audio strips and buses on PipeWire"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Pure Rust, nothing links against system C libraries (no libpipewire, no clang).
+# The engine is a LADSPA plugin (cdylib) PipeWire loads; the window links the
+# same crate for the shared-state layout.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Same Wayland stack as rail: layer-shell surface, shm buffers, no GPU.
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "mm"] }
+# Native PulseAudio protocol (talks to pipewire-pulse): volumes, routing, peak meters.
+pulseaudio = "0.3"
+# The Instrument kit: renderer, theme, font, meters and knobs.
+ink = { workspace = true, features = ["shm"] }
+
+[lints]
+workspace = true
+
+[features]
+# The screen reader's view (ink::reader); install.sh builds it while module a11y is on.
+reader = ["ink/reader"]

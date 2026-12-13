@@ -11,7 +11,7 @@ optimized. Anyone can clone it anywhere on a clean Arch install and run
 Current stack: Arch Linux, Limine bootloader, ly display manager, Hyprland
 (Wayland), Brave browser, and an AI agent as a module: Claude Code (native
 installer) by default, or Codex, Gemini CLI or any agent in `dotfiles/agents.txt`.
-Agent-aware features ask the registry (`tools/crates/aosagent`), never name one agent.
+Agent-aware features ask the registry (`tools/crates/roster`), never name one agent.
 The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 
 ## How to work here
@@ -40,11 +40,11 @@ The repo can live anywhere; `~/.config/agent-os/repo` links to it.
 - **No idle services.** Nothing runs that isn't needed. What is needed starts
   on demand (socket, D-Bus, path or device activation) and exits when idle
   where the program allows. Unit state lives in `dotfiles/units.txt`; never
-  `systemctl enable` by hand. Custom daemons follow aospad: socket-activated,
+  `systemctl enable` by hand. Custom daemons follow deck: socket-activated,
   exit after a quiet minute.
 - **Lightweight tooling.** Prefer small single-purpose tools over large
   frameworks. Avoid Electron and heavy runtimes.
-- **The companion app is part of every feature.** aospad (`tools/crates/aospad`)
+- **The companion app is part of every feature.** deck (`tools/crates/deck`)
   is the companion app (any phone, tablet or browser): a feature you add or
   change on the desktop (a module, a setting, a look) lands on its companion
   tab in the same PR, or gets one.

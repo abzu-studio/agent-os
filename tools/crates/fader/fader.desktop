@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fader
+GenericName=Audio Mixer
+Keywords=Audio Mixer;
+Exec=sh -c "pkill -x fader || exec fader"
+TryExec=fader
+Icon=multimedia-volume-control-symbolic
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;

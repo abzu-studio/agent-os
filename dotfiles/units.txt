@@ -12,7 +12,7 @@
 #          dbus: no boot link; keeps the unit's D-Bus alias, so the first D-Bus call starts it
 #   layer  the line holds only while that layer is on; !layer, only while it is off
 # Units not installed are skipped. Already on demand and left alone: udisks2, upower,
-# polkit, dconf, xdg portals, owlyd (module airdrop; aosdrop stops it), gnome-keyring (D-Bus/socket), easyanticheat_eos (socket).
+# polkit, dconf, xdg portals, owlyd (module toss; toss stops it), gnome-keyring (D-Bus/socket), easyanticheat_eos (socket).
 
 system  enable   NetworkManager.service          # resident: the network
 system  enable   systemd-timesyncd.service       # resident: the clock for TLS and anti-cheat; ~2 MB
@@ -29,13 +29,13 @@ user    disable  pipewire-pulse.service          # its socket starts it on the f
 user    mask     at-spi-dbus-bus.service  !a11y  # accessibility bus: no screen reader here
 user    unmask   at-spi-dbus-bus.service  a11y   # module a11y: apps reach Orca over it; starts on D-Bus demand
 user    enable   wireplumber.service             # resident: the audio session manager
-user    enable   aosmix.service                  # resident: the mixer engine; starts and stops with PipeWire
-user    enable   aospad.socket                   # aospad starts per connection, exits idle
-user    enable   aosmusic.socket                 # module music: starts per command, exits idle
-user    enable   aoscast.socket                  # module cast: starts per command, exits idle
-user    enable   aosdrop.socket                  # module airdrop: starts per command, exits idle
-user    enable   aosmail.socket                  # module mail: starts when mail is opened or checked, exits idle
-user    enable   aosmail-sync.timer              # wakes: module mail checks every 30 min so what needs you notifies; never wakes from sleep
+user    enable   fader.service                  # resident: the mixer engine; starts and stops with PipeWire
+user    enable   deck.socket                   # deck starts per connection, exits idle
+user    enable   tune.socket                 # module tune: starts per command, exits idle
+user    enable   beam.socket                  # module beam: starts per command, exits idle
+user    enable   toss.socket                  # module toss: starts per command, exits idle
+user    enable   post.socket                  # module post: starts when mail is opened or checked, exits idle
+user    enable   post-sync.timer              # wakes: module post checks every 30 min so what needs you notifies; never wakes from sleep
 user    enable   agent-os-daynight.service       # light/dark switch at login; oneshot, exits
 user    enable   agent-os-daynight.timer         # 07:00 and 19:00 switches
 user    enable   agent-os-backup.timer           # module backup: daily, catches up after sleep or power-off

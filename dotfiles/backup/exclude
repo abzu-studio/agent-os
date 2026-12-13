@@ -3,7 +3,7 @@
 # Comes back by itself:
 $HOME/.cache
 $HOME/.local/share/Trash
-$HOME/.local/share/aosvoice
+$HOME/.local/share/scope
 $HOME/.rustup
 $HOME/.cargo/registry
 $HOME/.cargo/git

@@ -1,19 +1,19 @@
 # Optional modules: <name> <what it adds>. A host turns them on in
-# hosts/<name>/host.conf (MODULES=(...)); Settings lists them from here.
-# Agents (dotfiles/agents.txt): turn on any; Settings > Agent picks the one you use.
+# hosts/<name>/host.conf (MODULES=(...)); Dial lists them from here.
+# Agents (dotfiles/agents.txt): turn on any; Dial > Agent picks the one you use.
 welcome    First-run setup at the first login: network, agent, modules, theme, companion, backups (default)
 claude     Claude Code and the Claude app, their sessions on live cards, and voice control (default)
 codex      OpenAI Codex CLI, its sessions on live cards with Allow and Deny
 gemini     Google Gemini CLI, its sessions on live cards
 gaming     Low-latency game rules, NTSYNC, performance profile while a game runs, Epic Games Launcher
 1password  1Password app, CLI and SSH agent for ssh and git
-music      YouTube Music without a browser (Super+Y, companion tab)
+tune       YouTube Music without a browser (Super+Y, companion tab)
 sandbox    Claude Code runs commands in a sandbox: writes stay in the project, secrets unreadable, network only to known hosts
 nopasswd   sudo without a password, for unattended agents; understand the risk first
 updates    One-command OS updates with a snapshot first, a changelog, and rollback if the desktop stops starting
 backup     Encrypted daily backups (restic) of your files and keys, to a drive or the cloud
 power      Power profiles (saver, balanced, performance) and sleep when idle
-cast       Cast: record the screen and stream live on the GPU encoder; your agent can drive it
-airdrop    AirDrop with iPhones, iPads and Macs nearby (needs a supported Wi-Fi card)
-mail       Mail, agent first: a brief of your inbox, one thread at a time, replies drafted for you to send (Super+O)
+beam       Cast: record the screen and stream live on the GPU encoder; your agent can drive it
+toss       AirDrop with iPhones, iPads and Macs nearby (needs a supported Wi-Fi card)
+post       Mail, agent first: a brief of your inbox, one thread at a time, replies drafted for you to send (Super+O)
 a11y       Accessibility: larger text, high contrast, reduced motion, colour-blind safe colours, the Orca screen reader

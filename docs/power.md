@@ -1,7 +1,7 @@
 # Power
 
 The `power` module adds power profiles and sleep when idle. Turn it on in
-Settings (**Super+I**, Modules) or in your host file:
+Dial (**Super+I**, Modules) or in your host file:
 
 ```sh
 MODULES=(power)
@@ -24,9 +24,9 @@ to raise its clock. A machine without one of them skips it.
 `etc/tmpfiles.d/power.conf` lets admins (`wheel`) write both, as
 power-profiles-daemon lets the active user, without the daemon.
 
-Change the profile in Settings (Power), with a click on the bar's gauge (it
+Change the profile in Dial (Power), with a click on the bar's gauge (it
 cycles saver, balanced, performance; accent at performance), or in the
-companion app's Settings tab. From a terminal:
+companion app's Dial tab. From a terminal:
 
 ```sh
 scripts/power set performance   # power-saver | balanced | performance
@@ -45,7 +45,7 @@ Nothing sleeps while a video plays, a game runs or a window is fullscreen:
 apps that play media inhibit idle, and so does every fullscreen window.
 
 The lock screen comes up before the machine sleeps, so it is locked when it
-wakes. **Sleep now** is in Settings, the companion app and the command
+wakes. **Sleep now** is in Dial, the companion app and the command
 palette (**Super+K**, Suspend).
 
 Hibernation is not offered: Agent OS swaps to compressed RAM (zram), and
@@ -64,6 +64,6 @@ grep -E 'PreserveVideoMemory|UseKernelSuspendNotifiers' /proc/driver/nvidia/para
 
 ## Undo
 
-Turn the module off in Settings and run the installer; the gauge and the
-Settings section go away, and the firmware's defaults come back at the next
+Turn the module off in Dial and run the installer; the gauge and the
+Dial section go away, and the firmware's defaults come back at the next
 boot. `~/.config/agent-os/power` holds your choice and can be deleted.

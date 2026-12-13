@@ -31,7 +31,7 @@ Boot the [Arch Linux ISO](https://archlinux.org/download/) and run
 | Bootloader | **Limine** | The boot menu that lists snapshots |
 | Swap | **zram** | Swap in compressed memory, no swap partition |
 | Profile | Minimal | Agent OS brings the desktop and the login screen |
-| Network | **NetworkManager** | Settings and the top bar drive it |
+| Network | **NetworkManager** | Dial and the top bar drive it |
 | User | Your user, as a **superuser** (in `wheel`) | `install.sh` runs as you and uses `sudo` |
 | Time zone, locale, keyboard | Yours | Agent OS never sets them |
 
@@ -71,7 +71,7 @@ place.
 
 With no further choices you get the distro defaults: the base desktop and
 Claude Code (module `claude`). Optional features such as gaming, updates,
-backups or power profiles are modules. Turn them on in Settings after the first
+backups or power profiles are modules. Turn them on in Dial after the first
 login (**Super+I**, Modules), or before installing, in a host file:
 
 ```sh

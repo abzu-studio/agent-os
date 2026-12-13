@@ -1,0 +1,14 @@
+# beam: Cast, recording and live streaming (tools/crates/beam), module "beam".
+# systemd holds the socket and starts beam.service on the first command
+# (keys, bar, companion tab, `beam ...`). It exits a minute after the last
+# recording or stream ends, so it costs nothing while you aren't casting.
+[Unit]
+Description=Cast control socket
+
+[Socket]
+ListenStream=%t/beam.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

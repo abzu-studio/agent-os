@@ -1,0 +1,20 @@
+# fader engine: the mixer's strips, buses and DSP as its own PipeWire client
+# (dotfiles/config/pipewire/fader.conf), so the mixer can be updated or
+# restarted without restarting PipeWire. Starts and stops with PipeWire.
+# Cost: one process, ~30 MB PSS (mostly shared PipeWire libraries), that sleeps
+# with the graph when nothing plays.
+[Unit]
+Description=fader audio engine
+After=pipewire.service wireplumber.service
+BindsTo=pipewire.service
+
+[Service]
+Environment=LADSPA_PATH=%h/.local/lib/ladspa:/usr/lib/ladspa
+ExecStart=/usr/bin/pipewire -c fader.conf
+# Point the device streams at their saved devices once they are up (src/pa.rs).
+ExecStartPost=-%h/.local/bin/fader --restore
+Restart=on-failure
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service

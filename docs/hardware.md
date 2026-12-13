@@ -9,7 +9,7 @@ for hardware you don't have is installed.
 
 ```sh
 scripts/hardware             # the layers: gpu-nvidia-open gpu-nvidia cpu-intel
-scripts/hardware --about     # with what was found, as Settings > Modules shows it
+scripts/hardware --about     # with what was found, as Dial > Modules shows it
 scripts/hardware --packages  # the packages, for an installer that adds drivers up front
 ```
 
@@ -35,13 +35,13 @@ hardware is missing:
 
 - **Screens.** Each one runs at its native resolution and its fastest refresh
   rate ("preferred" is often 60 Hz, or 100 Hz on some 165 Hz monitors), at an
-  automatic scale, new ones to the right. A screen set in Settings > Display
+  automatic scale, new ones to the right. A screen set in Dial > Display
   keeps what was chosen there (`hosts/<name>/hypr.lua`).
 - **Battery.** The top bar shows the charge on a laptop (the accent while
   charging, yellow when low), as does the companion app's desktop tab. It reads
   `/sys/class/power_supply` once a minute and wakes on the kernel's power events
   for a charger plugged in or out. Nothing runs for it on a desktop.
-- **Brightness.** The brightness keys and Settings > Display drive a laptop
+- **Brightness.** The brightness keys and Dial > Display drive a laptop
   panel through logind and external monitors over DDC/CI.
 - **Touchpad.** Tap to click and three-finger swipes between workspaces.
 
@@ -83,5 +83,5 @@ prints it.
 ## Changing hardware
 
 Swap a GPU or move the disk to another machine, then run `./install.sh`: the
-new layers' packages and settings go in, and Settings > Modules says when that
+new layers' packages and settings go in, and Dial > Modules says when that
 is still to do.

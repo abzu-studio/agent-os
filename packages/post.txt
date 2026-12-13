@@ -1,0 +1,2 @@
+# Module "post": post keeps passwords and sign-in tokens in the keyring
+libsecret

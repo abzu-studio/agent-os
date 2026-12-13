@@ -1,0 +1,10 @@
+# One background check (post-sync.timer): asks the engine to sync and sort,
+# waits for it, exits. The engine exits a minute later.
+[Unit]
+Description=Check mail
+Requires=post.socket
+After=post.socket
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/post sync

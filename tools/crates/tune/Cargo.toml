@@ -1,0 +1,15 @@
+[package]
+name = "tune"
+description = "Agent OS music: YouTube Music without a browser, through yt-dlp and mpv, from the companion app and the desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Only rustix (poll), already in the workspace. The browser is driven over
+# its DevTools pipe with a hand-written JSON reader: no async runtime, no serde.
+[dependencies]
+rustix = { workspace = true, features = ["event"] }
+
+[lints]
+workspace = true

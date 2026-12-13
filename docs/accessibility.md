@@ -1,24 +1,24 @@
 # Accessibility
 
 The `a11y` module makes Agent OS easier to see, read and use without a mouse.
-Turn it on in Settings (**Super+I**, Modules) or in your host file:
+Turn it on in Dial (**Super+I**, Modules) or in your host file:
 
 ```sh
 MODULES=(a11y)
 ```
 
-Then open **Settings > Accessibility**, or the companion app's Settings tab.
+Then open **Dial > Accessibility**, or the companion app's Dial tab.
 Every setting lands at once and stays across logins.
 
 ## What it changes
 
 | Setting | What you get |
 |---|---|
-| Text size (100 to 200%) | Every Agent OS tool draws its text and controls larger: the bar, the cards, the palette, Settings, the mixer, Bluetooth, the task manager, voice. Panels grow as far as their window allows. GTK 4 apps follow (`text-scaling-factor`), and so does the companion app. **Super+=** and **Super+-** step it. |
+| Text size (100 to 200%) | Every Agent OS tool draws its text and controls larger: the bar, the cards, the palette, Dial, the mixer, Bluetooth, the task manager, voice. Panels grow as far as their window allows. GTK 4 apps follow (`text-scaling-factor`), and so does the companion app. **Super+=** and **Super+-** step it. |
 | High contrast | Black (or, in a light theme, white) surfaces, text at full strength, and every accent and status colour moved until it reads at 7:1 or more (WCAG AAA). The focused window gets a 2 px accent frame. GTK 4 apps switch to their high-contrast style. |
 | Reduce motion | No springs, slides or glides in the tools, the agents' scope traces stand still, Hyprland's window and workspace animations are off, GTK apps drop theirs (`enable-animations`), and the companion app stops its transitions. |
 | Colour-blind safe colours | Good and bad states use Okabe and Ito's blue-green and vermillion, which every kind of colour vision tells apart. States never rely on colour alone: toggles say ON and OFF, and an agent's trace has a different shape for working, waiting and failed. |
-| Screen reader | [Orca](https://orca.gnome.org) reads aloud what apps publish over AT-SPI: GTK and Qt apps, Brave, and Agent OS's own panels (Settings, the command palette, the mixer, Bluetooth, voice, the task manager), which follow the keyboard focus. **Super+Alt+S** turns it on or off from anywhere. |
+| Screen reader | [Orca](https://orca.gnome.org) reads aloud what apps publish over AT-SPI: GTK and Qt apps, Brave, and Agent OS's own panels (Dial, the command palette, the mixer, Bluetooth, voice, the task manager), which follow the keyboard focus. **Super+Alt+S** turns it on or off from anywhere. |
 
 ## The keyboard
 

@@ -8,13 +8,13 @@ manager's agent graphs) follows the agent you pick.
 
 ## Pick your agent
 
-1. Turn on its module in Settings (**Super+I**, Modules), then **Install
+1. Turn on its module in Dial (**Super+I**, Modules), then **Install
    now**: `claude`, `codex` or `gemini`. You can have several.
-2. Choose the one the desktop uses in Settings, Agent, or in a terminal:
+2. Choose the one the desktop uses in Dial, Agent, or in a terminal:
 
 ```sh
-aosagent list        # known agents: installed, and which is yours
-aosagent use codex   # make Codex yours
+roster list        # known agents: installed, and which is yours
+roster use codex   # make Codex yours
 ```
 
 Until you choose, the first installed agent in the list is yours. Open it once
@@ -61,7 +61,7 @@ Voice is part of the `claude` module and uses your Claude subscription.
 Nothing runs until you press the key; the voice process exits a minute after
 the last exchange. While active it uses about 1 GB of memory. Its settings
 (voice, Claude model, spoken or text-only replies) are on the voice panel of
-the modules workspace (**Super+`**) and the companion app's Voice tab.
+the modules workspace (**Super+`**) and the companion app's Scope tab.
 
 ## Keep agents safe
 
@@ -97,5 +97,5 @@ myagent  Mine     myagent      -p     -      --print
 | `run` | Arguments, comma-separated, that make it answer one prompt (which follows) on standard output and exit, such as `-p`; tools that ask it in the background (Mail's sorting and drafts) use this. `!` or left out if it can't |
 
 An agent with hooks can also report its sessions as live cards: have its hooks
-run `aoslive hook <id>` with Claude Code's or Gemini CLI's event JSON on
+run `glance hook <id>` with Claude Code's or Gemini CLI's event JSON on
 standard input.

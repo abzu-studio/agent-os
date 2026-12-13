@@ -1,0 +1,14 @@
+# post: Mail (tools/crates/post), module "post".
+# systemd holds the socket and starts post.service on the first client (the
+# window, the companion tab, the sync timer). The engine exits a minute after
+# the last one leaves, so it costs nothing while you aren't reading mail.
+[Unit]
+Description=post mail engine socket
+
+[Socket]
+ListenStream=%t/post.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

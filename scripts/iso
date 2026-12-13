@@ -18,8 +18,8 @@ r=$w/profile/airootfs
 
 # The installer, built for any x86-64 CPU (the tools on an installed system are
 # built for its own CPU instead).
-(cd "$REPO/tools" && RUSTFLAGS="-C target-cpu=x86-64" cargo build -q --release --locked -p aosinstall --target-dir $w/target)
-install -Dm755 $w/target/release/aosinstall $r/usr/local/bin/aosinstall
+(cd "$REPO/tools" && RUSTFLAGS="-C target-cpu=x86-64" cargo build -q --release --locked -p seed --target-dir $w/target)
+install -Dm755 $w/target/release/seed $r/usr/local/bin/seed
 
 # The repo, a clone whose origin is the public repo (what the installed system updates from).
 git clone -q --no-hardlinks "$REPO" $r/usr/share/agent-os

@@ -1,0 +1,13 @@
+# deck: the companion app (tools/crates/deck). systemd holds the port and
+# starts deck.service on the first connection; deck exits after a minute
+# without clients, so nothing runs while the companion app is away. LAN peers only
+# (checked in deck). Disable the whole companion:
+#   systemctl --user disable --now deck.socket
+[Unit]
+Description=deck companion app (port 7700)
+
+[Socket]
+ListenStream=7700
+
+[Install]
+WantedBy=sockets.target
