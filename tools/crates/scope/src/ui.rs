@@ -58,10 +58,12 @@ pub enum Phase {
 const FRAME: Duration = Duration::from_micros(16_000);
 /// The figure's size as voice opens, of its own.
 const OPEN: f32 = 0.84;
-/// Seconds the still layer takes to leave, and the width of the soft edge it
-/// leaves behind (of the way from the middle of the screen to a corner).
-const LEAVE: f32 = 0.3;
+/// Seconds the still layer takes to leave, and the widths of the soft edge it
+/// leaves behind and of the last veil after it (of the way from the middle of
+/// the screen to a corner).
+const LEAVE: f32 = 0.34;
 const SOFT: f32 = 0.5;
+const TAIL: f32 = 0.3;
 
 struct Beam {
     layer: LayerSurface,
@@ -476,53 +478,49 @@ impl Ui {
 /// desktop comes back from the middle of the screen outwards, behind a wide soft
 /// edge. Ahead of the edge the picture is untouched. In it, what it says and its
 /// tint fade, down to the least veil the compositor still blurs behind (its
-/// layer rule's ignore_alpha, 0.1: an alpha of 26). Behind it that veil is one
-/// step lower: the blur can only be on or off at a pixel, so it ends there, on a
-/// dithered line where nothing else changes. Eight pixels share a step; the edge
-/// is hundreds wide.
+/// layer rule's ignore_alpha, 0.1: an alpha of 26). The blur can only be on or
+/// off at a pixel, so it ends there, on a thin dithered line where nothing else
+/// changes, and the last of the veil fades out behind it. Eight pixels share a
+/// step; the edge is hundreds wide.
 fn leave(buf: &mut [u8], img: &[u8], w: usize, k: f32) {
     let (mid, cx, cy) = (w / 2, w as f32 / 2.0, (img.len() / (w * 4)) as f32 / 2.0);
-    let front = beam::ease(k) * (1.0 + SOFT);
-    // 0 in the middle of the screen, 1 at its corners, squared: where the picture
-    // is gone, where it is still whole, and how much of it is left in between
-    // (of 256), with the share of pixels that keep the blur (of 256, near `gone`).
-    let (gone, kept) = ((front - SOFT).max(0.0).powi(2), front * front);
-    let left: [(u16, u32); 256] = std::array::from_fn(|i| {
-        let u = gone + (i as f32 + 0.5) / 256.0 * (kept - gone);
-        let t = beam::ease((u.sqrt() - front) / SOFT + 1.0);
-        ((t * 256.0) as u16, (t * 2048.0) as u32)
+    let front = beam::ease(k) * (1.0 + SOFT + TAIL);
+    // 0 in the middle of the screen, 1 at its corners, squared: where the screen
+    // is clear and where the picture is still whole. In between: how much of
+    // the picture is left (of 256; none behind the blur's end), the veil's alpha
+    // behind that end, and the share of pixels that keep the blur (of 256,
+    // short of it only at its end).
+    let sq = |x: f32| x.max(0.0).powi(2);
+    let (clear, kept) = (sq(front - SOFT - TAIL), sq(front));
+    let left: [(u16, u8, u32); 256] = std::array::from_fn(|i| {
+        let u = (clear + (i as f32 + 0.5) / 256.0 * (kept - clear)).sqrt();
+        let t = beam::ease((u - front) / SOFT + 1.0);
+        let tail = 25.0 * beam::ease((u - front + SOFT) / TAIL + 1.0);
+        ((t * 256.0) as u16, tail as u8, (t * 8192.0) as u32)
     });
     let rows = buf.chunks_exact_mut(w * 4).zip(img.chunks_exact(w * 4));
     for (y, (out, src)) in rows.enumerate() {
-        // `v` of it is this row's: the row is gone to `a` either side of the
+        // `v` of it is this row's: the row is clear to `a` either side of the
         // middle, in the edge to `b` (in eights: a step's pixels), whole beyond.
         let v = ((y as f32 + 0.5 - cy) / cy).powi(2) / 2.0;
         let reach = |u: f32| ((cx * (2.0 * (u - v)).max(0.0).sqrt()) as usize).min(mid) & !7;
-        let (a, b) = (reach(gone), reach(kept));
+        let (a, b) = (reach(clear), reach(kept));
         for (x0, x1) in [(0, mid - b), (mid + b, w)] {
             out[x0 * 4..x1 * 4].copy_from_slice(&src[x0 * 4..x1 * 4]);
         }
-        let px = |x0: usize, x1: usize| (x0 * 4..x1 * 4, x0 * 4..x1 * 4);
-        let (o, p) = px(mid - a, mid + a);
-        for (o, p) in out[o]
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(src[p].as_chunks::<4>().0)
-        {
-            *o = [0, 0, 0, p[3].min(25)];
-        }
+        out[(mid - a) * 4..(mid + a) * 4].fill(0);
         for (x0, x1) in [(mid - b, mid - a), (mid + a, mid + b)] {
-            let (o, p) = px(x0, x1);
-            let blocks = out[o].as_chunks_mut::<32>().0.iter_mut();
-            for (i, (o, p)) in blocks.zip(src[p].as_chunks::<32>().0).enumerate() {
+            let blocks = out[x0 * 4..x1 * 4].as_chunks_mut::<32>().0.iter_mut();
+            let from = src[x0 * 4..x1 * 4].as_chunks::<32>().0;
+            for (i, (o, p)) in blocks.zip(from).enumerate() {
                 let x = x0 + i * 8;
                 let u = (((x + 4) as f32 - cx) / cx).powi(2) / 2.0 + v;
-                let (s, rim) = left[(((u - gone) / (kept - gone) * 256.0) as usize).min(255)];
-                // The veil's alpha never goes under the blur's step, but at the
-                // rim, where ever fewer pixels keep it.
-                let mut floor = [[0, 0, 0, 26u8]; 8];
-                if rim < 256 {
+                let (s, tail, rim) =
+                    left[(((u - clear) / (kept - clear) * 256.0) as usize).min(255)];
+                // The veil's alpha: never under the blur's step ahead of its
+                // end, where ever fewer pixels keep it; fading out behind it.
+                let mut floor = [[0, 0, 0, if s > 0 { 26 } else { tail }]; 8];
+                if s > 0 && rim < 256 {
                     for (j, f) in floor.iter_mut().enumerate() {
                         let n = ((x + j) as u32).wrapping_mul(0x9E37_79B1)
                             ^ (y as u32).wrapping_mul(0x85EB_CA77);
