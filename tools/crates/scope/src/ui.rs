@@ -12,7 +12,7 @@ use crate::scope::{self, Look, Pal};
 use ab_glyph::FontVec;
 use ink::draw::Canvas;
 use smithay_client_toolkit::reexports::client::{
-    Connection, QueueHandle, delegate_noop,
+    Connection, QueueHandle,
     globals::GlobalList,
     protocol::{wl_output, wl_shm, wl_surface},
 };
@@ -87,7 +87,9 @@ pub struct Ui {
     beam: Option<Beam>,
     pool: ink::shm::Pool,
     pub size: (u32, u32),
-    pub scale: i32,
+    scaler: ink::scale::Scaler,
+    /// The still layer's scale; the beam above it is drawn at half of it.
+    sc: ink::scale::Scale,
     /// A frame callback arrived: the compositor wants the next frame.
     pub frame: bool,
     last: Instant,
@@ -137,7 +139,8 @@ impl Ui {
             beam: None,
             pool: ink::shm::Pool::default(),
             size: (0, 0),
-            scale: 1,
+            scaler: ink::scale::Scaler::bind(&globals, &qh),
+            sc: Default::default(),
             frame: false,
             last: Instant::now(),
             font: crate::font()?,
@@ -192,6 +195,7 @@ impl Ui {
         };
         if self.base.is_none() {
             let base = layer(self, "scope");
+            self.sc = self.scaler.surface(base.wl_surface(), qh);
             base.commit();
             self.base = Some(base);
             self.dim = Default::default();
@@ -201,7 +205,7 @@ impl Ui {
         let view = self
             .viewporter
             .as_ref()
-            .map(|v| v.get_viewport(b.wl_surface(), qh, ()));
+            .map(|v| v.get_viewport(b.wl_surface(), qh, ink::scale::Global));
         b.commit();
         self.beam = Some(Beam {
             layer: b,
@@ -219,6 +223,7 @@ impl Ui {
 
     pub fn hide(&mut self) {
         self.beam = None;
+        self.sc = Default::default();
         self.base = None;
         self.pool = ink::shm::Pool::default();
         (self.leave, self.img) = (None, Vec::new());
@@ -253,8 +258,9 @@ impl Ui {
         let dt = self.last.elapsed().as_secs_f32().min(0.05);
         self.last = Instant::now();
         self.frame = false;
-        let s = self.scale.max(1) as usize;
-        let (pw, ph) = (w as usize * s, h as usize * s);
+        let s = self.sc.get();
+        let (pw, ph) = self.sc.px(w as i32, h as i32);
+        let (pw, ph) = (pw as usize, ph as usize);
         if leaving {
             let k = match self.leave {
                 Some(k) => k + dt / LEAVE,
@@ -268,7 +274,7 @@ impl Ui {
                         w: pw,
                         h: ph,
                     };
-                    scope::paint(c, &self.font, l, &self.pal, s as f32, dim);
+                    scope::paint(c, &self.font, l, &self.pal, s, dim);
                     0.0
                 }
             };
@@ -306,13 +312,13 @@ impl Ui {
                 &self.font,
                 l,
                 &self.pal,
-                s as f32,
+                s,
                 dim,
             );
             self.key = key;
             let base = self.base.as_ref().unwrap();
             let surf = base.wl_surface();
-            surf.set_buffer_scale(s as i32);
+            self.sc.set(surf, w as i32, h as i32);
             surf.damage_buffer(0, 0, pw as i32, ph as i32);
             buffer.attach_to(surf)?;
             base.commit();
@@ -532,11 +538,14 @@ fn leave(buf: &mut [u8], img: &[u8], w: usize, k: f32) {
 }
 
 fn bind(g: &GlobalList, qh: &QueueHandle<Ui>) -> Option<WpViewporter> {
-    g.bind(qh, 1..=1, ()).ok()
+    g.bind(qh, 1..=1, ink::scale::Global).ok()
 }
 
-delegate_noop!(Ui: ignore WpViewporter);
-delegate_noop!(Ui: ignore WpViewport);
+impl ink::scale::Scaled for Ui {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.frame = true;
+    }
+}
 
 impl CompositorHandler for Ui {
     fn scale_factor_changed(
@@ -546,7 +555,7 @@ impl CompositorHandler for Ui {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.frame = true;
     }
     fn transform_changed(
