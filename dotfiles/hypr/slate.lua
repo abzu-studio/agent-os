@@ -23,19 +23,22 @@ local function float(w, on)
     hl.dispatch(hl.dsp.window.float({ action = on and "set" or "unset", window = w }))
 end
 Slate = {}
--- Free the workspace named `name` (the active one without), or tile it again.
+-- Free the workspace named `name` (the active one without), or tile it again. One
+-- that doesn't exist yet is kept by name: its windows float as they open.
 function Slate.toggle(name)
-    local ws = name and hl.get_workspace(name) or hl.get_active_workspace()
-    if not ws or ws.special then return end
-    local on = not free[ws.name]
-    free[ws.name] = on or nil
+    local ws
+    if name then ws = hl.get_workspace(name) else ws = hl.get_active_workspace() end
+    if ws and ws.special or not (ws or name) then return end
+    name = ws and ws.name or name
+    local on = not free[name]
+    free[name] = on or nil
     local o = io.open(file, "w")
     if o then
         for n in pairs(free) do o:write(n, "\n") end
         o:close()
     end
-    for _, w in ipairs(hl.get_workspace_windows(ws)) do float(w, on) end
-    hl.notification.create({ text = "Workspace " .. ws.name .. (on and ": windows float" or ": windows tile"), timeout = 1500 })
+    for _, w in ipairs(ws and hl.get_workspace_windows(ws) or {}) do float(w, on) end
+    hl.notification.create({ text = "Workspace " .. name .. (on and ": windows float" or ": windows tile"), timeout = 1500 })
 end
 hl.on("window.open", function(w)
     if w.workspace and free[w.workspace.name] then float(w, true) end
