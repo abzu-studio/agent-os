@@ -82,7 +82,7 @@ filter, Esc closes.
 ";
 
 /// The palette's name for the screen reader.
-const NAME: &str = "Command palette";
+const NAME: &str = "Seek";
 /// How long the hand-off to your agent plays before the palette is gone.
 const SEND: Duration = Duration::from_millis(260);
 
