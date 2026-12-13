@@ -1,6 +1,6 @@
 [package]
-name = "lattice"
-description = "Agent OS Lattice: your files and the network's shares as a living graph"
+name = "trellis"
+description = "Agent OS Trellis: your files and the network's shares as a living graph"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

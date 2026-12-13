@@ -17,6 +17,27 @@ pub enum Hit {
     Add,
 }
 
+const HINTS: [&str; 6] = [
+    "click opens a folder",
+    "double-click opens a file",
+    "drag",
+    "scroll zooms",
+    "f fits",
+    "right-click opens in its app",
+];
+
+/// `s` cut with an ellipsis to fit `max` px at `size`.
+fn clip(font: &FontVec, size: f32, s: &str, max: f32) -> String {
+    if text_width(font, size, s) <= max {
+        return s.into();
+    }
+    let mut o: String = s.into();
+    while !o.is_empty() && text_width(font, size, &format!("{o}…")) > max {
+        o.pop();
+    }
+    o + "…"
+}
+
 pub const BUTTONS: [(Hit, &str); 3] = [
     (Hit::Fit, "fit"),
     (Hit::Scan, "scan network"),
@@ -192,52 +213,8 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         );
     }
 
-    // The instrument's labels.
+    // Buttons, top right; where they start bounds the header.
     let cap = 11.0 * u;
-    let (x0, y0) = (20.0 * u, 26.0 * u);
-    let w = c.caps(v.font, cap, x0, y0, "lattice", rgba(t.accent, 1.0));
-    let files = g.n.iter().filter(|n| n.kind == Kind::File).count();
-    let dirs =
-        g.n.iter()
-            .filter(|n| matches!(n.kind, Kind::Dir | Kind::Place))
-            .count();
-    let count = format!("{dirs} folders · {files} files");
-    c.caps(v.font, cap, x0 + w + 14.0 * u, y0, &count, rgba(t.dim, 1.0));
-    if let Some(i) = v.lit.or(v.sel) {
-        let n = &g.n[i];
-        let what = match n.kind {
-            Kind::File => format!("{}   {}", n.url, bytes(n.size)),
-            Kind::Root => "This machine".into(),
-            Kind::Net => "The network: shares found nearby and saved".into(),
-            Kind::More => format!("{}: show the next ones", n.name),
-            _ => n.url.clone(),
-        };
-        c.text(
-            v.font,
-            13.0 * u,
-            x0,
-            y0 + 24.0 * u,
-            &what,
-            rgba(t.text, 1.0),
-        );
-        if let Some(e) = &n.err {
-            c.text(v.font, 12.0 * u, x0, y0 + 44.0 * u, e, rgba(t.red, 1.0));
-        }
-    }
-    if !v.status.is_empty() {
-        c.text(
-            v.font,
-            12.0 * u,
-            x0,
-            ch - 52.0 * u,
-            v.status,
-            rgba(t.signal, 1.0),
-        );
-    }
-    let hint = "click opens a folder · double-click opens a file · right-click opens in its app · drag · scroll zooms · f fits";
-    c.caps(v.font, 9.5 * u, x0, ch - 24.0 * u, hint, rgba(t.dim, 0.8));
-
-    // Buttons, top right.
     let mut hits = Vec::new();
     let (bh, pad) = (28.0, 12.0);
     let mut x = v.w - 20.0;
@@ -265,5 +242,91 @@ pub fn paint(c: &mut Canvas, v: &View) -> Vec<(Rect, Hit)> {
         hits.push((r, *h));
         x -= 6.0;
     }
+
+    // The instrument's labels: beside the buttons when there is room, else under them.
+    let x0 = 20.0;
+    let room = (x - 14.0 - x0) * u;
+    let title = caps_width(v.font, cap, "trellis");
+    let files = g.n.iter().filter(|n| n.kind == Kind::File).count();
+    let dirs =
+        g.n.iter()
+            .filter(|n| matches!(n.kind, Kind::Dir | Kind::Place))
+            .count();
+    let count = format!("{dirs} folders · {files} files");
+    let gap = 14.0 * u;
+    let wide = title + gap + caps_width(v.font, cap, &count) <= room;
+    let y0 = if title <= room {
+        26.0
+    } else {
+        26.0 + bh + 10.0
+    };
+    c.caps(v.font, cap, x0 * u, y0 * u, "trellis", rgba(t.accent, 1.0));
+    if wide || title > room {
+        c.caps(
+            v.font,
+            cap,
+            x0 * u + title + gap,
+            y0 * u,
+            &count,
+            rgba(t.dim, 1.0),
+        );
+    }
+    let line = (v.w - 2.0 * x0) * u;
+    if let Some(i) = v.lit.or(v.sel) {
+        let n = &g.n[i];
+        let what = match n.kind {
+            Kind::File => format!("{}   {}", n.url, bytes(n.size)),
+            Kind::Root => "This machine".into(),
+            Kind::Net => "The network: shares found nearby and saved".into(),
+            Kind::More => format!("{}: show the next ones", n.name),
+            _ => n.url.clone(),
+        };
+        let s = 13.0 * u;
+        c.text(
+            v.font,
+            s,
+            x0 * u,
+            (y0 + 24.0) * u,
+            &clip(v.font, s, &what, line),
+            rgba(t.text, 1.0),
+        );
+        if let Some(e) = &n.err {
+            let s = 12.0 * u;
+            c.text(
+                v.font,
+                s,
+                x0 * u,
+                (y0 + 44.0) * u,
+                &clip(v.font, s, e, line),
+                rgba(t.red, 1.0),
+            );
+        }
+    }
+    if !v.status.is_empty() {
+        let s = 12.0 * u;
+        c.text(
+            v.font,
+            s,
+            x0 * u,
+            ch - 52.0 * u,
+            &clip(v.font, s, v.status, line),
+            rgba(t.signal, 1.0),
+        );
+    }
+    // The hints, as many as fit.
+    let hs = 9.5 * u;
+    let mut hint = String::new();
+    for h in HINTS {
+        let next = if hint.is_empty() {
+            h.to_string()
+        } else {
+            format!("{hint} · {h}")
+        };
+        if caps_width(v.font, hs, &next) > line {
+            break;
+        }
+        hint = next;
+    }
+    c.caps(v.font, hs, x0 * u, ch - 24.0 * u, &hint, rgba(t.dim, 0.8));
     hits
 }

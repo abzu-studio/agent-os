@@ -1,7 +1,7 @@
-// The Lattice tab (module "lattice"): the desktop's files and the network's shares as a
+// The Trellis tab (module "trellis"): the desktop's files and the network's shares as a
 // graph you browse by touch. Tap a folder to open or close it, tap a file to pick it, then
 // Open on desktop; drag a node, drag the space to pan, pinch to zoom. The layout runs here,
-// only while it settles. Wire format: tools/crates/lattice/src/main.rs (feed): `ls <url>`,
+// only while it settles. Wire format: tools/crates/trellis/src/main.rs (feed): `ls <url>`,
 // `open <url>`, `find` out; `{"roots"}`, `{"ls","items"|"err"}`, `{"found"}`, `{"open","err"}` in.
 const CSS = `
 .lt{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -24,7 +24,7 @@ const CSS = `
 const BATCH = 150
 const MEDIA = /\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?|raw|mp4|mkv|webm|mov|avi|m4v|mp3|flac|ogg|opus|wav|m4a|aac)$/i
 const CODE = /\.(rs|c|h|cpp|hpp|py|js|ts|tsx|jsx|go|java|kt|swift|rb|lua|sh|zig|toml|json|ya?ml|html|css|sql|md|nix)$/i
-const NET = 'lattice:net'
+const NET = 'trellis:net'
 
 export default (root, post) => {
   const h = (tag, cls, parent, text) => {
@@ -38,7 +38,7 @@ export default (root, post) => {
   root.replaceChildren(h('style', '', null, CSS))
   const lt = h('div', 'lt', root), cv = h('canvas', '', lt), ctx = cv.getContext('2d')
   const head = h('header', '', lt)
-  h('b', '', head, 'Lattice')
+  h('b', '', head, 'Trellis')
   const count = h('span', '', head)
   const fitB = h('button', 'gl', head, 'Fit'), scanB = h('button', 'gl', head, 'Scan network')
   const card = h('div', 'card gl', lt), title = h('h4', '', card), path = h('p', '', card), err = h('p', 'err', card)

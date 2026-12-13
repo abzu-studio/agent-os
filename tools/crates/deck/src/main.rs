@@ -80,9 +80,9 @@ const MODULES: [(&str, Open, &str); 18] = [
         include_str!("../web/post.js"),
     ),
     (
-        "lattice",
-        || feed::open("lattice"),
-        include_str!("../web/lattice.js"),
+        "trellis",
+        || feed::open("trellis"),
+        include_str!("../web/trellis.js"),
     ),
 ];
 
@@ -778,7 +778,7 @@ fn enabled() -> Vec<usize> {
 }
 
 /// Tabs of opt-in modules: each module installs the program of its name.
-const NEEDS: [&str; 5] = ["tune", "toss", "beam", "post", "lattice"];
+const NEEDS: [&str; 5] = ["tune", "toss", "beam", "post", "trellis"];
 
 /// A JSON string literal.
 pub fn js(s: &str) -> String {

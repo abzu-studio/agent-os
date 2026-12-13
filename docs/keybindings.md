@@ -83,7 +83,7 @@ The keybinds wallpaper (**Super+Shift+W**) keeps them on screen.
 | Keys | Module | Does |
 |---|---|---|
 | **Super+O** | `post` | Post, mail: the brief, then one thread at a time; Tab for all mail, ? for its keys |
-| **Super+G** | `lattice` | Lattice: your files and the network's shares as a graph |
+| **Super+G** | `trellis` | Trellis: your files and the network's shares as a graph |
 | **Super+Y** | `tune` | Tune, YouTube Music: your feed, search and play |
 | **Super+Shift+Space** | `1password` | 1Password quick access |
 | **Super+Shift+P** | `1password` | Open 1Password |

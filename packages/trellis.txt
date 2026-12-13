@@ -1,4 +1,4 @@
-# Module "lattice": shares on the network (SMB, SFTP, WebDAV, FTP) are listed by
+# Module "trellis": shares on the network (SMB, SFTP, WebDAV, FTP) are listed by
 # rclone, one short run a folder: no daemon, no mount. Passwords go to the keyring.
 rclone
 libsecret

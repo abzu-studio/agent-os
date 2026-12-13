@@ -1,5 +1,5 @@
 //! Tabs whose desktop program answers on its `--feed`: lines in, JSON lines out,
-//! a child of deck only while the tab is open (lattice). The page's commands go
+//! a child of deck only while the tab is open (trellis). The page's commands go
 //! through as lines; the first line the program writes (its starting state) is kept
 //! for clients that join later.
 

@@ -1,4 +1,4 @@
-//! `lattice`: Agent OS's graph view of your files. Folders and files are nodes
+//! `trellis`: Agent OS's graph view of your files. Folders and files are nodes
 //! linked to the folder they are in, laid out by a force simulation you can drag,
 //! pan and zoom; shares on the network (SMB, SFTP, WebDAV, FTP), found by mDNS or
 //! saved, hang from the same graph.
@@ -18,7 +18,7 @@ use std::process::{Command, ExitCode, Stdio};
 use serde_json::json;
 use src::{Done, Jobs, Res};
 
-const USAGE: &str = "usage: lattice [command]
+const USAGE: &str = "usage: trellis [command]
   (none)            the window: your files and the network's shares as a graph
   ls <place>        list a folder: a path, or smb://, sftp://, dav://, davs://, ftp:// URL
   open <place>      open a file with its app (a remote one is fetched first)
@@ -30,7 +30,7 @@ const USAGE: &str = "usage: lattice [command]
   --preview FILE    render a sample graph to a PPM image";
 
 fn main() -> ExitCode {
-    ink::log_panics("lattice");
+    ink::log_panics("trellis");
     let a: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| a.get(i).map_or("", String::as_str);
     let r: Res<()> = match arg(0) {
@@ -51,10 +51,10 @@ fn main() -> ExitCode {
         "remove" => remove(arg(1)),
         "--feed" => feed(),
         "--preview" => {
-            win::preview(a.get(1).map_or("lattice.ppm", String::as_str)).map_err(|e| e.to_string())
+            win::preview(a.get(1).map_or("trellis.ppm", String::as_str)).map_err(|e| e.to_string())
         }
         "-V" | "--version" => {
-            println!("lattice {}", env!("CARGO_PKG_VERSION"));
+            println!("trellis {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => {
@@ -65,12 +65,12 @@ fn main() -> ExitCode {
     let code = match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("lattice: {e}");
+            eprintln!("trellis: {e}");
             ExitCode::FAILURE
         }
     };
     // Opened by the window in its own terminal: keep the result on screen.
-    if std::env::var_os("LATTICE_PAUSE").is_some() {
+    if std::env::var_os("TRELLIS_PAUSE").is_some() {
         print!("\nPress Enter to close.");
         let _ = std::io::stdout().flush();
         let _ = std::io::stdin().read_line(&mut String::new());
@@ -87,16 +87,10 @@ fn wait_one(start: impl FnOnce(&mut Jobs)) -> Res<()> {
             return match d {
                 Done::Ls(_, r) => r.map(|v| {
                     for i in v {
-                        let kind = if i.dir { "/" } else { "" };
-                        println!(
-                            "{}{kind}\t{}",
-                            i.name,
-                            if i.dir {
-                                String::new()
-                            } else {
-                                ui::bytes(i.size)
-                            }
-                        );
+                        match i.dir {
+                            true => println!("{}/", i.name),
+                            false => println!("{}\t{}", i.name, ui::bytes(i.size)),
+                        }
                     }
                 }),
                 Done::Got(_, r) => r,
@@ -132,7 +126,7 @@ fn feed() -> Res<()> {
     out(json!({"roots": {"host": host.trim(), "places": src::places(), "shares": src::shares()}}));
     let mut j = Jobs::default();
     j.find();
-    let (mut buf, mut stdin) = (Vec::new(), std::io::stdin());
+    let (mut buf, mut stdin, mut open) = (Vec::new(), std::io::stdin(), true);
     loop {
         for d in j.poll() {
             out(match d {
@@ -145,22 +139,33 @@ fn feed() -> Res<()> {
                 Done::Got(u, r) => json!({"open": u, "err": r.err()}),
             });
         }
+        // Input closed: finish what was asked, then go.
+        if !open && j.idle() {
+            return Ok(());
+        }
         let ready = {
             let fds: Vec<_> = j.fds().collect();
-            let mut p = vec![PollFd::new(&stdin, PollFlags::IN)];
+            let mut p = vec![PollFd::new(
+                &stdin,
+                if open {
+                    PollFlags::IN
+                } else {
+                    PollFlags::empty()
+                },
+            )];
             p.extend(fds.iter().map(|f| PollFd::new(f, PollFlags::IN)));
             match poll(&mut p, None) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.to_string()),
             }
-            !p[0].revents().is_empty()
+            open && !p[0].revents().is_empty()
         };
         if !ready {
             continue;
         }
         let mut b = [0; 4096];
         match stdin.read(&mut b) {
-            Ok(0) | Err(_) => return Ok(()), // the tab closed
+            Ok(0) | Err(_) => open = false,
             Ok(n) => buf.extend_from_slice(&b[..n]),
         }
         while let Some(i) = buf.iter().position(|&c| c == b'\n') {
@@ -200,7 +205,7 @@ fn add(url: &str) -> Res<()> {
         );
         url = ask("Address:", "");
     }
-    let r = src::remote(&url).ok_or("an address looks like smb://host/share (see lattice add)")?;
+    let r = src::remote(&url).ok_or("an address looks like smb://host/share (see trellis add)")?;
     if !["smb", "sftp", "dav", "davs", "ftp"].contains(&r.scheme) {
         return Err(format!(
             "{}:// isn't supported: smb, sftp, dav, davs or ftp",
@@ -272,7 +277,7 @@ fn add(url: &str) -> Res<()> {
     v.push((name, url.clone()));
     src::save_shares(&v).map_err(|e| e.to_string())?;
     println!("Saved. Checking it…");
-    ls(&url).map(|()| println!("\n{url} works; it is under Network in Lattice."))
+    ls(&url).map(|()| println!("\n{url} works; it is under Network in Trellis."))
 }
 
 fn remove(url: &str) -> Res<()> {
@@ -284,7 +289,7 @@ fn remove(url: &str) -> Res<()> {
     }
     src::save_shares(&v).map_err(|e| e.to_string())?;
     let _ = Command::new("secret-tool")
-        .args(["clear", "lattice", &src::root(url)])
+        .args(["clear", "trellis", &src::root(url)])
         .status();
     Ok(())
 }
