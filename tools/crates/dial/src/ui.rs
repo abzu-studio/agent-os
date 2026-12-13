@@ -1174,7 +1174,7 @@ pub fn paint(c: &mut Canvas, v: &View) -> (Vec<(Rect, Hit)>, f32) {
         let h = Hit::Tab(s);
         let open = s == v.sec;
         if open {
-            p.slab(r, false, (t.accent, ink::SELECTED));
+            p.slab(r, p.hovered(h), (t.accent, ink::SELECTED));
             p.rect((r.0, r.1, 2.0, r.3), Rgba::hex(t.accent, 1.0));
         } else if p.hovered(h) {
             p.slab(r, true, (t.text, ink::HOVER));
