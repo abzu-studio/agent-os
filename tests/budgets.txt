@@ -88,6 +88,7 @@ fader       size    1408
 fader:all   size    4352
 tune        size    640
 post        size    2880
+lattice     size    1280
 deck        size    1408
 seek        size    1870
 seek:all    size    4800

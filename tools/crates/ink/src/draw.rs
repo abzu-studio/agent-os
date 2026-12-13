@@ -445,6 +445,45 @@ impl Canvas<'_> {
         self.shape(bb, c, |x, y| sd_line(x, y, a, b, r));
     }
 
+    /// An anti-aliased line `w` px wide, one pass along its long axis: it costs its own
+    /// pixels, not its bounding box as [`Canvas::line`] does, so long diagonals stay
+    /// cheap (graphs, plots). Clipped to the canvas.
+    pub fn hair(&mut self, a: (f32, f32), b: (f32, f32), w: f32, c: Rgba) {
+        let steep = (b.1 - a.1).abs() > (b.0 - a.0).abs();
+        let (mut a, mut b) = if steep {
+            ((a.1, a.0), (b.1, b.0))
+        } else {
+            (a, b)
+        };
+        if a.0 > b.0 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let (major, minor) = if steep {
+            (self.h, self.w)
+        } else {
+            (self.w, self.h)
+        };
+        let g = (b.1 - a.1) / (b.0 - a.0).max(1e-6);
+        let half = w * (1.0 + g * g).sqrt() / 2.0;
+        let x0 = a.0.floor().max(0.0) as usize;
+        let x1 = (b.0.ceil().max(0.0) as usize).min(major);
+        for x in x0..x1 {
+            // Coverage along the line's own length, for the end pixels.
+            let along = (b.0.min(x as f32 + 1.0) - a.0.max(x as f32)).clamp(0.0, 1.0);
+            let yc = a.1 + g * (x as f32 + 0.5 - a.0);
+            let (lo, hi) = (yc - half, yc + half);
+            let y1 = (hi.ceil().max(0.0) as usize).min(minor);
+            for y in lo.floor().max(0.0) as usize..y1 {
+                let cov = (hi.min(y as f32 + 1.0) - lo.max(y as f32)).clamp(0.0, 1.0) * along;
+                if steep {
+                    self.blend(y, x, c, cov);
+                } else {
+                    self.blend(x, y, c, cov);
+                }
+            }
+        }
+    }
+
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
         self.shape((x - 1.0, y - 1.0, x + w + 1.0, y + h + 1.0), c, |px, py| {
             sd_box(px, py, x, y, w, h)

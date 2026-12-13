@@ -16,5 +16,6 @@ backup     Encrypted daily backups (restic) of your files and keys, to a drive o
 power      Power profiles (saver, balanced, performance) and sleep when idle
 beam       Cast: record the screen and stream live on the GPU encoder; your agent can drive it
 toss       AirDrop with iPhones, iPads and Macs nearby (needs a supported Wi-Fi card)
+lattice    Lattice: your files and the network's shares (SMB, SFTP, WebDAV, FTP) as a graph you browse (Super+G, companion tab)
 post       Mail, agent first: a brief of your inbox, one thread at a time, replies drafted for you to send (Super+O)
 a11y       Accessibility: larger text, high contrast, reduced motion, colour-blind safe colours, the Orca screen reader

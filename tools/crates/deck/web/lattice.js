@@ -1,0 +1,327 @@
+// The Lattice tab (module "lattice"): the desktop's files and the network's shares as a
+// graph you browse by touch. Tap a folder to open or close it, tap a file to pick it, then
+// Open on desktop; drag a node, drag the space to pan, pinch to zoom. The layout runs here,
+// only while it settles. Wire format: tools/crates/lattice/src/main.rs (feed): `ls <url>`,
+// `open <url>`, `find` out; `{"roots"}`, `{"ls","items"|"err"}`, `{"found"}`, `{"open","err"}` in.
+const CSS = `
+.lt{position:relative;flex:1;min-height:0;overflow:hidden}
+.lt canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.lt header{position:absolute;left:20px;top:12px;right:20px;display:flex;align-items:center;gap:14px;pointer-events:none}
+.lt header b{font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.lt header span{flex:1;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dark_foreground)}
+.lt header button{pointer-events:auto;height:44px;padding:0 16px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--foreground)}
+.lt header button.on{background:var(--accent);color:var(--background)}
+.lt .card{position:absolute;left:20px;bottom:20px;max-width:min(560px,calc(100% - 40px));padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.lt .card[hidden]{display:none}
+.lt .card h4{font-size:20px;font-weight:500;color:var(--bright_foreground);overflow-wrap:anywhere}
+.lt .card p{font-size:13px;color:var(--dark_foreground);overflow-wrap:anywhere}
+.lt .card p.err{color:var(--red)}
+.lt .card div{display:flex;gap:3px;margin-top:8px}
+.lt .card button{height:48px;padding:0 16px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--foreground)}
+.lt .card button.go{background:var(--accent);color:var(--background)}
+.lt .msg{position:absolute;right:20px;bottom:20px;font-size:13px;color:var(--signal)}
+`
+const BATCH = 150
+const MEDIA = /\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?|raw|mp4|mkv|webm|mov|avi|m4v|mp3|flac|ogg|opus|wav|m4a|aac)$/i
+const CODE = /\.(rs|c|h|cpp|hpp|py|js|ts|tsx|jsx|go|java|kt|swift|rb|lua|sh|zig|toml|json|ya?ml|html|css|sql|md|nix)$/i
+const NET = 'lattice:net'
+
+export default (root, post) => {
+  const h = (tag, cls, parent, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text) e.textContent = text
+    parent?.append(e)
+    return e
+  }
+  const send = s => post(new TextEncoder().encode(s))
+  root.replaceChildren(h('style', '', null, CSS))
+  const lt = h('div', 'lt', root), cv = h('canvas', '', lt), ctx = cv.getContext('2d')
+  const head = h('header', '', lt)
+  h('b', '', head, 'Lattice')
+  const count = h('span', '', head)
+  const fitB = h('button', 'gl', head, 'Fit'), scanB = h('button', 'gl', head, 'Scan network')
+  const card = h('div', 'card gl', lt), title = h('h4', '', card), path = h('p', '', card), err = h('p', 'err', card)
+  const acts = h('div', '', card), openB = h('button', 'gl go', acts, 'Open on desktop'), closeB = h('button', 'gl', acts, 'Close')
+  const msg = h('div', 'msg', lt)
+  card.hidden = true
+
+  let n = [], alpha = 1, cam = [0, 0], zoom = 1.1, sel = -1, raf = 0, busy = new Set(), finding = false
+  const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || '#888'
+  let col = {}
+  const theme = () => col = { bg: css('--background'), fg: css('--foreground'), dim: css('--dark_foreground'), text: css('--bright_foreground'), accent: css('--accent'), signal: css('--signal'), green: css('--green'), red: css('--red') }
+
+  const add = (parent, name, url, kind, size = 0) => {
+    const p = n[parent], gp = p && n[p.parent]
+    let ox = 0, oy = 0
+    if (p) { const dx = p.x - (gp?.x || 0), dy = p.y - (gp?.y || 0), l = Math.hypot(dx, dy) || 1; ox = dx / l * 14; oy = dy / l * 14; p.kids++ }
+    const a = Math.random() * 6.283, r = 8 + Math.random() * 10
+    n.push({ name, url, kind, parent, x: (p?.x || 0) + ox + Math.cos(a) * r, y: (p?.y || 0) + oy + Math.sin(a) * r, vx: 0, vy: 0, open: false, err: null, kids: 0, size,
+      group: kind != 'file' ? '' : MEDIA.test(name) ? 'media' : CODE.test(name) ? 'code' : '', pin: false, rest: null })
+    heat(0.6)
+    return n.length - 1
+  }
+  const join = (u, name) => u.replace(/\/$/, '') + '/' + name
+  const fill = (i, items) => {
+    const rest = items.slice(BATCH)
+    for (const [name, dir, size] of items.slice(0, BATCH)) add(i, name, join(n[i].url, name), dir ? 'dir' : 'file', size)
+    if (rest.length) n[add(i, `+${rest.length} more`, '', 'more')].rest = rest
+    n[i].open = true, n[i].err = null
+  }
+  // Drop the nodes `gone` picks and all under them; parents come before children.
+  const prune = gone => {
+    const map = new Array(n.length).fill(-1); let k = 0
+    n.forEach((x, i) => { if (!(gone(i, x) || (x.parent >= 0 && map[x.parent] < 0))) map[i] = k++ })
+    const old = n
+    n = old.filter((_, i) => map[i] >= 0)
+    n.forEach(x => { if (x.parent >= 0) x.parent = map[x.parent]; x.kids = 0 })
+    n.forEach(x => { if (x.parent >= 0) n[x.parent].kids++ })
+    sel = sel >= 0 ? map[sel] : -1
+  }
+  const close = i => { prune((_, x) => x.parent == i); n[i].open = false; heat(0.3) }
+  const find = url => n.findIndex(x => x.url && x.url == url)
+  const radius = x => x.kind == 'root' ? 9 : x.kind == 'net' || x.kind == 'place' ? 6.5 : x.kind == 'dir' ? Math.min(10, 3.5 + Math.sqrt(x.kids) * 0.7)
+    : x.kind == 'more' ? 3.5 : 2.2 + Math.min(1.5, Math.log10(x.size + 1) / 4)
+  const heat = a => { alpha = Math.max(alpha, a); kick() }
+
+  // The same simulation as the desktop's (graph.rs): pairs push apart, links pull to length.
+  const step = () => {
+    const held = n.some(x => x.pin)
+    if (alpha < 0.002 && !held) return false
+    const a = alpha, ch = n.map(x => 60 + 3 * Math.min(x.kids, 40))
+    for (let i = 0; i < n.length; i++) {
+      const p = n[i]; let fx = 0, fy = 0
+      for (let j = i + 1; j < n.length; j++) {
+        const q = n[j], dx = p.x - q.x, dy = p.y - q.y, l2 = Math.max(dx * dx + dy * dy, 1)
+        if (l2 > 640000) continue
+        const k = a * (ch[i] + ch[j]) * 0.5 / l2
+        fx += dx * k, fy += dy * k, q.vx -= dx * k, q.vy -= dy * k
+      }
+      p.vx += fx, p.vy += fy
+    }
+    for (const t of n) {
+      if (t.parent < 0) continue
+      const s = n[t.parent]
+      const len = t.kind == 'place' || t.kind == 'net' ? 70 : t.kind == 'dir' ? 40 + Math.sqrt(t.kids) * 5 : 34
+      const dx = t.x + t.vx - s.x - s.vx, dy = t.y + t.vy - s.y - s.vy, l = Math.hypot(dx, dy) || 1e-3
+      const ds = s.kids + 1, dt = t.kids + 1, k = (l - len) / l * a / Math.sqrt(Math.min(ds, dt)), b = ds / (ds + dt)
+      t.vx -= dx * k * b, t.vy -= dy * k * b, s.vx += dx * k * (1 - b), s.vy += dy * k * (1 - b)
+    }
+    for (const x of n) {
+      if (x.pin) { x.vx = x.vy = 0; continue }
+      x.vx = (x.vx - x.x * 0.015 * a) * 0.6, x.vy = (x.vy - x.y * 0.015 * a) * 0.6
+      x.x += x.vx, x.y += x.vy
+    }
+    alpha += ((held ? 0.25 : 0) - alpha) * 0.0228
+    return true
+  }
+
+  let W = 0, H = 0, dpr = 1
+  const size = () => {
+    dpr = devicePixelRatio || 1
+    W = cv.clientWidth, H = cv.clientHeight
+    cv.width = W * dpr, cv.height = H * dpr
+  }
+  const scr = x => [(x.x - cam[0]) * zoom + W / 2, (x.y - cam[1]) * zoom + H / 2]
+  const world = (sx, sy) => [cam[0] + (sx - W / 2) / zoom, cam[1] + (sy - H / 2) / zoom]
+  const near = (i, j) => i == j || n[j].parent == i || n[i].parent == j
+
+  const draw = () => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, W, H)
+    const lit = sel, dim = lit >= 0 ? 0.25 : 1
+    ctx.lineWidth = 1
+    for (const [i, x] of n.entries()) {
+      if (x.parent < 0) continue
+      const a = scr(n[x.parent]), b = scr(x), on = lit >= 0 && (i == lit || x.parent == lit)
+      ctx.strokeStyle = on ? col.accent : col.fg
+      ctx.globalAlpha = on ? 0.9 : 0.22 * dim
+      ctx.lineWidth = on ? 1.6 : 1
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke()
+    }
+    const r = x => Math.max(1.6, radius(x) * Math.pow(zoom, 0.7))
+    for (const [i, x] of n.entries()) {
+      const [sx, sy] = scr(x)
+      if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
+      const c = x.err ? col.red : busy.has(x.url) ? col.signal : x.kind == 'root' ? col.text : x.kind == 'net' ? col.signal
+        : x.kind == 'place' || x.kind == 'dir' ? col.accent : x.kind == 'more' ? col.dim
+        : x.group == 'media' ? col.signal : x.group == 'code' ? col.green : col.dim
+      let a = (x.kind == 'dir' || x.kind == 'place') && !x.open ? 0.6 : 1
+      if (lit >= 0 && !near(lit, i)) a *= dim
+      ctx.globalAlpha = a
+      ctx.fillStyle = i == lit ? col.text : c
+      ctx.beginPath(); ctx.arc(sx, sy, r(x), 0, 6.283); ctx.fill()
+      if (x.kind == 'more') { ctx.fillStyle = col.bg; ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.5, r(x) - 1.5), 0, 6.283); ctx.fill() }
+      if (i == sel) {
+        // Corner ticks, the kit's selection.
+        const s = r(x) + 5, k = 4
+        ctx.globalAlpha = 1; ctx.fillStyle = col.accent
+        for (const [cx, cy, dx, dy] of [[-1, -1, 1, 1], [1, -1, -1, 1], [-1, 1, 1, -1], [1, 1, -1, -1]]) {
+          const px = sx + cx * s, py = sy + cy * s
+          ctx.fillRect(dx > 0 ? px : px - k, py - (dy > 0 ? 0 : 1), k, 1)
+          ctx.fillRect(px - (dx > 0 ? 0 : 1), dy > 0 ? py : py - k, 1, k)
+        }
+      }
+    }
+    const fade = (at, span) => Math.min(1, Math.max(0, (zoom - at) / span))
+    ctx.font = `${Math.round(11 * Math.min(1.4, Math.max(0.9, Math.sqrt(zoom))))}px Mono, monospace`
+    ctx.textAlign = 'center'
+    for (const [i, x] of n.entries()) {
+      let a = x.kind == 'root' || x.kind == 'net' || x.kind == 'place' ? 1 : x.kind == 'file' ? fade(1.05, 0.45) : fade(0.55, 0.35)
+      if (lit >= 0) a = near(lit, i) ? 1 : a * dim
+      if (a < 0.05) continue
+      const [sx, sy] = scr(x)
+      if (sx < -200 || sy < -40 || sx > W + 200 || sy > H + 40) continue
+      ctx.globalAlpha = a
+      ctx.fillStyle = i == lit ? col.text : col.fg
+      ctx.fillText(x.name.slice(0, 40), sx, sy + r(x) + 13)
+    }
+    ctx.globalAlpha = 1
+    const dirs = n.filter(x => x.kind == 'dir' || x.kind == 'place').length, files = n.filter(x => x.kind == 'file').length
+    count.textContent = `${dirs} folders · ${files} files`
+    scanB.classList.toggle('on', finding)
+  }
+
+  // Frames only while something moves: the layout settling, a drag, a glide.
+  let goal = null
+  const frame = () => {
+    raf = 0
+    let moving = step()
+    if (goal) {
+      const k = 0.18
+      cam = [cam[0] + (goal[0] - cam[0]) * k, cam[1] + (goal[1] - cam[1]) * k]; zoom += (goal[2] - zoom) * k
+      if (Math.abs(goal[2] - zoom) < 0.002 && Math.hypot(goal[0] - cam[0], goal[1] - cam[1]) < 0.5) goal = null
+      moving = true
+    }
+    draw()
+    if (moving) kick()
+  }
+  const kick = () => { raf ||= requestAnimationFrame(frame) }
+  const fit = () => {
+    if (!n.length) return
+    const xs = n.map(x => x.x), ys = n.map(x => x.y)
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    goal = [(x0 + x1) / 2, (y0 + y1) / 2, Math.min(2.5, Math.max(0.2, Math.min(W * 0.8 / Math.max(1, x1 - x0), H * 0.7 / Math.max(1, y1 - y0))))]
+    kick()
+  }
+  const bytes = b => b < 1000 ? `${b} B` : b < 1e6 ? `${(b / 1e3).toFixed(1)} KB` : b < 1e9 ? `${(b / 1e6).toFixed(1)} MB` : `${(b / 1e9).toFixed(1)} GB`
+  const show = () => {
+    const x = n[sel]
+    card.hidden = !x
+    if (!x) return
+    title.textContent = x.name
+    path.textContent = x.kind == 'file' ? `${x.url} · ${bytes(x.size)}` : x.kind == 'net' ? 'Shares found nearby and saved on the desktop' : x.url
+    err.textContent = x.err || ''
+    err.hidden = !x.err
+    openB.hidden = !(x.kind == 'file' || ((x.kind == 'dir' || x.kind == 'place') && !x.url.includes('://')))
+    closeB.hidden = !x.open
+  }
+  const activate = i => {
+    sel = i
+    const x = n[i]
+    msg.textContent = ''
+    if (x.kind == 'more') { const p = x.parent, rest = x.rest; prune(j => j == i); fill(p, rest); sel = p }
+    else if (x.kind == 'root') fit()
+    else if (x.kind == 'net') send('find')
+    else if ((x.kind == 'dir' || x.kind == 'place') && x.open) close(i)
+    else if (x.kind == 'dir' || x.kind == 'place') { x.err = null; busy.add(x.url); send('ls ' + x.url) }
+    show(); kick()
+  }
+  openB.onclick = () => n[sel] && (send('open ' + n[sel].url), msg.textContent = `Opening ${n[sel].name} on the desktop…`)
+  closeB.onclick = () => sel >= 0 && (close(sel), show())
+  fitB.onclick = fit
+  scanB.onclick = () => (finding = true, send('find'), kick())
+
+  // Touch: one finger drags a node or pans; two pinch. A tap (no move) activates.
+  const pts = new Map(); let drag = -1, moved = false, pinch = null, start = null
+  const at = (sx, sy) => {
+    const [wx, wy] = world(sx, sy); let best = -1, bd = 14 / zoom
+    n.forEach((x, i) => { const d = Math.hypot(x.x - wx, x.y - wy) - radius(x); if (d < bd) bd = d, best = i })
+    return best
+  }
+  const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+  cv.onpointerdown = e => {
+    e.stopPropagation()
+    cv.setPointerCapture(e.pointerId)
+    pts.set(e.pointerId, local(e))
+    if (pts.size == 2) {
+      const [a, b] = [...pts.values()]
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: zoom, mid: world((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) }
+      if (drag >= 0) n[drag].pin = false
+      drag = -1, moved = true
+      return
+    }
+    const p = local(e)
+    start = { p, cam: [...cam] }, moved = false, goal = null
+    drag = at(...p)
+  }
+  cv.onpointermove = e => {
+    if (!pts.has(e.pointerId)) return
+    const p = local(e)
+    pts.set(e.pointerId, p)
+    if (pinch && pts.size == 2) {
+      const [a, b] = [...pts.values()], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+      zoom = Math.min(5, Math.max(0.12, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d))
+      cam = [pinch.mid[0] - (m[0] - W / 2) / zoom, pinch.mid[1] - (m[1] - H / 2) / zoom]
+      return kick()
+    }
+    if (!start) return
+    moved ||= Math.hypot(p[0] - start.p[0], p[1] - start.p[1]) > 8
+    if (!moved) return
+    if (drag >= 0) { const [wx, wy] = world(...p); Object.assign(n[drag], { x: wx, y: wy, pin: true }); heat(0.3) }
+    else { cam = [start.cam[0] - (p[0] - start.p[0]) / zoom, start.cam[1] - (p[1] - start.p[1]) / zoom]; kick() }
+  }
+  cv.onpointerup = cv.onpointercancel = e => {
+    pts.delete(e.pointerId)
+    if (pts.size) return
+    if (drag >= 0 && n[drag]) n[drag].pin = false
+    if (!moved && start) {
+      if (drag >= 0) activate(drag)
+      else (sel = -1, show(), kick())
+    }
+    drag = -1, pinch = null, start = null
+  }
+  cv.onwheel = e => {
+    e.preventDefault()
+    const p = local(e), w = world(...p)
+    zoom = Math.min(5, Math.max(0.12, zoom * Math.pow(1.0015, -e.deltaY)))
+    cam = [w[0] - (p[0] - W / 2) / zoom, w[1] - (p[1] - H / 2) / zoom]
+    goal = null, kick()
+  }
+  const ro = new ResizeObserver(() => (size(), kick()))
+  ro.observe(cv)
+  theme()
+
+  const recv = data => {
+    const m = JSON.parse(new TextDecoder().decode(data))
+    theme()
+    if (m.roots && !n.length) {
+      add(-1, m.roots.host || 'This machine', '', 'root')
+      for (const [name, url] of m.roots.places) add(0, name, url, 'place')
+      const net = add(0, 'Network', NET, 'net')
+      for (const [name, url] of m.roots.shares) add(net, name, url, 'place')
+      const home = n[1]?.url
+      if (home) busy.add(home), send('ls ' + home)
+      finding = true, send('find')
+    } else if (m.ls) {
+      busy.delete(m.ls)
+      const i = find(m.ls)
+      if (i < 0) return
+      if (m.err) n[i].err = m.err, msg.textContent = `${n[i].name}: ${m.err}`
+      else if (!n[i].open) fill(i, m.items)
+      if (i == sel) show()
+    } else if (m.found) {
+      finding = false
+      const net = find(NET), host = u => u.split('://')[1]?.split('/')[0].split('@').pop()
+      let added = 0
+      for (const [name, url] of m.found) {
+        if (net < 0 || find(url) >= 0 || n.some(x => x.url.includes('://') && host(x.url) == host(url))) continue
+        add(net, `${name} · ${url.split(':')[0]}`, url, 'place'), added++
+      }
+      msg.textContent = added ? `${added} share${added == 1 ? '' : 's'} found on the network` : ''
+    } else if ('open' in m && m.err) msg.textContent = m.err
+    kick()
+  }
+  recv.stop = () => (cancelAnimationFrame(raf), ro.disconnect())
+  return recv
+}
