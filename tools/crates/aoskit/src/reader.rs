@@ -233,17 +233,29 @@ mod imp {
         // (or at the end when it has none), labels where they were drawn.
         let mut order: Vec<NodeId> = Vec::new();
         let mut names = vec![String::new(); hits.len()];
+        // Where each control's last run ended: a run that starts there on the same
+        // line continues its word (a search match drawn in another colour).
+        let mut ends = vec![(f32::MIN, f32::MIN); hits.len()];
         let mut nodes = Vec::new();
         for (k, r) in runs.iter().enumerate().filter(|(_, r)| !toggle(r)) {
             match hits.iter().position(|h| inside(r, h)) {
                 Some(i) => {
                     let n = &mut names[i];
+                    let (end, y) = ends[i];
+                    let gap = (r.0 - end).abs() > r.3 * 0.2 || (r.1 - y).abs() > r.3 * 0.5;
                     if n.is_empty() {
                         order.push(NodeId(2 * i as u64 + 1));
-                    } else {
+                    } else if gap {
                         n.push(' ');
                     }
-                    n.push_str(r.4.trim());
+                    ends[i] = (r.0 + r.2, r.1);
+                    n.push_str(if n.is_empty() || gap {
+                        r.4.trim_start()
+                    } else {
+                        &r.4
+                    });
+                    let t = n.trim_end().len();
+                    n.truncate(t);
                 }
                 None if !r.4.trim().is_empty() => {
                     let id = NodeId(2 * (hits.len() + k) as u64 + 2);
@@ -313,6 +325,19 @@ mod imp {
             let root = t.nodes.iter().find(|n| n.0.0 == 0).unwrap();
             assert_eq!(root.1.children().len(), 2);
             assert_eq!(t.focus.0, 1);
+        }
+
+        #[test]
+        fn joins_runs_that_touch() {
+            // "Fo" highlighted, "cus up" plain, then a separate word further on.
+            let runs = vec![
+                (10.0, 20.0, 12.0, 10.0, "Fo".to_owned()),
+                (22.0, 20.0, 30.0, 10.0, "cus up".to_owned()),
+                (70.0, 20.0, 20.0, 10.0, "KEY".to_owned()),
+            ];
+            let t = super::build("W", &[(0.0, 15.0, 100.0, 20.0)], &runs, &[], None);
+            let ctl = t.nodes.iter().find(|n| n.0.0 == 1).unwrap();
+            assert_eq!(ctl.1.label(), Some("Focus up KEY"));
         }
     }
 }

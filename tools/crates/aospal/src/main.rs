@@ -81,9 +81,9 @@ filter, Esc closes.
                   (AOSPAL_QUERY, AOSPAL_SEL, AOSPAL_OPEN, AOSPAL_ASK pick the scene)
 ";
 
-/// How long the hand-off to your agent plays before the palette is gone.
 /// The palette's name for the screen reader.
 const NAME: &str = "Command palette";
+/// How long the hand-off to your agent plays before the palette is gone.
 const SEND: Duration = Duration::from_millis(260);
 
 fn main() -> ExitCode {
