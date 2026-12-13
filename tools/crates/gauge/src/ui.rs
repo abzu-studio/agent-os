@@ -159,9 +159,16 @@ impl P<'_, '_> {
     fn graph(&mut self, r: Rect, g: &Graph, hover: bool, side: bool) {
         let t = self.v.t;
         self.rect(r, Rgba::hex(t.text, if hover { 0.06 } else { 0.035 }));
-        let (x, y) = (r.0 + 20.0, r.1);
-        self.text(x, y + 30.0, 20.0, g.name, t.accent);
-        self.text(x, y + 74.0, 42.0, &g.big, t.text);
+        // The text follows its card: smaller in a small one so every line stays
+        // inside, larger in a big one so it doesn't sit lost in a corner.
+        let k = if side {
+            1.0
+        } else {
+            (r.3 / 200.0).min(r.2 / 330.0).clamp(0.5, 1.5)
+        };
+        let (x, y) = (r.0 + 20.0 * k, r.1);
+        self.text(x, y + 30.0 * k, 20.0 * k, g.name, t.accent);
+        self.text(x, y + 74.0 * k, 42.0 * k, &g.big, t.text);
         // The agents' part: its own number, in their colour, beside the total.
         let agent = (
             Rgba::hex(ink::mix(t.signal, 0, 0.3), 1.0),
@@ -169,13 +176,13 @@ impl P<'_, '_> {
         );
         let mut taken = x;
         if let Some(a) = &g.agent {
-            let bx = x + text_width(self.v.font, 42.0, &g.big) + 18.0;
+            let bx = x + text_width(self.v.font, 42.0 * k, &g.big) + 18.0 * k;
             let label = format!("agents {}", a.1);
-            self.text(bx, y + 80.0, 18.0, &label, t.signal);
-            taken = bx + text_width(self.v.font, 18.0, &label);
+            self.text(bx, y + 80.0 * k, 18.0 * k, &label, t.signal);
+            taken = bx + text_width(self.v.font, 18.0 * k, &label);
         }
-        self.text(x, y + 116.0, 20.0, &g.lines[0], t.fg);
-        self.text(x, y + 146.0, 20.0, &g.lines[1], t.dim);
+        self.text(x, y + 116.0 * k, 20.0 * k, &g.lines[0], t.fg);
+        self.text(x, y + 146.0 * k, 20.0 * k, &g.lines[1], t.dim);
         // Newest on the right; the minute fills in from there.
         let minute = |h: &Hist| {
             let mut vals = vec![0.0; HIST];
@@ -189,12 +196,12 @@ impl P<'_, '_> {
             let x0 = r.0 + (r.2 * 0.35).max(300.0);
             (x0, r.1 + 20.0, r.0 + r.2 - 20.0 - x0, r.3 - 40.0)
         } else {
-            let top = r.1 + 172.0;
+            let top = r.1 + 172.0 * k;
             (
-                r.0 + 20.0,
+                r.0 + 20.0 * k,
                 top,
-                r.2 - 40.0,
-                (r.1 + r.3 - 20.0 - top).max(0.0),
+                r.2 - 40.0 * k,
+                (r.1 + r.3 - 20.0 * k - top).max(0.0),
             )
         };
         if a.2 > 40.0 && a.3 > 12.0 {
@@ -261,12 +268,19 @@ impl P<'_, '_> {
         // CPU: one LED column per thread, top right.
         if let Some(cores) = g.cores {
             let n = cores.len().max(1) as f32;
-            let right = if side { a.0 - 24.0 } else { r.0 + r.2 - 20.0 };
+            let right = if side {
+                a.0 - 24.0
+            } else {
+                r.0 + r.2 - 20.0 * k
+            };
             // Narrower columns rather than over the agents' number.
             let bw = ((r.2 * 0.3) / n)
                 .clamp(3.0, 12.0)
-                .min((right - taken - 24.0) / n);
-            self.cells((right - n * bw, r.1 + 20.0, n * bw - 1.0, 64.0), cores, 3.0);
+                .min((right - taken - 24.0 * k) / n);
+            if bw > 0.0 {
+                let r = (right - n * bw, r.1 + 20.0 * k, n * bw - 1.0, 64.0 * k);
+                self.cells(r, cores, 3.0);
+            }
         }
     }
 }
@@ -468,10 +482,18 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
     p.text(x0 + 20.0, PAD + 176.0, 16.0, &info, col);
     let y = PAD + STRIP + GAP + 14.0;
     let c_val = right - END;
-    let c_meter = c_val - 100.0 - 110.0;
-    let c_pid = c_meter - 40.0;
+    // A narrow tile drops the share meter and the pid so names keep their room.
+    let meter = right - x0 >= 600.0;
+    let c_meter = c_val - if meter { 210.0 } else { 100.0 };
+    let c_pid = if meter {
+        c_meter - 40.0
+    } else {
+        c_meter + 60.0
+    };
     p.text(x0 + 12.0, y, 13.0, "name", t.dim);
-    p.rtext(c_pid, y, 13.0, "pid", t.dim);
+    if meter {
+        p.rtext(c_pid, y, 13.0, "pid", t.dim);
+    }
     let unit = match open {
         Kind::Cpu => "cpu%",
         Kind::Mem => "mem",
@@ -514,7 +536,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
         // An agent's process: its name in the agents' colour.
         let nc = if pr.agent { t.signal } else { t.text };
         p.text(x0 + 12.0, cy, 15.0, &name, nc);
-        p.rtext(c_pid, cy, 13.0, &pr.pid.to_string(), t.dim);
+        if meter {
+            p.rtext(c_pid, cy, 13.0, &pr.pid.to_string(), t.dim);
+        }
         // htop's meter: ten cells of this process's share, then the amount.
         let share = open.share(pr, v);
         let lit = if share > 0.0005 {
@@ -523,7 +547,9 @@ pub fn paint(c: &mut Canvas, v: &View) -> Layout {
             0
         };
         let m: Vec<f32> = (0..10).map(|i| (i < lit) as u8 as f32).collect();
-        p.cells((c_meter, cy - 5.0, 100.0, 10.0), &m, 10.0);
+        if meter {
+            p.cells((c_meter, cy - 5.0, 100.0, 10.0), &m, 10.0);
+        }
         let val = match open {
             Kind::Cpu => format!("{:.1}%", pr.cpu * 100.0),
             Kind::Mem => bytes(pr.mem),

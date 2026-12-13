@@ -37,6 +37,7 @@ type Shm = (Format, i32, i32, i32); // format, width, height, stride
 pub struct Preview {
     pub ws: i32,
     pub layer: LayerSurface,
+    pub sc: ink::scale::Scale,
     pool: SlotPool,
     /// Window rects in logical popup pixels, with their latest thumbnail.
     wins: Vec<(Client, Option<Vec<u8>>)>,
@@ -89,6 +90,7 @@ impl Bar {
         layer.set_margin(6, 0, 0, x.max(6.0) as i32);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.commit();
+        let sc = self.scaler.surface(layer.wl_surface(), qh);
         let Ok(pool) = SlotPool::new((WIDTH * height * 4.0) as usize, &self.shm) else {
             return;
         };
@@ -96,6 +98,7 @@ impl Bar {
         self.preview = Some(Preview {
             ws,
             layer,
+            sc,
             pool,
             wins,
             next: 0,
@@ -156,13 +159,12 @@ impl Bar {
     }
 
     pub fn preview_draw(&mut self) {
-        let s = self.scale.max(1);
         let Some(p) = self.preview.as_mut().filter(|p| p.configured) else {
             return;
         };
         p.dirty = false;
-        let (pw, ph) = ((WIDTH as i32) * s, (p.height as i32) * s);
-        let sf = s as f32;
+        let sf = p.sc.get();
+        let (pw, ph) = p.sc.px(WIDTH as i32, p.height as i32);
         let rects: Vec<_> = (0..p.wins.len()).map(|i| p.rect(i, sf)).collect();
         let Ok((buffer, buf)) = p.pool.create_buffer(pw, ph, pw * 4, Format::Argb8888) else {
             return;
@@ -208,7 +210,7 @@ impl Bar {
             }
         }
         let surface = p.layer.wl_surface();
-        surface.set_buffer_scale(s);
+        p.sc.set(surface, WIDTH as i32, p.height as i32);
         surface.damage_buffer(0, 0, pw, ph);
         if buffer.attach_to(surface).is_ok() {
             p.layer.commit();
@@ -237,7 +239,6 @@ impl Dispatch2<Frame, Bar> for Cap {
         _: &Connection,
         qh: &QueueHandle<Bar>,
     ) {
-        let s = bar.scale.max(1) as f32;
         let Some(p) = bar
             .preview
             .as_mut()
@@ -245,7 +246,7 @@ impl Dispatch2<Frame, Bar> for Cap {
         else {
             return frame.destroy();
         };
-        let (_, _, tw, th) = p.rect(p.next.min(p.wins.len().saturating_sub(1)), s);
+        let (_, _, tw, th) = p.rect(p.next.min(p.wins.len().saturating_sub(1)), p.sc.get());
         let Some(cur) = p.frame.as_mut() else { return };
         let done = match ev {
             Event::Buffer {

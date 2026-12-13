@@ -318,7 +318,7 @@ struct App {
     /// The screen reader's view (module a11y, screen reader on).
     reader: Option<ink::reader::Reader>,
     pos: (f32, f32),
-    scale: i32,
+    sc: ink::scale::Scale,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -343,10 +343,10 @@ impl App {
         if !self.configured {
             return;
         }
-        let s = self.scale.max(1);
+        let s = self.sc.get();
         let (tw, th) = self.tile.unwrap_or((W as i32, 760));
-        let z = (tw as f32 / W).clamp(1.0, MAX_ZOOM * ink::a11y::text()) * s as f32;
-        let (w, h) = (tw * s, th * s);
+        let z = (tw as f32 / W).clamp(1.0, MAX_ZOOM * ink::a11y::text()) * s;
+        let (w, h) = self.sc.px(tw, th);
         let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             return;
         };
@@ -372,7 +372,7 @@ impl App {
         }
         self.dirty = false;
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, tw, th);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
@@ -381,10 +381,7 @@ impl App {
     }
 
     fn hit(&self) -> Option<Hit> {
-        let (x, y) = (
-            self.pos.0 * self.scale as f32,
-            self.pos.1 * self.scale as f32,
-        );
+        let (x, y) = (self.pos.0 * self.sc.get(), self.pos.1 * self.sc.get());
         self.hits
             .iter()
             .find(|(r, _)| x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3)
@@ -404,7 +401,7 @@ impl App {
                 // Hits are in buffer pixels; the pointer is in surface pixels.
                 if let Some(r) = self.hits.iter().find(|x| Some(x.1) == self.hover) {
                     let (x, y) = centre(r.0);
-                    let s = self.scale.max(1) as f32;
+                    let s = self.sc.get();
                     self.pos = (x / s, y / s);
                     self.press();
                 }
@@ -489,6 +486,7 @@ fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("parley");
     window.set_title("Scope");
     window.commit();
@@ -513,7 +511,7 @@ fn run() -> Res<()> {
         hover: None,
         reader: ink::reader::Reader::new("Scope"),
         pos: (0.0, 0.0),
-        scale: 1,
+        sc,
         configured: false,
         dirty: true,
         exit: false,
@@ -570,6 +568,12 @@ fn run() -> Res<()> {
     Ok(())
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -578,7 +582,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

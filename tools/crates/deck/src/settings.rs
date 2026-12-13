@@ -1,8 +1,8 @@
 //! The dial tab: Dial (`dial`'s library) in the companion app.
 //!
 //! To the page, whenever it changes: `{"mons":[{"name","about","res","hz",
-//! "scale","modes":[["WxH",[hz,..]],..],"vrr":[i,capable],"hdr":[on,capable],
-//! "bright":percent or null}],"scales":[..],"vrrs":[names],"night":[mode,
+//! "scale","scales":[sharp scales],"modes":[["WxH",[hz,..]],..],"vrr":[i,capable],
+//! "hdr":[on,capable],"bright":percent or null}],"vrrs":[names],"night":[mode,
 //! kelvin],"nights":[names],"warm":[lo,hi],"sound":[[[names],in
 //! use] for output and microphone] or null,"net":{"wifi":bool or null,"wired":
 //! name or null,"nets":[[ssid,signal,secure,active,known],..]},"themes":
@@ -84,12 +84,13 @@ impl Settings {
                 format!("[{},{}]", js(r), list(hz.iter().map(|h| display::hz(*h))))
             }));
             format!(
-                r#"{{"name":{},"about":{},"res":{},"hz":{},"scale":{},"modes":{modes},"vrr":[{},{}],"hdr":[{},{}],"bright":{}}}"#,
+                r#"{{"name":{},"about":{},"res":{},"hz":{},"scale":{},"scales":{},"modes":{modes},"vrr":[{},{}],"hdr":[{},{}],"bright":{}}}"#,
                 js(&m.name),
                 js(&m.about),
                 js(&m.res),
                 display::hz(m.hz),
                 display::hz(m.scale),
+                list(m.scales.iter().map(|s| display::hz(*s))),
                 m.vrr,
                 m.vrr_ok,
                 m.hdr,
@@ -194,8 +195,7 @@ impl Settings {
                 .map(|d| format!("[{},{},\"{:016x}\"]", js(&d.name), d.when, d.id())),
         );
         format!(
-            r#"{{"mons":{mons},"scales":{},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"picks":{picks},"picked":{},"setup":{},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"a11y":{access},"texts":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
-            list(display::SCALES.iter().map(|s| display::hz(*s))),
+            r#"{{"mons":{mons},"vrrs":{},"night":[{},{}],"nights":{},"warm":[{},{}],"sound":{sound},"net":{{"wifi":{},"wired":{},"nets":{nets}}},"themes":{th},"current":{},"auto":{},"wall":{},"agents":{agents},"mods":{mods},"picks":{picks},"picked":{},"setup":{},"hw":{hw},"pending":{},"session":[{},{}],"cards":{},"backup":{backup},"power":{power},"update":{update},"profiles":{},"sleeps":{},"a11y":{access},"texts":{},"pair":{},"devices":{devices},"busy":{},"err":{}}}"#,
             list(display::VRR.map(js)),
             st.night.mode,
             st.night.kelvin,

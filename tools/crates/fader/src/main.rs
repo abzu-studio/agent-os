@@ -53,12 +53,13 @@ use pa::{Model, Res, Set};
 use ui::{Drag, Hit};
 
 const HELP: &str = "\
-usage: fader [--restore | --latency low|normal | --preview FILE.ppm | --version]
+usage: fader [--restore | --latency low|normal | --preview FILE.ppm [WxH[@SCALE]] | --version]
 
 Agent OS mixer. Run without arguments to open it; Esc closes it.
   --restore        make sure no fader node is the default device (run at login)
   --latency MODE   low: 5 ms audio for every app (the header's \"5 ms\"); normal
-  --preview FILE   render the mixer to a PPM image (no Wayland needed)
+  --preview FILE   render the mixer to a PPM image (no Wayland needed), at a
+                   tile of WxH logical pixels and SCALE if given
 ";
 
 fn main() -> ExitCode {
@@ -73,7 +74,10 @@ fn main() -> ExitCode {
                 .map_err(Into::into),
             _ => Err("--latency low|normal".into()),
         },
-        Some("--preview") => preview(&args.next().unwrap_or_else(|| "fader.ppm".into())),
+        Some("--preview") => {
+            let out = args.next().unwrap_or_else(|| "fader.ppm".into());
+            preview(&out, args.next().as_deref().and_then(tile))
+        }
         Some("-V" | "--version") => {
             println!("fader {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -113,7 +117,7 @@ struct Mixer {
     theme: theme::Theme,
     font: FontVec,
 
-    scale: i32,
+    sc: ink::scale::Scale,
     /// The window's logical size, layout units per logical pixel (`zoom`),
     /// pixels per layout unit, and the layout that fills the window.
     tile: (i32, i32),
@@ -169,6 +173,7 @@ fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("fader");
     window.set_title("Fader");
     window.commit();
@@ -191,7 +196,7 @@ fn run() -> Res<()> {
         model,
         theme: theme::Theme::load(),
         font: ink::font("").ok_or("no font found")?,
-        scale: 1,
+        sc,
         tile: (ui::W as i32, ui::H as i32),
         zoom: 1.0,
         px: 1.0,
@@ -414,9 +419,9 @@ impl Mixer {
             return;
         }
         self.seen = self.mix.snapshot();
-        let s = self.scale.max(1);
-        let (w, h) = (self.tile.0 * s, self.tile.1 * s);
-        self.px = s as f32 * self.zoom;
+        let s = self.sc.get();
+        let (w, h) = self.sc.px(self.tile.0, self.tile.1);
+        self.px = s * self.zoom;
         let px = self.px;
         let len = (w * h * 4) as usize;
         let surface = self.window.wl_surface().clone();
@@ -525,7 +530,7 @@ impl Mixer {
         self.dirty = false;
         self.strips = 0;
         self.meters_dirty = false;
-        surface.set_buffer_scale(s);
+        self.sc.set(&surface, self.tile.0, self.tile.1);
         for d in damage {
             surface.damage_buffer(d.0, d.1, d.2, d.3);
         }
@@ -736,7 +741,14 @@ impl Mixer {
 const MAX_ZOOM: f32 = 1.5;
 
 /// Render the mixer with sample data to a PPM file, for checking the look.
-fn preview(out: &str) -> Res<()> {
+/// A tile and scale to preview at: "WxH" or "WxH@S", logical pixels.
+fn tile(a: &str) -> Option<(f32, f32, f32)> {
+    let (size, s) = a.split_once('@').unwrap_or((a, "2"));
+    let (w, h) = size.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?, s.parse().ok()?))
+}
+
+fn preview(out: &str, at: Option<(f32, f32, f32)>) -> Res<()> {
     let mut m = Model {
         virt: [Some(1), Some(2), Some(3)],
         dev: [Some((0, 0)), None, None, Some((0, 10)), None, None],
@@ -812,8 +824,11 @@ fn preview(out: &str) -> Res<()> {
     }
     sh.toggle(5, mix::MUTE);
     sh.toggle(3, mix::route(3));
-    let (t, font, s) = (theme::Theme::load(), ink::font("").ok_or("no font")?, 2.0);
-    let (w, h) = ((ui::W * s) as usize, (ui::H * s) as usize);
+    let (tw, th, s) = at.unwrap_or((ui::W, ui::H, 2.0));
+    let (t, font) = (theme::Theme::load(), ink::font("").ok_or("no font")?);
+    let (g, z) = ui::Geo::fit(tw, th, if at.is_some() { MAX_ZOOM } else { 1.0 });
+    let (w, h) = ((tw * s).round() as usize, (th * s).round() as usize);
+    let s = s * z;
     let mut buf = vec![0u8; w * h * 4];
     let mut c = draw::Canvas {
         buf: &mut buf,
@@ -821,7 +836,7 @@ fn preview(out: &str) -> Res<()> {
         h,
     };
     let v = ui::View {
-        g: ui::Geo::fit(ui::W, ui::H, 1.0).0,
+        g,
         m: &m,
         s: sh,
         t: &t,
@@ -848,6 +863,12 @@ fn preview(out: &str) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for Mixer {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for Mixer {
     fn scale_factor_changed(
         &mut self,
@@ -856,7 +877,7 @@ impl CompositorHandler for Mixer {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

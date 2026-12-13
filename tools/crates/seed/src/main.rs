@@ -130,7 +130,7 @@ struct App {
     pool: SlotPool,
     window: Window,
     size: (i32, i32),
-    scale: i32,
+    sc: ink::scale::Scale,
     zoom: f32,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -200,6 +200,7 @@ fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("seed");
     window.set_title("Install Agent OS");
     window.set_fullscreen(None);
@@ -215,7 +216,7 @@ fn run() -> Res<()> {
         shm,
         window,
         size: (1280, 800),
-        scale: 1,
+        sc,
         zoom: 1.0,
         pointer: None,
         keyboard: None,
@@ -779,8 +780,8 @@ impl App {
         if !self.configured {
             return;
         }
-        let s = self.scale.max(1);
-        let (w, h) = (self.size.0 * s, self.size.1 * s);
+        let s = self.sc.get();
+        let (w, h) = self.sc.px(self.size.0, self.size.1);
         let time = self.since();
         let caret = self.born.elapsed().as_millis() % 1060 < 530;
         let knobs: Vec<f32> = self.knobs.iter().map(|k| k.x).collect();
@@ -795,7 +796,7 @@ impl App {
         self.zoom = (self.size.0 as f32 / DESIGN.0)
             .min(self.size.1 as f32 / DESIGN.1)
             .clamp(0.7, 3.0);
-        let k = s as f32 * self.zoom;
+        let k = s * self.zoom;
         let log = std::mem::take(&mut self.log);
         let out = frame(
             buf,
@@ -842,7 +843,7 @@ impl App {
         self.rows = out.rows.max(1);
         self.dirty = false;
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, self.size.0, self.size.1);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
@@ -999,6 +1000,12 @@ fn preview(args: &[String]) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -1007,7 +1014,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

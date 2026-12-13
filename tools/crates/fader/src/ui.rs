@@ -13,6 +13,9 @@ const PAD: f32 = 24.0;
 /// The narrowest strip and shortest card the layout keeps.
 const CW: f32 = 96.0;
 const CH: f32 = 510.0;
+/// Two rows share the height, so their faders may start shorter (80 units, not
+/// 196): a narrow tile then keeps its text large.
+const CH2: f32 = 394.0;
 const GAP: f32 = 8.0;
 const TOP_Y: f32 = PAD + 58.0;
 /// Where the fader starts in a card; it ends `BELOW` above the card's foot.
@@ -36,7 +39,8 @@ const fn width(n: usize) -> f32 {
 
 /// Smallest height with `rows` rows of cards.
 const fn height(rows: usize) -> f32 {
-    TOP_Y + rows as f32 * CH + (rows - 1) as f32 * ROW_GAP + 14.0 + TRAY + PAD
+    let ch = if rows > 1 { CH2 } else { CH };
+    TOP_Y + rows as f32 * ch + (rows - 1) as f32 * ROW_GAP + 14.0 + TRAY + PAD
 }
 
 /// The layout for a window: strips share its width and cards its height. A
@@ -62,7 +66,7 @@ impl Geo {
         let geo = Geo {
             w,
             cw: CW + (w - width(per)) / per as f32,
-            ch: CH + (h - height(rows)) / rows as f32,
+            ch: if two { CH2 } else { CH } + (h - height(rows)) / rows as f32,
             two,
         };
         (geo, z)
@@ -267,6 +271,11 @@ impl P<'_, '_> {
     }
     /// A square button; `on` fills it with `col`.
     fn button(&mut self, r: Rect, label: &str, on: bool, hover: bool, col: u32) {
+        // The label fits inside with room each side, shrinking if it must.
+        let size = 12.0 * ((r.2 - 6.0) / self.width(12.0, label)).min(1.0);
+        self.button_at(r, label, size, on, hover, col);
+    }
+    fn button_at(&mut self, r: Rect, label: &str, size: f32, on: bool, hover: bool, col: u32) {
         let t = self.v.t;
         // The kit's flat button. Minimal: off is just its label; it fills and
         // ticks under the pointer, and fills solid with `col` when on.
@@ -284,8 +293,6 @@ impl P<'_, '_> {
         } else {
             t.dim
         };
-        // The label fits inside with room each side, shrinking if it must.
-        let size = 10.0 * ((r.2 - 6.0) / self.width(10.0, label)).min(1.0);
         self.centre(
             r.0 + r.2 / 2.0,
             r.1 + r.3 / 2.0,
@@ -579,10 +586,10 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
     } else {
         t.dim
     };
-    let sub = p.fit(10.5, &m.sub[c], cw - 24.0 - if dev { 9.0 } else { 0.0 });
-    p.text(x + 12.0, y + 40.0, 10.5, &sub, Rgba::hex(sub_col, 1.0));
+    let sub = p.fit(11.5, &m.sub[c], cw - 24.0 - if dev { 9.0 } else { 0.0 });
+    p.text(x + 12.0, y + 40.0, 11.5, &sub, Rgba::hex(sub_col, 1.0));
     if dev {
-        let ax = x + 16.0 + p.width(10.5, &sub);
+        let ax = x + 16.0 + p.width(11.5, &sub);
         for (a, b) in [((0.0, -1.5), (3.0, 1.5)), ((3.0, 1.5), (6.0, -1.5))] {
             p.c.line(
                 ((ax + a.0) * s, (y + 40.0 + a.1) * s),
@@ -613,7 +620,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         let ry = y + ROW + n as f32 * 20.0;
         let val = sh.get(c, k);
         let (lo, hi) = range(k);
-        let (bx, bw) = (x + 44.0, cw - 54.0);
+        let (bx, bw) = (x + 50.0, cw - 60.0);
         let active = v.drag == Some(Drag::Knob(c, k)) || hover(Hit::Knob(c, k));
         let txt = if active {
             knob_text(k, val)
@@ -624,7 +631,7 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         p.text(
             x + 12.0,
             ry + 10.0,
-            9.5,
+            11.0,
             &txt,
             Rgba::hex(if set || active { t.text } else { t.dim }, 1.0),
         );
@@ -719,9 +726,11 @@ fn strip(p: &mut P, hits: &mut Vec<(Rect, Hit)>, c: usize, drop: Option<usize>, 
         &[(MONO, "Mono", t.accent), (MUTE, "Mute", t.red)]
     };
     let w = (cw - 24.0 - 4.0 * (flags.len() - 1) as f32) / flags.len() as f32;
+    // One label size on every strip: the size that fits the inputs' three.
+    let size = 12.0 * ((bw - 6.0) / p.width(12.0, "Mono")).min(1.0);
     for (n, &(fl, label, col)) in flags.iter().enumerate() {
         let r = (x + 12.0 + n as f32 * (w + 4.0), y + ch - 30.0, w, 20.0);
-        p.button(r, label, f & fl != 0, hover(Hit::Flag(c, fl)), col);
+        p.button_at(r, label, size, f & fl != 0, hover(Hit::Flag(c, fl)), col);
         hits.push((r, Hit::Flag(c, fl)));
     }
     hits.push((card, Hit::Card(c)));

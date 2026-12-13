@@ -12,7 +12,7 @@ publish.workspace = true
 [dependencies]
 pair.workspace = true
 # The Instrument kit: renderer, theme, font, buttons and agent traces.
-ink.workspace = true
+ink = { workspace = true, features = ["shm"] }
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event"] }

@@ -464,11 +464,13 @@ impl P<'_, '_> {
                     .unwrap_or(usize::MAX);
                 self.chips(y, "Refresh rate", &hz, on, |i| Hit::Do(Act::Rate(m, i)));
             }
-            let sc: Vec<String> = dial::display::SCALES
+            let sc: Vec<String> = mon
+                .scales
                 .iter()
                 .map(|s| dial::display::scale(*s))
                 .collect();
-            let on = dial::display::SCALES
+            let on = mon
+                .scales
                 .iter()
                 .position(|s| (s - mon.scale).abs() < 0.01)
                 .unwrap_or(usize::MAX);

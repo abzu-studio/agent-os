@@ -146,7 +146,7 @@ pub enum Act {
     Res(usize, usize),
     /// Monitor, rate of its current resolution.
     Rate(usize, usize),
-    /// Monitor, index into [`display::SCALES`].
+    /// Monitor, index into its [`display::Monitor::scales`].
     Scale(usize, usize),
     /// Monitor, index into [`display::VRR`].
     Vrr(usize, usize),
@@ -362,8 +362,8 @@ impl State {
                 Some((x, hz)) => set(x, display::Rule { hz, ..x.rule() }),
                 None => Ok(()),
             },
-            Act::Scale(m, i) => match (mon(m), display::SCALES.get(i)) {
-                (Some(x), Some(&scale)) => set(x, display::Rule { scale, ..x.rule() }),
+            Act::Scale(m, i) => match mon(m).and_then(|x| Some((x, *x.scales.get(i)?))) {
+                Some((x, scale)) => set(x, display::Rule { scale, ..x.rule() }),
                 _ => Ok(()),
             },
             Act::Vrr(m, vrr) => match mon(m) {

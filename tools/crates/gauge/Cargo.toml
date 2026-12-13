@@ -18,7 +18,7 @@ smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "process", "param", "thread"] }
 # The Instrument kit: renderer, theme, font, selection, sort marker and buttons.
-ink.workspace = true
+ink = { workspace = true, features = ["shm"] }
 
 # macOS (the feed for the macOS app): Mach, libproc and sysctl through libc,
 # already in the lock (no new crate).

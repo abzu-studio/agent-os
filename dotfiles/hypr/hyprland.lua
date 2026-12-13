@@ -207,6 +207,11 @@ hl.config({
     },
     -- Scan fullscreen "game" windows straight out, skipping composition
     render = { direct_scanout = 2 },
+    -- X11 apps (Proton games, older apps) see the screen's real pixels instead of
+    -- a scaled-down screen stretched back up: games render at full resolution and
+    -- nothing X11 is blurry at fractional scales. An app that scales its own UI
+    -- (Steam) is told the scale at launch by its module.
+    xwayland = { force_zero_scaling = true },
 })
 
 
@@ -313,7 +318,7 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/ros
 -- module started first, closed or restarted; any other window gets weight 1 at
 -- the end. Super+` goes there; arriving starts any module that isn't running.
 -- Modules open there silently, so a restart never pulls you away.
-local modules, rank = { { "fader", 2 }, { "gauge", 1 }, { "pair", 1 }, { "parley", 1 } }, {}
+local modules, rank = { { "fader", 3 }, { "gauge", 1 }, { "pair", 1 }, { "parley", 1 } }, {}
 for i, m in ipairs(modules) do rank[m[1]] = i end
 hl.layout.register("modules", {
     recalculate = function(ctx)

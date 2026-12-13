@@ -139,7 +139,7 @@ struct App {
 
     theme: theme::Theme,
     font: FontVec,
-    scale: i32,
+    sc: ink::scale::Scale,
     configured: bool,
     dirty: bool,
     exit: bool,
@@ -164,6 +164,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
+    let sc = ink::scale::Scaler::bind(&globals, &qh).surface(window.wl_surface(), &qh);
     window.set_app_id("dial");
     window.set_title(if welcome { "Welcome" } else { "Dial" });
     window.commit();
@@ -190,7 +191,7 @@ fn run(sec: Sec, welcome: bool) -> Res<()> {
         status: String::new(),
         theme: theme::Theme::load(),
         font: ink::font("").ok_or("no font found")?,
-        scale: 1,
+        sc,
         configured: false,
         dirty: true,
         exit: false,
@@ -340,13 +341,13 @@ impl App {
         if !self.configured {
             return;
         }
-        let s = self.scale.max(1);
+        let s = self.sc.get();
         let (tw, th) = self.tile.unwrap_or((ui::W as i32, 560));
         // Larger text (accessibility) lets it grow further, as far as the tile is wide.
         self.zoom = (tw as f32 / ui::W).clamp(0.5, MAX_ZOOM * ink::a11y::text());
         let (lw, lh) = (tw as f32 / self.zoom, th as f32 / self.zoom);
         self.scroll = self.scroll.min((self.need - lh).max(0.0)).max(0.0);
-        let (w, h) = (tw * s, th * s);
+        let (w, h) = self.sc.px(tw, th);
         let Ok((buffer, buf)) = self.pool.buffer(&self.shm, w, h, wl_shm::Format::Argb8888) else {
             eprintln!("dial: could not allocate a {w}x{h} buffer");
             return;
@@ -355,7 +356,7 @@ impl App {
         let v = ui::View {
             t: &self.theme,
             font: &self.font,
-            scale: s as f32 * self.zoom,
+            scale: s * self.zoom,
             w: lw,
             h: lh,
             hover: self.hover,
@@ -407,11 +408,11 @@ impl App {
         );
         (self.hits, self.need, self.view_h) = (hits, need, lh);
         if let Some(r) = &mut self.reader {
-            r.show(&self.hits, s as f32 * self.zoom, self.hover);
+            r.show(&self.hits, s * self.zoom, self.hover);
         }
         self.dirty = false;
         let surface = self.window.wl_surface();
-        surface.set_buffer_scale(s);
+        self.sc.set(surface, tw, th);
         surface.damage_buffer(0, 0, w, h);
         if buffer.attach_to(surface).is_ok() {
             surface.commit();
@@ -542,7 +543,8 @@ fn preview(sec: Sec, out: &str, welcome: bool) -> Res<()> {
         about: "Ultrawide 34\"".into(),
         res: "3440x1440".into(),
         hz: 165.0,
-        scale: 1.0,
+        scale: 1.6,
+        scales: display::scales("3440x1440"),
         modes: vec![
             ("3440x1440".into(), vec![165.0, 144.0, 120.0, 100.0, 60.0]),
             ("2560x1440".into(), vec![120.0, 60.0]),
@@ -752,6 +754,12 @@ fn preview(sec: Sec, out: &str, welcome: bool) -> Res<()> {
     Ok(std::fs::write(out, ppm)?)
 }
 
+impl ink::scale::Scaled for App {
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.dirty = true;
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(
         &mut self,
@@ -760,7 +768,7 @@ impl CompositorHandler for App {
         _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        self.scale = f;
+        self.sc.whole(f);
         self.dirty = true;
     }
     fn transform_changed(

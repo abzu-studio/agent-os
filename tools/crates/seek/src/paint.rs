@@ -118,8 +118,8 @@ pub fn paint(c: &mut Canvas, v: &View) {
         None if v.took > 0.0 => format!("{} · {:.1} ms", v.count, v.took),
         None => String::new(),
     };
-    let sw = caps_width(f, 10.5, &stat);
-    caps(c, 10.5, W - PAD - 14.0 - sw, cy, &stat, t.dim, 0.9);
+    let sw = caps_width(f, 11.0, &stat);
+    caps(c, 11.0, W - PAD - 14.0 - sw, cy, &stat, t.dim, 0.9);
     let room = W - PAD - 40.0 - sw - qx;
     if v.query.is_empty() {
         let hint = match (v.pick, v.ctx, v.agent) {
@@ -204,7 +204,7 @@ pub fn paint(c: &mut Canvas, v: &View) {
             Kind::Calc => t.accent,
             _ => t.dim,
         };
-        caps(c, 10.0, PAD + 14.0, cy, it.kind.tag(), tag_col, a * 0.9);
+        caps(c, 12.0, PAD + 14.0, cy, it.kind.tag(), tag_col, a * 0.9);
         // Right: a keybind's combo, a module's ON/OFF, an agent's trace.
         let rw = match (it.kind, it.hint.as_str()) {
             (Kind::Agent, _) => {
@@ -225,7 +225,7 @@ pub fn paint(c: &mut Canvas, v: &View) {
                 w
             }
             (_, "ON") => {
-                let w = caps_width(f, 10.0, "ON") + 14.0;
+                let w = caps_width(f, 11.0, "ON") + 14.0;
                 let x = lw - PAD - 14.0 - w;
                 c.solid(
                     x * k,
@@ -234,12 +234,12 @@ pub fn paint(c: &mut Canvas, v: &View) {
                     20.0 * k,
                     Rgba::hex(t.accent, a),
                 );
-                caps(c, 10.0, x + 7.0, cy, "ON", t.bg, a);
+                caps(c, 11.0, x + 7.0, cy, "ON", t.bg, a);
                 w
             }
             (_, "OFF") => {
-                let w = caps_width(f, 10.0, "OFF");
-                caps(c, 10.0, lw - PAD - 21.0 - w, cy, "OFF", t.dim, a);
+                let w = caps_width(f, 11.0, "OFF");
+                caps(c, 11.0, lw - PAD - 21.0 - w, cy, "OFF", t.dim, a);
                 w + 7.0
             }
             (_, "") => 0.0,
@@ -267,7 +267,7 @@ pub fn paint(c: &mut Canvas, v: &View) {
     // ---- the foot: filters left, what the keys do right ----
     hair(c, 0.0, foot, W, 0.08);
     let fy = foot + FOOT / 2.0;
-    let fs = 10.0;
+    let fs = 11.0;
     if v.pick.is_none() && v.ctx.is_none() {
         let widths: Vec<f32> = TABS.iter().map(|t| caps_width(f, fs, t.1) + 16.0).collect();
         let at = |i: f32| -> (f32, f32) {
@@ -319,7 +319,7 @@ pub fn paint(c: &mut Canvas, v: &View) {
         let ww = caps_width(f, fs, what);
         x -= ww;
         caps(c, fs, x, fy, what, t.fg, 1.0);
-        let kw = caps_width(f, 9.0, key) + 12.0;
+        let kw = caps_width(f, 11.0, key) + 12.0;
         x -= kw + 8.0;
         c.solid(
             x * k,
@@ -328,7 +328,7 @@ pub fn paint(c: &mut Canvas, v: &View) {
             18.0 * k,
             Rgba::hex(t.light, 1.0),
         );
-        caps(c, 9.0, x + 6.0, fy, key, t.text, 1.0);
+        caps(c, 11.0, x + 6.0, fy, key, t.text, 1.0);
         x -= 18.0;
     }
 }
@@ -388,7 +388,7 @@ fn preview(c: &mut Canvas, v: &View, d: &Detail, it: &Item, foot: f32) {
     };
     caps(
         c,
-        10.0,
+        11.0,
         x0,
         y,
         label,
@@ -522,7 +522,7 @@ fn preview(c: &mut Canvas, v: &View, d: &Detail, it: &Item, foot: f32) {
         if y + 10.0 > foot - 8.0 {
             return;
         }
-        caps(c, 9.5, x0, y, l, t.dim);
+        caps(c, 11.0, x0, y, l, t.dim);
         text(
             c,
             13.5,
