@@ -45,10 +45,10 @@ renamed() {
             systemctl --user stop -- "$u" 2>/dev/null || true
             find ~/.config/systemd/user -name "$u" -delete && m=1 && ok "removed $u"
         done
-        # Its programs, by name or by path (a watcher that runs it per event).
+        # Its programs, and a watcher that runs it per event (wl-paste --watch).
         while read -r d u; do
             RELAUNCH+=("${u/$o/$n}"); kill -- "$d" && ok "stopped $o"
-        done < <(pgrep -au "$USER" -f -- "(^|/)$o( |$)|/\.local/bin/$o( |$)")
+        done < <(pgrep -au "$USER" -f -- "^([^ ]*/)?$o( |$)|--watch [^ ]*/$o( |$)")
         if [[ -e ~/.local/bin/$o ]]; then
             [[ $x != keyring ]] || ! command -v secret-tool >/dev/null || rekey "$o" "$n"
         fi
