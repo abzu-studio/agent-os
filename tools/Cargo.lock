@@ -846,6 +846,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "ink",
+ "rustix",
+ "serde_json",
+ "smithay-client-toolkit",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

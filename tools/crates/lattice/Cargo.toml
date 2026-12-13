@@ -1,0 +1,23 @@
+[package]
+name = "lattice"
+description = "Agent OS Lattice: your files and the network's shares as a living graph"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Shares on the network (SMB, SFTP, WebDAV, FTP) are rclone's, run per listing and
+# exiting with it; mDNS discovery is a few UDP packets of our own. Nothing stays running.
+[dependencies]
+# The window: the same set as the other kit windows, so the workspace builds nothing new.
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+# poll(2) over the Wayland socket and the listings' pipes; the mDNS socket's options.
+rustix = { workspace = true, features = ["event", "net"] }
+# The Instrument kit, with the pool that frees itself while the window is still.
+ink = { workspace = true, features = ["shm"] }
+# rclone's listings (lsjson) and the companion tab's lines.
+serde_json.workspace = true
+
+[lints]
+workspace = true

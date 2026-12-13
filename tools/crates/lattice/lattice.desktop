@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lattice
+GenericName=File Graph
+Keywords=Files;Graph;Network;SMB;SFTP;WebDAV;Share;
+Comment=Your files and the network's shares as a graph
+Exec=lattice
+TryExec=lattice
+Icon=folder-network
+Terminal=false
+Categories=System;FileManager;

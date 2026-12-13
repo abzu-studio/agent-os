@@ -31,5 +31,7 @@ snapshots = on
 toss = on
 # Recording and streaming; needs the "beam" module (beam)
 beam = on
+# Your files and the network's shares as a graph; needs the "lattice" module (lattice)
+lattice = on
 # Mail, agent first: the brief and one thread at a time; needs the "post" module (post)
 post = on

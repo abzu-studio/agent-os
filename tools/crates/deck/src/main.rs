@@ -16,6 +16,7 @@ mod blue;
 mod clip;
 mod desktop;
 mod drop;
+mod feed;
 mod games;
 mod home;
 mod line;
@@ -47,7 +48,7 @@ pub trait Module {
 }
 type Open = fn() -> io::Result<Box<dyn Module>>;
 /// (name, start, its page script).
-const MODULES: [(&str, Open, &str); 17] = [
+const MODULES: [(&str, Open, &str); 18] = [
     // The first-run setup: the settings tab's page and module, shown as steps.
     ("setup", settings::open, include_str!("../web/dial.js")),
     ("home", home::open, include_str!("../web/home.js")),
@@ -77,6 +78,11 @@ const MODULES: [(&str, Open, &str); 17] = [
         "post",
         || line::open("post.sock"),
         include_str!("../web/post.js"),
+    ),
+    (
+        "lattice",
+        || feed::open("lattice"),
+        include_str!("../web/lattice.js"),
     ),
 ];
 
@@ -772,7 +778,7 @@ fn enabled() -> Vec<usize> {
 }
 
 /// Tabs of opt-in modules: each module installs the program of its name.
-const NEEDS: [&str; 4] = ["tune", "toss", "beam", "post"];
+const NEEDS: [&str; 5] = ["tune", "toss", "beam", "post", "lattice"];
 
 /// A JSON string literal.
 pub fn js(s: &str) -> String {
