@@ -6,7 +6,7 @@ drag, pan and zoom, like a map of your disk. Shares on the network (SMB,
 SFTP, WebDAV, FTP) hang from the same graph, found on the local network or
 saved by address.
 
-![Trellis: home, pictures and projects opened into their files, a NAS share on the network, Pictures lit with its neighbours](trellis.png)
+![Trellis: home, pictures and projects opened into their files, a NAS share on the network, Pictures lit with its neighbours, the graph settings panel open](trellis.png)
 
 ## Use it
 
@@ -19,6 +19,13 @@ saved by address.
 - **Hover** a node to light it and its neighbours; names fade in as you zoom.
 - **Drag** a node to move it (the rest follows), drag the space to pan,
   **scroll** to zoom, **F** or **Fit** to see everything.
+- **Settings** opens the graph's panel, the controls a notes graph view has:
+  *Filters* (search files by name, show or hide files), *Groups* (colour
+  folders, media and code apart; off, every node is the same quiet grey),
+  *Display* (arrows, text fade threshold, node size, link thickness,
+  *Animate* to grow the graph again) and *Forces* (center, repel, link force,
+  link distance). They are kept in `~/.config/trellis/graph`; the companion
+  tab has the same panel.
 - Keys: Tab walks the nodes, Enter opens, Backspace closes a folder or steps
   up, +/- zoom, Esc clears the selection, then closes.
 

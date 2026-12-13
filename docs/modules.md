@@ -76,7 +76,7 @@ uses. See [Agents](agents.md).
 |---|---|
 | `gaming` | Steam with the 32-bit driver for your GPU, low-latency game rules (tearing, direct scanout, flat mouse), NTSYNC, a performance profile while a game runs, the Epic Games Launcher, and an optional anti-cheat boot ([guide](gaming.md)) |
 | `post` | Post: mail, agent first: **Super+O**, a brief of your inbox, one thread at a time, drafted replies you hold to send, companion tab |
-| `trellis` | Trellis: your files and the network's shares as a graph: **Super+G**, folders open as you click, shares on the network found by mDNS or saved (SMB, SFTP, WebDAV, FTP, passwords in the keyring), companion tab |
+| `trellis` | Trellis: your files and the network's shares as a graph: **Super+G**, folders open as you click, a graph-view settings panel (filters, groups, display, forces), shares on the network found by mDNS or saved (SMB, SFTP, WebDAV, FTP, passwords in the keyring), companion tab |
 | `tune` | YouTube Music without a browser: **Super+Y**, live card, companion tab |
 | `toss` | Toss: AirDrop with iPhones, iPads and Macs nearby, both ways. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) ([guide](https://github.com/abzu-studio/agent-os/blob/main/tools/crates/toss/README.md)) |
 | `1password` | The 1Password app, CLI and SSH agent for ssh and git ([guide](1password.md)) |
