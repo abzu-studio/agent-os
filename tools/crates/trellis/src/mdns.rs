@@ -1,5 +1,5 @@
 //! Shares on the local network, found by mDNS (DNS-SD): one query for every kind
-//! Lattice can open, answers for a second and a half, then the socket closes. No
+//! Trellis can open, answers for a second and a half, then the socket closes. No
 //! daemon (Avahi) needed; the firewall already lets mDNS answers in from the LAN.
 
 use std::collections::HashMap;

@@ -1,13 +1,13 @@
 //! Where files come from. This machine's folders are read directly; a share on the
 //! network (SMB, SFTP, WebDAV, FTP) is listed by rclone, one short child process a
-//! folder, and mDNS discovery is a child of our own (`lattice find`). Every slow
+//! folder, and mDNS discovery is a child of our own (`trellis find`). Every slow
 //! thing is a child whose pipe the caller polls, so the window never waits on the
 //! network, and nothing is left running once a listing is in.
 //!
 //! A place is a path (`~/docs` expanded) or a URL: `smb://[user@]host[:port]/share/dir`,
 //! `sftp://[user@]host[:port]/~/dir` (`/~` is the home folder), `dav://` and `davs://`
-//! for WebDAV, `ftp://`. Passwords never sit in a file: `lattice add` keeps them in the
-//! keyring (rclone-obscured), under `lattice = scheme://user@host:port`.
+//! for WebDAV, `ftp://`. Passwords never sit in a file: `trellis add` keeps them in the
+//! keyring (rclone-obscured), under `trellis = scheme://user@host:port`.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -61,7 +61,7 @@ pub fn home() -> PathBuf {
 fn config() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map_or_else(|| home().join(".config"), PathBuf::from)
-        .join("lattice")
+        .join("trellis")
 }
 
 /// A URL's parts; `None` for a local path.
@@ -122,19 +122,19 @@ impl Jobs {
         self.start(What::Ls(url.into()), c);
     }
 
-    /// Ask the network who shares files (`lattice find`, about 1.5 s).
+    /// Ask the network who shares files (`trellis find`, about 1.5 s).
     pub fn find(&mut self) {
         if self.run.iter().any(|j| matches!(j.what, What::Find)) {
             return;
         }
-        let exe = std::env::current_exe().unwrap_or_else(|_| "lattice".into());
+        let exe = std::env::current_exe().unwrap_or_else(|_| "trellis".into());
         let mut c = Command::new(exe);
         c.arg("find");
         self.start(What::Find, c);
     }
 
     /// Open a file or folder with its app: a local one at once, a remote file once it
-    /// is fetched into `~/.cache/lattice`.
+    /// is fetched into `~/.cache/trellis`.
     pub fn open(&mut self, url: &str) {
         let Some(r) = remote(url) else {
             let res = open_local(Path::new(url));
@@ -145,7 +145,7 @@ impl Jobs {
         }
         let cache = std::env::var_os("XDG_CACHE_HOME")
             .map_or_else(|| home().join(".cache"), PathBuf::from)
-            .join("lattice")
+            .join("trellis")
             .join(r.host)
             .join(
                 r.path
@@ -164,6 +164,11 @@ impl Jobs {
             What::Ls(u) | What::Get(u, _) => u == url,
             What::Find => false,
         })
+    }
+
+    /// Nothing running, nothing waiting to be taken.
+    pub fn idle(&self) -> bool {
+        self.run.is_empty() && self.ready.is_empty()
     }
 
     pub fn finding(&self) -> bool {
@@ -233,7 +238,7 @@ impl Jobs {
             }),
             Err(e) => {
                 let e = if e.kind() == io::ErrorKind::NotFound {
-                    "rclone isn't installed (module lattice installs it)".into()
+                    "rclone isn't installed (module trellis installs it)".into()
                 } else {
                     e.to_string()
                 };
@@ -326,7 +331,7 @@ fn problem(err: &str) -> String {
         "login incorrect",
     ];
     if auth.iter().any(|a| low.contains(a)) {
-        return "Sign in to open this share: lattice add".into();
+        return "Sign in to open this share: trellis add".into();
     }
     // `2026/12/13 10:00:00 ERROR : path: message` -> the message.
     l.rsplit(" : ")
@@ -476,12 +481,12 @@ fn hypr_exec(cmd: &str) -> io::Result<()> {
 pub fn secret(root: &str, value: Option<&str>) -> Option<String> {
     let mut c = Command::new("secret-tool");
     match value {
-        None => c.args(["lookup", "lattice", root]),
+        None => c.args(["lookup", "trellis", root]),
         Some(_) => c.args([
             "store",
             "--label",
-            &format!("Lattice {root}"),
-            "lattice",
+            &format!("Trellis {root}"),
+            "trellis",
             root,
         ]),
     };
@@ -499,7 +504,7 @@ pub fn secret(root: &str, value: Option<&str>) -> Option<String> {
     (o.status.success() && (value.is_some() || !s.is_empty())).then_some(s)
 }
 
-/// Saved shares (`~/.config/lattice/shares`: `url name` a line).
+/// Saved shares (`~/.config/trellis/shares`: `url name` a line).
 pub fn shares() -> Vec<(String, String)> {
     std::fs::read_to_string(config().join("shares"))
         .unwrap_or_default()

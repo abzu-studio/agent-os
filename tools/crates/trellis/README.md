@@ -1,21 +1,21 @@
-# lattice
+# trellis
 
-Your files as a living graph (module `lattice`): every folder and file is a
+Your files as a living graph (module `trellis`): every folder and file is a
 node linked to the folder it is in, laid out by a force simulation you can
 drag, pan and zoom, like a map of your disk. Shares on the network (SMB,
 SFTP, WebDAV, FTP) hang from the same graph, found on the local network or
 saved by address.
 
-![Lattice: home, pictures and projects opened into their files, a NAS share on the network, Pictures lit with its neighbours](lattice.png)
+![Trellis: home, pictures and projects opened into their files, a NAS share on the network, Pictures lit with its neighbours](trellis.png)
 
 ## Use it
 
-- **Super+G** opens or closes it (or *Lattice* in the launcher).
+- **Super+G** opens or closes it (or *Trellis* in the launcher).
 - **Click a folder** to open it into its files; click it again to close it.
   A long folder shows 150 entries and a *+N more* node for the rest.
 - **Double-click a file** to open it with its app; **right-click** a file or
   a local folder to open it in its app or the file manager. A file on a share
-  is fetched into `~/.cache/lattice` first.
+  is fetched into `~/.cache/trellis` first.
 - **Hover** a node to light it and its neighbours; names fade in as you zoom.
 - **Drag** a node to move it (the rest follows), drag the space to pan,
   **scroll** to zoom, **F** or **Fit** to see everything.
@@ -24,13 +24,13 @@ saved by address.
 
 ## Shares on the network
 
-At start, and with **Scan network**, Lattice asks the local network (mDNS)
+At start, and with **Scan network**, Trellis asks the local network (mDNS)
 who shares files: Samba and Windows file servers that announce themselves,
 NAS boxes, Macs with file sharing, SSH servers, WebDAV and FTP servers. Each
 answer is a node under *Network*; click it to browse it.
 
 For a share that wants a sign-in, or one that doesn't announce itself, use
-**Add share** (or `lattice add` in a terminal):
+**Add share** (or `trellis add` in a terminal):
 
 ```
 smb://nas/                     a Samba or Windows server: its shares are listed
@@ -42,7 +42,7 @@ ftp://host/
 
 The password is typed into the system's own no-echo prompt and kept in the
 keyring (rclone-obscured), never in a file. Saved shares live in
-`~/.config/lattice/shares`; `lattice remove <url>` forgets one and its
+`~/.config/trellis/shares`; `trellis remove <url>` forgets one and its
 password. SFTP without a saved password uses the system's `ssh`, so a host
 must be known (connect once with `ssh`).
 
@@ -53,7 +53,7 @@ NFS, CIFS, sshfs) show up beside Home as places of their own.
 
 - Nothing runs while the window is closed: no daemon, no mounts.
 - A listing on a share is one short `rclone lsjson` run; mDNS discovery is a
-  few UDP packets of Lattice's own over 1.5 seconds (no Avahi).
+  few UDP packets of Trellis's own over 1.5 seconds (no Avahi).
 - The layout runs only while it settles, a node is held or the camera
   glides, paced by the compositor's frames; a still or hidden window sleeps
   with no timer.
@@ -61,16 +61,16 @@ NFS, CIFS, sshfs) show up beside Home as places of their own.
 
 ## Companion app
 
-The Lattice tab shows the same graph on a tablet or laptop: tap a folder to
+The Trellis tab shows the same graph on a tablet or laptop: tap a folder to
 open it, tap a file then **Open on desktop**, drag nodes, pinch to zoom.
 
-![The Lattice tab of the companion app](companion.png)
+![The Trellis tab of the companion app](companion.png)
 
 ## For scripts and agents
 
 ```
-lattice ls <place>     list a folder (a path or a share URL)
-lattice open <place>   open a file with its app on the desktop
-lattice find           shares answering on the local network, as JSON
-lattice shares         saved shares
+trellis ls <place>     list a folder (a path or a share URL)
+trellis open <place>   open a file with its app on the desktop
+trellis find           shares answering on the local network, as JSON
+trellis shares         saved shares
 ```

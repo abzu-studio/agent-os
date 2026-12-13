@@ -48,7 +48,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const SIZE: (i32, i32) = (1280, 820);
 /// The network node's stand-in URL, so it can be found again after a renumbering.
-const NET: &str = "lattice:net";
+const NET: &str = "trellis:net";
 
 /// The graph and everything about it, apart from the Wayland plumbing.
 pub struct State {
@@ -59,6 +59,10 @@ pub struct State {
     /// Where the camera glides to (Fit), and its springs.
     goal: Option<((f32, f32), f32)>,
     springs: [Spring; 3],
+    /// The camera follows the graph as it grows (until panned or zoomed).
+    pub follow: bool,
+    /// The window in logical pixels.
+    pub view: (f32, f32),
     pub sel: Option<usize>,
     pub hover: Option<usize>,
     /// The node lit and its fade.
@@ -85,6 +89,8 @@ impl State {
             zoom: 1.2,
             goal: None,
             springs: [Spring::default(); 3],
+            follow: true,
+            view: (SIZE.0 as f32, SIZE.1 as f32),
             sel: None,
             hover: None,
             lit: None,
@@ -111,7 +117,7 @@ impl State {
         self.g.find(NET).unwrap_or(0)
     }
 
-    /// Saved shares under the network node (again after `lattice add`).
+    /// Saved shares under the network node (again after `trellis add`).
     pub fn shares(&mut self) {
         let net = self.net();
         for (name, url) in src::shares() {
@@ -243,37 +249,42 @@ impl State {
         self.hover = None;
     }
 
-    /// Glide the camera so the whole graph shows.
+    /// Glide the camera so the whole graph shows, and keep it so while the graph grows
+    /// (until the camera is moved by hand).
     pub fn fit(&mut self) {
-        let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
-        self.fit_to(w, h);
-    }
-
-    fn fit_to(&mut self, w: f32, h: f32) {
+        self.follow = true;
         let b = self.g.bounds();
         let (bw, bh) = ((b.2 - b.0).max(1.0), (b.3 - b.1).max(1.0));
-        let z = (w * 0.8 / bw).min(h * 0.75 / bh).clamp(0.2, 2.5);
-        self.goal = Some((((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0), z));
-        self.springs = [
-            Spring {
-                x: self.cam.0,
-                v: 0.0,
-            },
-            Spring {
-                x: self.cam.1,
-                v: 0.0,
-            },
-            Spring {
-                x: self.zoom,
-                v: 0.0,
-            },
-        ];
+        // Room for the labels around the edges and the header and hints.
+        let (w, h) = (
+            (self.view.0 - 80.0).max(1.0),
+            (self.view.1 - 160.0).max(1.0),
+        );
+        let z = (w / bw).min(h / bh).clamp(0.2, 2.5);
+        self.glide(((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0 + 10.0 / z), z);
+    }
+
+    /// Glide the camera to `c` at zoom `z`; a glide under way keeps its speed.
+    pub fn glide(&mut self, c: (f32, f32), z: f32) {
+        if self.goal.is_none() {
+            let s = |x| Spring { x, v: 0.0 };
+            self.springs = [s(self.cam.0), s(self.cam.1), s(self.zoom)];
+        }
+        self.goal = Some((c, z));
+    }
+
+    /// The camera moved by hand: it stops following the graph.
+    pub fn hold(&mut self) {
+        (self.follow, self.goal) = (false, None);
     }
 
     /// One frame of motion: the simulation, the camera, the highlight. True while
     /// anything still moves.
     pub fn step(&mut self, dt: f32) -> bool {
         let mut moving = self.g.step();
+        if moving && self.follow {
+            self.fit();
+        }
         if let Some((c, z)) = self.goal {
             let (o, d) = ink::MOVE;
             let m = self.springs[0].step(c.0, o, d, dt)
@@ -323,15 +334,15 @@ impl State {
     }
 }
 
-/// `lattice add <url>` in a terminal: the user name and password go to the keyring.
+/// `trellis add <url>` in a terminal: the user name and password go to the keyring.
 fn sign_in(url: &str) {
     let t = std::env::var("TERMINAL").unwrap_or_else(|_| "kitty".into());
-    let exe = std::env::current_exe().unwrap_or_else(|_| "lattice".into());
+    let exe = std::env::current_exe().unwrap_or_else(|_| "trellis".into());
     let _ = std::process::Command::new(t)
-        .args(["--title", "Lattice: sign in", "-e"])
+        .args(["--title", "Trellis: sign in", "-e"])
         .arg(exe)
         .args(["add", url])
-        .env("LATTICE_PAUSE", "1")
+        .env("TRELLIS_PAUSE", "1")
         .spawn();
 }
 
@@ -379,8 +390,8 @@ pub fn run() -> Res<()> {
         WindowDecorations::None,
         &qh,
     );
-    window.set_app_id("lattice");
-    window.set_title("Lattice");
+    window.set_app_id("trellis");
+    window.set_title("Trellis");
     window.commit();
 
     let mut app = App {
@@ -475,6 +486,14 @@ impl App {
         let now = Instant::now();
         let dt = (now - self.tick).as_secs_f32().min(0.05);
         self.tick = now;
+        // A new window size: fit again if the camera follows the graph.
+        let l = self.logical();
+        if l != self.s.view {
+            self.s.view = l;
+            if self.s.follow {
+                self.s.fit();
+            }
+        }
         let moving = self.s.step(dt);
         let s = self.scale.max(1);
         let (w, h) = (self.size.0 * s, self.size.1 * s);
@@ -525,10 +544,7 @@ impl App {
 
     fn press_button(&mut self, h: Hit) {
         match h {
-            Hit::Fit => {
-                let (w, h) = self.logical();
-                self.s.fit_to(w, h);
-            }
+            Hit::Fit => self.s.fit(),
             Hit::Scan => self.s.jobs.find(),
             Hit::Add => sign_in(""),
         }
@@ -540,6 +556,7 @@ impl App {
         if let Some(i) = self.drag {
             self.moved |= (pos.0 - self.down.0).hypot(pos.1 - self.down.1) > 4.0;
             if self.moved && i < self.s.g.n.len() {
+                self.s.hold();
                 let w = self.s.world(pos, self.logical());
                 let n = &mut self.s.g.n[i];
                 (n.p, n.pin) = (w, true);
@@ -549,7 +566,9 @@ impl App {
             self.moved |= (pos.0 - p0.0).hypot(pos.1 - p0.1) > 4.0;
             let z = self.s.zoom;
             self.s.cam = (c0.0 - (pos.0 - p0.0) / z, c0.1 - (pos.1 - p0.1) / z);
-            self.s.goal = None;
+            if self.moved {
+                self.s.hold();
+            }
         } else {
             let (b, n) = match self.button_at(pos) {
                 Some(b) => (Some(b), None),
@@ -602,8 +621,8 @@ impl App {
     fn zoom(&mut self, steps: f32) {
         let l = self.logical();
         let before = self.s.world(self.pos, l);
+        self.s.hold();
         self.s.zoom = (self.s.zoom * 1.12f32.powf(-steps)).clamp(0.12, 5.0);
-        self.s.goal = None;
         let z = self.s.zoom;
         self.s.cam = (
             before.0 - (self.pos.0 - l.0 / 2.0) / z,
@@ -627,12 +646,8 @@ impl App {
                     self.s.activate(i, true);
                 }
             }
-            14 => self.s.back(), // Backspace
-            33 => {
-                // F: fit
-                let (w, h) = self.logical();
-                self.s.fit_to(w, h);
-            }
+            14 => self.s.back(),        // Backspace
+            33 => self.s.fit(),         // F
             13 | 78 => self.zoom(-1.0), // = +
             12 | 74 => self.zoom(1.0),  // - -
             _ => return,
@@ -642,21 +657,8 @@ impl App {
             let l = self.logical();
             let p = self.s.view(l.0, l.1, 1.0).screen(self.s.g.n[i].p);
             if p.0 < 0.0 || p.1 < 0.0 || p.0 > l.0 || p.1 > l.1 {
-                self.s.goal = Some((self.s.g.n[i].p, self.s.zoom));
-                self.s.springs = [
-                    Spring {
-                        x: self.s.cam.0,
-                        v: 0.0,
-                    },
-                    Spring {
-                        x: self.s.cam.1,
-                        v: 0.0,
-                    },
-                    Spring {
-                        x: self.s.zoom,
-                        v: 0.0,
-                    },
-                ];
+                self.s.hold();
+                self.s.glide(self.s.g.n[i].p, self.s.zoom);
             }
         }
         self.dirty = true;
@@ -808,11 +810,22 @@ pub fn preview(out: &str) -> Res<()> {
     );
     while g.step() {}
     s.g = g;
-    let (w, h) = (1280.0, 800.0);
-    s.fit_to(w, h);
+    // TRELLIS_SIZE=WxH: another window shape.
+    let (w, h) = std::env::var("TRELLIS_SIZE")
+        .ok()
+        .and_then(|v| {
+            Some(
+                v.split_once('x')
+                    .map(|(a, b)| (a.parse().ok(), b.parse().ok()))?,
+            )
+        })
+        .and_then(|(a, b)| Some((a?, b?)))
+        .unwrap_or((1280.0, 800.0));
+    s.view = (w, h);
+    s.fit();
     while s.step(1.0 / 60.0) {}
     s.hover =
-        s.g.find(&std::env::var("LATTICE_LIT").unwrap_or("~/Pictures".into()));
+        s.g.find(&std::env::var("TRELLIS_LIT").unwrap_or("~/Pictures".into()));
     s.sel = s.hover;
     for _ in 0..60 {
         s.step(1.0 / 60.0);

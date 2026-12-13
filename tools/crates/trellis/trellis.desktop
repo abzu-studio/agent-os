@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Lattice
+Name=Trellis
 GenericName=File Graph
 Keywords=Files;Graph;Network;SMB;SFTP;WebDAV;Share;
 Comment=Your files and the network's shares as a graph
-Exec=lattice
-TryExec=lattice
+Exec=trellis
+TryExec=trellis
 Icon=folder-network
 Terminal=false
 Categories=System;FileManager;

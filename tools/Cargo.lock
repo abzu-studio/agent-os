@@ -846,17 +846,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "ink",
- "rustix",
- "serde_json",
- "smithay-client-toolkit",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1693,6 +1682,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "trellis"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "ink",
+ "rustix",
+ "serde_json",
+ "smithay-client-toolkit",
 ]
 
 [[package]]
