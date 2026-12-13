@@ -82,7 +82,7 @@ rekey() {
         elif [[ -z $l && -n $s ]]; then printf %s "$s" | secret-tool store --label="$2" service "$2" "${a[@]}" && secret-tool clear service "$1" "${a[@]}"; a=() s=
         fi
     done < <(secret-tool search --all --unlock service "$1" 2>/dev/null; echo)
-    secret-tool search service "$2" 2>/dev/null | grep -q . && ok "keyring: $1 is $2" || true
+    [[ -z $(secret-tool search service "$2" 2>/dev/null) ]] || ok "keyring: $1 is $2"
 }
 
 packages() {
