@@ -14,8 +14,9 @@ hl.layer_rule({
 
 -- Voice is the one surface with its own look: the desktop falls out of focus under
 -- its veil, except the windows it lifts (their veil is thinner than ignore_alpha).
--- scope leaves by stepping its veil under this same 0.1 grain by grain, so the
--- blur dissolves; keep the two in step (LEAVE in its ui.rs).
+-- scope leaves by taking its veil under this same 0.1 from the middle of the
+-- screen outwards, so the blur clears with it; keep the two in step (leave in
+-- its ui.rs).
 -- Nothing else asks for blur, so its passes run only while voice is open.
 hl.config({ decoration = { blur = { enabled = true, size = 9, passes = 3, noise = 0.03 } } })
 hl.layer_rule({

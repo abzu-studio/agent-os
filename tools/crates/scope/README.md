@@ -25,8 +25,8 @@ drives Claude Code's streaming session, so it installs with it.
   that runs from sky and lavender while you talk to rose and peach as the
   agent thinks, works and answers. Type is Inter Light; labels sit in rounded
   pills. Scope dissolves in with the compositor's own fade, the shape easing
-  up to its size as it appears, and out by itself: what it says fades, then
-  the blur clears grain by grain, so the desktop comes back into focus
+  up to its size as it appears, and out by itself: the desktop comes back
+  into focus from the middle of the screen outwards, behind a wide soft edge,
   instead of snapping.
   While you talk, the beam is your voice and your words appear as you say them
   (a partial transcript every 0.7 s), and what they name is held in a soft

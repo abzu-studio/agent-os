@@ -58,9 +58,10 @@ pub enum Phase {
 const FRAME: Duration = Duration::from_micros(16_000);
 /// The figure's size as voice opens, of its own.
 const OPEN: f32 = 0.84;
-/// Seconds the still layer takes to leave, and the side of its grain's tile.
-const LEAVE: f32 = 0.26;
-const GRAIN: usize = 128;
+/// Seconds the still layer takes to leave, and the width of the soft edge it
+/// leaves behind (of the way from the middle of the screen to a corner).
+const LEAVE: f32 = 0.3;
+const SOFT: f32 = 0.5;
 
 struct Beam {
     layer: LayerSurface,
@@ -71,6 +72,8 @@ struct Beam {
     plane: Option<Plane>,
     /// The box the buffer on screen has drawn in.
     shown: (usize, usize, usize, usize),
+    /// The compositor has configured it: only then may it take a buffer.
+    ready: bool,
 }
 
 pub struct Ui {
@@ -93,11 +96,9 @@ pub struct Ui {
     /// What the still picture on screen shows, and how far the desktop is dimmed.
     key: String,
     dim: ink::Spring,
-    /// Leaving: how far (0..1) and in how many frames, the picture that fades,
-    /// and the grain it clears in.
-    leave: Option<(f32, usize)>,
+    /// Leaving: how far (0..1), and the picture that goes.
+    leave: Option<f32>,
     img: Vec<u8>,
-    grain: Vec<u8>,
     // The beam: what it shows, what it is turning from, and how far.
     cur: Vec<Pt>,
     from: Vec<Pt>,
@@ -145,9 +146,6 @@ impl Ui {
             dim: Default::default(),
             leave: None,
             img: Vec::new(),
-            grain: (0..GRAIN * GRAIN)
-                .map(|i| (beam::hash(i as f32 * 0.731) * 255.0) as u8)
-                .collect(),
             cur: Vec::new(),
             from: Vec::new(),
             morph: 1.0,
@@ -212,6 +210,7 @@ impl Ui {
             bufs: Vec::new(),
             plane: None,
             shown: (0, 0, 0, 0),
+            ready: false,
         });
         self.key.clear();
         self.cur.clear();
@@ -228,7 +227,7 @@ impl Ui {
 
     /// Time until the next frame may be drawn, while one is wanted.
     pub fn wait(&self) -> Option<Duration> {
-        // (Leaving is drawn at the screen's own rate: its grain needs every frame.)
+        // (Leaving is drawn at the screen's own rate: it is a quarter second of motion.)
         let pace = if self.leave.is_some() {
             Duration::ZERO
         } else {
@@ -257,8 +256,8 @@ impl Ui {
         let s = self.scale.max(1) as usize;
         let (pw, ph) = (w as usize * s, h as usize * s);
         if leaving {
-            let (k, n) = match self.leave {
-                Some((k, n)) => (k + dt / LEAVE, n + 1),
+            let k = match self.leave {
+                Some(k) => k + dt / LEAVE,
                 None => {
                     // The compositor fades the beam; the last picture fades here.
                     self.beam = None;
@@ -270,17 +269,17 @@ impl Ui {
                         h: ph,
                     };
                     scope::paint(c, &self.font, l, &self.pal, s as f32, dim);
-                    (0.0, 0)
+                    0.0
                 }
             };
-            self.leave = Some((k, n));
+            self.leave = Some(k);
             if k >= 1.0 {
                 return Ok(true);
             }
             let (buffer, buf) =
                 self.pool
                     .buffer(&self.shm, pw as i32, ph as i32, wl_shm::Format::Argb8888)?;
-            leave(buf, &self.img, &self.grain, pw, k, n);
+            leave(buf, &self.img, pw, k);
             let base = self.base.as_ref().unwrap();
             let surf = base.wl_surface();
             surf.damage_buffer(0, 0, pw as i32, ph as i32);
@@ -321,6 +320,9 @@ impl Ui {
         }
         self.pool.trim();
         // ---- The beam.
+        if !self.beam.as_ref().is_some_and(|b| b.ready) {
+            return Ok(false);
+        }
         let (lines, id) = scope::shape(l, w as f32, h as f32, &mut self.track, dt);
         let target = beam::resample(&lines);
         let goal = scope::tone(l.phase);
@@ -464,34 +466,67 @@ impl Ui {
     }
 }
 
-/// The still picture `img` leaving, `k` (0..1) of the way and `n` frames in,
-/// into `buf`. What it says and its tint fade first, down to the least veil the
-/// compositor still blurs behind (its layer rule's ignore_alpha, 0.1: an alpha
-/// of 26). The blur itself can only be on or off at a pixel, so it leaves as
-/// grain: each frame a smaller share of the pixels, drawn afresh, keep it. At
-/// the screen's rate the eye sees the desktop come into focus, not snap.
-fn leave(buf: &mut [u8], img: &[u8], grain: &[u8], w: usize, k: f32, n: usize) {
-    let s = (256.0 * (1.0 - beam::ease(k / 0.4))) as u32;
-    let b = (255.0 * (1.0 - beam::ease((k - 0.3) / 0.7))) as u8;
-    let (ox, oy, m) = (n * 53, n * 89, GRAIN - 1);
+/// The still picture `img` leaving, `k` (0..1) of the way, into `buf`: the
+/// desktop comes back from the middle of the screen outwards, behind a wide soft
+/// edge. Ahead of the edge the picture is untouched. In it, what it says and its
+/// tint fade, down to the least veil the compositor still blurs behind (its
+/// layer rule's ignore_alpha, 0.1: an alpha of 26). Behind it that veil is one
+/// step lower: the blur can only be on or off at a pixel, so it ends there, on a
+/// dithered line where nothing else changes. Eight pixels share a step; the edge
+/// is hundreds wide.
+fn leave(buf: &mut [u8], img: &[u8], w: usize, k: f32) {
+    let (mid, cx, cy) = (w / 2, w as f32 / 2.0, (img.len() / (w * 4)) as f32 / 2.0);
+    let front = beam::ease(k) * (1.0 + SOFT);
+    // 0 in the middle of the screen, 1 at its corners, squared: where the picture
+    // is gone, where it is still whole, and how much of it is left in between
+    // (of 256), with the share of pixels that keep the blur (of 256, near `gone`).
+    let (gone, kept) = ((front - SOFT).max(0.0).powi(2), front * front);
+    let left: [(u16, u32); 256] = std::array::from_fn(|i| {
+        let u = gone + (i as f32 + 0.5) / 256.0 * (kept - gone);
+        let t = beam::ease((u.sqrt() - front) / SOFT + 1.0);
+        ((t * 256.0) as u16, (t * 2048.0) as u32)
+    });
     let rows = buf.chunks_exact_mut(w * 4).zip(img.chunks_exact(w * 4));
     for (y, (out, src)) in rows.enumerate() {
-        let g = &grain[((y + oy) & m) * GRAIN..][..GRAIN];
-        let px = out
+        // `v` of it is this row's: the row is gone to `a` either side of the
+        // middle, in the edge to `b` (in eights: a step's pixels), whole beyond.
+        let v = ((y as f32 + 0.5 - cy) / cy).powi(2) / 2.0;
+        let reach = |u: f32| ((cx * (2.0 * (u - v)).max(0.0).sqrt()) as usize).min(mid) & !7;
+        let (a, b) = (reach(gone), reach(kept));
+        for (x0, x1) in [(0, mid - b), (mid + b, w)] {
+            out[x0 * 4..x1 * 4].copy_from_slice(&src[x0 * 4..x1 * 4]);
+        }
+        let px = |x0: usize, x1: usize| (x0 * 4..x1 * 4, x0 * 4..x1 * 4);
+        let (o, p) = px(mid - a, mid + a);
+        for (o, p) in out[o]
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
-            .zip(src.as_chunks::<4>().0);
-        for (x, (o, p)) in px.enumerate() {
-            let a = p[3] as u32;
-            let veil = (a > 25) as u32 * (25 + (g[(x + ox) & m] < b) as u32);
-            *o = if s == 0 {
-                [0, 0, 0, veil as u8]
-            } else {
-                let al = ((a * s) >> 8).max(veil);
-                let ch = |i: usize| ((p[i] as u32 * s) >> 8).min(al) as u8;
-                [ch(0), ch(1), ch(2), al as u8]
-            };
+            .zip(src[p].as_chunks::<4>().0)
+        {
+            *o = [0, 0, 0, p[3].min(25)];
+        }
+        for (x0, x1) in [(mid - b, mid - a), (mid + a, mid + b)] {
+            let (o, p) = px(x0, x1);
+            let blocks = out[o].as_chunks_mut::<32>().0.iter_mut();
+            for (i, (o, p)) in blocks.zip(src[p].as_chunks::<32>().0).enumerate() {
+                let x = x0 + i * 8;
+                let u = (((x + 4) as f32 - cx) / cx).powi(2) / 2.0 + v;
+                let (s, rim) = left[(((u - gone) / (kept - gone) * 256.0) as usize).min(255)];
+                // The veil's alpha never goes under the blur's step, but at the
+                // rim, where ever fewer pixels keep it.
+                let mut floor = [[0, 0, 0, 26u8]; 8];
+                if rim < 256 {
+                    for (j, f) in floor.iter_mut().enumerate() {
+                        let n = ((x + j) as u32).wrapping_mul(0x9E37_79B1)
+                            ^ (y as u32).wrapping_mul(0x85EB_CA77);
+                        f[3] = 25 + (n.wrapping_mul(0x2C1B_3C6D) >> 24 < rim) as u8;
+                    }
+                }
+                for ((o, p), f) in o.iter_mut().zip(p).zip(floor.as_flattened()) {
+                    *o = (((*p as u16 * s) >> 8) as u8).max((*p).min(*f));
+                }
+            }
         }
     }
 }
@@ -566,8 +601,10 @@ impl LayerShellHandler for Ui {
     ) {
         if self.base.as_ref() == Some(l) {
             self.size = (cfg.new_size.0.max(1), cfg.new_size.1.max(1));
-            self.frame = true;
+        } else if let Some(b) = self.beam.as_mut().filter(|b| b.layer == *l) {
+            b.ready = true;
         }
+        self.frame = true;
     }
 }
 
