@@ -624,10 +624,10 @@ mod tests {
 
     #[test]
     fn uris() {
-        let l = uri_list(&["/home/u/My File#1.txt".into()]);
-        assert_eq!(l, "file:///home/u/My%20File%231.txt\r\n");
+        let l = uri_list(&["/srv/u/My File#1.txt".into()]);
+        assert_eq!(l, "file:///srv/u/My%20File%231.txt\r\n");
         let (f, w) = parse_uris(&(l + "# c\nhttps://example.org/x\nfile://host/tmp/a\n"));
-        assert_eq!(f, [PathBuf::from("/home/u/My File#1.txt"), "/tmp/a".into()]);
+        assert_eq!(f, [PathBuf::from("/srv/u/My File#1.txt"), "/tmp/a".into()]);
         assert_eq!(w, ["https://example.org/x"]);
     }
 
