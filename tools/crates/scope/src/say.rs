@@ -106,21 +106,31 @@ impl Voice {
     }
 }
 
-/// The reply's leading [mood] tag as a pace, and the text without it.
-/// Kokoro has no emotion input; pace and the reply's punctuation carry it.
-pub fn mood(t: &str) -> (f32, &str) {
-    let t = t.trim_start();
-    let Some((tag, rest)) = t.strip_prefix('[').and_then(|r| r.split_once(']')) else {
-        return (1.0, t);
-    };
-    let speed = match tag.trim() {
+/// A reply's [tags], wherever the agent put them, and its words without them.
+pub fn tags(t: &str) -> (Vec<&str>, String) {
+    let (mut tags, mut words, mut rest) = (Vec::new(), String::new(), t);
+    while let Some((before, (tag, after))) = rest
+        .split_once('[')
+        .and_then(|(b, r)| Some((b, r.split_once(']')?)))
+    {
+        tags.push(tag.trim());
+        words.push_str(before);
+        rest = after;
+    }
+    words.push_str(rest);
+    (tags, words.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// The pace a mood tag asks for. Kokoro has no emotion input; pace and the
+/// reply's punctuation carry it.
+pub fn mood(tag: &str) -> Option<f32> {
+    Some(match tag {
         "calm" => 0.92,
         "warm" => 0.97,
         "upbeat" => 1.08,
         "serious" => 0.95,
-        _ => 1.0,
-    };
-    (speed, rest.trim_start())
+        _ => return None,
+    })
 }
 
 /// Spanish if it has Spanish letters or enough common Spanish words.

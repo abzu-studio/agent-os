@@ -133,8 +133,9 @@ hl.config({
             color_inactive = 0x00000000,
         },
 
-        -- No blur anywhere (Instrument design: flat ink surfaces). Nothing is
-        -- sampled from behind a window, so no blur pass on any frame.
+        -- No blur on the desktop (Instrument design: flat ink surfaces). Nothing is
+        -- sampled from behind a window, so no blur pass on any frame. A module
+        -- may switch it on for a surface of its own.
         blur = { enabled = false },
     },
 

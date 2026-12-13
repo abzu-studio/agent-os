@@ -16,11 +16,20 @@ Then answer in one short, natural sentence (two at most), no markdown, no lists,
 Answer in the language the user spoke (English or Spanish). \
 If the request is unclear or would lose data, ask one short question instead. \
 Start every reply with its mood in brackets, one of [calm] [warm] [upbeat] [serious], \
-matching the moment and the user's tone; let punctuation carry feeling (commas for pauses, ! when it fits).";
+matching the moment and the user's tone; let punctuation carry feeling (commas for pauses, ! when it fits). \
+A picture can go with your answer, drawn on the user's screen as you speak: after the mood, still before your words, add \
+[drawing|figure|caption|name=number,...], every part optional. Drawings: {NAMES}, \
+or window NAME to light up that open window. \
+E.g. [sun|22°|clear tonight] [clock 18:22|6:22 PM] [dial 0.4|40%|volume] [|3|windows open] [||this week|Mon=21,Tue=23] [window brave]. \
+Pick what fits this answer; none for small talk. It is never read aloud.";
 
 pub enum Event {
-    /// A tool call starting: a short label for the screen.
-    Act(String),
+    /// The agent is producing: one piece of its output arrived.
+    Pulse,
+    /// A tool call starting: its id, tool name, input, and a short label for the screen.
+    Act(String, String, Value, String),
+    /// A tool call finished: its id and whether it worked.
+    Done(String, bool),
     /// The turn's final answer, to speak.
     Say(String),
     Fail(String),
@@ -50,6 +59,7 @@ impl Brain {
             "--output-format",
             "stream-json",
             "--verbose",
+            "--include-partial-messages",
         ])
         .args([
             "--model",
@@ -66,7 +76,7 @@ impl Brain {
             "--allowedTools",
             "mcp__aos,WebSearch",
             "--append-system-prompt",
-            PROMPT,
+            &PROMPT.replace("{NAMES}", crate::glyph::NAMES),
         ]);
         let f = last();
         let fresh = f
@@ -114,16 +124,39 @@ impl Brain {
             return None;
         }
         let v: Value = serde_json::from_str(&line).unwrap_or_default();
-        if let Some(id) = v["session_id"].as_str() {
+        // The session to resume, once a turn (not at every piece of output).
+        if let (Some("result"), Some(id)) = (v["type"].as_str(), v["session_id"].as_str()) {
             let _ = std::fs::write(last(), id);
         }
         Some(match v["type"].as_str() {
+            Some("stream_event") => vec![Event::Pulse],
             Some("assistant") => v["message"]["content"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter(|c| c["type"] == "tool_use")
-                .map(|c| Event::Act(label(c["name"].as_str().unwrap_or(""), &c["input"])))
+                .map(|c| {
+                    let name = c["name"].as_str().unwrap_or("");
+                    let id = c["id"].as_str().unwrap_or("").to_string();
+                    Event::Act(
+                        id,
+                        name.into(),
+                        c["input"].clone(),
+                        label(name, &c["input"]),
+                    )
+                })
+                .collect(),
+            Some("user") => v["message"]["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["type"] == "tool_result")
+                .map(|c| {
+                    Event::Done(
+                        c["tool_use_id"].as_str().unwrap_or("").into(),
+                        c["is_error"] != true,
+                    )
+                })
                 .collect(),
             Some("result") if v["is_error"] == true || v["subtype"] != "success" => {
                 vec![Event::Fail(
@@ -149,10 +182,12 @@ impl Drop for Brain {
 /// "mcp__aos__volume" {"device":"output","level":40} -> "volume · output 40"
 fn label(name: &str, input: &Value) -> String {
     let n = name.rsplit("__").next().unwrap_or(name).replace('_', " ");
+    // A search is its query; any other tool, all it was given.
     let args: Vec<String> = input
         .as_object()
         .into_iter()
         .flatten()
+        .filter(|(k, _)| input["query"].is_null() || *k == "query")
         .filter_map(|(_, v)| match v {
             Value::String(s) => Some(s.chars().take(40).collect()),
             Value::Number(x) => Some(x.to_string()),

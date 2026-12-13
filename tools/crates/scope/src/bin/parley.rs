@@ -255,6 +255,7 @@ fn paint(
             "you" => ("You", t.dim, t.text),
             "act" => ("Did", t.accent, t.dim),
             "err" => ("Error", t.red, t.dim),
+            "show" => ("Drew", t.accent, t.text),
             _ => ("Claude", t.accent, t.text),
         };
         let lines = wrap(font, size, text, w - 2.0 * pad - tag_w);

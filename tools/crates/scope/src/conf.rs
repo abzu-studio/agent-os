@@ -73,7 +73,7 @@ impl Conf {
     }
 }
 
-/// One line of the session record: kind (you, act, say, err) and text.
+/// One line of the session record: kind (you, act, show, say, err) and text.
 pub fn log(kind: &str, text: &str) {
     let d = run_dir();
     let _ = std::fs::create_dir_all(&d);
