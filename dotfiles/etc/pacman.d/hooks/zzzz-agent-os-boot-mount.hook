@@ -1,4 +1,7 @@
 # After every other hook: /boot back to mounted on first use (see 00-agent-os-boot-mount.hook).
+# Snapshot entries are written by limine-snapper-sync jobs that outlive their hook (one
+# per snapshot snapper adds or prunes): wait for them (60 s at most), since a /boot
+# unmounted under them leaves the boot menu's enrolled hash stale and the ESP dirty.
 [Trigger]
 Operation = Install
 Operation = Upgrade
@@ -9,4 +12,4 @@ Target = *
 [Action]
 Description = Mounting /boot on demand again...
 When = PostTransaction
-Exec = /usr/bin/sh -c '[ -e /run/systemd/generator/boot.automount ] && ! systemctl -q is-active boot.automount && umount -q /boot && systemctl start boot.automount; exit 0'
+Exec = /usr/bin/sh -c '[ -e /run/systemd/generator/boot.automount ] && ! systemctl -q is-active boot.automount || exit 0; i=0; while [ $i -lt 120 ] && systemctl list-units --no-legend --plain --state=activating,active,deactivating "limine-snapper-add-*" "limine-snapper-delete-*" | grep -q .; do sleep 0.5; i=$((i + 1)); done; umount -q /boot && systemctl start boot.automount; exit 0'
