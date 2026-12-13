@@ -8,7 +8,7 @@
 #   backup init              set the destination and password (asks), create the repository
 #   backup run               back up if the last one is a day old or one was asked for
 #                            (agent-os-backup.timer runs this daily; waits out a game)
-#   backup now               ask for one now (Settings and the companion app do this)
+#   backup now               ask for one now (Dial and the companion app do this)
 #   backup restore [dir]     the latest snapshot into dir (default ~/restore): the home
 #                            folder under dir/home/<user>, and system.tar to unpack
 #                            with: sudo tar -C / -xf dir/system.tar
@@ -16,7 +16,7 @@
 set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
 ENV=$AOS/backup.env
-ST=$AOS/backup   # .state: "run|ok|fail <epoch> [why]" (Settings watches it); .ok, .prune: epochs
+ST=$AOS/backup   # .state: "run|ok|fail <epoch> [why]" (Dial watches it); .ok, .prune: epochs
 ASK=${XDG_RUNTIME_DIR:-/tmp}/agent-os-backup-now
 SYS=(var/lib/sbctl etc/NetworkManager/system-connections)
 DAY=86400
@@ -45,7 +45,7 @@ run)
     # Under a game: block in pidwait (no CPU), back up once it exits.
     while game; do pidwait -f '\.exe( |$)' || :; done
     load; rm -f "$ASK"; mark run
-    # Errors also go to a log; restic's fatal line is what Settings shows. A failure
+    # Errors also go to a log; restic's fatal line is what Dial shows. A failure
     # (say, an unplugged drive) is recorded there, not as a failed unit.
     exec 2> >(tee "$ST.log" >&2)
     trap 'sleep 0.2; mark fail "$(grep -m1 "^Fatal" "$ST.log" || grep . "$ST.log" | tail -1)"; exit 0' ERR

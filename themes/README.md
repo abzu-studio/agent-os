@@ -8,7 +8,7 @@ there, so any Omarchy theme folder drops in as is.
 
 | What | How it follows the theme |
 |------|--------------------------|
-| Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; keywall redraws on reload; its Depth wallpaper is drawn from the accent |
+| Top bar, panels, cards, wallpaper | the Rust tools read `colors.toml` themselves; backdrop redraws on reload; its Depth wallpaper is drawn from the accent |
 | Terminal (kitty) | `templates/kitty.conf`, kitty reloads on SIGUSR1 |
 | Launcher, cheatsheet, theme picker (wofi) | `templates/wofi.css` -> `~/.config/wofi/style.css` |
 | Lock screen (hyprlock) | `templates/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`, read at each lock |
@@ -47,5 +47,5 @@ is a oneshot: nothing stays running.
 What follows: everything in the table above, plus Brave, Chromium, Firefox and
 Electron apps, which read `color-scheme` from the Settings portal
 (`xdg-desktop-portal-gtk`; Brave's theme must be "Same as device"), and the
-companion app (aospad), which reconnects and recolours after each switch.
-aosmix and aosblue take the theme when they open; aostop also when it is shown again.
+companion app (deck), which reconnects and recolours after each switch.
+fader and pair take the theme when they open; gauge also when it is shown again.

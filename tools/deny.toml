@@ -11,12 +11,12 @@ allow = ["MIT", "Apache-2.0", "ISC", "Unicode-3.0"]
 # Protocol bindings only; LGPL allows linking them into MIT programs.
 exceptions = [
     {crate = "wayland-protocols-hyprland", allow = ["LGPL-3.0-only"]},
-    # Build-time only (system-deps finds GStreamer for aoscast); Apache-2.0 plus a
+    # Build-time only (system-deps finds GStreamer for beam); Apache-2.0 plus a
     # permissive exception.
     {crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"]},
-    # rustls' constant-time comparisons (aosmail's TLS); permissive.
+    # rustls' constant-time comparisons (post's TLS); permissive.
     {crate = "subtle", allow = ["BSD-3-Clause"]},
-    # The screen reader's view (aoskit feature "reader", module a11y): a hash for
+    # The screen reader's view (ink feature "reader", module a11y): a hash for
     # AccessKit's tree. Zlib is permissive.
     {crate = "foldhash", allow = ["Zlib"]},
 ]
@@ -24,7 +24,7 @@ exceptions = [
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
-allow-wildcard-paths = true   # the workspace's own crates (aoskit, aosagent)
+allow-wildcard-paths = true   # the workspace's own crates (ink, roster)
 
 [sources]
 unknown-registry = "deny"

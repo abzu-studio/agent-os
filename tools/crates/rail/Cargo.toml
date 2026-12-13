@@ -1,0 +1,30 @@
+[package]
+name = "rail"
+description = "Agent OS top bar: tiny Wayland layer-shell bar for Hyprland"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Every dependency is pure Rust; nothing links against system C libraries.
+[dependencies]
+# Wayland client + layer-shell. Default features off: no calloop event loop
+# and no xkbcommon (the bar never takes keyboard input).
+smithay-client-toolkit.workspace = true
+# Font rasterizer for the clock and workspace numbers.
+ab_glyph.workspace = true
+# Already pulled in by smithay-client-toolkit; used directly for poll(2)
+# and inotify (the companion app's marker).
+rustix = { workspace = true, features = ["event", "fs"] }
+wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
+# The Bluetooth indicator: pair's small D-Bus client and BlueZ model.
+pair.workspace = true
+# The battery (laptops): dial's sysfs reader and uevent watch.
+dial.workspace = true
+# Which agent is yours, and its colour.
+roster.workspace = true
+# Shared design language: springs and tints (no dependencies of its own).
+ink.workspace = true
+
+[lints]
+workspace = true

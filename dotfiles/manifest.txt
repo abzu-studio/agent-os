@@ -6,27 +6,27 @@
 # Boot files are not here: scripts/secureboot owns them.
 link  hypr/hyprland.lua                     ~/.config/hypr/hyprland.lua
 link  hypr/hypridle.conf                    ~/.config/hypr/hypridle.conf
-link  config/aosbar                         ~/.config/aosbar
+link  config/rail                         ~/.config/rail
 link  config/pipewire                       ~/.config/pipewire
-link  config/systemd/aosmix.service         ~/.config/systemd/user/aosmix.service
-link  config/systemd/aospad.socket          ~/.config/systemd/user/aospad.socket
-link  config/systemd/aospad.service         ~/.config/systemd/user/aospad.service
+link  config/systemd/fader.service         ~/.config/systemd/user/fader.service
+link  config/systemd/deck.socket          ~/.config/systemd/user/deck.socket
+link  config/systemd/deck.service         ~/.config/systemd/user/deck.service
 link  config/systemd/agent-os-daynight.service ~/.config/systemd/user/agent-os-daynight.service
 link  config/systemd/agent-os-daynight.timer ~/.config/systemd/user/agent-os-daynight.timer
-link  config/aospad                         ~/.config/aospad
+link  config/deck                         ~/.config/deck
 link  config/wofi/config                    ~/.config/wofi/config
-link  config/systemd/aosmusic.socket        ~/.config/systemd/user/aosmusic.socket                  music
-link  config/systemd/aosmusic.service       ~/.config/systemd/user/aosmusic.service                 music
-link  config/systemd/aosdrop.socket        ~/.config/systemd/user/aosdrop.socket                   airdrop
-link  config/systemd/aosdrop.service       ~/.config/systemd/user/aosdrop.service                  airdrop
-link  config/kio/aosdrop.desktop           ~/.local/share/kio/servicemenus/aosdrop.desktop         airdrop
-link  config/systemd/aoscast.socket        ~/.config/systemd/user/aoscast.socket                   cast
-link  config/systemd/aoscast.service       ~/.config/systemd/user/aoscast.service                  cast
-link  config/systemd/aosmail.socket        ~/.config/systemd/user/aosmail.socket                  mail
-link  config/systemd/aosmail.service       ~/.config/systemd/user/aosmail.service                 mail
-link  config/systemd/aosmail-sync.timer    ~/.config/systemd/user/aosmail-sync.timer              mail
-link  config/systemd/aosmail-sync.service  ~/.config/systemd/user/aosmail-sync.service            mail
-link  config/hypr/xdph.conf                ~/.config/hypr/xdph.conf                                cast
+link  config/systemd/tune.socket        ~/.config/systemd/user/tune.socket                  tune
+link  config/systemd/tune.service       ~/.config/systemd/user/tune.service                 tune
+link  config/systemd/toss.socket        ~/.config/systemd/user/toss.socket                   toss
+link  config/systemd/toss.service       ~/.config/systemd/user/toss.service                  toss
+link  config/kio/toss.desktop           ~/.local/share/kio/servicemenus/toss.desktop         toss
+link  config/systemd/beam.socket        ~/.config/systemd/user/beam.socket                   beam
+link  config/systemd/beam.service       ~/.config/systemd/user/beam.service                  beam
+link  config/systemd/post.socket        ~/.config/systemd/user/post.socket                  post
+link  config/systemd/post.service       ~/.config/systemd/user/post.service                 post
+link  config/systemd/post-sync.timer    ~/.config/systemd/user/post-sync.timer              post
+link  config/systemd/post-sync.service  ~/.config/systemd/user/post-sync.service            post
+link  config/hypr/xdph.conf                ~/.config/hypr/xdph.conf                                beam
 link  config/kitty                          ~/.config/kitty
 link  config/brave-origin-flags.conf        ~/.config/brave-origin-flags.conf
 link  config/systemd/agent-os-backup.service ~/.config/systemd/user/agent-os-backup.service       backup
@@ -54,6 +54,6 @@ copy  etc/gemini-cli/settings.json          /etc/gemini-cli/settings.json       
 copy  ../scripts/update                     /usr/local/lib/agent-os/update                          updates
 copy  etc/systemd/system/agent-os-update-boot.service /etc/systemd/system/agent-os-update-boot.service updates
 copy  etc/1password/custom_allowed_browsers /etc/1password/custom_allowed_browsers                  1password
-copy  etc/polkit-1/rules.d/50-aosdrop.rules /etc/polkit-1/rules.d/50-aosdrop.rules              airdrop
+copy  etc/polkit-1/rules.d/50-toss.rules /etc/polkit-1/rules.d/50-toss.rules              toss
 copy  etc/modules-load.d/ntsync.conf        /etc/modules-load.d/ntsync.conf                         gaming
 copy  etc/udev/rules.d/60-ntsync.rules      /etc/udev/rules.d/60-ntsync.rules                       gaming

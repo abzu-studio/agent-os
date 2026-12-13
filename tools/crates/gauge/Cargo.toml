@@ -1,0 +1,33 @@
+[package]
+name = "gauge"
+description = "Agent OS task manager: CPU, memory, GPU and processes, as a module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The shared agent registry: which processes are AI agents.
+roster.workspace = true
+
+# The window: same dependency set as pair's, so the workspace builds nothing
+# new. /proc and sysfs are read directly; NVIDIA's NVML is loaded at run time
+# (dlopen), so nothing links against a vendor library.
+[target.'cfg(target_os = "linux")'.dependencies]
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "process", "param", "thread"] }
+# The Instrument kit: renderer, theme, font, selection, sort marker and buttons.
+ink.workspace = true
+
+# macOS (the feed for the macOS app): Mach, libproc and sysctl through libc,
+# already in the lock (no new crate).
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[lints]
+workspace = true
+
+[features]
+# The screen reader's view (ink::reader); install.sh builds it while module a11y is on.
+reader = ["ink/reader"]

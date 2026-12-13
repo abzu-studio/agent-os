@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Post
+GenericName=Mail
+Keywords=Mail;
+Comment=Your agent's brief of your inbox, then one thread at a time
+Exec=post
+TryExec=post
+Icon=mail-unread
+Terminal=false
+Categories=Network;Email;

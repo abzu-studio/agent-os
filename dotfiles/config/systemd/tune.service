@@ -1,0 +1,9 @@
+# Started by tune.socket on demand. The player (mpv) runs in this unit's
+# cgroup, so stopping the service closes it too.
+[Unit]
+Description=tune YouTube Music
+Requires=tune.socket
+
+[Service]
+ExecStart=%h/.local/bin/tune serve
+Slice=app.slice

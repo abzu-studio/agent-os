@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dial
+GenericName=Settings
+Keywords=Settings;
+Comment=Display, sound, network, theme and modules
+Exec=sh -c "pkill -x dial || exec dial"
+TryExec=dial
+Icon=preferences-system
+Terminal=false
+Categories=Settings;

@@ -1,0 +1,29 @@
+# Names that changed: <kind> <old> <new>. install.sh moves an install made under the
+# old name over to the new one, then nothing of the old name is left:
+#   tool    a program in tools/crates: its units stop and go, its processes end, its
+#           config, data, state and cache folders and keyring entries move, and the
+#           saved session starts the new name (the old binary is uninstalled as usual)
+#   module  a module id: host files and the applied list take the new id
+tool    aosbar      rail
+tool    aosblue     pair
+tool    aoscast     beam
+tool    aosclip     snip
+tool    aosdrop     toss
+tool    aosinstall  seed
+tool    aoslive     glance
+tool    aosmail     post
+tool    aosmix      fader
+tool    aosmusic    tune
+tool    aospad      deck
+tool    aospal      seek
+tool    aosset      dial
+tool    aosdisplay  lumen
+tool    aostop      gauge
+tool    aosvoice    scope
+tool    aostalk     parley
+tool    aosagent    roster
+tool    keywall     backdrop
+module  music       tune
+module  cast        beam
+module  airdrop     toss
+module  mail        post

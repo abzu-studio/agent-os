@@ -22,6 +22,48 @@ ok "layers:$LAYERS(host ${HOST:-none})"
 # With scripts/snapshots set up: a snapshot to boot back to if this run breaks something.
 ! command -v snapper >/dev/null || sudo snapper -c root create -c number -d "install.sh $*" 2>/dev/null || true
 
+# Names that changed (dotfiles/renamed.txt): move an install made under the old ones.
+# Each step looks for something of the old name first, so a moved install costs nothing.
+renamed() {
+    local kind o n d u m=
+    while read -r kind o n <&3; do
+        if [[ $kind == module ]]; then
+            sed -i -E "/^MODULES=/ s/([( ])$o([ )])/\1$n\2/" "$REPO"/hosts/*/host.conf 2>/dev/null || true
+            [[ ! -f $AOS/layers ]] || sed -i -E "s/(^| )$o( |$)/\1$n\2/" "$AOS/layers"
+            continue
+        fi
+        [[ $kind == tool ]] || continue
+        for u in ~/.config/systemd/user/"$o".* ~/.config/systemd/user/"$o"-*.*; do
+            [[ -L $u || -e $u ]] || continue
+            systemctl --user stop -- "${u##*/}" 2>/dev/null || true
+            find ~/.config/systemd/user -name "${u##*/}" -delete && m=1 && ok "removed ${u##*/}"
+        done
+        pkill -xu "$USER" -- "$o" && m=1 && ok "stopped $o"
+        for d in ~/.config ~/.local/share ~/.local/state ~/.cache; do
+            if [[ -L $d/$o ]]; then rm -- "$d/$o"
+            elif [[ -d $d/$o && ! -e $d/$n ]]; then mv -- "$d/$o" "$d/$n" && ok "moved $d/$o to $n"
+            fi
+        done
+        rm -f -- ~/.local/share/kio/servicemenus/"$o".desktop "${XDG_RUNTIME_DIR:-/nonexistent}/$o"*
+        for d in /etc/polkit-1/rules.d/*-"$o".rules; do [[ ! -e $d ]] || sudo rm -- "$d"; done
+        [[ ! -f $AOS/session ]] || sed -i "s/\b$o\b/$n/g" "$AOS/session"
+        # Keyring entries (service <name>): stored again under the new name.
+        command -v secret-tool >/dev/null && secret-tool search service "$o" &>/dev/null && rekey "$o" "$n"
+    done 3<"$DOTFILES/renamed.txt"
+    [[ -z $m ]] || systemctl --user daemon-reload
+}
+# Each keyring item of service $1, stored again under service $2, then the old one cleared.
+rekey() {
+    local l k v a=() s=
+    while IFS= read -r l; do
+        if [[ $l == attribute.* ]]; then k=${l#attribute.} v=${k#* = } k=${k%% = *}; [[ $k == service ]] || a+=("$k" "$v")
+        elif [[ $l == 'secret = '* ]]; then s=${l#secret = }
+        elif [[ -z $l && -n $s ]]; then printf %s "$s" | secret-tool store --label="$2" service "$2" "${a[@]}" && secret-tool clear service "$1" "${a[@]}"; a=() s=
+        fi
+    done < <(secret-tool search --all --unlock service "$1" 2>/dev/null; echo)
+    ok "keyring: $1 is $2"
+}
+
 packages() {
     # Module "nopasswd": sudo without a password, for unattended agents. Off by default.
     local t; t=$(mktemp); sudoers > "$t"
@@ -143,15 +185,15 @@ tools() {
     for c in "$REPO"/tools/crates/*/; do
         # A crate with a "layer" file belongs to that module or hardware layer.
         [[ ! -f $c/layer ]] || on "$(<"$c/layer")" || continue
-        # A library only (aoskit) is built into the crates that use it.
+        # A library only (ink) is built into the crates that use it.
         [[ -f $c/src/main.rs ]] || continue
-        # With the a11y module, the kit tools carry the screen reader's view (aoskit::reader).
+        # With the a11y module, the kit tools carry the screen reader's view (ink::reader).
         f=()
         ! on a11y || ! grep -q '^reader = ' "$c/Cargo.toml" || f=(--features reader)
         (cd "$REPO/tools" && cargo install -q --locked --path "$c" --root "$HOME/.local" --target-dir target "${f[@]}")
         n=$(basename "$c")
         # A "group" file: the binary runs setgid to it, root-owned so it can't be swapped
-        # (aostop: group power reads the RAPL counters, see 70-rapl.rules).
+        # (gauge: group power reads the RAPL counters, see 70-rapl.rules).
         if [[ -f $c/group ]]; then
             d=$(<"$c/group")
             getent group "$d" >/dev/null || sudo groupadd -r "$d"
@@ -159,7 +201,7 @@ tools() {
             # user-writable folder (a link swapped in there would be followed).
             sudo install -o root -g "$d" -m 2755 -T -- "$REPO/tools/target/release/$n" ~/.local/bin/"$n"
         fi
-        # A crate that is also a cdylib ships a LADSPA plugin (aosmix's engine).
+        # A crate that is also a cdylib ships a LADSPA plugin (fader's engine).
         # Its engine (the $n service) keeps the plugin and graph it started with:
         # restart it when either is newer, unless a game is running.
         if grep -q cdylib "$c/Cargo.toml"; then
@@ -257,6 +299,7 @@ units() {
 }
 
 (( $# )) || set -- packages links tools units
+renamed
 for step; do
     case $step in packages|links|tools|units) "$step" ;; *) die "unknown step: $step" ;; esac
 done
@@ -265,6 +308,6 @@ done
 if (( $# == 4 )) && on welcome && [[ -s $AOS/layers && " $(<"$AOS/layers") " != *" welcome "* ]]; then
     touch "$AOS/welcome-done"
 fi
-# What a full run applied, so Settings can tell a module change still waiting for it.
+# What a full run applied, so Dial can tell a module change still waiting for it.
 (( $# < 4 )) || echo "$LAYERS" > "$AOS/layers"
 (( $# < 4 )) || ok "Agent OS is installed. Reboot and log in; Super+H lists every keybind."

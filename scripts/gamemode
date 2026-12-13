@@ -8,10 +8,10 @@
 #   - the user's background.slice is frozen (work started with
 #     `systemd-run --user --slice=background.slice`, or by uwsm as background)
 # Everything goes back as it was when the game exits, or this is stopped.
-# $XDG_RUNTIME_DIR/aosgame holds the game's name meanwhile (the companion app shows it).
+# $XDG_RUNTIME_DIR/agent-os-game holds the game's name meanwhile (the companion app shows it).
 set -uo pipefail
 pid=${1:?usage: gamemode <pid> [name]}
-state=${XDG_RUNTIME_DIR:-/tmp}/aosgame power=${0%/*}/power
+state=${XDG_RUNTIME_DIR:-/tmp}/agent-os-game power=${0%/*}/power
 exec 9>"$state.lock"; flock -n 9 || exit 0
 [[ -d /proc/$pid ]] || exit 0
 

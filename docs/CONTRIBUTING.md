@@ -21,7 +21,7 @@ so it has to work on machines that aren't yours. Read
 - **Arch native.** pacman first, then the AUR. Every package is listed in `packages/`;
   an AUR package is pinned to a reviewed commit ([supply chain](supply-chain.md)).
 - **The companion app is part of every feature.** A desktop feature lands on its
-  `aospad` tab in the same pull request, or gets one.
+  `deck` tab in the same pull request, or gets one.
 - **No leftovers.** Whatever a change replaces (code, packages, configs, units,
   binaries) is removed in the same pull request.
 - **Nothing personal.** No user names, home paths, IPs, time zones, monitor
@@ -65,7 +65,7 @@ and desktop screenshots as an artifact. There it measures the idle desktop with
 ## Commits and pull requests
 
 - **Title:** `area: what changes`, imperative and specific, e.g.
-  `aosmix: add a mute key` or `install: skip the AUR when offline`. The area
+  `fader: add a mute key` or `install: skip the AUR when offline`. The area
   is a crate, `hypr`, `install`, `themes`, `docs`, `ci` and so on.
 - **Description:** what changes for someone running Agent OS and why, written
   for a reader who wasn't in the discussion. Fill in the template.

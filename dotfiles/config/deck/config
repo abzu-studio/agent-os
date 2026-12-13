@@ -1,0 +1,33 @@
+# deck: the companion app's tabs. Linked to ~/.config/deck/config.
+# Each module is on or off. An off module serves nothing and runs nothing;
+# an on module starts only while the companion app has its tab open.
+# A module's tab (music, airdrop) shows only where that module is installed.
+# Takes effect on the next connection (deck exits a minute after the last).
+
+# The first-run setup, step by step; shows only until it is finished (module "welcome")
+setup = on
+# At a glance: agents and their asks, CPU and memory, the desktop, notifications
+home = on
+fader = on
+gauge = on
+pair = on
+# Voice control; needs the "claude" module (scope)
+scope = on
+desktop = on
+# YouTube Music; needs the "tune" module (tune)
+tune = on
+# Clipboard history and screenshots (snip)
+snip = on
+# The command palette's apps, windows, settings, keybinds and files (seek)
+seek = on
+dial = on
+# Notifications and AI agent sessions; needs glance running (it is in the base)
+glance = on
+# System snapshots and boot rollback; needs scripts/snapshots
+snapshots = on
+# AirDrop with iPhones, iPads and Macs; needs the "toss" module (toss)
+toss = on
+# Recording and streaming; needs the "beam" module (beam)
+beam = on
+# Mail, agent first: the brief and one thread at a time; needs the "post" module (post)
+post = on

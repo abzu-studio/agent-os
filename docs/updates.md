@@ -10,13 +10,13 @@ agent-os update check      # just list what an update would change
 agent-os update rollback   # put back the versions from before the last update
 ```
 
-Settings (**Super+I**, Updates) and the companion app's Settings tab show what
+Dial (**Super+I**, Updates) and the companion app's Dial tab show what
 is waiting, with Agent OS's changes and every package's old and new version,
 and run the same commands. The top bar shows an arrow while an update is
 ready (with a dot), once a restart is due (accent) or when the last one failed
 or was rolled back (yellow).
 
-Turn it on in Settings (Modules) or in your host file, then run `install.sh`:
+Turn it on in Dial (Modules) or in your host file, then run `install.sh`:
 
 ```sh
 MODULES=(updates)
@@ -57,7 +57,7 @@ Hyprland reports each start (`update booted`); at boot,
 `agent-os-update-boot.service` counts boots that never got there. On the third
 start without a desktop, before the login screen, it reinstalls the earlier
 package versions from pacman's cache, moves Agent OS back to its earlier
-commit and restarts. Settings says it happened.
+commit and restarts. Dial says it happened.
 
 Reinstalling packages, rather than copying files back, runs every package's
 hooks again, so the initramfs and the kernels on `/boot` match the system.

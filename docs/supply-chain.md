@@ -13,7 +13,7 @@ key is missing.
 
 `agent-os update` installs a release only if its tag verifies against the
 `release-signers` file of the checkout you already have, so a forged tag, or one
-signed by a key that a release didn't hand over first, is refused. Settings and
+signed by a key that a release didn't hand over first, is refused. Dial and
 the companion app show whether the waiting release is signed. Nothing extra is
 installed for this: git and OpenSSH verify it.
 

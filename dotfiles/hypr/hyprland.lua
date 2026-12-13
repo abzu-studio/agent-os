@@ -14,7 +14,7 @@ hl.monitor({
 
 -- Every screen at its native resolution and fastest refresh rate: "preferred" is the
 -- EDID's pick, often 60 Hz (or 100 on some 165 Hz monitors). New screens go to the
--- right of the others. A screen with its own block keeps it: Settings > Display
+-- right of the others. A screen with its own block keeps it: Dial > Display
 -- writes one to hosts/<name>/hypr.lua, which loads at the end of this file.
 local own, monitor = {}, hl.monitor
 hl.monitor = function(rule)
@@ -43,9 +43,9 @@ end
 -- Set programs that you use
 local terminal    = "kitty"
 local fileManager = "dolphin"
--- Command palette (aospal): apps, windows, settings, keybinds, files, ask your agent.
+-- Command palette (seek): apps, windows, settings, keybinds, files, ask your agent.
 -- A second press closes it. "apps" opens it on the Apps filter.
-local palette     = "pkill -x aospal || " .. os.getenv("HOME") .. "/.local/bin/aospal"
+local palette     = "pkill -x seek || " .. os.getenv("HOME") .. "/.local/bin/seek"
 
 
 -------------------
@@ -57,19 +57,19 @@ local palette     = "pkill -x aospal || " .. os.getenv("HOME") .. "/.local/bin/a
 -- Polkit agent: password prompts for GUI apps (1Password unlock, udisks, ...)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosbar")
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/rail")
     -- Live activities: floating now-playing cards; idle on D-Bus until something plays
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aoslive")
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/glance")
     -- Wallpaper listing the live keybinds; redraws itself on config reload
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall")
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/backdrop")
     -- Mixer: re-apply faders, mutes and routes, then exit
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosmix --restore")
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/fader --restore")
     -- Idle: lock, then screens off (dotfiles/hypr/hypridle.conf); ~4 MB, asleep until idle
     hl.exec_cmd("hypridle")
-    -- Clipboard history: wl-paste sleeps on Wayland and runs aosclip once per copy
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosclip watch")
-    -- Night light (Settings > Display): holds the colour transform; exits at once when off
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosdisplay night")
+    -- Clipboard history: wl-paste sleeps on Wayland and runs snip once per copy
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/snip watch")
+    -- Night light (Dial > Display): holds the colour transform; exits at once when off
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/lumen night")
     -- Booted from a snapshot (scripts/snapshots): offer to keep it. Exits at once otherwise.
     hl.exec_cmd("command -v limine-snapper-restore >/dev/null && limine-snapper-restore --notify")
 end)
@@ -153,7 +153,7 @@ hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1} 
 -- Default springs
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
 -- Instrument: a quick, critically damped spring (no overshoot), the feel of the
--- aoskit controls (aoskit::MOVE), for everything that opens or moves.
+-- ink controls (ink::MOVE), for everything that opens or moves.
 hl.curve("instrument",     { type = "spring", mass = 1, stiffness = 420,      damping = 41 })
 
 -- Open and close snap in and settle (a slight popin, no bounce); moves and resizes
@@ -195,7 +195,7 @@ hl.config({
 
 hl.config({
     misc = {
-        -- keywall draws the wallpaper, so skip rendering Hyprland's own
+        -- backdrop draws the wallpaper, so skip rendering Hyprland's own
         force_default_wallpaper = 0,
         disable_hyprland_logo   = true,
         -- Adaptive sync (FreeSync/G-Sync Compatible) only for fullscreen apps such as
@@ -294,17 +294,17 @@ hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/theme"), { description = "Pick theme" })
 -- Light/dark by hand, held until the next scheduled switch (scripts/daynight)
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/daynight toggle"), { description = "Light / dark mode" })
--- Wallpaper: Depth or the keybinds (keywall redraws when the choice changes)
-hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/keywall toggle"), { description = "Switch wallpaper: Depth / keybinds" })
+-- Wallpaper: Depth or the keybinds (backdrop redraws when the choice changes)
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/backdrop toggle"), { description = "Switch wallpaper: Depth / keybinds" })
 
--- Settings (agent-os/tools/crates/aosset): display, sound, network, theme, modules
-hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x aosset || " .. os.getenv("HOME") .. "/.local/bin/aosset"), { description = "Settings" })
+-- Dial (agent-os/tools/crates/dial): display, sound, network, theme, modules
+hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("pkill -x dial || " .. os.getenv("HOME") .. "/.local/bin/dial"), { description = "Dial" })
 
 -- Lock screen (scripts/lock, themes/templates/hyprlock.conf); hypridle locks on its own after 5 minutes
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/agent-os/repo/scripts/lock"), { description = "Lock screen" })
 
--- Your AI agent (aosagent: Settings > Agent picks it): its desktop app, else a terminal
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/aosagent open"), { description = "Open your AI agent" })
+-- Your AI agent (roster: Dial > Agent picks it): its desktop app, else a terminal
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/roster open"), { description = "Open your AI agent" })
 
 -- Modules: one shared workspace (name:modules) where module apps sit side by
 -- side like a dashboard, left to right in this order, each column as wide as
@@ -313,7 +313,7 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/aos
 -- module started first, closed or restarted; any other window gets weight 1 at
 -- the end. Super+` goes there; arriving starts any module that isn't running.
 -- Modules open there silently, so a restart never pulls you away.
-local modules, rank = { { "aosmix", 2 }, { "aostop", 1 }, { "aosblue", 1 }, { "aostalk", 1 } }, {}
+local modules, rank = { { "fader", 2 }, { "gauge", 1 }, { "pair", 1 }, { "parley", 1 } }, {}
 for i, m in ipairs(modules) do rank[m[1]] = i end
 hl.layout.register("modules", {
     recalculate = function(ctx)
@@ -348,7 +348,7 @@ end)
 -- floating ones at their place and size. The list (~/.config/agent-os/session: workspace,
 -- floating, position, size, command line) is written here in Lua, no extra process: when
 -- a window opens or changes workspace, and at shutdown. Games and modules are left out
--- (modules return with their workspace). Settings > Session turns it off (session-off).
+-- (modules return with their workspace). Dial > Session turns it off (session-off).
 local aos = os.getenv("HOME") .. "/.config/agent-os/"
 local function exists(p) local f = io.open(p) if f then f:close() end return f ~= nil end
 local function saveSession(atExit)
@@ -423,8 +423,8 @@ hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }), { descr
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true, description = "Drag window" })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Resize window" })
 
--- Clipboard and screenshots (aosclip): saved to Pictures/Screenshots and copied
-local clip = os.getenv("HOME") .. "/.local/bin/aosclip "
+-- Clipboard and screenshots (snip): saved to Pictures/Screenshots and copied
+local clip = os.getenv("HOME") .. "/.local/bin/snip "
 hl.bind(mainMod .. " + CTRL + V", hl.dsp.exec_cmd(clip .. "pick"),        { description = "Clipboard history" })
 hl.bind("Print",                  hl.dsp.exec_cmd(clip .. "shot"),        { description = "Screenshot a region" })
 hl.bind("SHIFT + Print",          hl.dsp.exec_cmd(clip .. "shot screen"), { description = "Screenshot the screen" })
@@ -432,7 +432,7 @@ hl.bind("CTRL + Print",           hl.dsp.exec_cmd(clip .. "ocr"),         { desc
 hl.bind(mainMod .. " + Print",    hl.dsp.exec_cmd(clip .. "ask"),         { description = "Ask your AI agent about a region" })
 
 -- Brightness keys: every screen, a laptop panel through logind and a monitor over DDC/CI
-local display = os.getenv("HOME") .. "/.local/bin/aosdisplay "
+local display = os.getenv("HOME") .. "/.local/bin/lumen "
 hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd(display .. "bright +5"), { locked = true, repeating = true, description = "Brightness up" })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(display .. "bright -5"), { locked = true, repeating = true, description = "Brightness down" })
 
@@ -442,8 +442,8 @@ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO
 hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true , description = "Mute audio" })
 hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true , description = "Mute mic" })
 
--- Media keys drive the player on the top live-activity card (aoslive), phones over Bluetooth included
-local live = os.getenv("HOME") .. "/.local/bin/aoslive "
+-- Media keys drive the player on the top live-activity card (glance), phones over Bluetooth included
+local live = os.getenv("HOME") .. "/.local/bin/glance "
 hl.bind("XF86AudioNext",  hl.dsp.exec_cmd(live .. "next"),       { locked = true , description = "Next track" })
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })
 hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd(live .. "play-pause"), { locked = true , description = "Play / pause" })

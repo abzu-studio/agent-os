@@ -35,7 +35,8 @@ update can be undone from the boot menu.
   D-Bus, path or device activation) and exits when idle. The top bar idles at
   about 4 MB and wakes once a minute.
 - **A desktop of small Rust tools.** Top bar, command palette, notification
-  center, Settings, mixer, Bluetooth, task manager and clipboard, each
+  center, settings, mixer, Bluetooth, task manager and clipboard (rail, seek, glance,
+  dial, fader, pair, gauge, snip), each
   software-rendered with no toolkit and built with LTO.
 - **Undo anything.** A btrfs snapshot before every update and install, each
   one bootable from the boot menu, updates that roll themselves back if the
@@ -84,7 +85,7 @@ player and agent cards (they stay in the bar and the center).
 <tr>
 <td>
 
-**Settings.** **Super+I**: display (brightness, resolution, refresh rate,
+**Dial.** **Super+I**: display (brightness, resolution, refresh rate,
 scale, adaptive sync, HDR, night light), sound, network, power, theme,
 accessibility, session restore, backups, updates, your agent and modules, saved to your machine's host file so a
 reinstall gets them back.
@@ -98,13 +99,13 @@ priority, noise suppression, EQ and per-app routing.
 </td>
 </tr>
 <tr>
-<td><img src="docs/media/settings.png" alt="Settings in the light theme, open on Display: night light, brightness, resolution, refresh rate, scale, adaptive sync and HDR"></td>
-<td><img src="docs/media/mixer.png" alt="aosmix, the mixer"></td>
+<td><img src="docs/media/settings.png" alt="Dial in the light theme, open on Display: night light, brightness, resolution, refresh rate, scale, adaptive sync and HDR"></td>
+<td><img src="docs/media/mixer.png" alt="fader, the mixer"></td>
 </tr>
 <tr>
 <td>
 
-**Updates that undo themselves.** One command, Settings or the companion
+**Updates that undo themselves.** One command, Dial or the companion
 app: a snapshot first, the signed release's changelog and the packages, and
 if the desktop doesn't start afterwards, the earlier versions come back by
 themselves.
@@ -119,8 +120,8 @@ machine's power draw.
 </td>
 </tr>
 <tr>
-<td><img src="docs/media/updates.png" alt="Settings open on Updates: a signed release and four packages ready, with Update now, Check now and Roll back"></td>
-<td><img src="docs/media/task.png" alt="aostop, the task manager, with agent shares in the CPU, memory and GPU graphs and total power"></td>
+<td><img src="docs/media/updates.png" alt="Dial open on Updates: a signed release and four packages ready, with Update now, Check now and Roll back"></td>
+<td><img src="docs/media/task.png" alt="gauge, the task manager, with agent shares in the CPU, memory and GPU graphs and total power"></td>
 </tr>
 </table>
 
@@ -131,7 +132,7 @@ companion app follow the theme, on a schedule or with **Super+Shift+T**.
 
 **Depth, the wallpaper.** The theme's accent as two low glows under a hairline grid,
 drawn at your screen's exact resolution with no image file, and recoloured
-with every theme. **Super+Shift+W**, Settings or the companion app switch it
+with every theme. **Super+Shift+W**, Dial or the companion app switch it
 to the live keybinds and back.
 
 ![The Depth wallpaper in the dark and light themes](docs/media/wallpaper.jpg)
@@ -139,26 +140,26 @@ to the live keybinds and back.
 **The companion app.** Every desktop module as a touch surface. Each tab is a
 module you can switch off, and runs nothing on the desktop until it is opened:
 Activity, Mixer, Task, Bluetooth, AirDrop, Voice, Desktop, Music, Clipboard,
-Palette, Settings and Snapshots.
+Palette, Dial and Snapshots.
 
-![A tour of the companion app: Activity, AirDrop, Palette, Settings and Snapshots](docs/media/companion-tour.gif)
+![A tour of the companion app: Activity, AirDrop, Palette, Dial and Snapshots](docs/media/companion-tour.gif)
 
 | | |
 |---|---|
-| ![The companion app's Settings tab in light mode, open on Display](docs/media/companion.png) | ![The companion app's Activity tab in light mode, and the AirDrop, Updates and Snapshots tabs in dark mode](docs/media/companion-tabs.png) |
+| ![The companion app's Dial tab in light mode, open on Display](docs/media/companion.png) | ![The companion app's Glance tab in light mode, and the AirDrop, Updates and Snapshots tabs in dark mode](docs/media/companion-tabs.png) |
 
 **And the rest.** **Print** captures a region, **Ctrl+Print** copies the text
 in it, and **Super+Print** asks your agent about it; **Super+Ctrl+V** is the
 clipboard history. Apps reopen on their workspaces at the next login. With
 the `gaming` module, a fullscreen game switches the machine to its
 performance profile and pauses background work until it exits. With
-`airdrop`, iPhones, iPads and Macs nearby send to the desktop and receive
+`toss`, iPhones, iPads and Macs nearby send to the desktop and receive
 from it.
 
 | | |
 |---|---|
-| ![Power settings](docs/media/power.png) **Power** (module `power`): profiles and sleep when idle, here in the light theme | ![Bluetooth](docs/media/bluetooth.png) **aosblue**, Bluetooth, here in the light theme |
-| ![Keybinds](tools/crates/keywall/preview.png) **keywall**, the keybind wallpaper, one key from Depth | ![Voice](tools/crates/aosvoice/preview.png) **aosvoice**, speaking a reply |
+| ![Power settings](docs/media/power.png) **Power** (module `power`): profiles and sleep when idle, here in the light theme | ![Bluetooth](docs/media/bluetooth.png) **pair**, Bluetooth, here in the light theme |
+| ![Keybinds](tools/crates/backdrop/preview.png) **backdrop**, the keybind wallpaper, one key from Depth | ![Voice](tools/crates/scope/preview.png) **scope**, speaking a reply |
 
 Every tool is documented in [`tools/`](tools/README.md).
 
@@ -185,21 +186,21 @@ reboot
 
 **First steps.** Log in at the ly screen. The first login opens a short
 setup (Wi-Fi, your AI agent, modules, light or dark, the companion app,
-backups); skip it any time, and change everything later in Settings. Then:
+backups); skip it any time, and change everything later in Dial. Then:
 
 | Keys | Does |
 |---|---|
 | **Super+K** | Command palette (**Super+R** opens it on apps) |
 | **Super+Space** | Talk to Agent OS |
 | **Super+H** | Every keybind |
-| **Super+I** | Settings |
+| **Super+I** | Dial |
 | **Super+N** | Notification center |
 | **Super+Shift+N** | Show or hide the live cards |
 | **Super+Shift+W** | Wallpaper: Depth or the keybinds |
 | **Super+L** | Lock (also after 5 idle minutes, never under a fullscreen game or video) |
 
-To pair the companion app, open the address in Settings, Companion (or
-`aospad url`) on your tablet or laptop and type the code the desktop shows.
+To pair the companion app, open the address in Dial, Companion (or
+`deck url`) on your tablet or laptop and type the code the desktop shows.
 
 **Update** with `agent-os update` (module `updates`: a snapshot first, a
 changelog, and rollback if the desktop stops starting; see
@@ -209,7 +210,7 @@ and safe to re-run at any time; it never touches the bootloader.
 
 ## Modules and hosts
 
-Optional features are modules. Turn them on in Settings (**Super+I**,
+Optional features are modules. Turn them on in Dial (**Super+I**,
 Modules), or in a host file, `hosts/<name>/host.conf`, picked once:
 
 ```sh
@@ -225,13 +226,13 @@ AOS_HOST=my-pc ~/agent-os/install.sh   # remembered for later runs
 |---|---|
 | `welcome` | The first-run setup at the first login, on the desktop and in the companion app. On by default |
 | `gaming` | Low-latency game rules (tearing, direct scanout), NTSYNC, auto game mode (performance profile while a game runs), Epic Games Launcher; optional [anti-cheat boot](docs/gaming.md) |
-| `updates` | One-command updates (`agent-os update`, Settings, the companion app) with a snapshot first, a changelog, a daily check and a bar indicator; rolls itself back if the desktop doesn't start after it ([guide](docs/updates.md)) |
-| `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Settings; `scripts/backup restore` after a reinstall |
-| `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Settings, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |
-| `music` | YouTube Music without a browser (`aosmusic`, **Super+Y**, companion tab) |
-| `mail` | [Mail](tools/crates/aosmail/README.md), agent first: **Super+O** opens a brief of what needs you, then one thread at a time, all mail with search one key away; your agent briefs and drafts when you ask, you hold to send, nothing goes out on its own. IMAP/SMTP, Gmail and Outlook sign-in, passwords in the keyring, companion tab |
-| `cast` | [Cast](tools/crates/aoscast/README.md): record the screen and stream live (RTMP, RTMPS, SRT) on the GPU's own encoder (NVENC, VA-API), both at once; **Super+Shift+R** records, **Super+Shift+L** goes live, **Super+Shift+M** marks, **Super+Shift+C** switches scenes (screen, camera, image and colour layouts drawn on the GPU), also from the palette; it marks and switches scenes on its own as your agent works, can show the agent's live state on the video, and cuts highlight clips from the marks, REC/LIVE in the bar, companion tab. One CLI your agent can drive, and marks for the moments that matter |
-| `airdrop` | [AirDrop](tools/crates/aosdrop/README.md) with iPhones, iPads and Macs nearby, both ways: receive for 10 minutes with Accept/Decline, send from Dolphin's right-click menu, companion tab. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) |
+| `updates` | One-command updates (`agent-os update`, Dial, the companion app) with a snapshot first, a changelog, a daily check and a bar indicator; rolls itself back if the desktop doesn't start after it ([guide](docs/updates.md)) |
+| `backup` | Encrypted daily [restic](https://restic.net) backups of your home folder, Secure Boot keys and saved networks, to a drive, a server or the cloud. Set up and run from Dial; `scripts/backup restore` after a reinstall |
+| `power` | Power profiles (saver, balanced, performance) and sleep when idle, from Dial, the bar's gauge or the companion app, with no daemon ([guide](docs/power.md)) |
+| `tune` | YouTube Music without a browser (`tune`, **Super+Y**, companion tab) |
+| `post` | [Post](tools/crates/post/README.md), agent first: **Super+O** opens a brief of what needs you, then one thread at a time, all mail with search one key away; your agent briefs and drafts when you ask, you hold to send, nothing goes out on its own. IMAP/SMTP, Gmail and Outlook sign-in, passwords in the keyring, companion tab |
+| `beam` | [Beam](tools/crates/beam/README.md): record the screen and stream live (RTMP, RTMPS, SRT) on the GPU's own encoder (NVENC, VA-API), both at once; **Super+Shift+R** records, **Super+Shift+L** goes live, **Super+Shift+M** marks, **Super+Shift+C** switches scenes (screen, camera, image and colour layouts drawn on the GPU), also from the palette; it marks and switches scenes on its own as your agent works, can show the agent's live state on the video, and cuts highlight clips from the marks, REC/LIVE in the bar, companion tab. One CLI your agent can drive, and marks for the moments that matter |
+| `toss` | [Toss](tools/crates/toss/README.md): AirDrop with iPhones, iPads and Macs nearby, both ways: receive for 10 minutes with Accept/Decline, send from Dolphin's right-click menu, companion tab. Needs a [supported Wi-Fi card](https://github.com/t4t5/owly#supported-hardware) |
 | `1password` | 1Password app, CLI and SSH agent for ssh and git ([guide](docs/1password.md)) |
 | `a11y` | Accessibility: larger text, high contrast, reduced motion and colour-blind safe colours in every Agent OS tool, GTK app and the companion app, and the Orca screen reader (**Super+Alt+S**). Every panel works from the keyboard ([guide](docs/accessibility.md)) |
 | `nopasswd` | sudo without a password, for unattended agents. Off by default; understand the risk first |
@@ -241,7 +242,7 @@ NVIDIA driver for the card's generation (open modules, driver 580 for GTX 10
 and older, or nouveau), AMD and Intel GPUs, hybrid laptops, CPU microcode,
 every screen at its fastest refresh rate, and on laptops the battery and lid.
 Nothing for hardware you don't have is installed. A host can override monitors
-in `hosts/<name>/hypr.lua` (Settings writes it for you); see
+in `hosts/<name>/hypr.lua` (Dial writes it for you); see
 [`hosts/workstation`](hosts/workstation) for an example. With no host, you get
 the distro defaults.
 
@@ -258,7 +259,7 @@ Not automated: downloading the Epic Games Launcher AppImage to
   it to the desktop (`scripts/vmtest`), as CI does on every change.
 - **Performance.** `scripts/perf` shows what the idle desktop costs. CI fails any
   change that goes over the [performance budgets](docs/performance.md).
-- **Updates.** `agent-os update`, or Settings, Updates. `agent-os update
+- **Updates.** `agent-os update`, or Dial, Updates. `agent-os update
   rollback` puts the earlier versions back. See [Updates](docs/updates.md).
 - **Rollback.** Restart and pick a snapshot under *Snapshots* in the boot menu.
   See [Snapshots](docs/snapshots.md).
@@ -293,7 +294,7 @@ and companion app. Quiet weeks are skipped. See
 [Releases](https://github.com/abzu-studio/agent-os/releases).
 
 Every tool also ships on its own: `abzu-studio/mini-releases-<tool>` (for
-example [mini-releases-aosmix](https://github.com/abzu-studio/mini-releases-aosmix))
+example [mini-releases-fader](https://github.com/abzu-studio/mini-releases-fader))
 mirrors its folder, with its page and a signed x86-64 build whenever it
 changed in a release.
 

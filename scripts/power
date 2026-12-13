@@ -11,7 +11,7 @@
 # A profile sets the ACPI platform profile (the firmware's fan and power limits) and every
 # CPU's energy/performance preference (intel_pstate, amd-pstate). Admins (wheel) may write
 # both (etc/tmpfiles.d/power.conf); what a machine lacks is skipped.
-# $XDG_RUNTIME_DIR/aospower holds the profile in use for the bar; aosgame, a game running.
+# $XDG_RUNTIME_DIR/agent-os-power holds the profile in use for the bar; agent-os-game, a game running.
 set -uo pipefail
 conf=~/.config/agent-os/power run=${XDG_RUNTIME_DIR:-/tmp}
 profiles=(power-saver balanced performance) prof='' mins=''
@@ -38,7 +38,7 @@ apply() {
     return 0
 }
 # The saved profile, unless a game holds performance (game mode applies it when the game exits).
-use() { [[ -e $run/aosgame ]] || apply "$prof"; module && echo "$prof" >"$run/aospower"; }
+use() { [[ -e $run/agent-os-game ]] || apply "$prof"; module && echo "$prof" >"$run/agent-os-power"; }
 case ${1-} in
     '') echo "$prof $mins" ;;
     set) [[ " ${profiles[*]} " == *" ${2-} "* ]] || { echo "power: no profile '${2-}' (${profiles[*]})" >&2; exit 2; }
@@ -48,6 +48,6 @@ case ${1-} in
     sleep) [[ ${2-} =~ ^(0|15|30|60)$ ]] || { echo "power: sleep 0, 15, 30 or 60 (minutes)" >&2; exit 2; }
            mins=$2; save ;;
     apply) if [[ -n ${2-} ]]; then apply "$2"; else use; fi ;;
-    idle) module && [[ ${2-} == "$mins" && ! -e $run/aosgame ]] && exec systemctl suspend ;;
+    idle) module && [[ ${2-} == "$mins" && ! -e $run/agent-os-game ]] && exec systemctl suspend ;;
     *) sed -n '2,10s/^# \?//p' "$0"; exit 2 ;;
 esac

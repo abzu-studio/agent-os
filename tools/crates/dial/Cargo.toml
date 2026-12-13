@@ -1,0 +1,31 @@
+[package]
+name = "dial"
+description = "Agent OS settings: display, sound, network, theme and modules, as a module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The panel reuses the other modules' stack, so the workspace builds nothing new.
+# The library is what the panel and the companion app's settings tab share.
+[dependencies]
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event", "net"] }
+ink = { workspace = true, features = ["shm"] }
+# The Agent section: which AI agents are installed, and which one is yours.
+roster.workspace = true
+# Sound: the mixer's own device picks (its output and microphone).
+fader.workspace = true
+# Hyprland's monitor list is JSON; already in the workspace (scope).
+serde_json.workspace = true
+# Night light (lumen): Hyprland's colour transform protocol; already in
+# the workspace (rail).
+wayland-protocols-hyprland = { version = "1.2", features = ["client"] }
+
+[lints]
+workspace = true
+
+[features]
+# The screen reader's view (ink::reader); install.sh builds it while module a11y is on.
+reader = ["ink/reader"]

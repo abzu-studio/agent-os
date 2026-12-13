@@ -1,5 +1,5 @@
 -- Module "a11y": accessibility (scripts/a11y). Read at every reload, so a change in
--- Settings lands at once: reduced motion turns Hyprland's animations off; high contrast
+-- Dial lands at once: reduced motion turns Hyprland's animations off; high contrast
 -- frames the focused window in the accent, so the keyboard's focus is always seen.
 local home = os.getenv("HOME")
 local a11y = home .. "/.config/agent-os/repo/scripts/a11y "

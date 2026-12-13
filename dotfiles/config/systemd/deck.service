@@ -1,0 +1,9 @@
+# Started by deck.socket on demand. The marker is rail's "companion connected".
+[Unit]
+Description=deck companion app
+Requires=deck.socket
+
+[Service]
+ExecStart=%h/.local/bin/deck
+ExecStopPost=/usr/bin/rm -f %t/deck
+Slice=session.slice

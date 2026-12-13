@@ -1,0 +1,15 @@
+# tune: YouTube Music for Agent OS (tools/crates/tune), module "tune".
+# systemd holds the socket and starts tune.service on the first command
+# (companion tab, SUPER+Y, `tune ...`). mpv behind it starts on the first song
+# and quits after ten idle minutes; then the service exits.
+[Unit]
+Description=tune YouTube Music control socket
+
+[Socket]
+ListenStream=%t/tune.sock
+SocketMode=0600
+# No stale socket file once the unit stops (clients would see a dead socket).
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

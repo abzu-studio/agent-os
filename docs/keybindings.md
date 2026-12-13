@@ -11,7 +11,7 @@ The keybinds wallpaper (**Super+Shift+W**) keeps them on screen.
 | **Super+K** | Command palette: apps, windows, settings, keybinds, files, ask your agent |
 | **Super+R** | The palette on its app list |
 | **Super+H** | Every keybind (press again or Esc to close) |
-| **Super+I** | Settings |
+| **Super+I** | Dial |
 | **Super+Q** | Terminal |
 | **Super+E** | File manager |
 | **Super+L** | Lock the screen |
@@ -82,8 +82,8 @@ The keybinds wallpaper (**Super+Shift+W**) keeps them on screen.
 
 | Keys | Module | Does |
 |---|---|---|
-| **Super+O** | `mail` | Mail: the brief, then one thread at a time; Tab for all mail, ? for its keys |
-| **Super+Y** | `music` | YouTube Music: your feed, search and play |
+| **Super+O** | `post` | Post, mail: the brief, then one thread at a time; Tab for all mail, ? for its keys |
+| **Super+Y** | `tune` | Tune, YouTube Music: your feed, search and play |
 | **Super+Shift+Space** | `1password` | 1Password quick access |
 | **Super+Shift+P** | `1password` | Open 1Password |
 

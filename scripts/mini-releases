@@ -19,12 +19,12 @@ cd "$(git rev-parse --show-toplevel)"   # the checkout it runs in, which may be 
 
 # Not the installer (layer iso): it only runs inside the installer image.
 tools() { for c in tools/crates/*/; do [[ -f $c/README.md && -f $c/src/main.rs && $(cat "$c/layer" 2>/dev/null) != iso ]] && basename "$c"; done; }
-# The tool's sources and the workspace crates it links (aoskit, aosblue...).
+# The tool's sources and the workspace crates it links (ink, pair...).
 paths() {
     echo "tools/crates/$1" tools/Cargo.lock
     [[ ! -d tools/crates/$1/macos ]] || echo tools/macos   # the macOS app's shared kit
     # The agent list built into the registry.
-    [[ $1 != aosagent ]] && ! grep -q '^aosagent' "tools/crates/$1/Cargo.toml" || echo dotfiles/agents.txt
+    [[ $1 != roster ]] && ! grep -q '^roster' "tools/crates/$1/Cargo.toml" || echo dotfiles/agents.txt
     grep -oP '^\s*\K[\w-]+(?=\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true)' "tools/crates/$1/Cargo.toml" |
         while read -r d; do [[ -d tools/crates/$d ]] && echo "tools/crates/$d"; done
 }

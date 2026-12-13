@@ -70,73 +70,73 @@ dependencies = [
 ]
 
 [[package]]
-name = "aosagent"
+name = "roster"
 version = "0.1.0"
 
 [[package]]
-name = "aosbar"
+name = "rail"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aosblue",
- "aoskit",
- "aosset",
+ "roster",
+ "pair",
+ "ink",
+ "dial",
  "rustix",
  "smithay-client-toolkit",
  "wayland-protocols-hyprland",
 ]
 
 [[package]]
-name = "aosblue"
+name = "pair"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aoskit",
+ "ink",
  "rustix",
  "smithay-client-toolkit",
 ]
 
 [[package]]
-name = "aoscast"
+name = "beam"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aoskit",
+ "ink",
  "gio",
  "gstreamer",
 ]
 
 [[package]]
-name = "aosclip"
+name = "snip"
 version = "0.1.0"
 dependencies = [
- "aosagent",
+ "roster",
 ]
 
 [[package]]
-name = "aosdrop"
+name = "toss"
 version = "0.1.0"
 dependencies = [
- "aosblue",
+ "pair",
  "rustix",
  "serde_json",
 ]
 
 [[package]]
-name = "aosinstall"
+name = "seed"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aoskit",
- "aosset",
+ "ink",
+ "dial",
  "rustix",
  "smithay-client-toolkit",
  "xkbcommon",
 ]
 
 [[package]]
-name = "aoskit"
+name = "ink"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -147,13 +147,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "aoslive"
+name = "glance"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aosblue",
- "aoskit",
+ "roster",
+ "pair",
+ "ink",
  "rustix",
  "serde_json",
  "smithay-client-toolkit",
@@ -163,12 +163,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "aosmail"
+name = "post"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aoskit",
+ "roster",
+ "ink",
  "ring",
  "rustix",
  "rustls",
@@ -179,43 +179,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "aosmix"
+name = "fader"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aoskit",
+ "ink",
  "pulseaudio",
  "rustix",
  "smithay-client-toolkit",
 ]
 
 [[package]]
-name = "aosmusic"
+name = "tune"
 version = "0.1.0"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
-name = "aospad"
+name = "deck"
 version = "0.1.0"
 dependencies = [
- "aosblue",
- "aosclip",
- "aoskit",
- "aosmix",
- "aosset",
+ "pair",
+ "snip",
+ "ink",
+ "fader",
+ "dial",
  "rustix",
 ]
 
 [[package]]
-name = "aospal"
+name = "seek"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aosclip",
- "aoskit",
+ "roster",
+ "snip",
+ "ink",
  "rustix",
  "serde_json",
  "smithay-client-toolkit",
@@ -226,13 +226,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "aosset"
+name = "dial"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aoskit",
- "aosmix",
+ "roster",
+ "ink",
+ "fader",
  "rustix",
  "serde_json",
  "smithay-client-toolkit",
@@ -240,24 +240,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "aostop"
+name = "gauge"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosagent",
- "aoskit",
+ "roster",
+ "ink",
  "libc",
  "rustix",
  "smithay-client-toolkit",
 ]
 
 [[package]]
-name = "aosvoice"
+name = "scope"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aosblue",
- "aoskit",
+ "pair",
+ "ink",
  "ort",
  "rustix",
  "serde_json",
@@ -936,11 +936,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "keywall"
+name = "backdrop"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
- "aoskit",
+ "ink",
  "rustix",
  "smithay-client-toolkit",
 ]

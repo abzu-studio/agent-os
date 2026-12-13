@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Accessibility (module "a11y"). Nothing runs for it: every Agent OS tool (the aoskit kit)
+# Accessibility (module "a11y"). Nothing runs for it: every Agent OS tool (the ink kit)
 # reads ~/.config/agent-os/a11y when it loads the theme, and this hands the settings to
 # GTK apps, Hyprland and the screen reader when they change and at login.
 #   a11y                     the settings, one a line ("text 1.25", "contrast 1"...)

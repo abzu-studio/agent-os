@@ -46,8 +46,8 @@ theme and the Hyprland layer list.
 Nothing runs that isn't needed. What is needed starts on demand and exits when
 idle:
 
-- **Socket-activated:** `aospad` (per companion connection), `aosmusic`,
-  `aosmail`, `aosdrop` and `aoscast` (per command). They exit when quiet.
+- **Socket-activated:** `deck` (per companion connection), `tune`,
+  `post`, `toss` and `beam` (per command). They exit when quiet.
 - **D-Bus-activated:** `bluetooth.service` starts when something asks BlueZ;
   with the `a11y` module, the accessibility bus when the first app asks for it
   (a `units.txt` line can hold for one layer: `at-spi-dbus-bus.service` is
@@ -79,35 +79,35 @@ All custom software is one Cargo workspace in `tools/`. The desktop tools draw
 with software rendering into shared-memory Wayland buffers (no GTK, no GPU
 context), talk to system services over hand-written protocol clients (D-Bus,
 PulseAudio, Hyprland IPC) rather than large frameworks, and share one design
-library, `aoskit`: the renderer, the theme loader, the font and the Instrument
+library, `ink`: the renderer, the theme loader, the font and the Instrument
 controls.
 
 ```
-aoskit ── renderer, theme, font, Instrument controls (ticks, meters, traces)
-  ├─ aosbar     top bar           ── Hyprland IPC, aosblue (Bluetooth state)
-  ├─ aosblue    Bluetooth panel   ── BlueZ over D-Bus
-  ├─ aosmix     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
-  ├─ aospal     command palette   ── .desktop files, Hyprland IPC, xkbcommon
-  ├─ aosset     settings          ── nmcli, aosmix, host files
-  ├─ aostop     task manager      ── /proc, sysfs, NVML via dlopen
-  ├─ aoslive    live cards: now playing, notifications, agent sessions ── D-Bus, agent hooks
-  ├─ aosvoice   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP (module claude)
-  └─ keywall    wallpaper: Depth or keybinds ── hyprctl binds
-aosagent        agent registry    ── dotfiles/agents.txt; `aosagent open|ask` for Super+A, bar, palette, shots
-aosclip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
-aosmusic        music daemon      ── YouTube Music API (curl), yt-dlp + mpv (module music)
-aosdrop         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module airdrop)
-aosmail         mail              ── IMAP/SMTP over rustls, your agent headless (module mail)
-aoscast         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module cast)
-aospad          companion app     ── one web app; a tab per desktop module
+ink ── renderer, theme, font, Instrument controls (ticks, meters, traces)
+  ├─ rail     top bar           ── Hyprland IPC, pair (Bluetooth state)
+  ├─ pair    Bluetooth panel   ── BlueZ over D-Bus
+  ├─ fader     mixer             ── LADSPA engine inside PipeWire + Pulse protocol
+  ├─ seek     command palette   ── .desktop files, Hyprland IPC, xkbcommon
+  ├─ dial     settings          ── nmcli, fader, host files
+  ├─ gauge     task manager      ── /proc, sysfs, NVML via dlopen
+  ├─ glance    live cards: now playing, notifications, agent sessions ── D-Bus, agent hooks
+  ├─ scope   voice control     ── ONNX Runtime (Parakeet, Kokoro), Claude Code, MCP (module claude)
+  └─ backdrop    wallpaper: Depth or keybinds ── hyprctl binds
+roster        agent registry    ── dotfiles/agents.txt; `roster open|ask` for Super+A, bar, palette, shots
+snip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
+tune        music daemon      ── YouTube Music API (curl), yt-dlp + mpv (module tune)
+toss         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module toss)
+post         mail              ── IMAP/SMTP over rustls, your agent headless (module post)
+beam         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module beam)
+deck          companion app     ── one web app; a tab per desktop module
 ```
 
 ## The companion app
 
-`aospad` serves a touch web app on the LAN. Each device pairs once with a code
-shown on the desktop and keeps its own key; Settings lists and forgets devices.
+`deck` serves a touch web app on the LAN. Each device pairs once with a code
+shown on the desktop and keeps its own key; Dial lists and forgets devices.
 Each desktop module has a tab that drives the same state as the desktop window
-(aosmix's shared memory, aosblue's BlueZ client, and so on), so every feature
+(fader's shared memory, pair's BlueZ client, and so on), so every feature
 ships on both at once.
 
 ## Design language

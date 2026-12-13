@@ -27,7 +27,7 @@ while read -r c; do
     n=${c##*/}
     if [[ -f $c/src/main.rs ]]; then
         if [[ ! -x ~/.local/bin/$n ]]; then echo "! ~/.local/bin/$n not installed"
-        elif t=$(git -C "$REPO" log -1 --format=%ct -- "$c/src" "$c/Cargo.toml" tools/crates/aoskit/src tools/Cargo.lock 2>/dev/null) &&
+        elif t=$(git -C "$REPO" log -1 --format=%ct -- "$c/src" "$c/Cargo.toml" tools/crates/ink/src tools/Cargo.lock 2>/dev/null) &&
             (( ${t:-0} > $(stat -c %Y ~/.local/bin/"$n") )); then
             echo "! ~/.local/bin/$n older than its source (install.sh tools)"
         fi

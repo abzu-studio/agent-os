@@ -13,8 +13,8 @@
 #              sorting and drafts); "!" it can't
 #
 # Add your own agent, or change one, in ~/.config/agent-os/agents.txt (same format;
-# the same id replaces a line here). Which one is yours: Settings > Agents, or
-# `aosagent use <id>`; unset, the first one installed in this order.
+# the same id replaces a line here). Which one is yours: Dial > Agents, or
+# `roster use <id>`; unset, the first one installed in this order.
 claude        Claude       claude,claude-desktop  -         claude-desktop  -p
 codex         Codex        codex                  -         -               exec,--skip-git-repo-check
 gemini        Gemini       gemini                 -i        -               -p

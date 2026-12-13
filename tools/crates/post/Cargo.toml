@@ -1,0 +1,32 @@
+[package]
+name = "post"
+description = "Agent OS mail: an agent-first inbox that briefs you, sorts your mail and drafts replies you approve, over IMAP and SMTP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No mail framework or async runtime: IMAP and SMTP are hand-written over one
+# blocking TLS stream on a worker thread; the engine serves a Unix socket only
+# while something watches it (socket activation), then exits.
+[dependencies]
+# TLS for IMAP, SMTP and the OAuth token endpoint, with the system's CA bundle.
+# ring is its crypto (no cmake, unlike aws-lc).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# SHA-256 for OAuth's PKCE: rustls's own crypto crate, so nothing new is built.
+ring = "0.17"
+# The mail store, the engine's state lines and the agent's answers.
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+# Which agent sorts, briefs and drafts (no dependencies of its own).
+roster.workspace = true
+# The window: the same stack as the other kit tools, plus xkbcommon for typing
+# in the user's real keyboard layout (as seek).
+smithay-client-toolkit.workspace = true
+ab_glyph.workspace = true
+rustix = { workspace = true, features = ["event"] }
+xkbcommon = { version = "0.8", default-features = false }
+ink = { workspace = true, features = ["shm"] }
+
+[lints]
+workspace = true

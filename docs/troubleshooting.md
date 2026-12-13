@@ -64,14 +64,14 @@ machine set up by `scripts/secureboot`; see [Gaming](gaming.md).
 |---|---|
 | A keybind does nothing | **Super+H** lists the binds actually loaded. A module's binds exist only with the module on |
 | The bar, a panel or the notification center is gone | Log out (**Super+M**) and back in. If it stays gone, `agent-os check` names what failed |
-| A monitor runs at the wrong resolution or refresh rate | Settings, Display. Choices are saved in your host's `hypr.lua` |
+| A monitor runs at the wrong resolution or refresh rate | Dial, Display. Choices are saved in your host's `hypr.lua` |
 | External monitor brightness doesn't change | Turn on DDC/CI in the monitor's own menu |
 | The screen locks during a video | It shouldn't under a fullscreen video or game; report it with the app's name |
-| Apps don't reopen at login | Settings, Session is on; games and module windows are never reopened |
+| Apps don't reopen at login | Dial, Session is on; games and module windows are never reopened |
 
 ## Sound and Bluetooth
 
-- **No sound, or the wrong device.** Settings, Sound picks the output and
+- **No sound, or the wrong device.** Dial, Sound picks the output and
   microphone (the same choice as the mixer's). The mixer (**Super+`**) shows
   every strip with live meters, so you can see where sound stops.
 - **A Bluetooth device won't pair.** Pair it from the Bluetooth panel on the
@@ -80,15 +80,15 @@ machine set up by `scripts/secureboot`; see [Gaming](gaming.md).
 
 ## Your agent
 
-- **Super+A or the palette opens the wrong agent:** Settings, Agent, or
-  `aosagent use <id>`. `aosagent list` shows which agents are installed.
+- **Super+A or the palette opens the wrong agent:** Dial, Agent, or
+  `roster use <id>`. `roster list` shows which agents are installed.
 - **"command not found" for your agent:** turn on its module and run
   `install.sh`; Claude Code is installed to `~/.local/bin/claude`.
 - **No live cards for a session:** cards come from hooks installed by the
   agent's module, so an agent installed by hand shows none. Restart a session
   started before the module was turned on.
 - **Voice doesn't answer.** It needs Claude Code signed in (run `claude` once)
-  and its speech models in `~/.local/share/aosvoice/`; `install.sh` downloads
+  and its speech models in `~/.local/share/scope/`; `install.sh` downloads
   them (about 1 GB) and warns if it couldn't.
 - **A sandboxed command fails** (module `sandbox`): writes outside the project
   and `/tmp` and network outside known hosts are blocked by design. Claude Code
@@ -98,10 +98,10 @@ machine set up by `scripts/secureboot`; see [Gaming](gaming.md).
 
 | Problem | Try |
 |---|---|
-| The page doesn't load | Same network as the desktop? `aospad url` prints the current address; if it changed, reserve it in your router |
+| The page doesn't load | Same network as the desktop? `deck url` prints the current address; if it changed, reserve it in your router |
 | It asks for a code again | The device was forgotten, or its browser cleared cookies: pair it again |
 | Codes stop coming | After five wrong codes in a row, pairing pauses for an hour |
-| A tab is missing | Its module is off, or the tab is off in `~/.config/aospad/config` |
+| A tab is missing | Its module is off, or the tab is off in `~/.config/deck/config` |
 | **Reconnecting** stays on screen | The desktop is asleep or off the network; it reconnects by itself |
 
 ## Gaming

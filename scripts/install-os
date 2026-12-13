@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install Agent OS on a whole disk from the live installer image (iso/). The
-# graphical installer (aosinstall) runs it with the answers it collected; on its
+# graphical installer (seed) runs it with the answers it collected; on its
 # own it installs unattended from a config file (docs/install.md).
 #
 #   scripts/install-os CONFIG     erase CONFIG's disk and install Agent OS on it
@@ -124,7 +124,7 @@ git -C $t$r remote set-url origin "$(git -C "$REPO" remote get-url origin)"
 # This machine's host: its modules, and its keyboard when it isn't US.
 mkdir -p "$t$r/hosts/$hostname" $t$h/.config/agent-os
 [[ -f $t$r/hosts/$hostname/host.conf ]] ||
-    printf '# This machine'"'"'s modules. Settings writes this line; editing it by hand works too.\nMODULES=(%s)\n' "$modules" > "$t$r/hosts/$hostname/host.conf"
+    printf '# This machine'"'"'s modules. Dial writes this line; editing it by hand works too.\nMODULES=(%s)\n' "$modules" > "$t$r/hosts/$hostname/host.conf"
 [[ $keyboard == us || -f $t$r/hosts/$hostname/hypr.lua ]] || {
     l=${keyboard%%(*} v=; [[ $keyboard == *\(* ]] && v=${keyboard#*(} v=${v%)}
     printf '-- Keyboard picked at install\nhl.config({ input = { kb_layout = "%s", kb_variant = "%s" } })\n' "$l" "$v" > "$t$r/hosts/$hostname/hypr.lua"

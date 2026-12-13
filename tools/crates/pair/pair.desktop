@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pair
+GenericName=Bluetooth
+Keywords=Bluetooth;
+Exec=sh -c "pkill -x pair || exec pair"
+TryExec=pair
+Icon=bluetooth-symbolic
+Terminal=false
+Categories=Settings;HardwareSettings;

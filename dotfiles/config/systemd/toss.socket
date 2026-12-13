@@ -1,0 +1,14 @@
+# toss: AirDrop for Agent OS (tools/crates/toss), module "toss".
+# systemd holds the socket and starts toss.service on the first command
+# (Dolphin's AirDrop action, the palette, the companion tab, `toss ...`).
+# toss holds the Wi-Fi radio only while visible or sending, then exits.
+[Unit]
+Description=toss AirDrop control socket
+
+[Socket]
+ListenStream=%t/toss.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,10 @@
+# Started by toss.socket on demand. Owly's commands run in this unit's
+# cgroup; stopping it gives the radio back.
+[Unit]
+Description=toss AirDrop
+Requires=toss.socket
+
+[Service]
+ExecStart=%h/.local/bin/toss serve
+KillMode=mixed
+Slice=app.slice

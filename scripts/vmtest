@@ -73,18 +73,18 @@ desktop() {
     # What the session runs, asked through Hyprland itself.
     h() { s $u "HYPRLAND_INSTANCE_SIGNATURE=$sig hyprctl $*"; }
     # Startup: from Enter at the login screen to the bar on screen.
-    for (( i = 0; i < 150; i++ )); do grep -q 'namespace: aosbar' <<<"$(h layers)" && break; sleep 0.2; done
+    for (( i = 0; i < 150; i++ )); do grep -q 'namespace: rail' <<<"$(h layers)" && break; sleep 0.2; done
     login=$(( (${EPOCHREALTIME/./} - t0) / 1000 ))
     sleep 10; shot 2-desktop
     grep -q '^Monitor ' <<<"$(h monitors)" || { echo "Hyprland has no monitor"; fail=1; }
     r=$(h layers | grep -o 'namespace: [^,]*' | sed 's/^namespace: //' | sort -u | xargs)
     echo "desktop: layers on screen: $r" >>"$log"
-    [[ " $r " == *" aosbar "* ]] || { echo "the bar (aosbar) is not on screen"; fail=1; }
+    [[ " $r " == *" rail "* ]] || { echo "the bar (rail) is not on screen"; fail=1; }
     # Module "welcome": the first-run setup opened at this first login. Closed before the idle measure.
     if s $u 'grep -qw welcome ~/.config/agent-os/layers'; then
-        grep -q 'class: aosset' <<<"$(h clients)" || { echo "the first-run setup (aosset welcome) is not on screen"; fail=1; }
+        grep -q 'class: dial' <<<"$(h clients)" || { echo "the first-run setup (dial welcome) is not on screen"; fail=1; }
         # Its `nmcli monitor` child outlives a kill (Esc closes both).
-        s $u 'pkill -x aosset; pkill -f "^nmcli monitor"' || true
+        s $u 'pkill -x dial; pkill -f "^nmcli monitor"' || true
     fi
     r=$(s $u 'systemctl --user --failed --no-legend --plain; sudo systemctl --failed --no-legend --plain')
     [[ -z $r ]] || { echo "failed units after login:"; echo "$r"; fail=1; }
