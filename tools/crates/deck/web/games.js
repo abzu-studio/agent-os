@@ -1,5 +1,5 @@
 // The games tab (module "gaming"): the desktop's Steam games, last played first; tap one to
-// play it on the desktop. Wire format: src/games.rs.
+// play it on the desktop, or on the console screen if one is set. Wire format: src/games.rs.
 const CSS = `
 .gs{flex:1;min-height:0;display:flex;gap:28px;padding:8px 20px 20px}
 .side{width:340px;display:flex;flex-direction:column;gap:3px}
@@ -36,7 +36,8 @@ export default (root, post) => {
   gm.append(h('b', '', null, 'Game mode'), gmName)
   const state = h('p', '', side)
   h('button', 'gl', side, 'Open Steam').onclick = () => send(0)
-  h('button', 'gl', side, 'Big Picture').onclick = () => send(1)
+  const bp = h('button', 'gl', side, 'Big Picture')
+  bp.onclick = () => send(1)
   const size = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, b / 1e6 | 0)} MB`
   const when = t => {
     if (!t) return 'Never played'
@@ -47,12 +48,14 @@ export default (root, post) => {
   let last = ''
 
   return data => {
-    const { steam, game, apps } = JSON.parse(new TextDecoder().decode(data))
+    const { steam, game, console: tv, apps } = JSON.parse(new TextDecoder().decode(data))
+    const where = tv ? `the console screen (${tv})` : 'the desktop'
+    bp.textContent = tv ? 'Big Picture on the console screen' : 'Big Picture'
     gm.hidden = game == null
     gmName.textContent = game || 'Game'
     count.textContent = apps.length
     label.textContent = `game${apps.length == 1 ? '' : 's'} installed`
-    state.textContent = steam ? 'Steam is running. Tap a game to play it on the desktop.'
+    state.textContent = steam ? `Steam is running. Tap a game to play it on ${where}.`
       : 'Steam is closed; tapping a game starts it, then the game.'
     // The list only changes when the library does: keep the scroll position otherwise.
     const key = JSON.stringify(apps) + game

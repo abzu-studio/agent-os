@@ -41,7 +41,7 @@ is connected.
 | Snip | The desktop's clipboard history; send text to the desktop's clipboard |
 | Seek | The command palette; tap a result to run it on the desktop |
 | Dial | Settings: display, sound, network, theme, updates, agent, modules, companion |
-| Games | Your Steam games, last played first: tap one to play it on the desktop; **Open Steam**, **Big Picture** (module `gaming`) |
+| Games | Your Steam games, last played first: tap one to play it on the desktop, or on the console screen if one is set; **Open Steam**, **Big Picture** (module `gaming`) |
 | Snapshots | System snapshots, and **Take a snapshot** ([snapshots](snapshots.md)) |
 | Toss | Receive on or off, Accept or Decline, send received files on (module `toss`) |
 
