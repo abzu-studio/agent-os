@@ -85,9 +85,10 @@ pairs, is trusted, then connects); hold it to forget it. Devices that need a
 code confirmed pair from the desktop panel, which holds the pairing agent.
 
 **Scope tab** ([scope](../scope/README.md), module `claude`): what voice is doing, the
-conversation, and its settings (voice, hearing, Claude model, spoken or text
-replies), as the parley module. **Talk** starts or stops listening, as a tap
-of Super+Space.
+conversation with the figures the agent drew, and its settings (voice, Claude
+model, spoken or text replies), as the parley module. **Talk** starts or
+stops listening, as a tap of Super+Space; the field under the conversation
+takes a typed request instead.
 
 **Desktop tab**: on a laptop, the battery's charge (as in the bar); workspaces 1-9 as large tiles showing what is on each; tap
 one to go there (the modules workspace is the tile below), or tap

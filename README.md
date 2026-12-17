@@ -53,8 +53,11 @@ update can be undone from the boot menu.
 
 ## Tour
 
-**Talk to it.** Light runs along the screen's edges while Agent OS listens,
-thinks and acts, with the reply as a caption.
+**Talk to it.** Soft shapes in colours of their own, over your desktop as
+it falls out of focus: your voice is a ribbon, a window you name stays sharp
+where it stands, the agent thinks as a knot of glass turning in space, and then the same shape becomes what it acts on (the window itself, the
+sound level, the Bluetooth devices around you) while it works, and a picture of
+its answer (the weather, a figure, a few bars) as it speaks.
 
 ![Voice control: listening, thinking, acting and answering](docs/media/voice.gif)
 

@@ -6,7 +6,8 @@
 //! To the page: `{"state","log":[[kind,text]..],"voices":[..],
 //! "voice":i or -1,"model","speak"}` when anything changes. From the
 //! page, text: `voice <i>`, `model <name>`,
-//! `speak <on|off>`, `talk` (start or stop listening, as a tap of Super+Space).
+//! `speak <on|off>`, `talk` (start or stop listening, as a tap of Super+Space),
+//! `ask <request>` (a typed request).
 
 #[allow(dead_code)]
 #[path = "../../scope/src/conf.rs"]
@@ -92,13 +93,21 @@ impl crate::Module for Voice {
             "speak" => c.speak = v == "on",
             // Run by Hyprland, as Super+Space is, so the daemon gets the
             // desktop's environment and outlives deck. Down then up is a tap.
-            "talk" => {
+            // A typed request goes the same way, cut to what is safe inside quotes.
+            "talk" | "ask" => {
                 let bin = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
                     .join(".local/bin/scope");
                 let b = bin.display();
-                let _ = crate::desktop::hypr(&format!(
-                    "dispatch hl.dsp.exec_cmd(\"{b} down && {b} up\")"
-                ));
+                let text: String = v
+                    .chars()
+                    .filter(|c| c.is_alphanumeric() || " .,?!:;%-".contains(*c))
+                    .take(300)
+                    .collect();
+                let _ = crate::desktop::hypr(&if k == "ask" {
+                    format!("dispatch hl.dsp.exec_cmd(\"{b} ask '{text}'\")")
+                } else {
+                    format!("dispatch hl.dsp.exec_cmd(\"{b} down && {b} up\")")
+                });
                 return;
             }
             _ => return,

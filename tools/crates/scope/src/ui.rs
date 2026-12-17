@@ -1,13 +1,23 @@
-//! The look: no window. Light along the screen's four edges, a different
-//! motion for each phase, sound waves on the bottom edge while Claude talks,
-//! a caption, and a chip naming what Claude is doing. Surfaces exist
-//! only while voice is active; nothing is mapped (or composited) otherwise.
+//! The screen while voice is on: two full-screen layers over the desktop that
+//! exist only then, and let clicks through to it. The still one (the dimming,
+//! labels, words) is drawn again only when what it says changes; the beam above
+//! it is drawn every frame at half resolution and scaled up by the compositor
+//! (wp_viewporter), so a frame touches only the beam's box. The compositor fades
+//! both in, the figure coming up to its size as they appear, and fades the beam
+//! out; the still one leaves by itself ([`leave`]), since the blur behind it
+//! would otherwise be gone at once.
 
-use crate::draw::{Canvas, Rgba, text_width};
+use crate::beam::{self, Plane, Pt};
+use crate::scope::{self, Look, Pal};
 use ab_glyph::FontVec;
+use ink::draw::Canvas;
 use smithay_client_toolkit::reexports::client::{
     Connection, QueueHandle,
+    globals::GlobalList,
     protocol::{wl_output, wl_shm, wl_surface},
+};
+use smithay_client_toolkit::reexports::protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState, Region},
@@ -22,57 +32,50 @@ use smithay_client_toolkit::{
             LayerSurfaceConfigure,
         },
     },
-    shm::{Shm, ShmHandler, slot::SlotPool},
+    shm::{
+        Shm, ShmHandler,
+        slot::{Buffer, SlotPool},
+    },
 };
-use std::f32::consts::PI;
-
-/// Logical sizes: the edge light's depth and the bottom panel's height.
-const EDGE: f32 = 34.0;
-const PANEL: f32 = 250.0;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Phase {
-    /// Recording: the edges breathe with your voice.
+    /// Recording: your voice is the trace.
     Listen,
-    /// Transcribing: the light gathers to the bottom centre.
+    /// Transcribing: the trace settles.
     Hear,
-    /// Claude thinking: two comets circle the screen.
+    /// The agent thinking: a turning Lissajous figure.
     Think,
-    /// A tool running: a flash runs round, the chip names the action.
+    /// A tool running: the beam draws what it acts on.
     Act,
-    /// Claude talking: waves along the bottom.
+    /// The agent talking: its voice as a second trace, its words appearing.
     Speak,
     Error,
 }
 
-/// What to draw this frame.
-pub struct Look<'a> {
-    pub phase: Phase,
-    /// Seconds since the phase began.
-    pub t: f32,
-    /// Mic level while listening, voice envelope while speaking (0..1).
-    pub level: f32,
-    /// Recent envelope for the waves (newest last).
-    pub wave: &'a [f32],
-    pub chip: &'a str,
-    pub caption: &'a str,
-    /// Overall opacity (fade in and out).
-    pub vis: f32,
-}
+/// The fastest the beam redraws: smooth, and a third of the work of 165 Hz.
+const FRAME: Duration = Duration::from_micros(16_000);
+/// The figure's size as voice opens, of its own.
+const OPEN: f32 = 0.84;
+/// Seconds the still layer takes to leave, and the widths of the soft edge it
+/// leaves behind and of the last veil after it (of the way from the middle of
+/// the screen to a corner).
+const LEAVE: f32 = 0.34;
+const SOFT: f32 = 0.5;
+const TAIL: f32 = 0.3;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Side {
-    Top,
-    Right,
-    Bottom,
-    Left,
-}
-
-struct Edge {
-    side: Side,
+struct Beam {
     layer: LayerSurface,
-    sc: ink::scale::Scale,
-    size: (u32, u32),
+    view: Option<WpViewport>,
+    pool: Option<SlotPool>,
+    /// Buffers and the box each one has drawn in.
+    bufs: Vec<(Buffer, (usize, usize, usize, usize))>,
+    plane: Option<Plane>,
+    /// The box the buffer on screen has drawn in.
+    shown: (usize, usize, usize, usize),
+    /// The compositor has configured it: only then may it take a buffer.
+    ready: bool,
 }
 
 pub struct Ui {
@@ -81,13 +84,36 @@ pub struct Ui {
     compositor: CompositorState,
     shell: LayerShell,
     shm: Shm,
-    pool: Option<SlotPool>,
-    edges: Vec<Edge>,
+    viewporter: Option<WpViewporter>,
+    base: Option<LayerSurface>,
+    beam: Option<Beam>,
+    pool: ink::shm::Pool,
+    pub size: (u32, u32),
     scaler: ink::scale::Scaler,
+    /// The still layer's scale; the beam above it is drawn at half of it.
+    sc: ink::scale::Scale,
     /// A frame callback arrived: the compositor wants the next frame.
     pub frame: bool,
+    last: Instant,
     font: FontVec,
-    pub accent: (Rgba, Rgba, Rgba),
+    pub pal: Pal,
+    /// What the still picture on screen shows, and how far the desktop is dimmed.
+    key: String,
+    dim: ink::Spring,
+    /// Leaving: how far (0..1), and the picture that goes.
+    leave: Option<f32>,
+    img: Vec<u8>,
+    // The beam: what it shows, what it is turning from, and how far.
+    cur: Vec<Pt>,
+    from: Vec<Pt>,
+    morph: f32,
+    id: u64,
+    /// The stretch of the opal the beam is lit in, easing to the moment's,
+    /// how far it is towards red, and frames drawn (the grain's clock).
+    tone: [f32; 3],
+    skin: (beam::Skin, [f32; 3]),
+    tick: usize,
+    track: [ink::Spring; 5],
 }
 
 impl Ui {
@@ -103,451 +129,420 @@ impl Ui {
         let (globals, queue) =
             smithay_client_toolkit::reexports::client::globals::registry_queue_init(conn)?;
         let qh = queue.handle();
+        let pal = Pal::load();
         let ui = Ui {
             registry: RegistryState::new(&globals),
             output: OutputState::new(&globals, &qh),
             compositor: CompositorState::bind(&globals, &qh)?,
             shell: LayerShell::bind(&globals, &qh)?,
             shm: Shm::bind(&globals, &qh)?,
-            pool: None,
-            edges: Vec::new(),
+            viewporter: bind(&globals, &qh),
+            base: None,
+            beam: None,
+            pool: ink::shm::Pool::default(),
+            size: (0, 0),
             scaler: ink::scale::Scaler::bind(&globals, &qh),
+            sc: Default::default(),
             frame: false,
+            last: Instant::now(),
             font: crate::font()?,
-            accent: crate::theme(),
+            pal,
+            key: String::new(),
+            dim: Default::default(),
+            leave: None,
+            img: Vec::new(),
+            cur: Vec::new(),
+            from: Vec::new(),
+            morph: 1.0,
+            id: 0,
+            tone: [0.0; 3],
+            skin: (beam::skin(beam::COOL, 0.0), [0.0; 3]),
+            tick: 0,
+            track: Default::default(),
         };
         Ok((ui, queue))
     }
 
     pub fn shown(&self) -> bool {
-        !self.edges.is_empty()
+        self.base.is_some()
     }
 
+    /// Colours as of now: the theme may have changed while voice lingered.
+    pub fn retheme(&mut self) {
+        self.pal = Pal::load();
+        self.key.clear();
+    }
+
+    /// Open, or come back from leaving.
     pub fn show(&mut self, qh: &QueueHandle<Ui>) {
-        if self.shown() {
+        if self.beam.is_some() {
             return;
         }
-        for side in [Side::Top, Side::Right, Side::Bottom, Side::Left] {
-            let s = self.compositor.create_surface(qh);
-            let l = self.shell.create_layer_surface(
+        // The desktop stays in view under both, so both let clicks through to it.
+        let layer = |ui: &Ui, ns: &str| {
+            let l = ui.shell.create_layer_surface(
                 qh,
-                s,
+                ui.compositor.create_surface(qh),
                 Layer::Overlay,
-                Some(if side == Side::Bottom {
-                    "scope-panel"
-                } else {
-                    "scope"
-                }),
+                Some(ns),
                 None,
             );
-            let (a, w, h) = match side {
-                Side::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, 0, EDGE as u32),
-                Side::Bottom => (
-                    Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
-                    0,
-                    PANEL as u32,
-                ),
-                Side::Left => (Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM, EDGE as u32, 0),
-                Side::Right => (Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM, EDGE as u32, 0),
-            };
-            l.set_anchor(a);
-            l.set_size(w, h);
+            l.set_anchor(Anchor::all());
             l.set_exclusive_zone(-1);
             l.set_keyboard_interactivity(KeyboardInteractivity::None);
-            // Clicks go straight through.
-            if let Ok(r) = Region::new(&self.compositor) {
+            if let Ok(r) = Region::new(&ui.compositor) {
                 l.wl_surface().set_input_region(Some(r.wl_region()));
             }
-            l.commit();
-            self.edges.push(Edge {
-                side,
-                sc: self.scaler.surface(l.wl_surface(), qh),
-                layer: l,
-                size: (0, 0),
-            });
+            l
+        };
+        if self.base.is_none() {
+            let base = layer(self, "scope");
+            self.sc = self.scaler.surface(base.wl_surface(), qh);
+            base.commit();
+            self.base = Some(base);
+            self.dim = Default::default();
+            self.track = Default::default();
         }
+        let b = layer(self, "scope-beam");
+        let view = self
+            .viewporter
+            .as_ref()
+            .map(|v| v.get_viewport(b.wl_surface(), qh, ink::scale::Global));
+        b.commit();
+        self.beam = Some(Beam {
+            layer: b,
+            view,
+            pool: None,
+            bufs: Vec::new(),
+            plane: None,
+            shown: (0, 0, 0, 0),
+            ready: false,
+        });
+        self.key.clear();
+        self.cur.clear();
+        (self.leave, self.img) = (None, Vec::new());
     }
 
     pub fn hide(&mut self) {
-        self.edges.clear();
-        self.pool = None;
+        self.beam = None;
+        self.sc = Default::default();
+        self.base = None;
+        self.pool = ink::shm::Pool::default();
+        (self.leave, self.img) = (None, Vec::new());
+        self.size = (0, 0);
     }
 
-    fn screen(&self) -> (f32, f32) {
-        let w = self
-            .edges
-            .iter()
-            .find(|e| e.side == Side::Bottom)
-            .map_or(0, |e| e.size.0);
-        let h = self
-            .edges
-            .iter()
-            .find(|e| e.side == Side::Left)
-            .map_or(0, |e| e.size.1);
-        (w as f32, h as f32)
+    /// Time until the next frame may be drawn, while one is wanted.
+    pub fn wait(&self) -> Option<Duration> {
+        // (Leaving is drawn at the screen's own rate: it is a quarter second of motion.)
+        let pace = if self.leave.is_some() {
+            Duration::ZERO
+        } else {
+            FRAME
+        };
+        (self.shown() && self.frame).then(|| pace.saturating_sub(self.last.elapsed()))
     }
 
+    /// One frame; `leaving` fades voice out instead, and is true once it is gone.
     pub fn draw(
         &mut self,
         qh: &QueueHandle<Ui>,
-        look: &Look,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let (sw, sh) = self.screen();
-        if sw == 0.0 || sh == 0.0 {
-            return Ok(());
+        l: &Look,
+        leaving: bool,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        let (w, h) = self.size;
+        if w == 0 || h == 0 || leaving && ink::a11y::still() {
+            return Ok(leaving);
         }
+        if !self.frame || self.leave.is_none() && self.last.elapsed() < FRAME {
+            return Ok(false);
+        }
+        let dt = self.last.elapsed().as_secs_f32().min(0.05);
+        self.last = Instant::now();
         self.frame = false;
-        let px = |e: &Edge| e.sc.px(e.size.0 as i32, e.size.1 as i32);
-        let total: usize = self
-            .edges
-            .iter()
-            .map(&px)
-            .map(|(w, h)| (w * h) as usize * 4)
-            .sum();
-        let pool = match &mut self.pool {
-            Some(p) => p,
-            p => p.insert(SlotPool::new(total * 2, &self.shm)?),
-        };
-        let light = Light::new(look, sw, sh, self.accent);
-        for e in &self.edges {
-            let (s, (pw, ph)) = (e.sc.get(), px(e));
-            let (buffer, buf) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)?;
-            let mut c = Canvas {
-                buf,
-                w: pw as usize,
-                h: ph as usize,
-            };
-            c.buf.fill(0);
-            light.edge(&mut c, e.side, s);
-            if e.side == Side::Bottom {
-                panel(&mut c, &self.font, look, s, self.accent);
-            }
-            let surf = e.layer.wl_surface();
-            e.sc.set(surf, e.size.0 as i32, e.size.1 as i32);
-            surf.damage_buffer(0, 0, pw, ph);
-            if e.side == Side::Bottom {
-                surf.frame(
-                    qh,
-                    smithay_client_toolkit::compositor::FrameCallbackData(surf.clone()),
-                );
-            }
-            buffer.attach_to(surf)?;
-            e.layer.commit();
-        }
-        Ok(())
-    }
-}
-
-/// The edge light as a function of the place around the screen.
-struct Light {
-    phase: Phase,
-    t: f32,
-    level: f32,
-    vis: f32,
-    w: f32,
-    h: f32,
-    deep: Rgba,
-    accent: Rgba,
-    hot: Rgba,
-}
-
-fn gauss(d: f32, s: f32) -> f32 {
-    (-(d / s) * (d / s)).exp()
-}
-
-impl Light {
-    fn new(l: &Look, w: f32, h: f32, (deep, accent, red): (Rgba, Rgba, Rgba)) -> Light {
-        let accent = if l.phase == Phase::Error { red } else { accent };
-        Light {
-            phase: l.phase,
-            t: l.t,
-            level: l.level,
-            vis: l.vis,
-            w,
-            h,
-            deep,
-            accent,
-            hot: Rgba(1.0, 1.0, 1.0, 1.0),
-        }
-    }
-
-    /// Brightness 0..1 at perimeter position `p` (clockwise from top-left).
-    fn at(&self, p: f32) -> f32 {
-        let per = 2.0 * (self.w + self.h);
-        let bc = self.w + self.h + self.w / 2.0; // bottom centre
-        let circ = |a: f32| {
-            let d = (p - a).rem_euclid(per);
-            d.min(per - d)
-        };
-        let t = self.t;
-        match self.phase {
-            Phase::Listen => {
-                let breathe = 0.5 + 0.5 * (t * 2.2).sin();
-                let base = 0.4 + 0.1 * breathe + 0.5 * self.level;
-                base * (0.45 + 0.55 * gauss(circ(bc), per * 0.22))
-            }
-            Phase::Hear => {
-                let k = (t * 2.5).min(1.0);
-                0.85 * gauss(circ(bc), per * (0.3 - 0.24 * k)) + 0.1 * (1.0 - k)
-            }
-            Phase::Think | Phase::Act => {
-                let speed = if self.phase == Phase::Act { 0.55 } else { 0.22 };
-                let head = (t * speed * per).rem_euclid(per);
-                // Comets with a tail behind the head (clockwise motion).
-                let comet = |a: f32| {
-                    let d = (a - p).rem_euclid(per);
-                    let ahead = per - d;
-                    if ahead < d {
-                        gauss(ahead, per * 0.01)
-                    } else {
-                        gauss(d, per * 0.07)
-                    }
-                };
-                let flash = if self.phase == Phase::Act {
-                    0.5 * (-t * 3.0).exp()
-                } else {
+        let s = self.sc.get();
+        let (pw, ph) = self.sc.px(w as i32, h as i32);
+        let (pw, ph) = (pw as usize, ph as usize);
+        if leaving {
+            let k = match self.leave {
+                Some(k) => k + dt / LEAVE,
+                None => {
+                    // The compositor fades the beam; the last picture fades here.
+                    self.beam = None;
+                    self.img.resize(pw * ph * 4, 0);
+                    let dim = (self.dim.x * 24.0).round() / 24.0;
+                    let c = &mut Canvas {
+                        buf: &mut self.img,
+                        w: pw,
+                        h: ph,
+                    };
+                    scope::paint(c, &self.font, l, &self.pal, s, dim);
                     0.0
-                };
-                0.18 + 0.82 * comet(head).max(comet(head + per / 2.0)) + flash
-            }
-            Phase::Speak => 0.2 + 0.75 * self.level * gauss(circ(bc), per * 0.12),
-            Phase::Error => 0.6 * (-t * 1.5).exp() * gauss(circ(bc), per * 0.25),
-        }
-        .clamp(0.0, 1.0)
-    }
-
-    fn color(&self, i: f32) -> Rgba {
-        let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
-        let (a, b, k) = if i < 0.7 {
-            (self.deep, self.accent, i / 0.7)
-        } else {
-            (self.accent, self.hot, (i - 0.7) / 0.3 * 0.6)
-        };
-        Rgba(mix(a.0, b.0, k), mix(a.1, b.1, k), mix(a.2, b.2, k), 1.0)
-    }
-
-    /// Fill one edge surface: per position along the edge the brightness once,
-    /// per row (or column) into the screen the falloff once.
-    fn edge(&self, c: &mut Canvas, side: Side, s: f32) {
-        let depth = EDGE * s;
-        let n = match side {
-            Side::Top | Side::Bottom => c.w,
-            _ => c.h,
-        };
-        let along: Vec<[u8; 4]> = (0..n)
-            .map(|i| {
-                let u = (i as f32 + 0.5) / s;
-                let p = match side {
-                    Side::Top => u,
-                    Side::Right => self.w + u,
-                    Side::Bottom => self.w + self.h + (self.w - u),
-                    Side::Left => 2.0 * self.w + self.h + (self.h - u),
-                };
-                let i = self.at(p);
-                let col = self.color(i);
-                let a = i * self.vis;
-                [
-                    (col.2 * a * 255.0) as u8,
-                    (col.1 * a * 255.0) as u8,
-                    (col.0 * a * 255.0) as u8,
-                    (a * 255.0) as u8,
-                ]
-            })
-            .collect();
-        let fall = |d: f32| {
-            let x = (d / depth).min(1.0);
-            (1.0 - x) * (1.0 - x)
-        };
-        let px = |p: [u8; 4], f: f32| p.map(|v| (v as f32 * f) as u8);
-        match side {
-            Side::Top | Side::Bottom => {
-                let rows = (depth.ceil() as usize).min(c.h);
-                for r in 0..rows {
-                    let f = fall(r as f32);
-                    let y = if side == Side::Top { r } else { c.h - 1 - r };
-                    for (x, p) in along.iter().enumerate() {
-                        c.buf[(y * c.w + x) * 4..][..4].copy_from_slice(&px(*p, f));
-                    }
                 }
+            };
+            self.leave = Some(k);
+            if k >= 1.0 {
+                return Ok(true);
             }
-            _ => {
-                for (y, p) in along.iter().enumerate() {
-                    for col in 0..c.w {
-                        let x = if side == Side::Left {
-                            col
-                        } else {
-                            c.w - 1 - col
-                        };
-                        c.buf[(y * c.w + x) * 4..][..4].copy_from_slice(&px(*p, fall(col as f32)));
-                    }
-                }
-            }
+            let (buffer, buf) =
+                self.pool
+                    .buffer(&self.shm, pw as i32, ph as i32, wl_shm::Format::Argb8888)?;
+            leave(buf, &self.img, pw, k);
+            let base = self.base.as_ref().unwrap();
+            let surf = base.wl_surface();
+            surf.damage_buffer(0, 0, pw as i32, ph as i32);
+            surf.frame(
+                qh,
+                smithay_client_toolkit::compositor::FrameCallbackData(surf.clone()),
+            );
+            buffer.attach_to(surf)?;
+            base.commit();
+            self.pool.shown(buffer);
+            return Ok(false);
         }
-    }
-}
-
-/// The bottom panel's content: waves, caption, chip.
-fn panel(c: &mut Canvas, font: &FontVec, l: &Look, s: f32, (deep, accent, _): (Rgba, Rgba, Rgba)) {
-    let (w, h) = (c.w as f32, c.h as f32);
-    let cx = w / 2.0;
-    let text = Rgba(0.95, 0.96, 1.0, l.vis);
-    // Caption layout first: the waves take its width.
-    let size = 26.0 * s;
-    let lh = size * 1.42;
-    let (px, py) = (34.0 * s, 18.0 * s);
-    let lines = if l.caption.is_empty() {
-        Vec::new()
-    } else {
-        wrap(
-            font,
-            size,
-            l.caption,
-            (w * 0.4).clamp(900.0 * s, 1300.0 * s),
-        )
-    };
-    let tw = lines
-        .iter()
-        .map(|t| text_width(font, size, t))
-        .fold(0.0, f32::max);
-    let (cw, ch) = (tw + 2.0 * px, lines.len() as f32 * lh + 2.0 * py);
-    let bottom = h - 74.0 * s;
-    // Waves: the voice envelope, newest at the centre spreading outwards, as
-    // wide as the caption; they fade out with the voice instead of lying flat.
-    let peak = l.wave.iter().fold(0.0f32, |m, &v| m.max(v));
-    if l.phase == Phase::Speak && peak > 0.02 {
-        let half = if lines.is_empty() {
-            300.0 * s
-        } else {
-            cw / 2.0
-        };
-        let base = h - 46.0 * s;
-        let amp = 16.0 * s;
-        let fade = (peak * 5.0).min(1.0) * l.vis;
-        for (k, (alpha, freq, sp, r)) in [(0.95, 0.021, 5.0, 1.5), (0.35, 0.034, -7.0, 1.0)]
-            .into_iter()
-            .enumerate()
+        // ---- The still layer, when its picture changes.
+        // The dimming eases between its levels in a few steps, each one a repaint.
+        self.dim.step(scope::dim(l, &self.pal), 9.0, 1.0, dt);
+        let dim = (self.dim.x * 24.0).round() / 24.0;
+        let key = format!("{pw}x{ph}|{dim}|{}", scope::key(l));
+        if key != self.key {
+            let (buffer, buf) =
+                self.pool
+                    .buffer(&self.shm, pw as i32, ph as i32, wl_shm::Format::Argb8888)?;
+            scope::paint(
+                &mut Canvas { buf, w: pw, h: ph },
+                &self.font,
+                l,
+                &self.pal,
+                s,
+                dim,
+            );
+            self.key = key;
+            let base = self.base.as_ref().unwrap();
+            let surf = base.wl_surface();
+            self.sc.set(surf, w as i32, h as i32);
+            surf.damage_buffer(0, 0, pw as i32, ph as i32);
+            buffer.attach_to(surf)?;
+            base.commit();
+            self.pool.shown(buffer);
+        }
+        self.pool.trim();
+        // ---- The beam.
+        if !self.beam.as_ref().is_some_and(|b| b.ready) {
+            return Ok(false);
+        }
+        let (lines, id) = scope::shape(l, w as f32, h as f32, &mut self.track, dt);
+        let target = beam::resample(&lines);
+        let goal = scope::tone(l.phase);
+        if self.cur.is_empty() {
+            // Opening: the figure comes up to its size as the compositor fades it in.
+            let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+            self.from = target
+                .iter()
+                .map(|p| [cx + (p[0] - cx) * OPEN, cy + (p[1] - cy) * OPEN, p[2]])
+                .collect();
+            self.morph = 0.0;
+            self.id = id;
+            self.tone = goal;
+        } else if id != self.id {
+            self.from = std::mem::take(&mut self.cur);
+            self.morph = 0.0;
+            self.id = id;
+        }
+        // The colours drift to the moment's own, about as fast as the beam morphs.
+        for (t, g) in self.tone.iter_mut().zip(goal) {
+            *t += (g - *t) * (1.0 - (-dt * 5.0).exp());
+        }
+        if self
+            .tone
+            .iter()
+            .zip(self.skin.1)
+            .any(|(a, b)| (a - b).abs() > 0.004)
         {
-            let col = Rgba(accent.0, accent.1, accent.2, alpha * fade);
-            let steps = (half / s) as usize; // a segment every 2 px
-            let mut prev = None;
-            for i in 0..=steps {
-                let u = i as f32 / steps as f32 * 2.0 - 1.0; // -1..1
-                let f = (1.0 - u.abs()) * (l.wave.len() - 1) as f32;
-                let (j, fr) = (f as usize, f.fract());
-                let env = l.wave[j] + (l.wave[(j + 1).min(l.wave.len() - 1)] - l.wave[j]) * fr;
-                let win = (PI * (u + 1.0) / 2.0).sin().powi(2);
-                let x = cx + u * half;
-                let y = base + amp * env * win * (x / s * freq + l.t * sp + k as f32 * 2.1).sin();
-                if let Some(p) = prev {
-                    c.line(p, (x, y), r * s, col);
-                }
-                prev = Some((x, y));
-            }
-        }
-    }
-    // Caption: centred, balanced lines on a square ink card ticked at its corners
-    // in the accent, text in the accent blue lifted just enough to read on the
-    // ink, like the chip. Your words show in white, the agent's in blue.
-    let mut top = bottom;
-    if !lines.is_empty() {
-        let a = l.vis;
-        let (x, y) = (cx - cw / 2.0, bottom - ch);
-        c.panel(
-            x.max(0.0) as usize,
-            y.max(0.0) as usize,
-            cw as usize,
-            ch as usize,
-            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, a),
-        );
-        let tick = Rgba(accent.0, accent.1, accent.2, a);
-        c.ticks((x, y, cw, ch), (10.0 * s).round(), s.round().max(1.0), tick);
-        let lum = 0.2126 * accent.0 + 0.7152 * accent.1 + 0.0722 * accent.2;
-        let lift = |v: f32| v + (1.0 - v) * if lum < 0.45 { 0.55 } else { 0.15 };
-        let col = if l.phase == Phase::Speak {
-            Rgba(lift(accent.0), lift(accent.1), lift(accent.2), a)
-        } else {
-            Rgba(text.0, text.1, text.2, a)
-        };
-        for (i, line) in lines.iter().enumerate() {
-            c.text(
-                font,
-                size,
-                cx - text_width(font, size, line) / 2.0,
-                y + py + lh * (i as f32 + 0.5) - 3.0 * s,
-                line,
-                col,
+            self.skin = (
+                beam::skin((self.tone[0], self.tone[1]), self.tone[2]),
+                self.tone,
             );
         }
-        top = y;
-    }
-    // Chip: a square ink card with the action, just above the caption.
-    if !l.chip.is_empty() {
-        let size = 17.0 * s;
-        let tw = text_width(font, size, l.chip);
-        let (pw, ph) = (tw + 32.0 * s, 34.0 * s);
-        let (x, y) = (cx - pw / 2.0, (top - ph - 8.0 * s).max(0.0));
-        let a = l.vis * (l.t * 6.0).min(1.0);
-        c.panel(
-            x.max(0.0) as usize,
-            y as usize,
-            pw as usize,
-            ph as usize,
-            Rgba(deep.0 * 0.3, deep.1 * 0.3, deep.2 * 0.3, a),
+        self.morph = if ink::a11y::still() {
+            1.0
+        } else {
+            (self.morph + dt / 0.75).min(1.0)
+        };
+        self.cur = if self.morph < 1.0 {
+            beam::mix(&self.from, &target, self.morph)
+        } else {
+            target
+        };
+        let full = self.viewporter.is_none();
+        let b = self.beam.as_mut().unwrap();
+        let (bw, bh) = if full {
+            (pw, ph)
+        } else {
+            (pw.div_ceil(2), ph.div_ceil(2))
+        };
+        if b.plane.as_ref().is_none_or(|p| p.w != bw || p.h != bh) {
+            b.plane = Some(Plane::new(bw, bh));
+            b.bufs.clear();
+            b.pool = None;
+        }
+        let plane = b.plane.as_mut().unwrap();
+        let still = ink::a11y::still();
+        plane.clear(!still);
+        plane.stroke(&self.cur, bw as f32 / w as f32, 1.0, self.skin.0.wide);
+        plane.fill(&self.cur, bw as f32 / w as f32);
+        self.tick += !still as usize;
+        let pool = match &mut b.pool {
+            Some(p) => p,
+            p => p.insert(SlotPool::new(bw * bh * 4 * 2, &self.shm)?),
+        };
+        let free = b
+            .bufs
+            .iter()
+            .position(|(buf, _)| buf.canvas(pool).is_some());
+        let i = match free {
+            Some(i) => i,
+            None if b.bufs.len() < 3 => {
+                let (buf, px) = pool.create_buffer(
+                    bw as i32,
+                    bh as i32,
+                    bw as i32 * 4,
+                    wl_shm::Format::Argb8888,
+                )?;
+                px.fill(0);
+                b.bufs.push((buf, (0, 0, 0, 0)));
+                b.bufs.len() - 1
+            }
+            None => return Ok(false), // the compositor holds them all: skip a frame
+        };
+        let d = plane.dirty;
+        let old = b.bufs[i].1;
+        let u = if old.0 >= old.2 {
+            d
+        } else if d.0 >= d.2 {
+            old
+        } else {
+            (
+                old.0.min(d.0),
+                old.1.min(d.1),
+                old.2.max(d.2),
+                old.3.max(d.3),
+            )
+        };
+        let (buf, _) = &b.bufs[i];
+        if let Some(px) = buf.canvas(pool) {
+            let flow = if still { 0 } else { (l.clock * 5.0) as usize };
+            plane.composite(px, u, &self.skin.0, flow, self.tick);
+        }
+        b.bufs[i].1 = d;
+        let surf = b.layer.wl_surface();
+        if let Some(v) = &b.view {
+            v.set_destination(w as i32, h as i32);
+        } else {
+            surf.set_buffer_scale(s as i32);
+        }
+        // Damage what changes from the buffer on screen too: its trail may lie
+        // outside this buffer's boxes, and would stay on screen otherwise.
+        let u = if b.shown.0 >= b.shown.2 {
+            u
+        } else if u.0 >= u.2 {
+            b.shown
+        } else {
+            (
+                u.0.min(b.shown.0),
+                u.1.min(b.shown.1),
+                u.2.max(b.shown.2),
+                u.3.max(b.shown.3),
+            )
+        };
+        b.shown = d;
+        if u.0 < u.2 {
+            surf.damage_buffer(
+                u.0 as i32,
+                u.1 as i32,
+                (u.2 - u.0) as i32,
+                (u.3 - u.1) as i32,
+            );
+        }
+        surf.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(surf.clone()),
         );
-        let tick = Rgba(accent.0, accent.1, accent.2, a);
-        c.ticks((x, y, pw, ph), (8.0 * s).round(), s.round().max(1.0), tick);
-        c.text(
-            font,
-            size,
-            x + 16.0 * s,
-            y + ph / 2.0 - 1.0 * s,
-            l.chip,
-            Rgba(text.0, text.1, text.2, a),
-        );
+        b.bufs[i].0.attach_to(surf)?;
+        b.layer.commit();
+        Ok(false)
     }
 }
 
-/// Up to two lines, balanced (the narrowest width that keeps the line
-/// count), so no word sits alone on the last line.
-fn wrap(font: &FontVec, size: f32, t: &str, max: f32) -> Vec<String> {
-    let fill = |max: f32| {
-        let mut out: Vec<String> = Vec::new();
-        for word in t.split_whitespace() {
-            match out.last_mut() {
-                Some(l) if text_width(font, size, &format!("{l} {word}")) <= max => {
-                    l.push(' ');
-                    l.push_str(word);
+/// The still picture `img` leaving, `k` (0..1) of the way, into `buf`: the
+/// desktop comes back from the middle of the screen outwards, behind a wide soft
+/// edge. Ahead of the edge the picture is untouched. In it, what it says and its
+/// tint fade, down to the least veil the compositor still blurs behind (its
+/// layer rule's ignore_alpha, 0.1: an alpha of 26). The blur can only be on or
+/// off at a pixel, so it ends there, on a thin dithered line where nothing else
+/// changes, and the last of the veil fades out behind it. Eight pixels share a
+/// step; the edge is hundreds wide.
+fn leave(buf: &mut [u8], img: &[u8], w: usize, k: f32) {
+    let (mid, cx, cy) = (w / 2, w as f32 / 2.0, (img.len() / (w * 4)) as f32 / 2.0);
+    let front = beam::ease(k) * (1.0 + SOFT + TAIL);
+    // 0 in the middle of the screen, 1 at its corners, squared: where the screen
+    // is clear and where the picture is still whole. In between: how much of
+    // the picture is left (of 256; none behind the blur's end), the veil's alpha
+    // behind that end, and the share of pixels that keep the blur (of 256,
+    // short of it only at its end).
+    let sq = |x: f32| x.max(0.0).powi(2);
+    let (clear, kept) = (sq(front - SOFT - TAIL), sq(front));
+    let left: [(u16, u8, u32); 256] = std::array::from_fn(|i| {
+        let u = (clear + (i as f32 + 0.5) / 256.0 * (kept - clear)).sqrt();
+        let t = beam::ease((u - front) / SOFT + 1.0);
+        let tail = 25.0 * beam::ease((u - front + SOFT) / TAIL + 1.0);
+        ((t * 256.0) as u16, tail as u8, (t * 8192.0) as u32)
+    });
+    let rows = buf.chunks_exact_mut(w * 4).zip(img.chunks_exact(w * 4));
+    for (y, (out, src)) in rows.enumerate() {
+        // `v` of it is this row's: the row is clear to `a` either side of the
+        // middle, in the edge to `b` (in eights: a step's pixels), whole beyond.
+        let v = ((y as f32 + 0.5 - cy) / cy).powi(2) / 2.0;
+        let reach = |u: f32| ((cx * (2.0 * (u - v)).max(0.0).sqrt()) as usize).min(mid) & !7;
+        let (a, b) = (reach(clear), reach(kept));
+        for (x0, x1) in [(0, mid - b), (mid + b, w)] {
+            out[x0 * 4..x1 * 4].copy_from_slice(&src[x0 * 4..x1 * 4]);
+        }
+        out[(mid - a) * 4..(mid + a) * 4].fill(0);
+        for (x0, x1) in [(mid - b, mid - a), (mid + a, mid + b)] {
+            let blocks = out[x0 * 4..x1 * 4].as_chunks_mut::<32>().0.iter_mut();
+            let from = src[x0 * 4..x1 * 4].as_chunks::<32>().0;
+            for (i, (o, p)) in blocks.zip(from).enumerate() {
+                let x = x0 + i * 8;
+                let u = (((x + 4) as f32 - cx) / cx).powi(2) / 2.0 + v;
+                let (s, tail, rim) =
+                    left[(((u - clear) / (kept - clear) * 256.0) as usize).min(255)];
+                // The veil's alpha: never under the blur's step ahead of its
+                // end, where ever fewer pixels keep it; fading out behind it.
+                let mut floor = [[0, 0, 0, if s > 0 { 26 } else { tail }]; 8];
+                if s > 0 && rim < 256 {
+                    for (j, f) in floor.iter_mut().enumerate() {
+                        let n = ((x + j) as u32).wrapping_mul(0x9E37_79B1)
+                            ^ (y as u32).wrapping_mul(0x85EB_CA77);
+                        f[3] = 25 + (n.wrapping_mul(0x2C1B_3C6D) >> 24 < rim) as u8;
+                    }
                 }
-                _ => out.push(word.to_string()),
+                for ((o, p), f) in o.iter_mut().zip(p).zip(floor.as_flattened()) {
+                    *o = (((*p as u16 * s) >> 8) as u8).max((*p).min(*f));
+                }
             }
         }
-        out
-    };
-    let mut out = fill(max);
-    // Keep the end visible: the latest words matter most.
-    if out.len() > 2 {
-        out.drain(..out.len() - 2);
-        out[0].insert_str(0, "… ");
-        return out;
     }
-    if out.len() == 2 {
-        let (mut lo, mut hi) = (max / 2.0, max);
-        for _ in 0..8 {
-            let mid = (lo + hi) / 2.0;
-            if fill(mid).len() <= 2 {
-                hi = mid
-            } else {
-                lo = mid
-            }
-        }
-        out = fill(hi);
-    }
-    out
+}
+
+fn bind(g: &GlobalList, qh: &QueueHandle<Ui>) -> Option<WpViewporter> {
+    g.bind(qh, 1..=1, ink::scale::Global).ok()
 }
 
 impl ink::scale::Scaled for Ui {
-    // The overlay redraws every frame while shown.
-    fn rescaled(&mut self, _: &wl_surface::WlSurface) {}
+    fn rescaled(&mut self, _: &wl_surface::WlSurface) {
+        self.frame = true;
+    }
 }
 
 impl CompositorHandler for Ui {
@@ -555,16 +550,11 @@ impl CompositorHandler for Ui {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        surface: &wl_surface::WlSurface,
+        _: &wl_surface::WlSurface,
         f: i32,
     ) {
-        if let Some(e) = self
-            .edges
-            .iter_mut()
-            .find(|e| e.layer.wl_surface() == surface)
-        {
-            e.sc.whole(f);
-        }
+        self.sc.whole(f);
+        self.frame = true;
     }
     fn transform_changed(
         &mut self,
@@ -605,8 +595,8 @@ impl OutputHandler for Ui {
 }
 
 impl LayerShellHandler for Ui {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, l: &LayerSurface) {
-        self.edges.retain(|e| &e.layer != l);
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
+        self.hide();
     }
     fn configure(
         &mut self,
@@ -616,10 +606,12 @@ impl LayerShellHandler for Ui {
         cfg: LayerSurfaceConfigure,
         _: u32,
     ) {
-        if let Some(e) = self.edges.iter_mut().find(|e| &e.layer == l) {
-            e.size = (cfg.new_size.0.max(1), cfg.new_size.1.max(1));
-            self.frame = true;
+        if self.base.as_ref() == Some(l) {
+            self.size = (cfg.new_size.0.max(1), cfg.new_size.1.max(1));
+        } else if let Some(b) = self.beam.as_mut().filter(|b| b.layer == *l) {
+            b.ready = true;
         }
+        self.frame = true;
     }
 }
 
@@ -639,70 +631,65 @@ impl ProvidesRegistryState for Ui {
 delegate_registry!(Ui);
 smithay_client_toolkit::delegate_dispatch2!(Ui);
 
-/// The whole screen with the overlay on a dark desktop, for `--preview`.
-pub fn preview(
-    look: &Look,
-    w: usize,
-    h: usize,
-    accent: (Rgba, Rgba, Rgba),
-    font: &FontVec,
-) -> Vec<u8> {
-    let light = Light::new(look, w as f32, h as f32, accent);
-    let mut out = vec![0u8; w * h * 4];
-    // SCOPE_BG=FILE.ppm (binary P6, w x h): draw over that screen instead.
-    let bg = std::env::var("SCOPE_BG")
-        .ok()
-        .and_then(|f| std::fs::read(f).ok());
-    if let Some(px) = bg
-        .as_ref()
-        .and_then(|b| b.get(b.len().checked_sub(w * h * 3)?..))
-    {
-        for (p, s) in out
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(px.as_chunks::<3>().0)
-        {
-            *p = [s[2], s[1], s[0], 255];
-        }
-    } else {
-        for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            // Light on the left half, dark on the right: the caption must read on both.
-            let v = if i % w < w / 2 {
-                236.0
-            } else {
-                18.0 + 10.0 * (i / w) as f32 / h as f32
-            };
-            p.copy_from_slice(&[(v * 1.03).min(255.0) as u8, v as u8, (v * 0.97) as u8, 255]);
+/// The whole screen for `--preview`: the still picture with the beam on it,
+/// see-through where the desktop shows (premultiplied BGRA).
+pub fn preview(l: &Look, w: usize, h: usize, font: &FontVec, frames: usize) -> Vec<u8> {
+    let pal = Pal::load();
+    let mut img = vec![0; w * h * 4];
+    scope::paint(
+        &mut Canvas {
+            buf: &mut img,
+            w,
+            h,
+        },
+        font,
+        l,
+        &pal,
+        1.0,
+        scope::dim(l, &pal),
+    );
+    let mut track: [ink::Spring; 5] = Default::default();
+    let (bw, bh) = (w.div_ceil(2), h.div_ceil(2));
+    let mut plane = Plane::new(bw, bh);
+    let n = frames.max(1);
+    let [lo, hi, err] = scope::tone(l.phase);
+    let skin = beam::skin((lo, hi), err);
+    for i in 0..n {
+        // The last frames leave their trail, as on screen.
+        let mut lk = l.clone();
+        lk.clock -= (n - 1 - i) as f32 / 60.0;
+        let (lines, _) = scope::shape(&lk, w as f32, h as f32, &mut track, 1.0 / 60.0);
+        if i + 20 >= n {
+            let pts = beam::resample(&lines);
+            plane.clear(true);
+            plane.stroke(&pts, 0.5, 1.0, skin.wide);
+            plane.fill(&pts, 0.5);
         }
     }
-    let (e, pn) = (EDGE as usize, PANEL as usize);
-    for (side, x, y, sw, sh) in [
-        (Side::Top, 0, 0, w, e),
-        (Side::Right, w - e, 0, e, h),
-        (Side::Bottom, 0, h - pn, w, pn),
-        (Side::Left, 0, 0, e, h),
-    ] {
-        let mut buf = vec![0u8; sw * sh * 4];
-        let mut c = Canvas {
-            buf: &mut buf,
-            w: sw,
-            h: sh,
-        };
-        light.edge(&mut c, side, 1.0);
-        if side == Side::Bottom {
-            panel(&mut c, font, look, 1.0, accent);
-        }
-        for r in 0..sh {
-            for col in 0..sw {
-                let s = &buf[(r * sw + col) * 4..][..4];
-                let d = &mut out[((y + r) * w + x + col) * 4..][..4];
-                let a = s[3] as f32 / 255.0;
-                for k in 0..3 {
-                    d[k] = (s[k] as f32 + d[k] as f32 * (1.0 - a)).min(255.0) as u8;
-                }
+    let mut px = vec![0u8; bw * bh * 4];
+    let flow = (l.clock * 5.0) as usize;
+    plane.composite(&mut px, (0, 0, bw, bh), &skin, flow, n);
+    // Scale the beam up (bilinear) and lay it over the picture (premultiplied).
+    for y in 0..h {
+        let gy = (y as f32 + 0.5) / 2.0 - 0.5;
+        let (y0, fy) = (gy.max(0.0) as usize, gy.max(0.0).fract());
+        let y1 = (y0 + 1).min(bh - 1);
+        for x in 0..w {
+            let gx = (x as f32 + 0.5) / 2.0 - 0.5;
+            let (x0, fx) = (gx.max(0.0) as usize, gx.max(0.0).fract());
+            let x1 = (x0 + 1).min(bw - 1);
+            let d = &mut img[(y * w + x) * 4..][..4];
+            let at = |xx: usize, yy: usize, k: usize| px[(yy * bw + xx) * 4 + k] as f32;
+            let v = |k| {
+                let a = at(x0, y0, k) + (at(x1, y0, k) - at(x0, y0, k)) * fx;
+                let b = at(x0, y1, k) + (at(x1, y1, k) - at(x0, y1, k)) * fx;
+                a + (b - a) * fy
+            };
+            let sa = v(3) / 255.0;
+            for (k, c) in d.iter_mut().enumerate() {
+                *c = (v(k) + *c as f32 * (1.0 - sa)).min(255.0) as u8;
             }
         }
     }
-    out
+    img
 }

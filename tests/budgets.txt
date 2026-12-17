@@ -96,5 +96,5 @@ dial        size    1728
 dial:all    size    4608
 gauge       size    1280
 gauge:all   size    4224
-scope       size    1536
+scope       size    1856
 backdrop    size    1024

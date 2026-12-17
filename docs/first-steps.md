@@ -45,9 +45,10 @@ pick it in Dial, Agent. See [Agents](agents.md).
 
 ## Talk to it
 
-Hold **Super+Space** and speak, or tap it, speak, and tap again. Light runs
-along the screen's edges while it listens, thinks and acts, and the reply is
-spoken with a caption. Speech is recognized on your machine. Voice is part of
+Hold **Super+Space** and speak, or tap it, speak, and tap again. Scope opens
+over your desktop, which falls out of focus but stays in use: your words appear as you say
+them, a window you name stays sharp where it stands, the agent's beam then draws
+what it is acting on, live, and the reply is spoken with its words on screen, with a drawing of the answer when one fits. Speech is recognized on your machine. Voice is part of
 the `claude` module and drives Claude Code; the first press loads the speech
 models, which takes a few seconds.
 
