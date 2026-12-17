@@ -98,6 +98,7 @@ snip         clipboard, shots  ── wl-paste --watch, grim, slurp, tesseract
 tune        music daemon      ── YouTube Music API (curl), yt-dlp + mpv (module tune)
 toss         AirDrop           ── Owly's AWDL radio and CLI, D-Bus notifications (module toss)
 post         mail              ── IMAP/SMTP over rustls, your agent headless (module post)
+trellis      files as a graph  ── force layout, rclone per listing (SMB, SFTP, WebDAV, FTP), mDNS (module trellis)
 beam         record, stream    ── screen-cast portal, GStreamer: NVENC / VA-API, MP4, RTMP, SRT (module beam)
 deck          companion app     ── one web app; a tab per desktop module
 ```

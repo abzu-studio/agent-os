@@ -1685,6 +1685,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "trellis"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "ink",
+ "rustix",
+ "serde_json",
+ "smithay-client-toolkit",
+ "xkbcommon",
+]
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
