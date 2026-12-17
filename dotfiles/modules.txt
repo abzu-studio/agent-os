@@ -6,6 +6,7 @@ claude     Claude Code and the Claude app, their sessions on live cards, and voi
 codex      OpenAI Codex CLI, its sessions on live cards with Allow and Deny
 gemini     Google Gemini CLI, its sessions on live cards
 gaming     Steam, low-latency game rules, NTSYNC, performance profile while a game runs, Epic Games Launcher
+couch      Couch gaming: Steam Big Picture on your TV at login, games started from it open there, played with a controller alone (with gaming)
 1password  1Password app, CLI and SSH agent for ssh and git
 downloads  qBittorrent for torrent downloads
 tune       YouTube Music without a browser (Super+Y, companion tab)
