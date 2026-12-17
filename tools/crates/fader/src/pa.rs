@@ -14,6 +14,14 @@ pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const EVENT: u32 = 66;
 
+/// The protocol version asked for. From 21 on the server lists every format a
+/// sink, source or stream takes (the `pulseaudio` crate's MAX is 35), and the
+/// crate rejects the whole reply for one encoding it does not know: an HDMI
+/// sink offering Dolby TrueHD or DTS-HD (encodings 7 and 8) kept the mixer from
+/// opening at all. Nothing here reads those lists or anything else added after
+/// 20, so asking for 20 leaves them out of every reply.
+const VERSION: u16 = 20;
+
 pub struct Conn {
     s: BufReader<UnixStream>,
     v: u16,
@@ -28,7 +36,7 @@ impl Conn {
             .ok_or("no PulseAudio socket (is pipewire-pulse running?)")?;
         let mut c = Conn {
             s: BufReader::new(UnixStream::connect(path)?),
-            v: p::MAX_VERSION,
+            v: VERSION,
             seq: 0,
             changed: true,
         };
@@ -36,7 +44,7 @@ impl Conn {
             .and_then(|f| std::fs::read(f).ok())
             .unwrap_or_default();
         let auth = p::AuthParams {
-            version: p::MAX_VERSION,
+            version: VERSION,
             supports_shm: false,
             supports_memfd: false,
             cookie,
@@ -44,7 +52,7 @@ impl Conn {
         c.v = c
             .call::<p::AuthReply>(Command::Auth(auth))?
             .version
-            .min(p::MAX_VERSION);
+            .min(VERSION);
         let mut props = p::Props::new();
         props.set(p::Prop::ApplicationName, CString::new(name)?);
         c.call::<p::SetClientNameReply>(Command::SetClientName(props))?;
