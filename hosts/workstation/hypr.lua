@@ -7,8 +7,8 @@ hl.monitor({
     vrr      = 2,
 })
 
--- The TV: a console screen (module "gaming"), at 1080p60 since this HDMI link
--- takes 4K only at 30 Hz.
+-- The TV: a console screen (module "gaming"), 1440p at 144 Hz over HDMI 2.1, with
+-- variable refresh for games.
 local tv = "desc:Hisense Electric Co. Ltd. HISENSE 0x616D0000"
-hl.monitor({ output = tv, mode = "1920x1080@60", position = "auto", scale = 1 })
+hl.monitor({ output = tv, mode = "2560x1440@144", position = "auto", scale = 1, vrr = 2 })
 if console_screen then console_screen(tv) end
