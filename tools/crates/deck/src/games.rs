@@ -1,10 +1,11 @@
 //! The games tab (module "gaming"): the Steam games installed on the desktop.
 //!
-//! To the page: `{"steam":running,"game":name|null,"apps":[[id,name,bytes,played],..]}`,
+//! To the page: `{"steam":running,"game":name|null,"console":screen|null,"apps":[[id,name,bytes,played],..]}`,
 //! the games of every Steam library, last played first (`played`: Unix seconds, 0 never),
 //! from Steam's own files (libraryfolders.vdf, appmanifest_<id>.acf: no Steam API, no
 //! network). Whether Steam runs, from its pid file; the game auto game mode holds, from
-//! scripts/gamemode's state file. Sent on open and when any of it changes (the library is
+//! scripts/gamemode's state file; the console screen (dotfiles/hypr/gaming.lua, where Big
+//! Picture and every game open), from Hyprland's `console` workspace. Sent on open and when any of it changes (the library is
 //! read every 10 s, the rest every second). From the page: `[0]` open Steam, `[1]` Big
 //! Picture, `[2, digits..]` play that app id. Hyprland runs each, so Steam is not ours.
 
@@ -16,6 +17,7 @@ struct Games {
     home: PathBuf,
     last: Vec<u8>,
     apps: String,
+    console: Option<String>,
     read: Instant,
     at: Instant,
 }
@@ -25,6 +27,7 @@ pub fn open() -> std::io::Result<Box<dyn crate::Module>> {
     let now = Instant::now();
     Ok(Box::new(Games {
         apps: apps(&home),
+        console: console(),
         home,
         last: Vec::new(),
         read: now,
@@ -89,6 +92,21 @@ fn apps(home: &Path) -> String {
     format!("[{}]", rows.join(","))
 }
 
+/// The console screen's monitor: the one holding Hyprland's `console` workspace, if a host
+/// set one up (`console_screen` in dotfiles/hypr/gaming.lua).
+fn console() -> Option<String> {
+    monitor_of(&crate::desktop::hypr("j/workspaces").ok()?, "console")
+}
+
+/// In `hyprctl -j workspaces` output, the monitor of the workspace named `name`.
+fn monitor_of(json: &str, name: &str) -> Option<String> {
+    let at = json.find(&format!(r#""name": "{name}""#))?;
+    let rest = &json[at..];
+    let end = rest.find('}').unwrap_or(rest.len());
+    let (_, v) = rest[..end].split_once(r#""monitor": ""#)?;
+    Some(v.split('"').next()?.to_owned())
+}
+
 impl Games {
     /// Is Steam running? Its pid file names its main process.
     fn running(&self) -> bool {
@@ -102,8 +120,9 @@ impl Games {
         let game = fs::read_to_string(crate::runtime().join("agent-os-game"))
             .map_or("null".into(), |g| crate::js(g.trim()));
         format!(
-            r#"{{"steam":{},"game":{game},"apps":{}}}"#,
+            r#"{{"steam":{},"game":{game},"console":{},"apps":{}}}"#,
             self.running(),
+            self.console.as_deref().map_or("null".into(), crate::js),
             self.apps
         )
         .into_bytes()
@@ -140,6 +159,7 @@ impl crate::Module for Games {
         if self.read.elapsed() >= Duration::from_secs(10) {
             self.read = self.at;
             self.apps = apps(&self.home);
+            self.console = console();
         }
         let f = self.frame();
         if f != self.last {
@@ -152,6 +172,13 @@ impl crate::Module for Games {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn console_monitor() {
+        let j = r#"[{"id": 1, "name": "1", "monitor": "DP-2"}, {"id": -98, "name": "console", "monitor": "HDMI-A-1", "windows": 1}]"#;
+        assert_eq!(monitor_of(j, "console").as_deref(), Some("HDMI-A-1"));
+        assert_eq!(monitor_of(j, "modules"), None);
+    }
 
     #[test]
     fn library() {
