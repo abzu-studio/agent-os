@@ -43,6 +43,37 @@ While a Windows game runs, Agent OS holds back: `scripts/check` exits at once,
 `install.sh` does not restart the audio engine, and the day/night theme switch
 waits for the game to exit.
 
+## Couch gaming
+
+The `couch` module turns a TV (or any second screen) into a game console you play
+from the sofa with a controller alone. Turn it on beside `gaming`:
+
+```sh
+MODULES=(gaming couch)
+```
+
+- At login, and whenever the TV is plugged in or wakes, Steam opens in Big Picture
+  on the TV, fullscreen, on its own workspace (`couch`). The desktop stays on your
+  other screens.
+- A game started while Big Picture is open (from Big Picture, or a tap in the
+  companion app's Games tab) opens fullscreen on the TV and takes the focus, so it
+  reads the controller.
+- Steam Input drives Big Picture and every game: navigate, launch, and the guide
+  button for Steam's overlay. Pair a Bluetooth controller in Big Picture
+  (Settings > Controller); Steam's controller rules come with the
+  `steam` package.
+
+The TV is the first HDMI screen. To pick another, name it in your host's
+`hosts/<name>/hypr.lua`, as `hyprctl monitors` prints it:
+
+```lua
+couch_screen = "desc:Hisense HISENSE 0x00000001"  -- or an output: "HDMI-A-1"
+```
+
+Nothing runs between these moments: Hyprland places the windows as they open, and
+Steam is started only when the TV is there. Turn the module off to keep Steam from
+starting at login.
+
 ## Anti-cheat boot (Easy Anti-Cheat v2)
 
 Some games (Fortnite, for example) use EAC v2, which needs a locked-down boot:

@@ -75,6 +75,7 @@ uses. See [Agents](agents.md).
 | Module | Adds |
 |---|---|
 | `gaming` | Steam with the 32-bit driver for your GPU, low-latency game rules (tearing, direct scanout, flat mouse), NTSYNC, a performance profile while a game runs, the Epic Games Launcher, and an optional anti-cheat boot ([guide](gaming.md)) |
+| `couch` | Couch gaming, with `gaming`: Steam Big Picture opens fullscreen on your TV at login and whenever it is plugged in, and a game started from it (or from the companion app) opens on the TV, played with a controller alone ([guide](gaming.md#couch-gaming)) |
 | `post` | Post: mail, agent first: **Super+O**, a brief of your inbox, one thread at a time, drafted replies you hold to send, companion tab |
 | `trellis` | Trellis: your files and the network's shares as a graph: **Super+G**, folders open as you click, a graph-view settings panel (filters, groups, display, forces), shares on the network found by mDNS or saved (SMB, SFTP, WebDAV, FTP, passwords in the keyring), companion tab |
 | `tune` | YouTube Music without a browser: **Super+Y**, live card, companion tab |
