@@ -25,7 +25,7 @@ roster.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event"] }
-xkbcommon = { version = "0.8", default-features = false }
+xkbcommon = { version = "0.9", default-features = false }
 ink = { workspace = true, features = ["shm"] }
 
 [lints]
