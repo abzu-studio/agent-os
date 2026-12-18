@@ -1,0 +1,3 @@
+# Module "slate": the desktop's own program is built from tools/crates/slate.
+# gio, for Move to trash (the freedesktop trash every file manager shows).
+glib2
