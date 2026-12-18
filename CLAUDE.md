@@ -99,8 +99,8 @@ The repo is public and every change ships to strangers. Follow
   own look, not Instrument; the kit is fetched at the commit pinned in `web/kit`). Built by
   `scripts/macos-app` (CI job `macos`), shipped as `<tool>-macos.dmg` on its
   mirror. The OS itself stays Instrument.
-- `scripts/mini-releases` (CI only) mirrors each crate with a README to
-  `abzu-studio/mini-releases-<crate>` and gives it signed standalone releases;
+- `scripts/mirror` (CI only) mirrors each crate with a README to
+  `abzu-studio/<crate>` and gives it signed standalone releases;
   its README is that repo's page, so write it for someone using only that tool.
 - `scripts/drift` shows what differs between the machine and the repo.
 - `.github/workflows/release.yml` cuts a `vYYYY.MM.DD` GitHub release every

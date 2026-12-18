@@ -39,8 +39,8 @@ the secret, publish a new key and say so in the release notes.
 ## Tool releases
 
 Each tool in `tools/crates` with a README has a read-only mirror,
-`abzu-studio/mini-releases-<tool>`, kept by
-[`scripts/mini-releases`](https://github.com/abzu-studio/agent-os/blob/main/scripts/mini-releases): its folder's history
+`abzu-studio/<tool>`, kept by
+[`scripts/mirror`](https://github.com/abzu-studio/agent-os/blob/main/scripts/mirror): its folder's history
 (`git subtree split`) plus one commit that adds the license and a note on top
 of its README pointing back here. Every push to `main` that touches a tool
 updates its mirror; a new tool gets one on its first push.
@@ -62,7 +62,7 @@ at build time from the commit pinned in `tools/macos/web/kit`, with npm packages
 locked by `tools/macos/web/package-lock.json`; move the pin in a PR that shows
 the kit's diff.
 
-The workflow (`.github/workflows/mini-releases.yml`) pushes with the secret
+The workflow (`.github/workflows/mirror.yml`) pushes with the secret
 `MIRROR_TOKEN`: a fine-grained token of `abzu-studio` for all repositories
 with Administration and Contents read and write, the least that can create a
 mirror for a new tool. Without it the mirrors stand still and nothing fails.

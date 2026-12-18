@@ -297,8 +297,8 @@ generated from merged pull requests, sorted into features, fixes, performance
 and companion app. Quiet weeks are skipped. See
 [Releases](https://github.com/abzu-studio/agent-os/releases).
 
-Every tool also ships on its own: `abzu-studio/mini-releases-<tool>` (for
-example [mini-releases-fader](https://github.com/abzu-studio/mini-releases-fader))
+Every tool also ships on its own: `abzu-studio/<tool>` (for
+example [fader](https://github.com/abzu-studio/fader))
 mirrors its folder, with its page and a signed x86-64 build whenever it
 changed in a release.
 

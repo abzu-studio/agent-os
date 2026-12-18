@@ -1,13 +1,13 @@
-# Each tool's public mirror, github.com/abzu-studio/mini-releases-<tool>
-# (scripts/mini-releases): its history follows main, and every Agent OS release
+# Each tool's public mirror, github.com/abzu-studio/<tool>
+# (scripts/mirror): its history follows main, and every Agent OS release
 # gives each tool that changed a signed standalone build there.
 # Secret MIRROR_TOKEN: a fine-grained token of abzu-studio, all repositories,
 # Administration and Contents read/write (it creates a mirror for a new tool).
-name: mini-releases
+name: mirror
 on:
   push:
     branches: [main]
-    paths: ['tools/crates/**', 'scripts/mini-releases', 'LICENSE']
+    paths: ['tools/crates/**', 'scripts/mirror', 'LICENSE']
   workflow_call:
     inputs:
       tag: {type: string, required: true}
@@ -21,14 +21,14 @@ jobs:
   sync:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    concurrency: {group: mini-releases}
+    concurrency: {group: mirror}
     env: {GH_TOKEN: '${{ secrets.MIRROR_TOKEN }}'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}  # pushes use MIRROR_TOKEN
       - run: |
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: mirrors not synced"; exit 0; }
-          scripts/mini-releases sync
+          scripts/mirror sync
   # The macOS apps of the release's tools (scripts/macos-app), for the release job.
   macos:
     if: github.event_name != 'push'
@@ -51,7 +51,7 @@ jobs:
     needs: macos
     runs-on: ubuntu-latest
     container: archlinux:latest
-    concurrency: {group: mini-releases}
+    concurrency: {group: mirror}
     env:
       GH_TOKEN: '${{ secrets.MIRROR_TOKEN }}'
       KEY: '${{ secrets.RELEASE_SIGNING_KEY }}'
@@ -69,9 +69,9 @@ jobs:
           [ -n "$GH_TOKEN" ] || { echo "::notice::secret MIRROR_TOKEN is not set: no tool releases"; exit 0; }
           [ -n "$KEY" ] || { echo "secret RELEASE_SIGNING_KEY is not set: no unsigned releases"; exit 1; }
           git config --global --add safe.directory "$PWD"
-          scripts/mini-releases sync   # the mirrors follow main, whichever release is built
+          scripts/mirror sync   # the mirrors follow main, whichever release is built
           # This commit's script, run on the release's checkout (older ones have none).
-          cp scripts/mini-releases "$RUNNER_TEMP/"
+          cp scripts/mirror "$RUNNER_TEMP/"
           git checkout -q "${TAG:=$(git describe --tags --abbrev=0)}"
           (cd tools && cargo build -q --release --locked --workspace)
-          MACOS=$(cd .. && pwd)/macos "$RUNNER_TEMP/mini-releases" release "$TAG" "$LAST"
+          MACOS=$(cd .. && pwd)/macos "$RUNNER_TEMP/mirror" release "$TAG" "$LAST"
