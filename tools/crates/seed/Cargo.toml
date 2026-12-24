@@ -10,7 +10,7 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "fs"] }
-xkbcommon = { version = "0.8", default-features = false }
+xkbcommon = { version = "0.9", default-features = false }
 # The Instrument kit: drawing, springs, the theme and the font.
 ink = { workspace = true, features = ["shm"] }
 # The Wi-Fi list (nmcli) and the module catalog, shared with Dial.
