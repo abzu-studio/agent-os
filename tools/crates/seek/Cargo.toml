@@ -13,7 +13,7 @@ publish.workspace = true
 smithay-client-toolkit.workspace = true
 ab_glyph.workspace = true
 rustix = { workspace = true, features = ["event", "process"] }
-xkbcommon = { version = "0.8", default-features = false }
+xkbcommon = { version = "0.9", default-features = false }
 # Which agent "ask" goes to.
 roster.workspace = true
 # The Instrument kit: renderer, theme, font, selection and filter marker.
